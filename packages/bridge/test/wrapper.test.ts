@@ -156,6 +156,17 @@ describe("startPty", () => {
     expect(logs.some((line) => line.includes("não consegui conectar ao escritório: token ruim"))).toBe(true);
   });
 
+  it("fechar a janela do terminal (SIGHUP) avisa o escritório e encerra o Claude", async () => {
+    const closes: string[] = [];
+    const link: AgentLink = { send: () => true, updateSize: () => {}, close: () => closes.push("close") };
+    const { fake, done } = run(fakeCommand(), () => link);
+    await fake.waitFor("OLÁ_DO_FALSO");
+    process.emit("SIGHUP", "SIGHUP");
+    expect(closes.length).toBeGreaterThan(0);
+    await done;
+    expect(process.listenerCount("SIGHUP")).toBe(0);
+  });
+
   it.runIf(process.platform === "win32")("roda um claude.cmd numa pasta com espaços", async () => {
     const dir = mkdtempSync(join(tmpdir(), "wf cmd "));
     writeFileSync(join(dir, "claude.cmd"), `@"${process.execPath}" "${FAKE}" %*\r\n`);
