@@ -103,9 +103,27 @@ export function startPty(options: PtyRunOptions): PtySession {
   };
   io.stdout.on("resize", onResize);
 
+  // Janela do terminal fechada por fora (no Windows o Node recebe SIGHUP quando o console fecha):
+  // fecha a conexão primeiro, para o escritório tirar o agente na hora, e depois encerra o Claude.
+  const onHangup = () => {
+    options.log?.("a janela do terminal foi fechada; encerrando o agente");
+    try {
+      link?.close();
+    } catch (error) {
+      options.log?.(`erro ao avisar o escritório: ${errorMessage(error)}`);
+    }
+    try {
+      child.kill();
+    } catch (error) {
+      options.log?.(`erro ao encerrar o Claude: ${errorMessage(error)}`);
+    }
+  };
+  process.on("SIGHUP", onHangup);
+
   const exit = new Promise<number>((resolve) => {
     child.onExit(({ exitCode }) => {
       exited = true;
+      process.removeListener("SIGHUP", onHangup);
       try {
         io.stdout.removeListener("resize", onResize);
         io.stdin.removeListener("data", onInput);
