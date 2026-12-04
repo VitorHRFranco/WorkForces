@@ -565,6 +565,7 @@ async function start(): Promise<void> {
     inUse: (path) => agents.openAgents().some((agent) => agent.folder !== null && folderKey(agent.folder, process.platform) === folderKey(path, process.platform)),
     spawn: (alias, office) => launcher.spawn(alias, office),
     now: () => Date.now(),
+    canSpawn: () => launcher.canSpawn(),
   });
   handle("agents:pickAndSpawn", (ai) => pickAndSpawn(ai));
   handle("agents:list", async () => {

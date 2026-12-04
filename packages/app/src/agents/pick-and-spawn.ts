@@ -1,4 +1,4 @@
-import type { PickOutcome, SpawnOutcome } from "@workforces/protocol";
+import type { PickOutcome, SpawnError, SpawnOutcome } from "@workforces/protocol";
 import type { FolderStore } from "./folders.js";
 import type { SpawnOffice } from "./launcher.js";
 
@@ -12,6 +12,8 @@ export interface PickDeps {
   inUse: (path: string) => boolean;
   spawn: (alias: string, office: SpawnOffice) => Promise<SpawnOutcome>;
   now: () => number;
+  /** As recusas que não dependem da pasta (plataforma, o intervalo entre agentes): vêm antes do seletor, para não abri-lo à toa. */
+  canSpawn: () => SpawnError | null;
 }
 
 /**
@@ -28,6 +30,8 @@ export function makePickAndSpawn(deps: PickDeps): (ai: unknown) => Promise<PickO
     busy = true;
     try {
       if (deps.office() === null) return { status: "error", error: "no-office" };
+      const blocked = deps.canSpawn();
+      if (blocked !== null) return { status: "error", error: blocked };
       const path = await deps.pick(deps.folders.lastUsedPath());
       if (path === null) return { status: "cancelled" };
       // A pessoa pode ter saído do escritório com o seletor aberto: o agente iria para o escritório errado, ou nenhum.

@@ -47,7 +47,12 @@ const bridge: AppBridge = {
   },
   agents: {
     spawn: (alias) => ipcRenderer.invoke("agents:spawn", alias),
-    pickAndSpawn: (ai) => ipcRenderer.invoke("agents:pickAndSpawn", ai),
+    // O seletor de pastas só abre por um clique (ou tecla) de verdade na página, nunca por um script sozinho (spec 12).
+    pickAndSpawn: (ai) =>
+      // `userActivation` existe no Chromium do Electron; os tipos DOM deste tsconfig ainda não o conhecem.
+      (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive
+        ? ipcRenderer.invoke("agents:pickAndSpawn", ai)
+        : Promise.reject(new Error("argumento inválido")),
     list: () => ipcRenderer.invoke("agents:list"),
     watch: (agentId) => ipcRenderer.send("agents:watch", agentId),
     unwatch: (agentId) => ipcRenderer.send("agents:unwatch", agentId),

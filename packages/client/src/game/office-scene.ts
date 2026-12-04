@@ -77,6 +77,8 @@ export interface WorkforcesHook {
   myDeskId(): string | null;
   /** O centro da zona da mesa em coordenadas da página (clientX/clientY), com a câmera de agora; null se a mesa não existe. */
   deskScreenPoint(deskId: string): Point | null;
+  /** A zona da mesa em coordenadas da página (cantos de cima à esquerda e de baixo à direita); null se a mesa não existe. */
+  deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null;
 }
 type WindowWithHook = Window & { __workforces?: WorkforcesHook };
 
@@ -182,6 +184,7 @@ export class OfficeScene extends Phaser.Scene {
       appearanceKeyOf: (name) => this.appearanceKeyOf(name),
       myDeskId: () => state.me?.deskId ?? null,
       deskScreenPoint: (deskId) => this.deskScreenPoint(deskId),
+      deskScreenZone: (deskId) => this.deskScreenZone(deskId),
     };
     (window as WindowWithHook).__workforces = hook;
     const cleanup = () => {
@@ -195,6 +198,21 @@ export class OfficeScene extends Phaser.Scene {
     this.ready = true;
     this.applyCamera();
     this.sync();
+  }
+
+  private deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null {
+    const desk = this.deps.map.desks.find((candidate) => candidate.id === deskId);
+    if (!desk) return null;
+    const camera = this.cameras.main;
+    const rect = this.game.canvas.getBoundingClientRect();
+    const scale = rect.width / this.scale.width;
+    const toPage = (x: number, y: number): Point => ({
+      x: rect.left + (x - camera.worldView.x) * camera.zoom * scale,
+      y: rect.top + (y - camera.worldView.y) * camera.zoom * scale,
+    });
+    const a = toPage(desk.zone.x, desk.zone.y);
+    const b = toPage(desk.zone.x + desk.zone.width, desk.zone.y + desk.zone.height);
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
   }
 
   private deskScreenPoint(deskId: string): Point | null {

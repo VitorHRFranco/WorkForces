@@ -26,6 +26,7 @@ function deps(overrides: Partial<PickDeps> = {}) {
       return { ok: true };
     },
     now: () => 1000,
+    canSpawn: () => null,
   };
   return { deps: { ...base, ...overrides }, calls };
 }
@@ -90,6 +91,13 @@ describe("Chamar agente pelo seletor de pastas", () => {
     let reads = 0;
     const { deps: d, calls } = deps({ office: () => (++reads === 1 ? office : null) });
     expect(await makePickAndSpawn(d)("claude")).toEqual({ status: "error", error: "no-office" });
+    expect(calls.register).toHaveLength(0);
+  });
+
+  it("o limite de 5 s e o \"só no Windows\" recusam antes de abrir o seletor", async () => {
+    const { deps: d, calls } = deps({ canSpawn: () => "rate-limited" });
+    expect(await makePickAndSpawn(d)("claude")).toEqual({ status: "error", error: "rate-limited" });
+    expect(calls.pick).toHaveLength(0);
     expect(calls.register).toHaveLength(0);
   });
 });

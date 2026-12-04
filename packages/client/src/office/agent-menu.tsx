@@ -33,6 +33,8 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
   };
 
   const callClaude = async () => {
+    // Com o seletor aberto (o aviso "escolha a pasta…" na tela), outro clique não manda nada.
+    if (status?.state === "pending") return;
     onClose();
     show({ state: "pending", text: "Claude: escolha a pasta na janela do Windows…" });
     try {
