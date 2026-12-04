@@ -1,10 +1,9 @@
 import { appearanceKey, type Appearance } from "@workforces/protocol";
 import { useEffect, useRef } from "preact/hooks";
 import { composeSheet, layersOf, type Rgba } from "../game/compose";
-import { PartLoader, decodeImage } from "../game/part-loader";
+import { partLoader as loader } from "../game/part-loader";
 import { PERSON_FRAME } from "../game/people";
 
-const loader = new PartLoader(decodeImage);
 const SCALE = 2;
 const DIRECTIONS = 4;
 const WALK_FRAMES = 8;
