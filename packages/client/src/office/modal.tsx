@@ -2,13 +2,39 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
+import { nextFocusIndex } from "./focus-trap";
 
-/** `locked`: no meio de algo que não pode ser largado (o salvar do Personalizar), o modal não fecha — nem pelo "Fechar", nem por Esc, nem pelo fundo. */
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * `locked`: no meio de algo que não pode ser largado (o salvar do Personalizar), o modal não fecha — nem pelo "Fechar", nem por Esc, nem pelo fundo.
+ * O foco fica preso no modal: ao abrir, vai para o primeiro controle (se nenhum já o pegou); Tab e Shift+Tab giram dentro dele; ao fechar,
+ * volta para quem estava com o foco antes (um botão aberto pelo teclado). Sem isso o Tab chegava ao chat atrás, e o Esc ia para ele.
+ */
 export function Modal({ title, onClose, children, locked = false }: { title: string; onClose: () => void; children: ComponentChildren; locked?: boolean }) {
   // Só fecha pelo fundo se o botão desceu e subiu no fundo: selecionar um token arrastando e soltar fora não fecha.
   const pressedOnBackdrop = useRef(false);
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
+  const dialog = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const box = dialog.current;
+    if (box && !box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    const onTab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !box) return;
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.offsetParent !== null || element === document.activeElement);
+      if (items.length === 0) return;
+      event.preventDefault();
+      items[nextFocusIndex(items.length, items.indexOf(document.activeElement as HTMLElement), event.shiftKey)]!.focus();
+    };
+    document.addEventListener("keydown", onTab, true);
+    return () => {
+      document.removeEventListener("keydown", onTab, true);
+      if (before?.isConnected && before !== document.body) before.focus();
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -29,7 +55,7 @@ export function Modal({ title, onClose, children, locked = false }: { title: str
         pressedOnBackdrop.current = false;
       }}
     >
-      <div class="modal" role="dialog" aria-label={title}>
+      <div class="modal" role="dialog" aria-modal="true" aria-label={title} ref={dialog}>
         <header>
           <h2 class="wf-titulo">{title}</h2>
           <PostIt paper="escuro-2" size="pequeno" class="modal-close" label="Fechar" disabled={locked} onClick={onClose}>
