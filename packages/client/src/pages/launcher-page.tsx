@@ -4,6 +4,7 @@ import { bridge } from "../bridge";
 import { CustomizeModal } from "../customize/customize-modal";
 import { takeFlash } from "../flash";
 import { navigate, routePath } from "../router";
+import { CreditsModal } from "../credits/credits-modal";
 import { Logo } from "../theme/logo";
 import { useHostStatus } from "./host-page";
 import { HomeMenu } from "./launcher/home-menu";
@@ -24,6 +25,7 @@ export function LauncherPage() {
   const [reach, setReach] = useState<Record<string, Reach>>({});
   const [flash, setFlashText] = useState<string | null>(() => takeFlash());
   const [customizing, setCustomizing] = useState(false);
+  const [credits, setCredits] = useState(false);
   const [invite, setInvite] = useState("");
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
@@ -238,8 +240,12 @@ export function LauncherPage() {
         <button type="button" class="launcher-link" onClick={() => void bridge.diagnostic.export()}>
           Exportar diagnóstico
         </button>
+        <button type="button" class="launcher-link" onClick={() => setCredits(true)}>
+          Créditos
+        </button>
         <span class="launcher-versao">v{__APP_VERSION__}</span>
       </footer>
+      {credits && <CreditsModal onClose={() => setCredits(false)} />}
       {customizing && (
         <CustomizeModal
           putOffice={null}

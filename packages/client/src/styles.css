@@ -1457,3 +1457,53 @@ button.launcher-link:hover {
     justify-items: center;
   }
 }
+
+/* Os Créditos (spec 13): o CREDITS.md e as bibliotecas; tabelas na fonte do sistema, linhas alternadas. */
+.creditos {
+  max-height: 70vh;
+  overflow-y: auto;
+  font-size: 14px;
+}
+
+.creditos h3,
+.creditos h4,
+.creditos h5 {
+  font-family: var(--wf-font-titulo);
+  color: var(--wf-text);
+}
+
+.creditos a {
+  color: var(--wf-azul);
+}
+
+.creditos table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: system-ui, "Segoe UI", sans-serif;
+  font-size: 13px;
+}
+
+.creditos th,
+.creditos td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.creditos tbody tr:nth-child(odd) {
+  background: var(--wf-panel-2);
+}
+
+.creditos-libs {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.creditos-libs pre {
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+}

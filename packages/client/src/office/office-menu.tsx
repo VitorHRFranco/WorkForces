@@ -19,6 +19,7 @@ export function OfficeMenu(props: {
   onInvite: () => void;
   onComputers: () => void;
   onToggleDesk: () => void;
+  onCredits: () => void;
   onLeave: () => void;
 }) {
   const { desk } = props;
@@ -47,7 +48,7 @@ export function OfficeMenu(props: {
           />
         );
       case "creditos":
-        return null; // entra na #35
+        return <StackButton key={item} {...common} icon="creditos" label="Créditos" onClick={choose(props.onCredits)} />;
       case "sair":
         return <StackButton key={item} {...common} icon="sair" label="Sair" onClick={choose(props.onLeave)} />;
     }
