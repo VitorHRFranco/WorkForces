@@ -1,18 +1,20 @@
 import { copyFileSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { basename, isAbsolute, resolve } from "node:path";
 import { z } from "zod";
-import { ALIAS_PATTERN, MAX_ALIASES, type FolderChange, type FolderInfo } from "@workforces/protocol";
+import { ALIAS_PATTERN, MAX_ALIASES, type FolderInfo } from "@workforces/protocol";
 import { writeFileAtomic } from "../atomic-write.js";
 
 export interface FolderEntry {
   alias: string;
   path: string;
+  /** Quando foi escolhida pela última vez (ms); arquivos de versões anteriores não têm. */
+  usedAt?: number;
 }
 
 /** O `agents.json`: as pastas liberadas para "Chamar agente" e os padrões extras de máscara (editados à mão). */
 const AgentsFile = z.object({
   version: z.literal(1),
-  folders: z.array(z.object({ alias: z.string(), path: z.string() })),
+  folders: z.array(z.object({ alias: z.string(), path: z.string(), usedAt: z.number().optional() })),
   secretPatterns: z.array(z.string()).default([]),
 });
 
@@ -26,8 +28,33 @@ const SAVE_FAILED = "não consegui salvar a lista de pastas; tente de novo";
 export const INVALID_ALIAS = "apelido inválido: use até 32 letras minúsculas, números e hífen, começando por letra ou número";
 
 /** Caminho comparável: absoluto e, no Windows, sem diferenciar maiúsculas. */
-function folderKey(path: string, platform: NodeJS.Platform): string {
+export function folderKey(path: string, platform: NodeJS.Platform): string {
   return platform === "win32" ? resolve(path).toLowerCase() : resolve(path);
+}
+
+const ALIAS_MAX = 32;
+const ALL_IN_USE = `já há ${MAX_ALIASES} pastas com agentes abertos; feche um agente antes`;
+
+/**
+ * O apelido a partir do nome da pasta, sempre dentro do `ALIAS_PATTERN`: sem acentos, minúsculas, o resto vira hífen, sem hífen
+ * nas pontas, até 32 caracteres; se não sobrar nada (só símbolos), "pasta".
+ */
+export function aliasFromFolderName(name: string): string {
+  const slug = name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, ALIAS_MAX)
+    .replace(/-+$/, "");
+  return slug === "" ? "pasta" : slug;
+}
+
+/** `base` com o sufixo, cortando a base para o total caber nos 32. */
+function withSuffix(base: string, n: number): string {
+  const suffix = `-${n}`;
+  return `${base.slice(0, ALIAS_MAX - suffix.length).replace(/-+$/, "")}${suffix}`;
 }
 
 function isDirectory(path: string): boolean {
@@ -109,31 +136,49 @@ export class FolderStore {
     return found ? { ...found } : null;
   }
 
-  add(alias: string, path: string, platform: NodeJS.Platform = process.platform): FolderChange {
+  /**
+   * Registra a pasta escolhida no seletor nativo e devolve o apelido dela. A pasta já registrada (mesmo caminho) fica com o apelido
+   * que tem e só atualiza `usedAt`. Uma nova ganha o nome da pasta como apelido (nome-2, nome-3… se já existir para outro caminho).
+   * Com o limite cheio, esquece a pasta usada há mais tempo que não tem agente aberto (`inUse`); se todas têm, recusa.
+   */
+  register(path: string, inUse: (path: string) => boolean, now: number, platform: NodeJS.Platform = process.platform): { ok: true; alias: string } | { ok: false; error: string } {
     const full = resolve(path);
-    if (!ALIAS_PATTERN.test(alias)) return { ok: false, error: INVALID_ALIAS };
     if (!isDirectory(full)) return { ok: false, error: `não é uma pasta: ${full}` };
     // O Windows Terminal usa ";" para separar comandos: a janela não abriria nessa pasta.
     if (full.includes(";")) return { ok: false, error: "o caminho não pode ter ; (o Windows Terminal não abre a pasta)" };
-    if (this.folders.some((folder) => folder.alias === alias)) return { ok: false, error: `o apelido ${alias} já está em uso` };
-    const same = this.folders.find((folder) => folderKey(folder.path, platform) === folderKey(full, platform));
-    if (same) return { ok: false, error: `essa pasta já está liberada como ${same.alias}` };
-    if (this.folders.length >= MAX_ALIASES) return { ok: false, error: `no máximo ${MAX_ALIASES} pastas` };
     const before = this.folders;
-    this.folders = [...before, { alias, path: full }];
+    const key = folderKey(full, platform);
+    const same = before.find((folder) => folderKey(folder.path, platform) === key);
+    let alias: string;
+    if (same) {
+      alias = same.alias;
+      this.folders = before.map((folder) => (folder === same ? { ...folder, usedAt: now } : folder));
+    } else {
+      let kept = before;
+      if (kept.length >= MAX_ALIASES) {
+        const free = kept.filter((folder) => !inUse(folder.path));
+        if (free.length === 0) return { ok: false, error: ALL_IN_USE };
+        const oldest = free.reduce((a, b) => ((b.usedAt ?? 0) < (a.usedAt ?? 0) ? b : a));
+        kept = kept.filter((folder) => folder !== oldest);
+      }
+      const base = aliasFromFolderName(basename(full));
+      alias = base;
+      for (let n = 2; kept.some((folder) => folder.alias === alias); n++) alias = withSuffix(base, n);
+      this.folders = [...kept, { alias, path: full, usedAt: now }];
+    }
     if (!this.persist()) {
       this.folders = before;
       return { ok: false, error: SAVE_FAILED };
     }
-    return { ok: true, folders: this.list() };
+    return { ok: true, alias };
   }
 
-  remove(alias: string): FolderInfo[] {
-    if (!this.folders.some((folder) => folder.alias === alias)) return this.list();
-    const before = this.folders;
-    this.folders = before.filter((folder) => folder.alias !== alias);
-    if (!this.persist()) this.folders = before;
-    return this.list();
+  /** A pasta escolhida por último que ainda existe (o seletor abre nela); undefined se nenhuma tem `usedAt`. */
+  lastUsedPath(): string | undefined {
+    return [...this.folders]
+      .filter((folder) => folder.usedAt !== undefined)
+      .sort((a, b) => b.usedAt! - a.usedAt!)
+      .find((folder) => isDirectory(folder.path))?.path;
   }
 
   /** Padrões extras de máscara, escritos à mão no arquivo. */

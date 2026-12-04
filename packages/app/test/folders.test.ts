@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { FolderStore } from "../src/agents/folders.js";
+import { ALIAS_PATTERN } from "@workforces/protocol";
+import { FolderStore, aliasFromFolderName } from "../src/agents/folders.js";
 
 let dir: string;
 let file: string;
@@ -19,35 +20,68 @@ const makeDir = (name: string): string => {
 };
 
 describe("FolderStore", () => {
-  it("libera, lista e remove; pasta apagada aparece como não existe mais", () => {
-    const path = makeDir("projeto");
-    const store = FolderStore.load(file);
-    expect(store.add("proj", path)).toEqual({ ok: true, folders: [{ alias: "proj", path, exists: true }] });
-    expect(FolderStore.load(file).find("proj")).toEqual({ alias: "proj", path });
-    rmSync(path, { recursive: true });
-    expect(store.list()[0]!.exists).toBe(false);
-    expect(store.remove("proj")).toEqual([]);
-    expect(FolderStore.load(file).list()).toEqual([]);
+  const never = () => false;
+
+  it("o apelido sai do nome da pasta, sempre dentro da regra", () => {
+    const cases: [string, string][] = [
+      ["Meu Projeto", "meu-projeto"],
+      ["Ação_Rápida!", "acao-rapida"],
+      ["###", "pasta"],
+      ["📁 novo", "novo"],
+      ["a".repeat(40), "a".repeat(32)],
+      ["-x-", "x"],
+    ];
+    for (const [name, alias] of cases) {
+      expect(aliasFromFolderName(name)).toBe(alias);
+      expect(ALIAS_PATTERN.test(aliasFromFolderName(name))).toBe(true);
+    }
   });
 
-  it("recusa fora da regra, com a mensagem de hoje", () => {
-    const path = makeDir("a");
+  it("registra a pasta escolhida: nome repetido em outro caminho vira nome-2; a mesma pasta, o mesmo apelido", () => {
     const store = FolderStore.load(file);
-    const error = (alias: string, p: string, platform?: NodeJS.Platform) => {
-      const result = store.add(alias, p, platform);
-      return result.ok ? null : result.error;
-    };
-    expect(error("Maiúsculo", path)).toBe("apelido inválido: use até 32 letras minúsculas, números e hífen, começando por letra ou número");
-    expect(error("a", join(dir, "nao-existe"))).toBe(`não é uma pasta: ${join(dir, "nao-existe")}`);
-    const semi = makeDir("x;y");
-    expect(error("a", semi)).toBe("o caminho não pode ter ; (o Windows Terminal não abre a pasta)");
-    expect(store.add("a", path).ok).toBe(true);
-    expect(error("a", makeDir("b"))).toBe("o apelido a já está em uso");
-    makeDir("A");
-    expect(error("c", join(dir, "A"), "win32")).toBe("essa pasta já está liberada como a");
-    const many = FolderStore.load(join(dir, "muitas.json"));
-    for (let i = 0; i < 50; i++) expect(many.add(`p${i}`, makeDir(`p${i}`)).ok).toBe(true);
-    expect(many.add("extra", makeDir("extra"))).toEqual({ ok: false, error: "no máximo 50 pastas" });
+    const one = makeDir("um/api");
+    const two = makeDir("dois/api");
+    expect(store.register(one, never, 1)).toEqual({ ok: true, alias: "api" });
+    expect(store.register(two, never, 2)).toEqual({ ok: true, alias: "api-2" });
+    expect(store.register(one, never, 3)).toEqual({ ok: true, alias: "api" });
+    expect(FolderStore.load(file).list().map((folder) => folder.alias)).toEqual(["api", "api-2"]);
+    const long = "b".repeat(32);
+    expect(store.register(makeDir(`x/${long}`), never, 4)).toEqual({ ok: true, alias: long });
+    expect(store.register(makeDir(`y/${long}`), never, 5)).toEqual({ ok: true, alias: `${"b".repeat(30)}-2` });
+  });
+
+  it("com 50 pastas, esquece a usada há mais tempo que não tem agente aberto; todas em uso, recusa", () => {
+    const store = FolderStore.load(file);
+    const paths = Array.from({ length: 50 }, (_, i) => makeDir(`p${i + 1}`));
+    paths.forEach((path, i) => expect(store.register(path, never, i + 1).ok).toBe(true));
+    expect(store.register(makeDir("nova"), never, 100)).toMatchObject({ ok: true });
+    expect(store.list().some((folder) => folder.path === paths[0])).toBe(false);
+    expect(store.list()).toHaveLength(50);
+    const busy = (path: string) => path === paths[1];
+    expect(store.register(makeDir("outra"), busy, 101)).toMatchObject({ ok: true });
+    expect(store.list().some((folder) => folder.path === paths[1])).toBe(true);
+    expect(store.list().some((folder) => folder.path === paths[2])).toBe(false);
+    expect(store.register(makeDir("mais"), () => true, 102)).toEqual({ ok: false, error: "já há 50 pastas com agentes abertos; feche um agente antes" });
+    expect(store.list()).toHaveLength(50);
+  });
+
+  it("a última pasta usada é a do último registro; um arquivo antigo, sem usedAt, ainda não tem", () => {
+    const old = makeDir("antiga");
+    writeFileSync(file, JSON.stringify({ version: 1, folders: [{ alias: "antiga", path: old }], secretPatterns: [] }));
+    const store = FolderStore.load(file);
+    expect(store.list().map((folder) => folder.alias)).toEqual(["antiga"]);
+    expect(store.lastUsedPath()).toBeUndefined();
+    const fresh = makeDir("nova");
+    store.register(fresh, never, 10);
+    expect(store.lastUsedPath()).toBe(fresh);
+    store.register(old, never, 20);
+    expect(FolderStore.load(file).lastUsedPath()).toBe(old);
+  });
+
+  it("as regras de hoje para a pasta continuam", () => {
+    const store = FolderStore.load(file);
+    expect(store.register(join(dir, "nao-existe"), never, 1)).toEqual({ ok: false, error: `não é uma pasta: ${join(dir, "nao-existe")}` });
+    expect(store.register(makeDir("x;y"), never, 1)).toEqual({ ok: false, error: "o caminho não pode ter ; (o Windows Terminal não abre a pasta)" });
   });
 
   it("arquivo corrompido vira lista vazia e cópia .bad", () => {
@@ -60,12 +94,12 @@ describe("FolderStore", () => {
     expect(log).toHaveLength(1);
   });
 
-  it("erro de leitura que não é arquivo ausente não deixa o add sobrescrever o arquivo", () => {
+  it("erro de leitura que não é arquivo ausente não deixa o register sobrescrever o arquivo", () => {
     mkdirSync(file);
     const log: string[] = [];
     const store = FolderStore.load(file, (m) => log.push(m));
     expect(log).toHaveLength(1);
-    expect(() => store.add("a", makeDir("a"))).not.toThrow();
+    expect(() => store.register(makeDir("a"), () => false, 1)).not.toThrow();
     expect(statSync(file).isDirectory()).toBe(true);
     expect(existsSync(`${file}.tmp`)).toBe(false);
   });
@@ -100,11 +134,9 @@ describe("FolderStore", () => {
 
   it("falha ao gravar devolve o erro e mantém a lista como estava", () => {
     const store = FolderStore.load(file);
-    expect(store.add("a", makeDir("a")).ok).toBe(true);
+    expect(store.register(makeDir("a"), () => false, 1).ok).toBe(true);
     mkdirSync(`${file}.tmp`);
-    expect(store.add("b", makeDir("b"))).toEqual({ ok: false, error: "não consegui salvar a lista de pastas; tente de novo" });
+    expect(store.register(makeDir("b"), () => false, 2)).toEqual({ ok: false, error: "não consegui salvar a lista de pastas; tente de novo" });
     expect(store.list().map((f) => f.alias)).toEqual(["a"]);
-    expect(store.remove("a")).toHaveLength(1);
-    expect(store.remove("nada")).toHaveLength(1);
   });
 });
