@@ -66,6 +66,19 @@ describe("as bibliotecas dos créditos, coletadas no build", () => {
     expect(collectLibraries([a], [{ from: a, name: "electron" }])).toEqual([{ name: "electron", version: "44.7.2", license: "MIT", text: "electron" }]);
   });
 
+  it("sem arquivo de licença, usa o de um irmão do mesmo escopo e da mesma licença, avisando de onde veio", () => {
+    const a = workspace(
+      "a",
+      { "@xterm/xterm": "6.0.0", "@xterm/headless": "6.0.0" },
+      {
+        "@xterm/xterm": { pkg: { version: "6.0.0", license: "MIT" }, license: ["LICENSE", "texto do xterm"] },
+        "@xterm/headless": { pkg: { version: "6.0.0", license: "MIT" } },
+      },
+    );
+    const headless = collectLibraries([a]).find((library) => library.name === "@xterm/headless")!;
+    expect(headless.text).toBe("(texto da licença de @xterm/xterm)\n\ntexto do xterm");
+  });
+
   it("o arquivo de licença aceita COPYING e LICENCE.txt", () => {
     const a = workspace("a", { x: "1.0.0" }, { x: { pkg: { version: "1.0.0", license: "GPL" }, license: ["COPYING", "gpl"] } });
     expect(collectLibraries([a])[0]!.text).toBe("gpl");
