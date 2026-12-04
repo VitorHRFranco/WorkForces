@@ -1472,6 +1472,18 @@ button.launcher-link:hover {
   color: var(--wf-text);
 }
 
+.creditos h3 {
+  font-size: 20px;
+}
+
+.creditos h4 {
+  font-size: 17px;
+}
+
+.creditos h5 {
+  font-size: 15px;
+}
+
 .creditos a {
   color: var(--wf-azul);
 }
