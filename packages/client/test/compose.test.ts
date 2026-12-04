@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { LEGACY, RAMPS } from "@workforces/protocol";
-import { composeSheet, freeRamp, rampFor, recolor, type Family, type Rgba } from "../src/game/compose";
+import { CATALOG_VERSION, LEGACY, RAMPS, type Appearance } from "@workforces/protocol";
+import { composeFrame, composeSheet, freeRamp, rampFor, recolor, type Family, type Rgba } from "../src/game/compose";
 
 function readPng(url: URL): Rgba {
   const png = PNG.sync.read(readFileSync(fileURLToPath(url)));
@@ -115,5 +115,45 @@ describe("composeSheet", () => {
       const differing = sheet.data.findIndex((value, j) => value !== expected[j]);
       expect(differing, `pessoa ${i + 1}: primeiro byte diferente`).toBe(-1);
     });
+  });
+});
+
+/** A célula (col, row) de 64×64 de uma folha. */
+function cell(sheet: Rgba, col: number, row: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(64 * 64 * 4);
+  for (let y = 0; y < 64; y++) out.set(sheet.data.subarray(((row * 64 + y) * sheet.width + col * 64) * 4, ((row * 64 + y) * sheet.width + col * 64 + 64) * 4), y * 64 * 4);
+  return out;
+}
+
+const feminina: Appearance = {
+  v: CATALOG_VERSION,
+  body: "feminine",
+  skin: "Peach",
+  hair: { style: "medium-02", color: "Raven" },
+  brows: "brows-01",
+  beard: null,
+  top: { style: "shirt-04", color: "Coral" },
+  cardigan: "Charcoal",
+  suspenders: null,
+  legs: { style: "pants-03", color: "Navy" },
+  feet: { style: "shoes", color: "Black" },
+  glasses: { style: "glasses-01", color: "Steel" },
+  bowtie: null,
+};
+const masculino: Appearance = { ...feminina, body: "masculine", beard: "facial-06", cardigan: null, glasses: null, top: { style: "shirt-09", color: "#3a7d44" } };
+
+describe("composeFrame", () => {
+  it("composeFrame é o recorte de composeSheet (o quadro de frente)", () => {
+    for (const look of [feminina, masculino]) {
+      const frame = composeFrame(look, part);
+      expect([frame.image.width, frame.image.height]).toEqual([64, 64]);
+      const expected = cell(composeSheet(look, part), 0, 2);
+      expect(frame.image.data.findIndex((value, j) => value !== expected[j])).toBe(-1);
+    }
+  });
+
+  it("as camadas vêm com o slot", () => {
+    const slots = composeFrame(feminina, part).layers.map((layer) => layer.slot);
+    expect(slots).toEqual(expect.arrayContaining(["head", "hair", "top"]));
   });
 });

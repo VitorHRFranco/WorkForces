@@ -9,8 +9,9 @@ export interface Rgba {
 
 export type Family = keyof typeof RAMPS;
 
-/** Uma camada da aparência: o arquivo da peça (em `sprites/parts/`), a família de cores e a rampa de destino. */
+/** Uma camada da aparência: o slot do `LAYER_ORDER` que a gerou, o arquivo da peça (em `sprites/parts/`), a família de cores e a rampa de destino. */
 export interface Layer {
+  slot: string;
   file: string;
   family: Family;
   to: readonly string[];
@@ -155,44 +156,44 @@ export function layersOf(appearance: Appearance): Layer[] {
   const { body, hair } = appearance;
   const hairRamp = rampFor("hair", hair.color);
   const skinRamp = rampFor("skin", appearance.skin);
-  const clothing = (id: string, color: string): Layer => ({ file: fileOf(id, body), family: "clothing", to: rampFor("clothing", color) });
+  const clothing = (slot: string, id: string, color: string): Layer => ({ slot, file: fileOf(id, body), family: "clothing", to: rampFor("clothing", color) });
   const layers: Layer[] = [];
   for (const slot of LAYER_ORDER) {
     switch (slot) {
       case "hair-behind": {
         const behind = parts[hair.style]!.behind;
-        if (behind) layers.push({ file: behind, family: "hair", to: hairRamp });
+        if (behind) layers.push({ slot, file: behind, family: "hair", to: hairRamp });
         break;
       }
       case "body":
       case "head":
-        layers.push({ file: fileOf(slot, body), family: "skin", to: skinRamp });
+        layers.push({ slot, file: fileOf(slot, body), family: "skin", to: skinRamp });
         break;
       case "feet":
       case "legs":
       case "top":
-        layers.push(clothing(appearance[slot].style, appearance[slot].color));
+        layers.push(clothing(slot, appearance[slot].style, appearance[slot].color));
         break;
       case "suspenders":
       case "cardigan":
       case "bowtie": {
         const color = appearance[slot];
-        if (color !== null) layers.push(clothing(slot, color));
+        if (color !== null) layers.push(clothing(slot, slot, color));
         break;
       }
       case "brows":
       case "beard": {
         const id = appearance[slot];
-        if (id !== null) layers.push({ file: fileOf(id, body), family: "hair", to: hairRamp });
+        if (id !== null) layers.push({ slot, file: fileOf(id, body), family: "hair", to: hairRamp });
         break;
       }
       case "glasses":
         if (appearance.glasses) {
-          layers.push({ file: fileOf(appearance.glasses.style, body), family: "metal", to: rampFor("metal", appearance.glasses.color) });
+          layers.push({ slot, file: fileOf(appearance.glasses.style, body), family: "metal", to: rampFor("metal", appearance.glasses.color) });
         }
         break;
       case "hair":
-        layers.push({ file: fileOf(hair.style, body), family: "hair", to: hairRamp });
+        layers.push({ slot, file: fileOf(hair.style, body), family: "hair", to: hairRamp });
         break;
     }
   }
@@ -227,4 +228,37 @@ export function composeSheet(appearance: Appearance, part: (file: string) => Rgb
     over(data, recolor(image, RAMPS[layer.family].reference, layer.to).data);
   }
   return { width: SHEET_WIDTH, height: SHEET_HEIGHT, data };
+}
+
+/** Lado de um quadro da folha. */
+export const FRAME = 64;
+
+/** Recorta a célula (col, row) de uma folha. */
+function cropCell(sheet: Rgba, col: number, row: number): Rgba {
+  const data = new Uint8ClampedArray(FRAME * FRAME * 4);
+  for (let y = 0; y < FRAME; y++) {
+    const start = ((row * FRAME + y) * sheet.width + col * FRAME) * 4;
+    data.set(sheet.data.subarray(start, start + FRAME * 4), y * FRAME * 4);
+  }
+  return { width: FRAME, height: FRAME, data };
+}
+
+/**
+ * Só um quadro da pessoa (padrão: parada de frente, coluna 0, linha 2), igual à mesma célula de `composeSheet`, e cada camada
+ * recolorida em separado com o seu slot (para as miniaturas do Personalizar acharem a região de cada peça). Cada peça é recortada
+ * antes de recolorir: não recolore a folha inteira.
+ */
+export function composeFrame(appearance: Appearance, part: (file: string) => Rgba, col = 0, row = 2): { image: Rgba; layers: { slot: string; image: Rgba }[] } {
+  const data = new Uint8ClampedArray(FRAME * FRAME * 4);
+  const layers: { slot: string; image: Rgba }[] = [];
+  for (const layer of layersOf(appearance)) {
+    const sheet = part(layer.file);
+    if (sheet.width !== SHEET_WIDTH || sheet.height !== SHEET_HEIGHT) {
+      throw new Error(`a peça ${layer.file} tem ${sheet.width}x${sheet.height}, e não ${SHEET_WIDTH}x${SHEET_HEIGHT}`);
+    }
+    const image = recolor(cropCell(sheet, col, row), RAMPS[layer.family].reference, layer.to);
+    layers.push({ slot: layer.slot, image });
+    over(data, image.data);
+  }
+  return { image: { width: FRAME, height: FRAME, data }, layers };
 }
