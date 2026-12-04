@@ -53,6 +53,8 @@ export interface OfficeSceneDeps {
   onMove(state: MoveState): void;
   /** Mesa em cuja zona o avatar está (null fora de todas). */
   onZone(deskId: string | null): void;
+  /** Clique no mapa, em coordenadas do mapa (a página decide se foi na própria mesa). Não move o avatar. */
+  onDeskClick(point: Point): void;
 }
 
 interface Remote {
@@ -71,6 +73,10 @@ export interface WorkforcesHook {
   position(): Point;
   /** O `appearanceKey` da aparência que a cena mostra para a pessoa com esse nome (você ou outro); null se ela não está na cena. */
   appearanceKeyOf(name: string): string | null;
+  /** O id da sua mesa (null sem mesa). */
+  myDeskId(): string | null;
+  /** O centro da zona da mesa em coordenadas da página (clientX/clientY), com a câmera de agora; null se a mesa não existe. */
+  deskScreenPoint(deskId: string): Point | null;
 }
 type WindowWithHook = Window & { __workforces?: WorkforcesHook };
 
@@ -163,11 +169,16 @@ export class OfficeScene extends Phaser.Scene {
     this.wasd = keyboard.addKeys("W,A,S,D", false) as WasdKeys;
     this.setKeyboardEnabled(this.keyboardWanted);
 
+    // O clique só avisa a página (abrir "Meus agentes" na própria mesa): não anda, e não tira o foco de nenhum campo.
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => this.deps.onDeskClick({ x: pointer.worldX, y: pointer.worldY }));
+
     const unsubscribe = state.subscribe(() => this.sync());
     // Para os testes E2E: só lê o que já vai para todo mundo (a posição, pelo `move`) ou está na tela (a aparência).
     const hook: WorkforcesHook = {
       position: () => ({ x: this.player.x, y: this.player.y }),
       appearanceKeyOf: (name) => this.appearanceKeyOf(name),
+      myDeskId: () => state.me?.deskId ?? null,
+      deskScreenPoint: (deskId) => this.deskScreenPoint(deskId),
     };
     (window as WindowWithHook).__workforces = hook;
     const cleanup = () => {
@@ -181,6 +192,20 @@ export class OfficeScene extends Phaser.Scene {
     this.ready = true;
     this.applyCamera();
     this.sync();
+  }
+
+  private deskScreenPoint(deskId: string): Point | null {
+    const desk = this.deps.map.desks.find((candidate) => candidate.id === deskId);
+    if (!desk) return null;
+    const camera = this.cameras.main;
+    const rect = this.game.canvas.getBoundingClientRect();
+    const scale = rect.width / this.scale.width;
+    const centerX = desk.zone.x + desk.zone.width / 2;
+    const centerY = desk.zone.y + desk.zone.height / 2;
+    return {
+      x: rect.left + (centerX - camera.worldView.x) * camera.zoom * scale,
+      y: rect.top + (centerY - camera.worldView.y) * camera.zoom * scale,
+    };
   }
 
   /** Liga/desliga as teclas do jogo (desligadas enquanto alguém digita num campo ou com um modal aberto). */
