@@ -962,7 +962,7 @@ button.cz-amostra[aria-pressed="true"],
 }
 
 button.cz-amostra:focus-visible,
-.cz-outra:focus-within {
+.cz-outra:has(input:focus-visible) {
   outline: 3px solid #ffe24a;
   outline-offset: 3px;
 }

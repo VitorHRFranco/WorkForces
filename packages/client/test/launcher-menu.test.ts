@@ -1,7 +1,7 @@
 import type { OfficeSummary } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import type { HostStatus } from "@workforces/protocol";
-import { launcherMenu, mineNote } from "../src/pages/launcher/launcher-menu";
+import { launcherMenu, mineNote, stageName } from "../src/pages/launcher/launcher-menu";
 
 const office = (id: string, extra: Partial<OfficeSummary> = {}): OfficeSummary => ({
   id,
@@ -62,5 +62,18 @@ describe("o post-it do escritório deste computador", () => {
 
   it("se a leitura do host falhou, não oferece Criar escritório por engano", () => {
     expect(mineNote(null, true)).toEqual({ kind: "meu", line: "não consegui ler" });
+  });
+});
+
+describe("avisos e nome da tela inicial", () => {
+  it("o post-it de Meu escritório avisa de erro e de endereço mudado", () => {
+    expect(mineNote(host({ state: "on", error: "porta ocupada" }), false)).toEqual({ kind: "meu", line: "⚠ com erro" });
+    expect(mineNote(host({ state: "on", addressChanged: { from: "a", to: "b" } }), false)).toEqual({ kind: "meu", line: "endereço mudou" });
+  });
+
+  it("o nome do palco: o do último usado; se ele foi esquecido, o do Continuar", () => {
+    expect(stageName([office("a", { userName: "ana" }), office("b", { userName: "bia", lastUsed: true })], "b")).toBe("bia");
+    expect(stageName([office("a", { userName: "ana" })], "a")).toBe("ana");
+    expect(stageName([], null)).toBeNull();
   });
 });

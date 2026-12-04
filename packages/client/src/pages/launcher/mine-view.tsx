@@ -55,7 +55,11 @@ export function MineView(props: {
         </div>
       )}
       {host && <AddressChangedNotice status={host} />}
-      <p class="vista-nota">Quem tiver o convite entra pelo endereço acima. Para chamar mais gente, use "Gerar convite" no menu Escritório.</p>
+      <p class="vista-nota">
+        {host?.state === "on"
+          ? 'Quem tiver o convite entra pelo endereço acima. Para chamar mais gente, use "Gerar convite" no menu Escritório.'
+          : "Ligue o escritório para ver o endereço dos convites."}
+      </p>
     </section>
   );
 }

@@ -25,24 +25,26 @@ function toDataUrl(image: Rgba): string {
 export function useThumb(look: Appearance, kind: ThumbKind, value: string | null): string | null {
   const variant = thumbVariant(look, kind, value);
   const key = `${appearanceKey(variant)}|${kind}`;
-  const [url, setUrl] = useState<string | null>(() => cache.get(key) ?? null);
+  // Guarda a chave junto: uma miniatura de outra peça (a opção foi reaproveitada) nunca aparece, nem por um quadro.
+  const [state, setState] = useState<{ key: string; url: string | null }>(() => ({ key, url: cache.get(key) ?? null }));
 
   useEffect(() => {
     const hit = cache.get(key);
     if (hit !== undefined) {
-      setUrl(hit);
+      setState({ key, url: hit });
       return;
     }
     let alive = true;
     const files = [...new Set(layersOf(variant).map((layer) => layer.file))];
     Promise.all(files.map(async (file) => [file, await partLoader.load(file)] as const)).then(
       (entries) => {
+        if (!alive) return; // já trocou de peça ou de cor: não compõe uma miniatura que ninguém vai ver
         const images = new Map(entries);
         const frame = composeFrame(variant, (file) => images.get(file)!);
         const box = regionBox(kind, frame.layers);
         const out = box ? toDataUrl(cropRgba(frame.image, squareCrop(box, minSideOf(kind)))) : null;
         cache.set(key, out);
-        if (alive) setUrl(out);
+        setState({ key, url: out });
       },
       (error: unknown) => console.warn("não consegui montar a miniatura", error),
     );
@@ -51,5 +53,5 @@ export function useThumb(look: Appearance, kind: ThumbKind, value: string | null
     };
   }, [key]);
 
-  return url;
+  return state.key === key ? state.url : (cache.get(key) ?? null);
 }

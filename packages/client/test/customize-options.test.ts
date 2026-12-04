@@ -76,3 +76,11 @@ describe("cores ordenadas por tom", () => {
     expect(sortedSwatches("metal")).toEqual(swatches("metal"));
   });
 });
+
+describe("a ordem das cores fica travada", () => {
+  // A ordem de hoje bate com a função `chave` do personalizar.py (conferido no colorsys do Python em 04/12/2026).
+  it("roupa e cabelo começam como na prancha", () => {
+    expect(sortedSwatches("clothing").slice(0, 10).map((s) => s.name)).toEqual(["Charcoal", "Shadow", "Smoke", "Gray", "Silver", "Pearl", "Ice", "Coffee", "Wine", "Brown"]);
+    expect(sortedSwatches("hair").slice(0, 10).map((s) => s.name)).toEqual(["Black", "Charcoal", "Gray", "Silver", "Ruby", "Brown", "Red", "Pink", "Ash Brown", "Chestnut"]);
+  });
+});
