@@ -38,7 +38,9 @@ export function Modal({
     if (box && !box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     const onTab = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || !box) return;
-      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => element.offsetParent !== null || element === document.activeElement);
+      // checkVisibility pega também visibility:hidden e content-visibility; offsetParent sozinho não.
+      const visible = (element: HTMLElement) => (typeof element.checkVisibility === "function" ? element.checkVisibility({ visibilityProperty: true }) : element.offsetParent !== null);
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => visible(element) || element === document.activeElement);
       if (items.length === 0) return;
       event.preventDefault();
       items[nextFocusIndex(items.length, items.indexOf(document.activeElement as HTMLElement), event.shiftKey)]!.focus();

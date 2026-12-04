@@ -35,7 +35,13 @@ export function cameraFrame(mapWidthPx: number, insetPx: number, zoom: number): 
 /** Largura máxima da coluna do alto (status e avisos): não passa da borda do painel aberto. */
 const TOP_MAX_WIDTH = 560;
 
+/** Abaixo disso os avisos não cabem antes do painel: passam por baixo dele (z-index menor). */
+const TOP_MIN_WIDTH = 160;
+
 export function topWidth(stageWidth: number, panelOpen: boolean): number {
   if (stageWidth <= 0) return TOP_MAX_WIDTH; // antes da primeira medida do palco
-  return Math.min(TOP_MAX_WIDTH, stageWidth - panelInset(stageWidth, panelOpen) - 2 * PANEL_MARGIN);
+  if (!panelOpen) return Math.min(TOP_MAX_WIDTH, stageWidth - 2 * PANEL_MARGIN);
+  // A borda real do painel (mesmo quando panelInset dá 0 para a câmera, o painel ainda começa antes da direita).
+  const panelLeft = stageWidth - (Math.min(PANEL_MAX_WIDTH, stageWidth - 2 * PANEL_MARGIN) + PANEL_MARGIN);
+  return Math.min(TOP_MAX_WIDTH, Math.max(TOP_MIN_WIDTH, panelLeft - 2 * PANEL_MARGIN));
 }

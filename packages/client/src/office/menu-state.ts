@@ -11,6 +11,14 @@ export function menuAfterKey(current: OpenMenu, key: string, typingInField: bool
   return key === "Escape" && !typingInField ? null : current;
 }
 
+/**
+ * O menu depois de um clique num botão da pilha: o botão do próprio menu alterna, o do outro troca, e "Meus agentes" ou
+ * "Personalizar personagem" fecham o menu aberto (senão ele ficava embaixo do modal, e um Esc fecharia os dois).
+ */
+export function menuAfterStackClick(current: OpenMenu, clicked: "own" | "customize" | "agent" | "office"): OpenMenu {
+  return clicked === "own" || clicked === "customize" ? null : toggleMenu(current, clicked);
+}
+
 export type OfficeItem = "convite" | "computadores" | "mesa" | "creditos" | "sair";
 
 /** Os minis do menu Escritório, na ordem: o convite só para quem administra, a mesa só para quem tem mesa; Créditos e Sair para todos. */

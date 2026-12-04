@@ -16,6 +16,11 @@ export function stateText(dot: DotState): string {
   return dot === "working" ? "trabalhando" : dot === "idle" ? "parado" : "reconectando…";
 }
 
+/** O nome acessível da aba: o rótulo e o estado (a bolinha é só visual). */
+export function tabLabel(label: string, dot: DotState): string {
+  return `${label}, ${stateText(dot)}`;
+}
+
 /** Com qual IA o agente roda. Até a #9 todo agente é Claude; a #9 troca aqui. */
 export function aiOf(_agent: unknown): AiId {
   return "claude";

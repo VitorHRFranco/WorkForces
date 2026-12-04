@@ -30,6 +30,8 @@ describe("câmera com o painel do terminal", () => {
   it("os avisos do alto não passam por cima do painel aberto", () => {
     expect(topWidth(1280, false)).toBe(560);
     expect(topWidth(1280, true)).toBe(484); // 1280 − 772 − 24
-    expect(topWidth(500, true)).toBe(476); // o painel cobre tudo: os avisos ficam por baixo dele
+    expect(topWidth(1000, true)).toBe(204); // panelInset dá 0 aqui, mas o painel ainda começa em 228 px: os avisos param antes
+    expect(topWidth(960, true)).toBe(164); // 960 − 772 − 24
+    expect(topWidth(900, true)).toBe(160); // piso: abaixo disso os avisos passam por baixo do painel
   });
 });

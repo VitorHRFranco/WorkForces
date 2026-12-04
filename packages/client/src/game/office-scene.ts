@@ -170,7 +170,10 @@ export class OfficeScene extends Phaser.Scene {
     this.setKeyboardEnabled(this.keyboardWanted);
 
     // O clique só avisa a página (abrir "Meus agentes" na própria mesa): não anda, e não tira o foco de nenhum campo.
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => this.deps.onDeskClick({ x: pointer.worldX, y: pointer.worldY }));
+    // Só o botão principal: o direito e o do meio não abrem nada.
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
+      if (pointer.button === 0) this.deps.onDeskClick({ x: pointer.worldX, y: pointer.worldY });
+    });
 
     const unsubscribe = state.subscribe(() => this.sync());
     // Para os testes E2E: só lê o que já vai para todo mundo (a posição, pelo `move`) ou está na tela (a aparência).

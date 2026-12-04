@@ -31,7 +31,7 @@ export function StackButton({
   hint?: string | null;
   disabled?: boolean;
   class?: string;
-  onClick?: () => void;
+  onClick?: (event: MouseEvent) => void;
   children?: ComponentChildren;
 }) {
   const classes = [mini ? "wf-mini-btn" : "wf-stack-btn", open ? "is-chosen" : "", extra ?? ""].filter(Boolean).join(" ");
