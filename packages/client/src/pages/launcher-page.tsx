@@ -188,7 +188,7 @@ export function LauncherPage() {
         )}
       </div>
       <div class="launcher-corpo">
-        <Stage appearance={appearance ?? fallback} name={stageName(offices ?? [], menu.continueId)} onCustomize={() => setCustomizing(true)} />
+        <Stage appearance={appearance ?? fallback} name={stageName(offices ?? [], menu.continueId)} />
         <div class="launcher-lado">
           {view === "inicio" && offices !== null && mine !== null && (
             <HomeMenu
