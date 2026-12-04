@@ -1,6 +1,7 @@
 import type { FolderInfo } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
+import { PostIt } from "../theme/postit";
 import { AiIcon } from "./ai-icons";
 import { FoldersModal } from "./folders-modal";
 import { spawnErrorText } from "./spawn-text";
@@ -92,15 +93,15 @@ export function AgentMenu({ onModalChange }: { onModalChange: (open: boolean) =>
       {open && (
         <div class="agent-menu-list">
           <div class="ai-row">
-            <button type="button" class="ai-button active" aria-label="Claude" title="Claude">
+            <PostIt paper="claude" size="pequeno" class="ai-button" label="Claude">
               <AiIcon ai="claude" />
-            </button>
-            <button type="button" class="ai-button" aria-label="Codex" title="em breve" disabled>
-              <AiIcon ai="codex" disabled />
-            </button>
-            <button type="button" class="ai-button" aria-label="Gemini" title="em breve" disabled>
-              <AiIcon ai="gemini" disabled />
-            </button>
+            </PostIt>
+            <PostIt paper="codex" size="pequeno" class="ai-button" label="Codex" hint="em breve" disabled>
+              <AiIcon ai="codex" />
+            </PostIt>
+            <PostIt paper="gemini" size="pequeno" class="ai-button" label="Gemini" hint="em breve" disabled>
+              <AiIcon ai="gemini" />
+            </PostIt>
           </div>
           <ul>
             {folders.length === 0 && <li class="agent-menu-hint">Escolha uma pasta para abrir o Claude: libere uma em Pastas…</li>}
