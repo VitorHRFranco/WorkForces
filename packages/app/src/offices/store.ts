@@ -6,6 +6,7 @@ import { writeFileAtomic } from "../atomic-write.js";
 import { PIN_PATTERN } from "@workforces/protocol";
 import { parseOfficeAddress } from "../links.js";
 import { MAX_ANCHOR_LENGTH } from "../net/pinned.js";
+import { tr } from "../i18n.js";
 
 /** Onde as sessões ficam cifradas (no Electron, o `safeStorage`; no Windows, o DPAPI). */
 export interface SecretBox {
@@ -30,11 +31,11 @@ export interface StoredOffice {
 }
 
 /** Avisos da tela inicial quando o perfil não pôde ser lido. */
-const PROFILE_LOCKED = "não consegui ler os escritórios salvos; feche outros programas que usem a pasta do WorkForces e abra de novo";
+const PROFILE_LOCKED = (): string => tr("app.store.locked");
 const profileReset = (copied: string | null): string =>
   copied === null
-    ? "não consegui ler os escritórios salvos; entre de novo pelo convite ou por \"Já tenho conta\""
-    : `não consegui ler os escritórios salvos; guardei uma cópia em ${copied}`;
+    ? tr("app.store.unreadable")
+    : tr("app.store.unreadableCopied", { file: copied });
 
 /** O `offices.json`: a `session` vai cifrada pelo `SecretBox`. */
 const OfficesFile = z.object({
@@ -78,7 +79,7 @@ export class OfficeStore {
       // vazio que a próxima gravação use para sobrescrever o arquivo de verdade: a lista vale só na memória até fechar.
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return new OfficeStore(file, box, [], null);
       OfficeStore.keepBadCopy(file, `não consegui ler o offices.json (${err instanceof Error ? err.message : String(err)})`, log, "a lista fica só na memória até fechar o app");
-      return new OfficeStore(file, box, [], null, PROFILE_LOCKED, true);
+      return new OfficeStore(file, box, [], null, PROFILE_LOCKED(), true);
     }
     try {
       const data = OfficesFile.parse(JSON.parse(raw));

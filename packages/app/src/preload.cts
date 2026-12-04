@@ -1,6 +1,6 @@
 import electron = require("electron");
 const { contextBridge, ipcRenderer } = electron;
-import type { AppBridge, AppRoute, HostStatus, LocalAgentEvent, SocketEvent } from "@workforces/protocol";
+import type { AppBridge, AppRoute, HostStatus, LocalAgentEvent, SocketEvent, Lang } from "@workforces/protocol";
 
 // Preload com sandbox: só "electron" pode ser importado; os canais repetem os literais do main.ts.
 const subscribe = <T extends unknown[]>(channel: string, listener: (...args: T) => void) => {
@@ -44,6 +44,11 @@ const bridge: AppBridge = {
   appearance: {
     get: () => ipcRenderer.invoke("app:appearanceGet"),
     set: (appearance) => ipcRenderer.invoke("app:appearanceSet", appearance),
+  },
+  language: {
+    get: () => ipcRenderer.invoke("app:languageGet"),
+    set: (lang) => ipcRenderer.invoke("app:languageSet", lang),
+    onChanged: (listener) => subscribe<[Lang]>("app:languageChanged", listener),
   },
   agents: {
     spawn: (alias) => ipcRenderer.invoke("agents:spawn", alias),

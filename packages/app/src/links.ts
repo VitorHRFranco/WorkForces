@@ -1,10 +1,11 @@
 import { INVITE_CODE_PATTERN, PIN_PATTERN } from "@workforces/protocol";
+import { tr } from "./i18n.js";
 
-const NOT_AN_INVITE = "isso não parece um convite do WorkForces; cole o link que você recebeu";
-const INVITE_WITHOUT_HTTPS = "o convite aponta para um endereço sem https; peça um link com https a quem administra o escritório";
-const BAD_CODE = "o convite está incompleto; copie o link inteiro de novo";
-const BAD_ADDRESS = "endereço inválido; use algo como https://escritorio.exemplo";
-const ADDRESS_WITHOUT_HTTPS = "esse endereço usa http sem criptografia; use https";
+const NOT_AN_INVITE = (): string => tr("app.links.notAnInvite");
+const INVITE_WITHOUT_HTTPS = (): string => tr("app.links.inviteWithoutHttps");
+const BAD_CODE = (): string => tr("app.links.badCode");
+const BAD_ADDRESS = (): string => tr("app.links.badAddress");
+const ADDRESS_WITHOUT_HTTPS = (): string => tr("app.links.addressWithoutHttps");
 
 /** Um convite lido: o escritório, o código e o pino do certificado (null: convite sem pino). */
 export type Invite = { server: string; code: string; pin: string | null };
@@ -40,34 +41,34 @@ export function parseInviteLink(text: string): Invite | { error: string } {
     try {
       url = new URL(input);
     } catch {
-      return { error: NOT_AN_INVITE };
+      return { error: NOT_AN_INVITE() };
     }
-    if (url.hostname.toLowerCase() !== "invite") return { error: NOT_AN_INVITE };
+    if (url.hostname.toLowerCase() !== "invite") return { error: NOT_AN_INVITE() };
     server = url.searchParams.get("server");
     code = url.searchParams.get("code");
     pin = url.searchParams.get("pin");
-    if (server === null) return { error: NOT_AN_INVITE };
+    if (server === null) return { error: NOT_AN_INVITE() };
   } else if (/^https?:\/\//i.test(input)) {
     let url: URL;
     try {
       url = new URL(input);
     } catch {
-      return { error: NOT_AN_INVITE };
+      return { error: NOT_AN_INVITE() };
     }
     const match = /^\/invite\/([^/]+)$/.exec(url.pathname);
-    if (!match) return { error: NOT_AN_INVITE };
+    if (!match) return { error: NOT_AN_INVITE() };
     server = url.origin;
     code = match[1]!;
     // Usuário e senha na URL do convite: a origem sozinha não os carrega, então confere aqui.
-    if (url.username !== "" || url.password !== "") return { error: NOT_AN_INVITE };
+    if (url.username !== "" || url.password !== "") return { error: NOT_AN_INVITE() };
   } else {
-    return { error: NOT_AN_INVITE };
+    return { error: NOT_AN_INVITE() };
   }
 
   const origin = originOf(server);
-  if ("problem" in origin) return { error: origin.problem === "insecure" ? INVITE_WITHOUT_HTTPS : NOT_AN_INVITE };
-  if (code === null || !INVITE_CODE_PATTERN.test(code)) return { error: BAD_CODE };
-  if (pin !== null && !PIN_PATTERN.test(pin)) return { error: BAD_CODE };
+  if ("problem" in origin) return { error: origin.problem === "insecure" ? INVITE_WITHOUT_HTTPS() : NOT_AN_INVITE() };
+  if (code === null || !INVITE_CODE_PATTERN.test(code)) return { error: BAD_CODE() };
+  if (pin !== null && !PIN_PATTERN.test(pin)) return { error: BAD_CODE() };
   return { server: origin.origin, code, pin };
 }
 
@@ -77,7 +78,7 @@ export function parseOfficeAddress(text: string): { url: string } | { error: str
   // O esquema é decidido pelo texto: `localhost:4600` não pode virar o esquema `localhost:`.
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`;
   const origin = originOf(withScheme);
-  if ("problem" in origin) return { error: origin.problem === "insecure" ? ADDRESS_WITHOUT_HTTPS : BAD_ADDRESS };
+  if ("problem" in origin) return { error: origin.problem === "insecure" ? ADDRESS_WITHOUT_HTTPS() : BAD_ADDRESS() };
   return { url: origin.origin };
 }
 

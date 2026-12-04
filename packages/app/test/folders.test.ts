@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ALIAS_PATTERN } from "@workforces/protocol";
 import { FolderStore, aliasFromFolderName } from "../src/agents/folders.js";
+import { setAppLanguage } from "../src/i18n.js";
+
+// Estes testes conferem as mensagens em português (o app segue o idioma escolhido; o padrão é o inglês).
+setAppLanguage("pt-BR");
 
 let dir: string;
 let file: string;

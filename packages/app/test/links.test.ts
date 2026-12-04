@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { findInviteArg, parseInviteLink, parseOfficeAddress } from "../src/links.js";
+import { setAppLanguage } from "../src/i18n.js";
+
+// Estes testes conferem as mensagens em português (o app segue o idioma escolhido; o padrão é o inglês).
+setAppLanguage("pt-BR");
 
 describe("parseInviteLink", () => {
   it("aceita o link do app e o link https do convite", () => {

@@ -7,6 +7,10 @@ import { Host } from "../src/host/host.js";
 import type { ServerLaunch, ServerStart } from "../src/host/server-process.js";
 import { HostSettingsStore } from "../src/host/settings.js";
 import type { MapResult, PortMapper } from "../src/host/wan.js";
+import { setAppLanguage } from "../src/i18n.js";
+
+// Estes testes conferem as mensagens em português (o app segue o idioma escolhido; o padrão é o inglês).
+setAppLanguage("pt-BR");
 
 const PIN = "P".repeat(43);
 const READY: ServerStart = { ok: true, pin: PIN, anchor: "PEM", adminInvite: "convite-admin" };

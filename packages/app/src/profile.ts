@@ -1,23 +1,42 @@
 import { readFileSync } from "node:fs";
-import { parseAppearance, type Appearance } from "@workforces/protocol";
+import { isLang, parseAppearance, type Appearance, type Lang } from "@workforces/protocol";
 import { writeFileAtomic } from "./atomic-write.js";
 
-/** O perfil local do app: uma aparência só, que vale para todos os escritórios. */
+/** O perfil local do app: uma aparência só, que vale para todos os escritórios, e o idioma escolhido (#39). */
 export class ProfileStore {
   constructor(private readonly file: string) {}
 
-  /** A aparência guardada; arquivo ausente, quebrado ou inválido dá null. */
-  appearance(): Appearance | null {
+  /** O arquivo como objeto; ausente ou quebrado dá vazio. */
+  private read(): Record<string, unknown> {
     try {
       const data: unknown = JSON.parse(readFileSync(this.file, "utf8"));
-      if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
-      return parseAppearance((data as { appearance?: unknown }).appearance);
+      return typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
     } catch {
-      return null;
+      return {};
     }
   }
 
+  /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
+  private write(field: "appearance" | "language", value: unknown): void {
+    writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
+  }
+
+  /** A aparência guardada; arquivo ausente, quebrado ou inválido dá null. */
+  appearance(): Appearance | null {
+    return parseAppearance(this.read().appearance);
+  }
+
   setAppearance(appearance: Appearance): void {
-    writeFileAtomic(this.file, JSON.stringify({ appearance }));
+    this.write("appearance", appearance);
+  }
+
+  /** O idioma escolhido; sem escolha (ou um valor que não é idioma), null: o app segue o Windows. */
+  language(): Lang | null {
+    const value = this.read().language;
+    return isLang(value) ? value : null;
+  }
+
+  setLanguage(lang: Lang): void {
+    this.write("language", lang);
   }
 }
