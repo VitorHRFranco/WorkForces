@@ -1,11 +1,12 @@
 :root {
   color-scheme: dark;
-  --bg: #15171c;
-  --panel: #1d2027;
-  --line: #2c313b;
-  --text: #e6e8ec;
-  --muted: #9aa3b2;
-  --accent: #5b9cff;
+  /* As variáveis antigas apontam para as do visual novo: as páginas ainda não refeitas (login, convite, host) herdam o fundo e o texto. */
+  --bg: var(--wf-bg);
+  --panel: var(--wf-panel);
+  --line: var(--wf-line);
+  --text: var(--wf-text);
+  --muted: var(--wf-text-2);
+  --accent: var(--wf-azul);
   --ok: #4cc38a;
   --warn: #f2b84b;
   --error: #ff6b6b;
@@ -793,30 +794,6 @@ code {
   font-size: 13px;
 }
 
-.launcher {
-  display: grid;
-  gap: 14px;
-}
-
-.offices {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 10px;
-}
-
-.offices li {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.offices li > div {
-  flex: 1;
-  display: grid;
-}
-
 /* Personalizar */
 .customize {
   display: flex;
@@ -867,4 +844,454 @@ code {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
+
+/* A tela inicial (spec 9): logo no alto, o palco à esquerda e o menu de post-its (ou uma tela interna) à direita. */
+.launcher {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  padding: 36px 64px 28px;
+  background: var(--wf-bg);
+  color: var(--wf-text);
+}
+
+.launcher-head h1 {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 600;
+}
+
+.launcher-head .wf-logo {
+  gap: 14px;
+}
+
+.launcher-avisos {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.launcher-aviso,
+.launcher-avisos .notice {
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgb(35 39 42 / 94%);
+  color: #f4b41b;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+}
+
+.launcher-corpo {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 520px);
+  justify-content: space-between;
+  align-items: center;
+  gap: 48px;
+  padding: 24px 0;
+}
+
+/* O palco: o piso do jogo em escala inteira, a personagem respirando e o nome embaixo. */
+.palco {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.palco-piso {
+  position: relative;
+  width: 380px;
+  height: 256px;
+  background: url("/brand/piso.png") bottom center / 380px 128px no-repeat;
+  image-rendering: pixelated;
+}
+
+.palco-personagem {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  animation: wf-respira 2.4s ease-in-out infinite;
+}
+
+.palco-personagem::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 132px;
+  height: 14px;
+  margin-left: -66px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: -1;
+}
+
+.character-preview.palco {
+  display: block;
+  width: 256px;
+  height: 256px;
+}
+
+@keyframes wf-respira {
+  50% {
+    transform: translate(-50%, -2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palco-personagem {
+    animation: none;
+  }
+}
+
+.palco-nome {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  font-size: 22px;
+}
+
+/* O menu de post-its. */
+.menu-inicial {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.menu-grade {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.wf-postit.menu-note {
+  min-height: 148px;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1), filter 0.18s ease;
+}
+
+.wf-postit.menu-note:hover:not(:disabled) {
+  transform: rotate(var(--tilt, 0deg)) translateY(-3px);
+}
+
+.menu-note .wf-postit-face {
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 12px calc(14px + var(--dob) / 3);
+  text-align: center;
+}
+
+.menu-note-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.menu-note-title {
+  font-size: 21px;
+  line-height: 1.15;
+}
+
+.menu-note-line {
+  font-family: var(--wf-font-mao);
+  font-size: 16px;
+  opacity: 0.8;
+}
+
+.wf-postit.menu-wide {
+  min-height: 112px;
+  width: 100%;
+}
+
+.menu-wide .wf-postit-face {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 20px;
+  width: 100%;
+  padding: 16px 28px calc(14px + var(--dob) / 3);
+  text-align: left;
+}
+
+.menu-wide .menu-note-text {
+  align-items: flex-start;
+}
+
+.menu-wide .menu-note-title {
+  font-size: 32px;
+}
+
+.menu-wide .menu-note-line {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-form,
+.launcher-form {
+  display: grid;
+  gap: 10px;
+}
+
+.launcher-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--wf-text-2);
+  font-size: 14px;
+}
+
+.launcher-form button,
+.office-change button {
+  justify-self: start;
+  border-radius: 3px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  background: var(--wf-escuro-2);
+  color: var(--wf-text);
+}
+
+.launcher-form button.wf-primary,
+.office-change button.wf-primary {
+  background: var(--wf-amarelo);
+  color: var(--wf-ink);
+}
+
+/* As telas internas. */
+.launcher-vista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: wf-vista-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes wf-vista-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+.vista-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.vista-head h2 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.wf-postit.vista-voltar {
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.vista-vazio,
+.vista-nota {
+  margin: 0;
+  color: var(--wf-text-2);
+  font-size: 14px;
+}
+
+.office-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.office-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 12px 14px 12px 18px;
+  border-radius: 12px;
+  background: var(--wf-panel-2);
+}
+
+.office-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.office-info strong {
+  font-family: var(--wf-font-mao);
+  font-size: 21px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office-info > span {
+  color: var(--wf-text-2);
+  font-size: 13px;
+}
+
+.office-reach {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--wf-text-3);
+}
+
+.office-reach.up {
+  background: #4cc38a;
+}
+
+.office-reach.down {
+  background: #ff6b6b;
+}
+
+.wf-postit.office-enter,
+.wf-postit.vista-acao {
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.office-more {
+  position: relative;
+}
+
+.office-more-dots {
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.office-more-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  display: grid;
+  gap: 4px;
+  min-width: 170px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--wf-panel);
+  border: 1px solid var(--wf-line);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+
+.office-more-list button {
+  text-align: left;
+  border-radius: 3px;
+  background: var(--wf-escuro-2);
+  color: var(--wf-text);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+}
+
+.office-change {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.office-change label {
+  flex: 1 1 220px;
+  display: grid;
+  gap: 4px;
+  color: var(--wf-text-2);
+  font-size: 13px;
+}
+
+.vista-acoes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.wf-postit.vista-acoes > *,
+.vista-acoes .wf-postit {
+  width: 100%;
+  min-height: 44px;
+}
+
+.mine-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--wf-panel-2);
+}
+
+.mine-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.mine-icon {
+  --paper: var(--wf-verde);
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--wf-verde);
+  color: var(--wf-ink);
+}
+
+.mine-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* O rodapé: links discretos e a versão. */
+.launcher-rodape {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+button.launcher-link {
+  padding: 0;
+  background: none;
+  color: var(--wf-text-2);
+  font-family: var(--wf-font-mao);
+  font-size: 17px;
+}
+
+button.launcher-link:hover {
+  color: var(--wf-text);
+}
+
+.launcher-versao {
+  margin-left: auto;
+  color: var(--wf-text-3);
+  font-family: var(--wf-font-mao);
+  font-size: 15px;
+}
+
+@media (max-width: 960px) {
+  .launcher {
+    padding: 24px 28px;
+  }
+
+  .launcher-corpo {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
 }
