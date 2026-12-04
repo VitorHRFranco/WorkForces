@@ -43,8 +43,6 @@ export function OfficePage() {
   const [modal, setModal] = useState<"computers" | "invite" | "customize" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
-  /** O modal das pastas, que fica dentro do "Chamar agente". */
-  const [agentModal, setAgentModal] = useState(false);
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
   const [ownFocused, setOwnFocused] = useState(false);
@@ -253,7 +251,7 @@ export function OfficePage() {
   return (
     <div class="office">
       <main class="stage" ref={stageRef}>
-        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !agentModal && !endedRef.current} panelOpen={panelOpen} />
+        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !endedRef.current} panelOpen={panelOpen} />
         <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
           <OfficeStatus name={me.name} online={state.players.size} />
           <UpdateNotice />
@@ -273,7 +271,7 @@ export function OfficePage() {
           ownOpen={ownOpen}
           onToggleOwn={() => setOwnOpen(!ownOpen)}
           onCustomize={() => setModal("customize")}
-          agentMenu={<AgentMenu open={menu === "agent"} onToggle={() => setMenu(toggleMenu(menu, "agent"))} onClose={() => setMenu(null)} onModalChange={setAgentModal} />}
+          agentMenu={<AgentMenu open={menu === "agent"} onToggle={() => setMenu(toggleMenu(menu, "agent"))} onClose={() => setMenu(null)} />}
           officeMenu={
             <OfficeMenu
               open={menu === "office"}

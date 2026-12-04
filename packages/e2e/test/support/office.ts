@@ -221,6 +221,8 @@ export class Office {
   private readonly sockets: WebSocket[] = [];
   /** A pasta de dados do app aberto por `login`, por nome da conta: é onde fica o registro dos agentes dela. */
   private readonly appData = new Map<string, string>();
+  /** O app e a pasta de dados de cada página aberta por `login` (para trocar o seletor de pastas e ler o agents.json). */
+  private readonly launched = new Map<Page, { app: ElectronApplication; dataDir: string }>();
   private admin: Account | null = null;
   /** `localhost:<porta>`, como o app mostra o escritório. */
   readonly host: string;
@@ -262,7 +264,8 @@ export class Office {
 
   /** Abre o app e entra por "Já tenho conta" (endereço do escritório e depois login), e espera o mapa carregar. */
   async login(account: Account, size?: Size): Promise<Page> {
-    const { page, dataDir } = await this.launchApp({ size });
+    const { app, page, dataDir } = await this.launchApp({ size });
+    this.launched.set(page, { app, dataDir });
     const haveAccount = page.getByRole("button", { name: "Já tenho conta" });
     // A tela inicial na janela é a página do app já carregada: o gravador fica nela até o fim do teste.
     await haveAccount.waitFor();
@@ -283,6 +286,20 @@ export class Office {
     await page.waitForFunction(() => "__workforces" in window);
     this.appData.set(account.name, dataDir);
     return page;
+  }
+
+  /** O app (processo principal) da página aberta por `login`. */
+  appFor(page: Page): ElectronApplication {
+    const found = this.launched.get(page);
+    if (!found) throw new Error("essa página não foi aberta pelo login");
+    return found.app;
+  }
+
+  /** A pasta de dados do app da página aberta por `login`. */
+  dataDirFor(page: Page): string {
+    const found = this.launched.get(page);
+    if (!found) throw new Error("essa página não foi aberta pelo login");
+    return found.dataDir;
   }
 
   /** O que a página recebeu do escritório pelo socket do app (cada mensagem como texto), desde o login. */

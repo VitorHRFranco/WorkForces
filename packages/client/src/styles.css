@@ -266,37 +266,6 @@ code {
   transform: translate(-50%, 0);
 }
 
-/* Até a #34: as pastas liberadas, num painel escuro acima dos minis do Chamar agente. */
-.agent-folders {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 12px);
-  min-width: 220px;
-  padding: 8px;
-  background: var(--wf-panel);
-  border: 1px solid var(--wf-line);
-  border-radius: 10px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
-}
-
-.agent-folders ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-
-.agent-folders li button {
-  width: 100%;
-  text-align: left;
-  background: var(--wf-escuro-2);
-  color: var(--wf-text);
-  font-family: var(--wf-font-titulo);
-  font-weight: 600;
-  border-radius: 3px;
-}
-
 /* O aviso curto do Chamar agente: rótulo escuro no alto do palco, que some sozinho. */
 .wf-aviso {
   position: fixed;
@@ -326,12 +295,6 @@ code {
     opacity: 0;
     transform: translate(-50%, 8px);
   }
-}
-
-.agent-menu-hint {
-  color: var(--wf-text-3);
-  font-size: 14px;
-  padding: 2px 4px;
 }
 
 .notice {
