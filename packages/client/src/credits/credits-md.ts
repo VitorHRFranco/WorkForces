@@ -115,16 +115,20 @@ export function parseCredits(md: string): Block[] {
   const lines = md.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
   let i = 0;
+  // Todas as decisões olham a linha sem a indentação (a mesma que o parágrafo usa): uma linha que nenhum bloco aceita e que o
+  // parágrafo recusasse deixaria o laço parado na mesma linha para sempre, travando o app ao abrir.
+  const at = (index: number): string => lines[index]!.trimStart();
+  const startsBlock = (text: string): boolean => /^(#{1,3}\s|[-*]\s|\||```)/.test(text);
   while (i < lines.length) {
-    const line = lines[i]!;
-    if (line.trim() === "") {
+    const line = at(i);
+    if (line === "") {
       i++;
       continue;
     }
     if (line.startsWith("```")) {
       const body: string[] = [];
       i++;
-      while (i < lines.length && !lines[i]!.startsWith("```")) body.push(lines[i++]!);
+      while (i < lines.length && !at(i).startsWith("```")) body.push(lines[i++]!);
       i++;
       blocks.push({ kind: "paragraph", content: [{ kind: "code", text: body.join("\n") }] });
       continue;
@@ -135,9 +139,9 @@ export function parseCredits(md: string): Block[] {
       i++;
       continue;
     }
-    if (line.trimStart().startsWith("|")) {
+    if (line.startsWith("|")) {
       const rows: Inline[][][] = [];
-      while (i < lines.length && lines[i]!.trimStart().startsWith("|")) {
+      while (i < lines.length && at(i).startsWith("|")) {
         if (!SEPARATOR.test(lines[i]!)) rows.push(cells(lines[i]!).map(parseInline));
         i++;
       }
@@ -146,12 +150,13 @@ export function parseCredits(md: string): Block[] {
     }
     if (/^[-*]\s+/.test(line)) {
       const items: Inline[][] = [];
-      while (i < lines.length && /^[-*]\s+/.test(lines[i]!)) items.push(parseInline(lines[i++]!.replace(/^[-*]\s+/, "")));
+      while (i < lines.length && /^[-*]\s+/.test(at(i))) items.push(parseInline(at(i++).replace(/^[-*]\s+/, "")));
       blocks.push({ kind: "list", items });
       continue;
     }
-    const text: string[] = [];
-    while (i < lines.length && lines[i]!.trim() !== "" && !/^(#{1,3}\s|[-*]\s|\||```)/.test(lines[i]!.trimStart())) text.push(lines[i++]!.trim());
+    // O parágrafo sempre leva a linha de agora: o laço avança mesmo que algo escape das regras acima.
+    const text: string[] = [lines[i++]!.trim()];
+    while (i < lines.length && at(i) !== "" && !startsBlock(at(i))) text.push(lines[i++]!.trim());
     blocks.push({ kind: "paragraph", content: parseInline(text.join(" ")) });
   }
   return blocks;

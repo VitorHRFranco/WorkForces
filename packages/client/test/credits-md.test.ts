@@ -43,4 +43,10 @@ describe("o leitor do CREDITS.md", () => {
     expect(headings).toContain("Fontes (SIL Open Font License 1.1)");
     expect(headings).toContain("Logos das IAs");
   });
+
+  it("linha indentada (sub-item, título, cerca de código) nunca trava o leitor", () => {
+    expect(parseCredits("  - item")).toEqual([{ kind: "list", items: [[{ kind: "text", text: "item" }]] }]);
+    expect(parseCredits("  # titulo")).toEqual([{ kind: "heading", level: 1, content: [{ kind: "text", text: "titulo" }] }]);
+    expect(parseCredits(["  ```", "  x", "  ```"].join("\n"))).toEqual([{ kind: "paragraph", content: [{ kind: "code", text: "  x" }] }]);
+  });
 });
