@@ -1,10 +1,12 @@
 /*
  * O post-it do visual novo (#29, spec 7.3): papel colorido, faixa de cola, sombra de papel e o cantinho dobrado.
- * O reset de botão fica num :where() (especificidade zero): uma regra genérica de botão com mais peso pintaria os
- * símbolos com o branco do texto. A cor do símbolo vem de .wf-postit.wf-postit, com duas classes, para vencer o resto.
+ * A cor do símbolo vem de .wf-postit.wf-postit, com duas classes, para vencer regras de botão de uma classe e um elemento
+ * (como `.agent-menu button`), que pintariam os símbolos com o branco do texto.
  */
 
-:where(.wf-postit) {
+.wf-postit {
+  /* O reset de botão mora na própria classe: a regra antiga `button { background; padding }` de styles.css tem peso de
+     elemento e venceria um :where(). Nenhum seletor de botão genérico aqui (o teste theme-css confere). */
   font: inherit;
   margin: 0;
   padding: 0;
@@ -12,9 +14,7 @@
   border-radius: 0;
   background: none;
   cursor: pointer;
-}
-
-.wf-postit {
+  opacity: 1;
   --dob: 11px;
   position: relative;
   isolation: isolate;
@@ -93,7 +93,9 @@
   box-shadow: inset 0 0 0 4px var(--wf-escolhido);
 }
 
-.wf-postit:disabled {
+.wf-postit.wf-postit:disabled {
+  /* `button:disabled { opacity }` de styles.css apagaria a cor; o desabilitado do post-it só reduz saturação e brilho. */
+  opacity: 1;
   cursor: not-allowed;
   filter: saturate(0.45) brightness(0.8) drop-shadow(0 1px 0 rgba(0, 0, 0, 0.28)) drop-shadow(4px 7px 5px rgba(0, 0, 0, 0.45));
 }

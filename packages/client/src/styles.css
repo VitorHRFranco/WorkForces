@@ -132,7 +132,7 @@ code {
   border-radius: 8px;
 }
 
-.agent-menu-list button {
+.agent-menu-list li button {
   width: 100%;
   text-align: left;
 }
@@ -412,19 +412,14 @@ code {
 
 .ai-row {
   display: flex;
-  gap: 6px;
-  padding-bottom: 6px;
+  gap: 10px;
+  padding: 2px 2px 10px;
 }
 
-.ai-button {
-  display: grid;
-  place-items: center;
-  padding: 4px;
-  width: auto;
-}
-
-.ai-button.active {
-  border-color: var(--accent);
+/* Os minis das IAs são post-its (theme/postit.css): aqui só o tamanho. */
+.ai-row .ai-button {
+  width: 50px;
+  height: 50px;
 }
 
 .agent-menu-list ul {
