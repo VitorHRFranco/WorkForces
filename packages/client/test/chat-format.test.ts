@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatDraft, formatChatTime } from "../src/office/chat-format";
+import { chatDraft, countUnread, formatChatTime, unreadLabel } from "../src/office/chat-format";
 
 describe("chatDraft", () => {
   it("manda o texto limpo, que o servidor aceita", () => {
@@ -24,5 +24,20 @@ describe("chatDraft", () => {
 describe("formatChatTime", () => {
   it("mostra hora e minuto", () => {
     expect(formatChatTime(Date.UTC(2026, 9, 19, 13, 5))).toMatch(/^\d{2}:\d{2}$/);
+  });
+});
+
+describe("mensagens não lidas", () => {
+  it("conta as que chegaram depois da última vista; sem nenhuma vista, conta todas", () => {
+    expect(countUnread([{ id: 1 }, { id: 2 }, { id: 3 }], 1)).toBe(2);
+    expect(countUnread([], null)).toBe(0);
+    expect(countUnread([{ id: 1 }], null)).toBe(1);
+    expect(countUnread([{ id: 1 }, { id: 2 }], 2)).toBe(0); // com o chat aberto, o visto acompanha a última
+  });
+
+  it("o selo para em 99+", () => {
+    expect(unreadLabel(5)).toBe("5");
+    expect(unreadLabel(99)).toBe("99");
+    expect(unreadLabel(120)).toBe("99+");
   });
 });

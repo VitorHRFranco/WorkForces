@@ -1,14 +1,37 @@
 import type { ChatEntry } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { isTypingTarget } from "../game/typing";
-import { chatDraft, formatChatTime } from "./chat-format";
+import { Icon } from "../theme/icon";
+import { PostIt } from "../theme/postit";
+import { chatDraft, countUnread, formatChatTime, unreadLabel } from "./chat-format";
 
-/** Chat do escritório (spec 8): Enter foca o campo, Esc devolve o foco ao jogo; texto puro, sem links. */
-export function ChatBox({ messages, onSend }: { messages: ChatEntry[]; onSend: (text: string) => boolean }) {
+const lastId = (messages: readonly ChatEntry[]): number | null => messages.at(-1)?.id ?? null;
+
+/**
+ * Chat do escritório (spec 8): fechado, é um post-it verde no canto inferior esquerdo, com o selo das não lidas; aberto, um painel
+ * por cima. Enter (fora de um campo, sem modal) abre e foca o campo; Esc no campo fecha e devolve as setas ao jogo. Texto puro, sem links.
+ * `onOpen` avisa a página, que fecha o menu da pilha (o Enter não passa pelo clique fora).
+ */
+export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; onSend: (text: string) => boolean; onOpen?: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLOListElement>(null);
+  const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [warning, setWarning] = useState<string | null>(null);
+  // Quem entra não vê selo pelo que aconteceu antes: o histórico que já veio conta como visto.
+  const [seenId, setSeenId] = useState<number | null>(() => lastId(messages));
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+
+  const show = () => {
+    setOpen(true);
+    onOpenRef.current?.();
+  };
+
+  const hide = () => {
+    input.current?.blur();
+    setOpen(false);
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -16,17 +39,28 @@ export function ChatBox({ messages, onSend }: { messages: ChatEntry[]; onSend: (
       if (document.activeElement instanceof HTMLButtonElement) return; // Enter num botão focado aciona o botão
       if (document.querySelector(".modal")) return;
       event.preventDefault();
-      input.current?.focus();
+      show();
+      input.current?.focus(); // já aberto: só foca; fechado, o efeito abaixo foca depois de abrir
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Ao abrir, o foco vai para o campo, e só então a pessoa digita.
+  useEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
+
+  // Aberto, o visto acompanha a última mensagem; fechado, fica parado e as novas viram selo.
+  useEffect(() => {
+    if (open) setSeenId(lastId(messages));
+  }, [open, messages]);
+
   // O OfficeState troca o array a cada mensagem; o tamanho para em 200.
   useEffect(() => {
     const element = log.current;
     if (element) element.scrollTop = element.scrollHeight;
-  }, [messages]);
+  }, [messages, open]);
 
   const submit = (event: Event) => {
     event.preventDefault();
@@ -40,36 +74,58 @@ export function ChatBox({ messages, onSend }: { messages: ChatEntry[]; onSend: (
     }
   };
 
+  const unread = open ? 0 : countUnread(messages, seenId);
+
   return (
-    <section class="chat" aria-label="Chat">
-      <ol class="chat-log" ref={log}>
-        {messages.map((message) => (
-          <li key={message.id}>
-            <time>{formatChatTime(message.at)}</time>
-            <strong>{message.name}</strong> {message.text}
-          </li>
-        ))}
-      </ol>
-      <form onSubmit={submit}>
-        <input
-          ref={input}
-          value={draft}
-          maxLength={1000}
-          placeholder="Enter para conversar · Esc volta ao mapa"
-          aria-label="Mensagem"
-          onInput={(event) => setDraft(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            // As teclas são do campo: o jogo (que escuta a janela) não as vê, nem para travar o espaço antes de o foco chegar a ele.
-            event.stopPropagation();
-            if (event.key === "Escape") event.currentTarget.blur();
-          }}
-        />
-      </form>
-      {warning && (
-        <p class="error" role="alert">
-          {warning}
-        </p>
+    <>
+      {open && (
+        <section class="chat" aria-label="Chat">
+          <header class="chat-head">
+            <h2 class="wf-titulo">Chat do escritório</h2>
+            <PostIt paper="escuro-2" size="pequeno" class="chat-close" label="Fechar o chat" onClick={hide}>
+              <Icon name="fechar" size={16} />
+            </PostIt>
+          </header>
+          <ol class="chat-log" ref={log}>
+            {messages.map((message) => (
+              <li key={message.id}>
+                <time>{formatChatTime(message.at)}</time>
+                <strong>{message.name}</strong> {message.text}
+              </li>
+            ))}
+          </ol>
+          <form onSubmit={submit}>
+            <input
+              ref={input}
+              value={draft}
+              maxLength={1000}
+              placeholder="Escreva e aperte Enter · Esc fecha"
+              aria-label="Mensagem"
+              onInput={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                // As teclas são do campo: o jogo (que escuta a janela) não as vê, nem para travar o espaço antes de o foco chegar a ele.
+                event.stopPropagation();
+                if (event.key === "Escape") hide();
+              }}
+            />
+          </form>
+          {warning && (
+            <p class="error" role="alert">
+              {warning}
+            </p>
+          )}
+        </section>
       )}
-    </section>
+      <div class="chat-corner">
+        <PostIt paper="verde" size="grande" class={open ? "chat-button is-chosen" : "chat-button"} label="Chat" aria-expanded={open} onClick={() => (open ? hide() : show())}>
+          <Icon name="chat" size={30} />
+        </PostIt>
+        {unread > 0 && (
+          <span class="wf-selo" role="status" aria-label={`${unread} ${unread === 1 ? "mensagem nova" : "mensagens novas"}`}>
+            {unreadLabel(unread)}
+          </span>
+        )}
+      </div>
+    </>
   );
 }

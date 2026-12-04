@@ -298,7 +298,7 @@ export function OfficePage() {
             onClose={() => setDismissed(zone)}
           />
         )}
-        <ChatBox messages={state.chat} onSend={(text) => connection.current?.chat(text) ?? false} />
+        <ChatBox messages={state.chat} onSend={(text) => connection.current?.chat(text) ?? false} onOpen={() => setMenu(null)} />
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
       {modal === "invite" && <InviteModal onClose={closeModal} />}
