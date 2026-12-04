@@ -76,3 +76,13 @@
   font-family: var(--wf-font-mao);
   font-weight: 400;
 }
+
+.wf-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wf-logo img {
+  image-rendering: pixelated;
+}
