@@ -8,7 +8,8 @@ import { CreditsModal } from "../credits/credits-modal";
 import { Logo } from "../theme/logo";
 import { useHostStatus } from "./host-page";
 import { HomeMenu } from "./launcher/home-menu";
-import { launcherMenu, mineNote, type Reach } from "./launcher/launcher-menu";
+import { launcherMenu, mineNote, stageName, type Reach } from "./launcher/launcher-menu";
+import { randomAppearance } from "../customize/options";
 import { MineView } from "./launcher/mine-view";
 import { OfficesView } from "./launcher/offices-view";
 import { Stage } from "./launcher/stage";
@@ -33,6 +34,8 @@ export function LauncherPage() {
   const [newAddress, setNewAddress] = useState("");
   const [view, setView] = useState<View>("inicio");
   const [appearance, setAppearance] = useState<Appearance | null>(null);
+  // Sem aparência salva, uma aleatória só, a mesma no palco e no Personalizar (antes cada um sorteava a sua).
+  const [fallback] = useState(() => randomAppearance());
   /** A leitura do status do host falhou (o menu não oferece "Criar escritório" por engano). */
   const [hostFailed, setHostFailed] = useState(false);
   const [host, setHost] = useHostStatus(
@@ -142,7 +145,6 @@ export function LauncherPage() {
 
   const menu = launcherMenu(offices ?? [], { hasHost: host?.created === true });
   const continueOffice = offices?.find((office) => office.id === menu.continueId) ?? null;
-  const lastUsed = offices?.find((office) => office.lastUsed) ?? null;
   // O menu só aparece com a lista e o status do host lidos: antes, quem volta veria o menu da primeira vez por um instante.
   const mine = mineNote(host, hostFailed);
 
@@ -152,7 +154,8 @@ export function LauncherPage() {
         Link do convite
         <input value={invite} onInput={(e) => setInvite(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
       </label>
-      <button type="submit" class="wf-primary" disabled={busy}>
+      {/* "Entrar com o convite" como nome: na tela Escritórios há também os "Entrar em <endereço>". */}
+      <button type="submit" class="wf-primary" aria-label="Entrar com o convite" disabled={busy}>
         Entrar
       </button>
     </form>
@@ -185,7 +188,7 @@ export function LauncherPage() {
         )}
       </div>
       <div class="launcher-corpo">
-        <Stage appearance={appearance} name={lastUsed?.userName ?? null} onCustomize={() => setCustomizing(true)} />
+        <Stage appearance={appearance ?? fallback} name={stageName(offices ?? [], menu.continueId)} onCustomize={() => setCustomizing(true)} />
         <div class="launcher-lado">
           {view === "inicio" && offices !== null && mine !== null && (
             <HomeMenu
@@ -249,6 +252,7 @@ export function LauncherPage() {
       {customizing && (
         <CustomizeModal
           putOffice={null}
+          fallback={fallback}
           onClose={() => {
             setCustomizing(false);
             void loadAppearance();

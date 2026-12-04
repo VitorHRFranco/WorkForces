@@ -40,5 +40,15 @@ const HOST_LINE: Record<HostStatus["state"], string> = { on: "● ligado", off: 
  */
 export function mineNote(host: HostStatus | null, failed: boolean): MineNote | null {
   if (host === null) return failed ? { kind: "meu", line: "não consegui ler" } : null;
-  return host.created ? { kind: "meu", line: HOST_LINE[host.state] } : { kind: "criar" };
+  if (!host.created) return { kind: "criar" };
+  // O que pede atenção vem antes do estado: quem não abre "Meu escritório" ficaria sem saber.
+  if (host.error) return { kind: "meu", line: "⚠ com erro" };
+  if (host.addressChanged) return { kind: "meu", line: "endereço mudou" };
+  return { kind: "meu", line: HOST_LINE[host.state] };
+}
+
+/** O nome embaixo da personagem: o do último escritório usado; se ele foi esquecido, o do escritório do "Continuar". */
+export function stageName(offices: readonly OfficeSummary[], continueId: string | null): string | null {
+  const office = offices.find((entry) => entry.lastUsed) ?? offices.find((entry) => entry.id === continueId);
+  return office?.userName ?? null;
 }

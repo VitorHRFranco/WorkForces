@@ -47,7 +47,7 @@ export function PieceGrid(props: {
     <div class="cz-pecas">
       {props.options.map((option) => (
         <PieceOption
-          key={option ?? "nenhum"}
+          key={`${props.kind}:${option ?? "nenhum"}`}
           look={props.look}
           kind={props.kind}
           value={option}
