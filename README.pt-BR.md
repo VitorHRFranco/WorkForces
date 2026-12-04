@@ -26,20 +26,20 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 
 ## Começar
 
-- **Entrar num escritório:** quem hospeda manda um link de convite `workforces://invite?…`. Clique nele (o app abre) ou cole em "Entrar com convite", na tela inicial, e crie a sua conta.
-- **Criar o seu:** na tela inicial, "Criar escritório". O app hospeda no seu computador, na rede local ou na internet, e explica cada opção na própria tela. O escritório fica no ar enquanto o app estiver aberto, mesmo com a janela fechada (na bandeja). Para chamar os colegas, use "Gerar convite", no menu "Escritório".
+- **Entrar num escritório:** quem hospeda manda um link de convite `workforces://invite?…`. Clique nele (o app abre), ou clique em "Entrar com convite", na tela inicial, e cole o link; depois, crie a sua conta.
+- **Criar o seu:** na tela inicial, "Criar escritório". O app roda o escritório no seu computador e pode abri-lo para a rede local ou para a internet, explicando cada opção na própria tela. O escritório fica no ar enquanto o app estiver aberto, mesmo com a janela fechada (na bandeja). Para chamar os colegas, use "Gerar convite", no menu "Escritório".
 
 ## No escritório
 
-- Ande com as setas ou WASD. Chegue perto de uma mesa para ver o terminal dos agentes de quem senta ali.
-- **"Chamar agente" → Claude** abre o seletor de pastas do Windows; o agente abre na pasta escolhida, e o robô aparece na sua mesa. O nome da pasta vira o nome do agente que o escritório vê.
+- Ande com as setas ou WASD. Chegue perto de uma mesa para ver o terminal dos agentes daquela pessoa.
+- **"Chamar agente" → Claude** abre o seletor de pastas do Windows; o agente abre numa janela do Windows Terminal, na pasta escolhida, e o robô aparece na sua mesa com o nome da pasta (ex.: `Meu Projeto` → `meu-projeto`). É esse nome que o escritório vê.
 - **"Meus agentes"** mostra os seus agentes e deixa digitar neles; quem visita a sua mesa só olha.
 - **"Escritório" → "Mesa: aberta"** alterna para "fechada" e esconde o terminal dos seus agentes de quem passa.
 - Fechar o app não fecha os agentes. Outras IAs (Codex, Gemini) aparecem como "em breve".
 
 ## Servidor para um time
 
-Para um escritório sempre ligado, sem depender do computador de ninguém, há um exemplo com Docker e Caddy em [`deploy/`](deploy/). Com um nome no DNS apontando para a máquina, rode na pasta `deploy/`:
+Para um escritório sempre ligado, sem depender do computador de ninguém, há um exemplo com Docker e Caddy em [`deploy/`](deploy/). Com o repositório clonado no servidor, um nome no DNS apontando para ele e as portas 80 e 443 abertas, rode na pasta `deploy/`:
 
 ```bash
 WF_DOMAIN=escritorio.exemplo.com docker compose up -d --build
@@ -57,9 +57,9 @@ pnpm test
 pnpm app      # abre o app a partir do build
 ```
 
-- `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava o GIF deste README (melhor num computador com placa de vídeo).
+- `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava o GIF deste README (precisa de Python com Pillow; melhor num computador com placa de vídeo).
 - A arte vem do [LPC Revised](https://github.com/ElizaWy/LPC) e é gerada por `tools/art/build_art.py`.
-- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, faça o commit, `git tag vX.Y.Z` e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub.
+- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
 
 ## Licença
 
