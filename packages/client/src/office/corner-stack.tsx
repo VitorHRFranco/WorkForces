@@ -1,0 +1,93 @@
+import type { ComponentChildren } from "preact";
+import { Icon } from "../theme/icon";
+import type { IconName } from "../theme/icons";
+import { PostIt } from "../theme/postit";
+import type { Paper } from "../theme/postit-class";
+
+/**
+ * Um botão da pilha do canto (spec 8): post-it grande (ou mini) com o símbolo, e o nome num balão ao passar o mouse ou focar.
+ * O balão é só visual (`aria-hidden`); o nome acessível é o `label`. `hint` fica para a dica nativa que diz algo a mais
+ * (a Mesa, o "em breve"). `open` marca o botão de um menu aberto: borda branca e `aria-expanded`, sem `aria-pressed`.
+ */
+export function StackButton({
+  paper,
+  icon,
+  label,
+  mini = false,
+  open,
+  pressed,
+  hint = null,
+  disabled,
+  class: extra,
+  onClick,
+  children,
+}: {
+  paper: Paper;
+  icon?: IconName;
+  label: string;
+  mini?: boolean;
+  open?: boolean;
+  pressed?: boolean;
+  hint?: string | null;
+  disabled?: boolean;
+  class?: string;
+  onClick?: () => void;
+  children?: ComponentChildren;
+}) {
+  const classes = [mini ? "wf-mini-btn" : "wf-stack-btn", open ? "is-chosen" : "", extra ?? ""].filter(Boolean).join(" ");
+  return (
+    <PostIt
+      paper={paper}
+      size={mini ? "pequeno" : "grande"}
+      class={classes}
+      label={label}
+      hint={hint}
+      chosen={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      {...(open === undefined ? {} : { "aria-expanded": open })}
+    >
+      {children ?? (icon && <Icon name={icon} size={mini ? 24 : 30} />)}
+      <span class="wf-balao" aria-hidden="true">
+        {label}
+      </span>
+    </PostIt>
+  );
+}
+
+/** Uma linha da pilha: os minis abertos à esquerda e o botão grande à direita. */
+export function StackRow({ children }: { children: ComponentChildren }) {
+  return <div class="corner-row">{children}</div>;
+}
+
+/** Os minis de um menu aberto, numa fileira à esquerda do botão. */
+export function Minis({ label, children }: { label: string; children: ComponentChildren }) {
+  return (
+    <div class="corner-minis" role="group" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+/** A pilha de post-its do canto inferior direito do escritório (spec 8), de cima para baixo. */
+export function CornerStack(props: {
+  right: number;
+  ownOpen: boolean;
+  onToggleOwn: () => void;
+  onCustomize: () => void;
+  agentMenu: ComponentChildren;
+  officeMenu: ComponentChildren;
+}) {
+  return (
+    <div class="corner-stack" style={{ right: `${props.right}px` }}>
+      <StackRow>
+        <StackButton paper="laranja" icon="terminal" label="Meus agentes" pressed={props.ownOpen} onClick={props.onToggleOwn} />
+      </StackRow>
+      {props.agentMenu}
+      <StackRow>
+        <StackButton paper="rosa" icon="camisa" label="Personalizar personagem" onClick={props.onCustomize} />
+      </StackRow>
+      {props.officeMenu}
+    </div>
+  );
+}

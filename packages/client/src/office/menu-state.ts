@@ -1,0 +1,24 @@
+/** Qual menu da pilha do escritório está aberto (spec 8): só um por vez. */
+export type OpenMenu = "agent" | "office" | null;
+
+/** Clicar no botão do menu aberto fecha; clicar no outro troca. */
+export function toggleMenu(current: OpenMenu, clicked: "agent" | "office"): OpenMenu {
+  return current === clicked ? null : clicked;
+}
+
+/** Esc fecha o menu, menos com o foco num campo: ali a tecla é do campo (o Esc do chat fecha o chat, não o menu). */
+export function menuAfterKey(current: OpenMenu, key: string, typingInField: boolean): OpenMenu {
+  return key === "Escape" && !typingInField ? null : current;
+}
+
+export type OfficeItem = "convite" | "computadores" | "mesa" | "creditos" | "sair";
+
+/** Os minis do menu Escritório, na ordem: o convite só para quem administra, a mesa só para quem tem mesa. */
+export function officeItems({ isAdmin, desk }: { isAdmin: boolean; desk: { closed: boolean } | null }): OfficeItem[] {
+  const items: OfficeItem[] = [];
+  if (isAdmin) items.push("convite");
+  items.push("computadores");
+  if (desk) items.push("mesa");
+  items.push("sair");
+  return items;
+}
