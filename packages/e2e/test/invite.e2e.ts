@@ -23,7 +23,7 @@ test("o convite abre o app na criação da conta, entra no escritório e continu
   await first.page.getByRole("textbox", { name: "Repita a senha" }).fill(PASSWORD);
   await first.page.getByRole("button", { name: "Criar conta e entrar" }).click();
   await first.page.waitForFunction(() => "__workforces" in window);
-  await expect(first.page.locator(".topbar .who")).toHaveText("caio");
+  await expect(first.page.locator(".office-status .who")).toHaveText("caio");
 
   // O perfil guarda a sessão cifrada pelo safeStorage, nunca o valor que o servidor deu (43 caracteres em base64url).
   const profile = JSON.parse(readFileSync(join(first.dataDir, "offices.json"), "utf8")) as { offices: { session: unknown }[] };
@@ -46,5 +46,5 @@ test("o convite abre o app na criação da conta, entra no escritório e continu
 
   const again = await office.launchApp({ dataDir: first.dataDir });
   await again.page.waitForFunction(() => "__workforces" in window);
-  await expect(again.page.locator(".topbar .who")).toHaveText("caio");
+  await expect(again.page.locator(".office-status .who")).toHaveText("caio");
 });

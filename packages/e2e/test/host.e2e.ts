@@ -64,7 +64,7 @@ async function createAccount(page: Page, name: string): Promise<void> {
   await page.getByRole("textbox", { name: /^Senha/ }).fill(PASSWORD);
   await page.getByRole("textbox", { name: "Repita a senha" }).fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta e entrar" }).click();
-  await expect(page.locator(".topbar .who")).toHaveText(name, { timeout: PAGE_MS });
+  await expect(page.locator(".office-status .who")).toHaveText(name, { timeout: PAGE_MS });
   await page.waitForFunction(() => "__workforces" in window, undefined, { timeout: PAGE_MS });
 }
 
@@ -140,7 +140,7 @@ test("o anfitrião cria o escritório neste computador, o convidado entra pelo p
   await guest.page.getByRole("button", { name: "Salvar" }).click();
   await guest.page.getByRole("button", { name: `Entrar em 127.0.0.1:${port}` }).click();
   // Direto no escritório, ainda como bruno: sem login de novo e sem convite novo.
-  await expect(guest.page.locator(".topbar .who")).toHaveText("bruno", { timeout: PAGE_MS });
+  await expect(guest.page.locator(".office-status .who")).toHaveText("bruno", { timeout: PAGE_MS });
   // A mesma entrada, com o endereço novo e o mesmo pino.
   const moved = JSON.parse(readFileSync(join(guest.dataDir, "offices.json"), "utf8")) as { offices: { url: string; pin: string | null }[] };
   expect(moved.offices.map((office) => [office.url, office.pin])).toEqual([[`https://127.0.0.1:${port}`, saved.pin]]);

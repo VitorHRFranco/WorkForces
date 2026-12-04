@@ -93,17 +93,50 @@ code {
   height: 100vh;
 }
 
-.topbar {
+/* O alto à esquerda do escritório (spec 8): o status e, embaixo, os avisos. */
+.office-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(560px, calc(100% - 24px));
+  pointer-events: none;
 }
 
-.topbar .spacer {
-  flex: 1;
+.office-top > * {
+  pointer-events: auto;
+}
+
+.office-status {
+  margin: 0;
+  padding: 7px 16px 8px;
+  border-radius: 10px;
+  background: rgb(35 39 42 / 92%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  color: var(--wf-text-2);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.office-status .who {
+  color: var(--wf-text);
+}
+
+/* Provisório até a pilha de post-its (Task 2): os botões antigos no canto inferior direito. */
+.corner-stack {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
 }
 
 .agent-menu {
@@ -152,15 +185,18 @@ code {
   color: #ffffff;
 }
 
-.who {
-  color: var(--muted);
-}
-
 .notice {
   margin: 0;
   padding: 8px 16px;
   background: #2a2412;
   color: var(--warn);
+}
+
+.office-top .notice {
+  border-radius: 10px;
+  background: rgb(35 39 42 / 92%);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
 }
 
 .dot {
@@ -374,11 +410,6 @@ code {
 .desk-panel-message {
   padding: 24px;
   color: var(--muted);
-}
-
-.online {
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .chat {
