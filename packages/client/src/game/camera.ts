@@ -11,6 +11,11 @@ export function panelInset(canvasWidth: number, open: boolean): number {
   return canvasWidth - inset >= MIN_VISIBLE ? inset : 0;
 }
 
+/** Distância da pilha de botões do canto até a direita do palco: encosta na borda esquerda do painel aberto, ou fica no canto. */
+export function cornerRight(stageWidth: number, panelOpen: boolean): number {
+  return panelInset(stageWidth, panelOpen) + PANEL_MARGIN;
+}
+
 /**
  * Enquadramento com o painel aberto: o avatar fica no meio da parte visível do mapa (deslocamento negativo
  * no `followOffset` do Phaser) e o limite da câmera cresce à direita, para isso valer também perto da borda.
