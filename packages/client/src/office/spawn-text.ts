@@ -3,8 +3,8 @@ import type { SpawnError } from "@workforces/protocol";
 const TEXT: Record<SpawnError, string> = {
   "no-office": "entre no escritório antes de chamar um agente",
   "office-down": "não consegui falar com o escritório; confira a internet ou a VPN",
-  "unknown-alias": "essa pasta não está mais liberada; escolha de novo em Pastas",
-  "folder-missing": "a pasta não existe mais neste computador; remova e libere de novo em Pastas",
+  "unknown-alias": "não achei essa pasta; escolha de novo",
+  "folder-missing": "a pasta não existe mais neste computador; escolha outra",
   "rate-limited": "espere alguns segundos entre um pedido e outro",
   "too-many-agents": "já há 5 agentes abertos neste computador; feche um antes",
   "no-terminal": "instale o Windows Terminal (no Windows 10: winget install Microsoft.WindowsTerminal)",

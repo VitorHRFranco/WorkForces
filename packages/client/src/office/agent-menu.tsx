@@ -1,9 +1,7 @@
-import type { FolderInfo } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { AiIcon } from "./ai-icons";
 import { Minis, StackButton, StackRow } from "./corner-stack";
-import { FoldersModal } from "./folders-modal";
 import { spawnErrorText } from "./spawn-text";
 
 interface SpawnStatus {
@@ -14,14 +12,11 @@ interface SpawnStatus {
 const STATUS_MS = 8_000;
 
 /**
- * "Chamar agente" na pilha do canto (spec 8): o post-it amarelo abre os minis das IAs e, até a #34, a lista das pastas liberadas.
- * Qual menu está aberto vem da página (só um por vez). `onModalChange` avisa a página quando o modal das pastas abre e fecha,
- * para as teclas não irem ao jogo enquanto ele está aberto.
+ * "Chamar agente" na pilha do canto (spec 8 e 12): o post-it amarelo abre os minis das IAs. Claude abre na hora o seletor de pastas
+ * do Windows, no processo principal; a página nunca vê o caminho, só o resultado e o apelido. Qual menu está aberto vem da página.
  */
-export function AgentMenu({ open, onToggle, onClose, onModalChange }: { open: boolean; onToggle: () => void; onClose: () => void; onModalChange: (open: boolean) => void }) {
-  const [folders, setFolders] = useState<FolderInfo[]>([]);
+export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle: () => void; onClose: () => void }) {
   const [status, setStatus] = useState<SpawnStatus | null>(null);
-  const [foldersModal, setFoldersModal] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -31,69 +26,31 @@ export function AgentMenu({ open, onToggle, onClose, onModalChange }: { open: bo
     [],
   );
 
-  // Também avisa ao desmontar com o modal aberto: o teclado volta ao jogo.
-  useEffect(() => {
-    if (!foldersModal) return;
-    onModalChange(true);
-    return () => onModalChange(false);
-  }, [foldersModal]);
-
-  useEffect(() => {
-    if (open) bridge.folders.list().then(setFolders, () => setFolders([]));
-  }, [open]);
-
-  const show = (next: SpawnStatus) => {
+  const show = (next: SpawnStatus | null) => {
     if (timer.current) clearTimeout(timer.current);
     setStatus(next);
-    if (next.state !== "pending") timer.current = setTimeout(() => setStatus(null), STATUS_MS);
+    if (next && next.state !== "pending") timer.current = setTimeout(() => setStatus(null), STATUS_MS);
   };
 
-  const spawn = async (alias: string) => {
+  const callClaude = async () => {
     onClose();
-    show({ state: "pending", text: `abrindo ${alias}…` });
+    show({ state: "pending", text: "Claude: escolha a pasta na janela do Windows…" });
     try {
-      const outcome = await bridge.agents.spawn(alias);
-      if (outcome.ok) show({ state: "ok", text: `${alias} aberto: a janela fica minimizada na barra de tarefas` });
+      const outcome = await bridge.agents.pickAndSpawn("claude");
+      if (outcome.status === "opened") show({ state: "ok", text: `${outcome.alias} aberto: a janela fica minimizada na barra de tarefas` });
+      else if (outcome.status === "cancelled") show(null);
+      else if (outcome.status === "folder-error") show({ state: "error", text: outcome.message });
       else show({ state: "error", text: spawnErrorText(outcome.error) });
     } catch {
       show({ state: "error", text: spawnErrorText("spawn-failed") });
     }
   };
 
-  const openFolders = () => {
-    onClose();
-    setFoldersModal(true);
-  };
-
-  // Como os outros modais da página: o campo com foco sai antes, senão a página continua achando que alguém digita.
-  const closeFolders = () => {
-    (document.activeElement as HTMLElement | null)?.blur();
-    setFoldersModal(false);
-  };
-
   return (
     <StackRow>
       {open && (
         <Minis label="Chamar agente">
-          <div class="agent-folders">
-            <ul>
-              {folders.length === 0 && <li class="agent-menu-hint">Escolha uma pasta para abrir o Claude: libere uma em Pastas…</li>}
-              {folders.map((folder) => (
-                <li key={folder.alias}>
-                  <button type="button" disabled={!folder.exists} onClick={() => spawn(folder.alias)}>
-                    {folder.alias}
-                    {!folder.exists && " (não existe mais)"}
-                  </button>
-                </li>
-              ))}
-              <li>
-                <button type="button" onClick={openFolders}>
-                  Pastas…
-                </button>
-              </li>
-            </ul>
-          </div>
-          <StackButton mini paper="claude" label="Claude" class="wf-d0">
+          <StackButton mini paper="claude" label="Claude" class="wf-d0" onClick={() => void callClaude()}>
             <AiIcon ai="claude" />
           </StackButton>
           <StackButton mini paper="codex" label="Codex" hint="em breve" disabled class="wf-d1">
@@ -110,7 +67,6 @@ export function AgentMenu({ open, onToggle, onClose, onModalChange }: { open: bo
           {status.text}
         </p>
       )}
-      {foldersModal && <FoldersModal onClose={closeFolders} />}
     </StackRow>
   );
 }
