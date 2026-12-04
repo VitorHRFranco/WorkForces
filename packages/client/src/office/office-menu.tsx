@@ -21,9 +21,13 @@ export function OfficeMenu(props: {
   onToggleDesk: () => void;
   onCredits: () => void;
   onLeave: () => void;
+  /** A escolha veio do teclado (Enter ou Espaço num mini): o foco volta ao "Escritório" quando o modal fechar. */
+  onKeyboardChoice?: () => void;
 }) {
   const { desk } = props;
-  const choose = (action: () => void) => () => {
+  // O mini some junto com o menu: quem abriu um modal pelo teclado precisa saber para onde o foco volta.
+  const choose = (action: () => void) => (event: MouseEvent) => {
+    if (event.detail === 0) props.onKeyboardChoice?.();
     props.onClose();
     action();
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiOf, dotState, stateText } from "../src/office/panel-state";
+import { aiOf, dotState, stateText, tabLabel } from "../src/office/panel-state";
 
 describe("a bolinha de estado dos agentes", () => {
   it("trabalhando, parado ou reconectando, nos dois formatos (escritório e canal local)", () => {
@@ -17,5 +17,10 @@ describe("a bolinha de estado dos agentes", () => {
 
   it("todo agente é Claude até a #9", () => {
     expect(aiOf({})).toBe("claude");
+  });
+
+  it("o nome da aba diz o estado (o leitor de tela não lê a bolinha)", () => {
+    expect(tabLabel("loja", "working")).toBe("loja, trabalhando");
+    expect(tabLabel("site", "offline")).toBe("site, reconectando…");
   });
 });

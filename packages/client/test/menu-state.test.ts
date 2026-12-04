@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { menuAfterKey, officeItems, toggleMenu } from "../src/office/menu-state";
+import { menuAfterKey, menuAfterStackClick, officeItems, toggleMenu } from "../src/office/menu-state";
 
 describe("os menus da pilha do escritório", () => {
   it("clicar no mesmo menu fecha; no outro, troca", () => {
@@ -17,5 +17,13 @@ describe("os menus da pilha do escritório", () => {
   it("o menu Escritório só mostra o que a pessoa pode usar, sem buraco", () => {
     expect(officeItems({ isAdmin: true, desk: { closed: false } })).toEqual(["convite", "computadores", "mesa", "creditos", "sair"]);
     expect(officeItems({ isAdmin: false, desk: null })).toEqual(["computadores", "creditos", "sair"]);
+  });
+
+  it("abrir o Personalizar ou Meus agentes fecha o menu aberto (um Esc não fecha duas coisas)", () => {
+    expect(menuAfterStackClick("office", "customize")).toBe(null);
+    expect(menuAfterStackClick("agent", "own")).toBe(null);
+    expect(menuAfterStackClick("office", "office")).toBe(null);
+    expect(menuAfterStackClick("office", "agent")).toBe("agent");
+    expect(menuAfterStackClick(null, "office")).toBe("office");
   });
 });

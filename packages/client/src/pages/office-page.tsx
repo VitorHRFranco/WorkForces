@@ -18,7 +18,7 @@ import { CornerStack } from "../office/corner-stack";
 import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { InviteModal } from "../office/invite-modal";
-import { menuAfterKey, toggleMenu, type OpenMenu } from "../office/menu-state";
+import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
@@ -198,7 +198,8 @@ export function OfficePage() {
     const onPointer = (event: PointerEvent) => {
       if (!(event.target instanceof Element && event.target.closest(".corner-stack"))) setMenu(null);
     };
-    const onKey = (event: KeyboardEvent) => setMenu((current) => menuAfterKey(current, event.key, isTypingTarget(document.activeElement as HTMLElement | null)));
+    // Olha o alvo do evento, não o foco de depois: o Esc do chat tira o foco do campo antes de o evento chegar aqui.
+    const onKey = (event: KeyboardEvent) => setMenu((current) => menuAfterKey(current, event.key, isTypingTarget(event.target as HTMLElement | null)));
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
     return () => {
@@ -218,9 +219,15 @@ export function OfficePage() {
     setStageWidth(element.clientWidth);
   }, []);
 
+  /** Um modal aberto pelo teclado a partir do menu Escritório: ao fechar, o foco volta ao "Escritório" (o mini sumiu com o menu). */
+  const returnToOffice = useRef(false);
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
     setModal(null);
+    if (returnToOffice.current) {
+      returnToOffice.current = false;
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.corner-stack [aria-label="Escritório"]')?.focus());
+    }
   };
 
   if (loadError !== null) {
@@ -270,8 +277,14 @@ export function OfficePage() {
         <CornerStack
           right={cornerRight(stageWidth, panelOpen)}
           ownOpen={ownOpen}
-          onToggleOwn={() => setOwnOpen(!ownOpen)}
-          onCustomize={() => setModal("customize")}
+          onToggleOwn={() => {
+            setMenu(menuAfterStackClick(menu, "own"));
+            setOwnOpen(!ownOpen);
+          }}
+          onCustomize={() => {
+            setMenu(menuAfterStackClick(menu, "customize"));
+            setModal("customize");
+          }}
           agentMenu={<AgentMenu open={menu === "agent"} onToggle={() => setMenu(toggleMenu(menu, "agent"))} onClose={() => setMenu(null)} />}
           officeMenu={
             <OfficeMenu
@@ -285,6 +298,9 @@ export function OfficePage() {
               onCredits={() => setModal("credits")}
               onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
               onLeave={() => navigate("/")}
+              onKeyboardChoice={() => {
+                returnToOffice.current = true;
+              }}
             />
           }
         />

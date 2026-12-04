@@ -77,7 +77,8 @@ export function TerminalPanel({
     resize.observe(element);
     let disposed = false;
     // Trocar a família faz o xterm medir de novo; com a fonte já em cache, a troca é imediata.
-    void document.fonts?.load('14px "JetBrains Mono"').then(
+    // O negrito também: senão as células em negrito aparecem um instante na fonte do sistema.
+    void Promise.all([document.fonts?.load('14px "JetBrains Mono"'), document.fonts?.load('bold 14px "JetBrains Mono"')]).then(
       () => {
         if (disposed) return;
         term.options.fontFamily = TERMINAL_FONT;

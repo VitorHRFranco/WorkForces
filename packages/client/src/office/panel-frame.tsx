@@ -3,7 +3,7 @@ import { Icon } from "../theme/icon";
 import type { IconName } from "../theme/icons";
 import { PostIt } from "../theme/postit";
 import { AiIcon, type AiId } from "./ai-icons";
-import { stateText, type DotState } from "./panel-state";
+import { stateText, tabLabel, type DotState } from "./panel-state";
 
 /**
  * A moldura dos dois painéis do terminal (spec 11): título em Fredoka, a etiqueta ("só olhando" ou "você digita aqui") e o fechar
@@ -62,7 +62,7 @@ export function AgentTabs({
           size="pequeno"
           chosen={tab.id === active}
           class="wf-tab"
-          label={tab.label}
+          label={tabLabel(tab.label, tab.dot)}
           hint={`${tab.label}: ${stateText(tab.dot)}`}
           onClick={() => onSelect(tab.id)}
         >
