@@ -4,23 +4,16 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "preact/hooks";
 import { applyFrame, type FrameState } from "./apply-frame";
+import { DEFAULT_LINE_RATIO, fontSizeFor, measureLineRatio } from "./terminal-size";
 
 export interface TerminalHandle {
   readonly agentId: string;
   apply(frame: FrameBody): "ok" | "gap" | "waiting";
 }
 
-const CHAR_WIDTH_RATIO = 0.6;
-
-const LINE_HEIGHT_RATIO = 1.2;
-
 /** A fonte do terminal (spec 7.2), embutida no app. O xterm mede a letra ao abrir: troca para ela quando terminar de carregar. */
 const TERMINAL_FONT = '"JetBrains Mono", ui-monospace, Consolas, monospace';
 const FALLBACK_FONT = "ui-monospace, Consolas, monospace";
-
-function fontSizeFor(width: number, height: number, cols: number, rows: number): number {
-  return Math.max(8, Math.min(16, Math.floor(width / (cols * CHAR_WIDTH_RATIO)), Math.floor(height / (rows * LINE_HEIGHT_RATIO))));
-}
 
 export function TerminalPanel({
   agentId,
@@ -75,8 +68,9 @@ export function TerminalPanel({
     }
     let cols = 80;
     let rows = 24;
+    let lineRatio = DEFAULT_LINE_RATIO;
     const fit = () => {
-      term.options.fontSize = fontSizeFor(element.clientWidth, element.clientHeight, cols, rows);
+      term.options.fontSize = fontSizeFor(element.clientWidth, element.clientHeight, cols, rows, lineRatio);
     };
     // A fonte acompanha a largura do painel, não só os quadros-chave.
     const resize = new ResizeObserver(fit);
@@ -87,6 +81,7 @@ export function TerminalPanel({
       () => {
         if (disposed) return;
         term.options.fontFamily = TERMINAL_FONT;
+        lineRatio = measureLineRatio(TERMINAL_FONT);
         fit();
       },
       () => undefined,

@@ -551,6 +551,8 @@ code {
 
 .wf-postit.wf-tab {
   flex: none;
+  /* Sem isto a coluna da grade do post-it cresce até o texto inteiro, e o nome vaza do papel em vez de cortar. */
+  grid-template-columns: minmax(0, 1fr);
   height: 40px;
   max-width: 200px;
   font-family: var(--wf-font-titulo);
@@ -559,6 +561,7 @@ code {
 }
 
 .wf-tab .wf-postit-face {
+  min-width: 0;
   max-width: 100%;
   padding: 0 14px 2px 12px;
 }
