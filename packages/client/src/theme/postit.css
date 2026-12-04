@@ -1,0 +1,170 @@
+/*
+ * O post-it do visual novo (#29, spec 7.3): papel colorido, faixa de cola, sombra de papel e o cantinho dobrado.
+ * O reset de botão fica num :where() (especificidade zero): uma regra genérica de botão com mais peso pintaria os
+ * símbolos com o branco do texto. A cor do símbolo vem de .wf-postit.wf-postit, com duas classes, para vencer o resto.
+ */
+
+:where(.wf-postit) {
+  font: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.wf-postit {
+  --dob: 11px;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.28)) drop-shadow(4px 7px 5px rgba(0, 0, 0, 0.45));
+  transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1), filter 0.18s ease;
+}
+
+.wf-postit.wf-postit {
+  color: var(--ink, var(--wf-ink));
+}
+
+.wf-postit-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 10px calc(6px + var(--dob) / 3);
+}
+
+/* O papel, recortado na diagonal da dobra. */
+.wf-postit::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 3px 3px 0 3px;
+  background-color: var(--paper);
+  background-image: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 0, rgba(0, 0, 0, 0.05) 10px, rgba(0, 0, 0, 0) 10px, rgba(0, 0, 0, 0) 70%, rgba(0, 0, 0, 0.06) 100%);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--dob)), calc(100% - var(--dob)) 100%, 0 100%);
+}
+
+/* A aba dobrada, no mesmo papel, mais escura, com brilho na dobra. */
+.wf-postit::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--dob);
+  height: var(--dob);
+  z-index: -1;
+  border-radius: 0 0 0 2px;
+  background-color: var(--paper);
+  background-image: linear-gradient(135deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.08) 55%, rgba(255, 255, 255, 0.45) 100%);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.wf-grande {
+  --dob: 14px;
+  min-width: 64px;
+  min-height: 64px;
+}
+
+.wf-pequeno {
+  --dob: 11px;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.wf-menu {
+  --dob: 26px;
+}
+
+.wf-postit:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.wf-menu:hover:not(:disabled) {
+  --dob: 30px;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.28)) drop-shadow(6px 11px 8px rgba(0, 0, 0, 0.45));
+}
+
+.wf-postit.is-chosen::before {
+  box-shadow: inset 0 0 0 4px var(--wf-escolhido);
+}
+
+.wf-postit:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.45) brightness(0.8) drop-shadow(0 1px 0 rgba(0, 0, 0, 0.28)) drop-shadow(4px 7px 5px rgba(0, 0, 0, 0.45));
+}
+
+.wf-postit:focus-visible {
+  outline: 3px solid #ffe24a;
+  outline-offset: 3px;
+}
+
+/* Papéis claros: tinta escura. */
+.wf-p-amarelo {
+  --paper: var(--wf-amarelo);
+}
+
+.wf-p-rosa {
+  --paper: var(--wf-rosa);
+}
+
+.wf-p-azul {
+  --paper: var(--wf-azul);
+}
+
+.wf-p-verde {
+  --paper: var(--wf-verde);
+}
+
+.wf-p-laranja {
+  --paper: var(--wf-laranja);
+}
+
+.wf-p-roxo {
+  --paper: var(--wf-roxo);
+}
+
+.wf-p-neutro {
+  --paper: var(--wf-neutro);
+}
+
+/* Papéis escuros: o símbolo sai em azul, e a cola e a dobra clareiam em vez de escurecer. */
+.wf-p-escuro {
+  --paper: var(--wf-escuro);
+  --ink: var(--wf-azul);
+}
+
+.wf-p-escuro-2 {
+  --paper: var(--wf-escuro-2);
+  --ink: var(--wf-azul);
+}
+
+.wf-p-escuro::before,
+.wf-p-escuro-2::before {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0, rgba(255, 255, 255, 0.06) 8px, rgba(255, 255, 255, 0) 8px);
+}
+
+.wf-p-escuro::after,
+.wf-p-escuro-2::after {
+  background-image: linear-gradient(135deg, rgba(0, 0, 0, 0.35) 0%, rgba(255, 255, 255, 0.08) 55%, rgba(255, 255, 255, 0.22) 100%);
+}
+
+/* Papéis das IAs: a cor do logo. */
+.wf-p-claude {
+  --paper: var(--wf-claude);
+  --ink: #d97757;
+}
+
+.wf-p-codex {
+  --paper: var(--wf-codex);
+  --ink: #111111;
+}
+
+.wf-p-gemini {
+  --paper: var(--wf-gemini);
+  --ink: #ffffff;
+}
