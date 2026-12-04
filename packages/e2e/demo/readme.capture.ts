@@ -25,6 +25,13 @@ test("grava a demonstração do README", async () => {
   const bia = await office.account("bia");
   // Larga o bastante para o mapa aparecer ao lado do painel do terminal (760 px).
   const anaPage = await office.login(ana, { width: 1280, height: 720 });
+  // Gravando num PC de alguém: a janela vai para o monitor que não é o principal (se houver), para não atrapalhar quem usa o
+  // principal. O screencast pega o conteúdo da página, mesmo que a janela passe da largura desse monitor.
+  await office.appFor(anaPage).evaluate(({ BrowserWindow, screen }) => {
+    const other = screen.getAllDisplays().find((display) => display.id !== screen.getPrimaryDisplay().id);
+    const win = BrowserWindow.getAllWindows()[0];
+    if (other && win) win.setPosition(other.workArea.x + 20, other.workArea.y + 20);
+  });
   // A bia não abre o app: só a conexão. Um app a menos desenhando o jogo deixa a gravação fluida.
   const biaOnline = await office.connect(bia);
   biaOnline.move(deskSeat(office.map, "mesa-2")); // sentada na mesa dela
