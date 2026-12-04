@@ -1,0 +1,66 @@
+[English](README.md) | **Português**
+
+<p align="center">
+  <img src="packages/client/public/brand/logo.svg" width="96" alt="Logo do WorkForces: uma caneca de café com WF">
+</p>
+
+<h1 align="center">WorkForces</h1>
+
+<p align="center">Um escritório virtual 2D para times que trabalham com agentes de código.</p>
+
+Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude Code), que rodam no computador dela e aparecem como robôs na mesa. Quem chega perto da mesa vê o terminal do agente ao vivo, só olhando.
+
+![O avatar anda até a mesa de outra pessoa, vê o terminal do agente dela ao vivo, com o token mascarado, e as duas conversam no chat](docs/media/demo.gif)
+
+## Por que usar
+
+- **Veja o que os agentes do time estão fazendo**, num lugar só, e converse no chat do escritório.
+- **Suas pastas ficam no seu computador.** O escritório só vê o robô e a tela do agente, que sai do seu computador com tokens e senhas mascarados.
+- **Hospede você mesmo**, no seu computador pelo app ou num servidor. Sem serviço de fora.
+
+## Instalar
+
+1. Baixe o `WorkForces-Setup-<versão>.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho.
+2. Se o Windows avisar "O Windows protegeu o computador" (o instalador ainda não tem assinatura), clique em "Mais informações" e em "Executar assim mesmo".
+3. Para chamar agentes, o computador precisa do Claude Code (o comando `claude`) e do Windows Terminal, que já vem no Windows 11 (no Windows 10: `winget install Microsoft.WindowsTerminal`). O Node.js vem com o app.
+
+## Começar
+
+- **Entrar num escritório:** quem hospeda manda um link de convite `workforces://invite?…`. Clique nele (o app abre) ou cole em "Entrar com convite", na tela inicial, e crie a sua conta.
+- **Criar o seu:** na tela inicial, "Criar escritório". O app hospeda no seu computador, na rede local ou na internet, e explica cada opção na própria tela. O escritório fica no ar enquanto o app estiver aberto, mesmo com a janela fechada (na bandeja). Para chamar os colegas, use "Gerar convite", no menu "Escritório".
+
+## No escritório
+
+- Ande com as setas ou WASD. Chegue perto de uma mesa para ver o terminal dos agentes de quem senta ali.
+- **"Chamar agente" → Claude** abre o seletor de pastas do Windows; o agente abre na pasta escolhida, e o robô aparece na sua mesa. O nome da pasta vira o nome do agente que o escritório vê.
+- **"Meus agentes"** mostra os seus agentes e deixa digitar neles; quem visita a sua mesa só olha.
+- **"Escritório" → "Mesa: aberta"** alterna para "fechada" e esconde o terminal dos seus agentes de quem passa.
+- Fechar o app não fecha os agentes. Outras IAs (Codex, Gemini) aparecem como "em breve".
+
+## Servidor para um time
+
+Para um escritório sempre ligado, sem depender do computador de ninguém, há um exemplo com Docker e Caddy em [`deploy/`](deploy/). Com um nome no DNS apontando para a máquina, rode na pasta `deploy/`:
+
+```bash
+WF_DOMAIN=escritorio.exemplo.com docker compose up -d --build
+docker compose logs workforces   # o primeiro convite de admin
+```
+
+## Desenvolvimento
+
+Precisa do Node 22.12 ou mais novo e do pnpm 12 (`npm install -g pnpm@12.11.2`).
+
+```bash
+pnpm install
+pnpm build
+pnpm test
+pnpm app      # abre o app a partir do build
+```
+
+- `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava o GIF deste README (melhor num computador com placa de vídeo).
+- A arte vem do [LPC Revised](https://github.com/ElizaWy/LPC) e é gerada por `tools/art/build_art.py`.
+- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, faça o commit, `git tag vX.Y.Z` e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub.
+
+## Licença
+
+Código disponível, não código livre: [PolyForm Internal Use 1.0.0](LICENSE). Qualquer pessoa ou empresa pode usar o WorkForces no próprio trabalho, inclusive comercialmente, para uso interno; não é permitido redistribuí-lo. A arte do LPC segue a OGA-BY 3.0, com os créditos em [`assets/CREDITS.md`](assets/CREDITS.md).
