@@ -1,8 +1,9 @@
 import type { AddressChange, AppRoute, CurrentOffice, OfficeSummary } from "@workforces/protocol";
 import { parseOfficeAddress, type Invite } from "./links.js";
 import type { OfficeStore } from "./offices/store.js";
+import { tr } from "./i18n.js";
 
-const MISSING = "esse escritório não está mais na lista";
+const MISSING = (): string => tr("app.state.missing");
 
 export interface ForwardTarget {
   url: string;
@@ -77,7 +78,7 @@ export class AppState {
 
   open(id: string): AppRoute {
     const entry = this.store.get(id);
-    if (!entry) return { page: "launcher", notice: MISSING };
+    if (!entry) return { page: "launcher", notice: MISSING() };
     this.open_ = { url: entry.url, officeId: entry.id, userName: entry.userName, session: entry.session, bridgeToken: entry.bridgeToken, pin: entry.pin, anchor: entry.anchor, sessionExpired: false };
     this.store.markUsed(id);
     return entry.session !== null ? { page: "office" } : { page: "login" };
@@ -95,14 +96,14 @@ export class AppState {
    */
   changeAddress(id: string, address: string): AddressChange {
     const entry = this.store.get(id);
-    if (!entry) return { ok: false, error: MISSING };
-    if (entry.pin === null) return { ok: false, error: "esse escritório não tem pino: para mudar o endereço, peça um convite novo a quem cuida dele" };
+    if (!entry) return { ok: false, error: MISSING() };
+    if (entry.pin === null) return { ok: false, error: tr("app.state.noPin") };
     const parsed = parseOfficeAddress(address);
     if ("error" in parsed) return { ok: false, error: parsed.error };
-    if (new URL(parsed.url).protocol !== "https:") return { ok: false, error: "use um endereço https:// (o pino só vale com https)" };
+    if (new URL(parsed.url).protocol !== "https:") return { ok: false, error: tr("app.state.httpsOnly") };
     const result = this.store.setUrl(id, parsed.url);
-    if (result === "missing") return { ok: false, error: MISSING };
-    if (result === "duplicate") return { ok: false, error: "esse endereço já está salvo com a mesma conta; esqueça um dos dois antes" };
+    if (result === "missing") return { ok: false, error: MISSING() };
+    if (result === "duplicate") return { ok: false, error: tr("app.state.duplicate") };
     if (this.open_?.officeId === id) this.open_ = null;
     return { ok: true };
   }

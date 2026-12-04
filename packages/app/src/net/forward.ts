@@ -1,6 +1,7 @@
 import type { AuthChange, ForwardTarget } from "../state.js";
 import { officeFetch } from "./pinned.js";
 import { readCapped } from "./read-capped.js";
+import { tr } from "../i18n.js";
 
 const SESSION_COOKIE = "wf_session=";
 const FORWARD_TIMEOUT_MS = 15_000;
@@ -85,7 +86,7 @@ export async function forwardToOffice(target: ForwardTarget, request: Request, f
   const url = new URL(target.url);
   url.pathname = incoming.pathname;
   url.search = incoming.search;
-  if (!FORWARDED_PATHS.some((prefix) => url.pathname.startsWith(prefix))) return failed(jsonError(NOT_FOUND, "caminho não encontrado"));
+  if (!FORWARDED_PATHS.some((prefix) => url.pathname.startsWith(prefix))) return failed(jsonError(NOT_FOUND, tr("app.forward.notFound")));
 
   const headers = new Headers();
   const contentType = request.headers.get("content-type");
@@ -108,21 +109,21 @@ export async function forwardToOffice(target: ForwardTarget, request: Request, f
     if (isCertificateError(error)) {
       // Com âncora, o certificado só pode ter mudado depois do convite: o remédio é um convite novo.
       if (target.anchor !== null) {
-        return failed(jsonError(BAD_GATEWAY, `o certificado de ${url.host} mudou desde que você entrou; peça um convite novo a quem administra o escritório`));
+        return failed(jsonError(BAD_GATEWAY, tr("app.forward.certChanged", { host: url.host })));
       }
-      return failed(jsonError(BAD_GATEWAY, `o certificado de ${url.host} não é confiável neste computador; peça um convite novo (o link workforces://) a quem administra o escritório`));
+      return failed(jsonError(BAD_GATEWAY, tr("app.forward.certUntrusted", { host: url.host })));
     }
-    return failed(jsonError(BAD_GATEWAY, `não consegui falar com ${url.host}; confira a internet ou a VPN e tente de novo`));
+    return failed(jsonError(BAD_GATEWAY, tr("app.forward.unreachable", { host: url.host })));
   }
   if (body === null) {
-    return failed(jsonError(BAD_GATEWAY, "o escritório mandou uma resposta grande demais; tente de novo e, se repetir, avise quem cuida do escritório"));
+    return failed(jsonError(BAD_GATEWAY, tr("app.forward.tooLarge")));
   }
   if (upstream.status >= 300 && upstream.status < 400) {
-    return failed(jsonError(BAD_GATEWAY, "o escritório respondeu com um redirecionamento; confira o endereço"));
+    return failed(jsonError(BAD_GATEWAY, tr("app.forward.redirect")));
   }
   // Estes status não cabem num `Response`; a página recebe um erro em vez de uma exceção.
   if (upstream.status < 200 || upstream.status > 599 || upstream.status === 205) {
-    return failed(jsonError(BAD_GATEWAY, `${url.host} respondeu algo que o app não entende; tente de novo e, se repetir, avise quem cuida do escritório`));
+    return failed(jsonError(BAD_GATEWAY, tr("app.forward.garbled", { host: url.host })));
   }
 
   const cookie = sessionFromSetCookie(upstream.headers.getSetCookie());

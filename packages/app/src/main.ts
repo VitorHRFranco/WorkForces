@@ -20,7 +20,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { ALIAS_PATTERN, Appearance, HostSettingsInput, LOCAL_INPUT_MAX, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
+import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, HostSettingsInput, LOCAL_INPUT_MAX, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
@@ -52,6 +52,7 @@ import { AppState } from "./state.js";
 import { ProfileStore } from "./profile.js";
 import { wantsQuit } from "./quit-arg.js";
 import { restartToUpdate, startUpdates, takeResumeMark, updateFeed, writeResumeMark, type Updater } from "./update.js";
+import { appLanguage, setAppLanguage, tr } from "./i18n.js";
 
 const PAGE_PREFIX = `app://${PAGE_HOST}/`;
 const MAX_TEXT = 2048;
@@ -225,6 +226,12 @@ async function start(): Promise<void> {
   });
 
   await app.whenReady();
+  // O idioma (#39): WF_LANG força (os e2e); senão a escolha salva; sem ela, o idioma do Windows. Vem antes de tudo o que fala.
+  const profile = new ProfileStore(join(app.getPath("userData"), "profile.json"));
+  const forcedLang = process.env.WF_LANG;
+  setAppLanguage(isLang(forcedLang) ? forcedLang : pickLanguage(profile.language(), app.getPreferredSystemLanguages()));
+  /** Refaz o menu da bandeja no idioma de agora (definido quando a bandeja nasce). */
+  let rebuildTrayMenu = (): void => {};
   trustSystemCertificates();
   Menu.setApplicationMenu(null);
 
@@ -255,7 +262,7 @@ async function start(): Promise<void> {
       void cleanupRuntimes(root, runtime.keep).catch((error: unknown) => logger.warn("runtime", withReason("não consegui limpar o runtime antigo", error)));
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      dialog.showErrorBox("WorkForces", `não consegui preparar os arquivos do WorkForces em ${root} (${reason}). Libere espaço no disco e abra o app de novo.`);
+      dialog.showErrorBox("WorkForces", tr("app.main.prepareFailed", { root, reason }));
       app.exit(1);
       return;
     }
@@ -394,7 +401,7 @@ async function start(): Promise<void> {
       const pad = (n: number): string => String(n).padStart(2, "0");
       const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
       const options = {
-        title: "Exportar diagnóstico",
+        title: tr("app.main.exportTitle"),
         defaultPath: join(app.getPath("downloads"), `workforces-diagnostico-${stamp}.txt`),
         filters: [{ name: "Texto", extensions: ["txt"] }],
       };
@@ -405,7 +412,7 @@ async function start(): Promise<void> {
       shell.showItemInFolder(result.filePath);
     } catch (error) {
       logger.error("app", "não consegui exportar o diagnóstico", error);
-      dialog.showErrorBox("Não consegui exportar o diagnóstico", error instanceof Error ? error.message : String(error));
+      dialog.showErrorBox(tr("app.main.exportFailed"), error instanceof Error ? error.message : String(error));
     }
   };
   const openLogsFolder = async (): Promise<void> => {
@@ -480,12 +487,12 @@ async function start(): Promise<void> {
     const parsed = HostSettingsInput.safeParse(input);
     if (!parsed.success) {
       // A porta e o endereço da internet vêm de campos que a pessoa digita; o resto, só a própria página monta.
-      if (parsed.error.issues.some((issue) => issue.path[0] === "port")) return { ok: false, error: PORT_RANGE_ERROR };
-      if (parsed.error.issues.some((issue) => issue.path[0] === "wanAddress")) return { ok: false, error: WAN_ADDRESS_ERROR };
+      if (parsed.error.issues.some((issue) => issue.path[0] === "port")) return { ok: false, error: PORT_RANGE_ERROR() };
+      if (parsed.error.issues.some((issue) => issue.path[0] === "wanAddress")) return { ok: false, error: WAN_ADDRESS_ERROR() };
       throw new Error("argumento inválido");
     }
     // Saindo, o escritório está desligando: nada aqui pode religá-lo depois do desligar da saída.
-    if (quitting) return { ok: false, error: "o WorkForces está fechando; abra de novo para mudar o escritório" };
+    if (quitting) return { ok: false, error: tr("app.main.quitting") };
     const before = officeHost.localUrl();
     const result = await officeHost.configure(parsed.data);
     const after = officeHost.localUrl();
@@ -557,7 +564,7 @@ async function start(): Promise<void> {
   const pickAndSpawn = makePickAndSpawn({
     office: () => appState.agentOffice(),
     async pick(defaultPath) {
-      const options: Electron.OpenDialogOptions = { title: "Escolha a pasta do projeto", properties: ["openDirectory"], ...(defaultPath ? { defaultPath } : {}) };
+      const options: Electron.OpenDialogOptions = { title: tr("app.main.pickFolderTitle"), properties: ["openDirectory"], ...(defaultPath ? { defaultPath } : {}) };
       const picked = window && !window.isDestroyed() ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
       return picked.canceled ? null : (picked.filePaths[0] ?? null);
     },
@@ -638,12 +645,20 @@ async function start(): Promise<void> {
     log: (message, level) => logTo("atualização", level ?? "warn", "atualização: ")(message),
   });
   app.on("will-quit", updates.stop);
-  // O perfil local: uma aparência só, para todos os escritórios (mandá-la ao escritório aberto é com a página).
-  const profile = new ProfileStore(join(app.getPath("userData"), "profile.json"));
+  // O perfil local: uma aparência só, para todos os escritórios (mandá-la ao escritório aberto é com a página), e o idioma.
+  handle("app:languageGet", () => appLanguage());
+  handle("app:languageSet", (value) => {
+    if (!isLang(value)) throw new Error("argumento inválido");
+    profile.setLanguage(value);
+    setAppLanguage(value);
+    rebuildTrayMenu();
+    sendToPage("app:languageChanged", value);
+    return value;
+  });
   handle("app:appearanceGet", () => profile.appearance());
   handle("app:appearanceSet", (value) => {
     const parsed = Appearance.safeParse(value);
-    if (!parsed.success) return { ok: false, error: "aparência inválida" };
+    if (!parsed.success) return { ok: false, error: tr("app.main.invalidAppearance") };
     profile.setAppearance(parsed.data);
     return { ok: true };
   });
@@ -693,20 +708,22 @@ async function start(): Promise<void> {
 
   tray = new Tray(trayIcon.resize({ height: 16 }));
   tray.setToolTip("WorkForces");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "Abrir o WorkForces", click: showWindow },
-      { label: "Exportar diagnóstico…", click: () => void exportDiagnostic() },
-      { label: "Abrir pasta de logs", click: () => void openLogsFolder() },
-      { type: "separator" },
-      {
-        label: "Sair",
-        click: () => {
-          quitting = true;
-          app.quit();
+  rebuildTrayMenu = () =>
+    tray?.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: tr("app.tray.open"), click: showWindow },
+        { label: tr("app.tray.export"), click: () => void exportDiagnostic() },
+        { label: tr("app.tray.logs"), click: () => void openLogsFolder() },
+        { type: "separator" },
+        {
+          label: tr("app.tray.quit"),
+          click: () => {
+            quitting = true;
+            app.quit();
+          },
         },
-      },
-    ]),
-  );
+      ]),
+    );
+  rebuildTrayMenu();
   tray.on("click", showWindow);
 }

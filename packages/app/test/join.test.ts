@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { prepareInvite } from "../src/offices/join.js";
 import type { fetchAnchor } from "../src/net/pinned.js";
+import { setAppLanguage } from "../src/i18n.js";
+
+// Estes testes conferem as mensagens em português (o app segue o idioma escolhido; o padrão é o inglês).
+setAppLanguage("pt-BR");
 
 const PIN = "A".repeat(43);
 const withPin = `workforces://invite?server=https%3A%2F%2F192.168.0.10%3A4600&code=abc&pin=${PIN}`;

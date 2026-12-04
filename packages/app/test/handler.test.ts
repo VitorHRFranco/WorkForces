@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPageHandler } from "../src/page/handler.js";
 import type { ForwardTarget } from "../src/state.js";
+import { setAppLanguage } from "../src/i18n.js";
+
+// Estes testes conferem as mensagens em português (o app segue o idioma escolhido; o padrão é o inglês).
+setAppLanguage("pt-BR");
 
 let clientDir: string;
 const target: ForwardTarget = { url: "https://escritorio.exemplo", session: "s1", anchor: null };

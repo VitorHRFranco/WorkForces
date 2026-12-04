@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { OfficeStore, type SecretBox } from "../src/offices/store.js";
 import { AppState } from "../src/state.js";
+import { setAppLanguage } from "../src/i18n.js";
+
+// Estes testes conferem as mensagens em português (o app segue o idioma escolhido; o padrão é o inglês).
+setAppLanguage("pt-BR");
 
 const box: SecretBox = {
   available: () => true,

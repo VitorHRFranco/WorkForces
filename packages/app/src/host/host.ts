@@ -4,18 +4,19 @@ import { suggestAddress } from "./addresses.js";
 import type { EmbeddedServer } from "./server-process.js";
 import type { HostSettings, HostSettingsStore } from "./settings.js";
 import { classifyIp, isWanAddress, type MapResult, type PortMapper } from "./wan.js";
+import { tr } from "../i18n.js";
 
-export const PORT_RANGE_ERROR = "a porta precisa ser um número de 1024 a 65535";
-export const WAN_ADDRESS_ERROR = "use um IP (como 203.0.113.7) ou um nome (como escritorio.ddns.net), sem https:// e sem porta";
-const NOT_CREATED = "crie o escritório primeiro";
-const UNKNOWN_ADDRESS = "esse endereço não é de nenhuma rede deste computador; escolha um da lista";
-const NO_NODE = "para hospedar, instale o Node.js 22.12 ou mais novo (o mesmo que os agentes usam) e tente de novo";
-const NO_NETWORK = "este computador não está em nenhuma rede: só ele alcança o escritório";
-const STOPPED_ALONE = "o escritório parou sozinho; ligue de novo";
-const START_FAILED = "não consegui ligar o escritório; tente de novo e, se repetir, feche e abra o WorkForces";
-const START_TIMEOUT = "o escritório demorou demais para ligar; tente de novo";
-const SAVE_FAILED = "não consegui gravar as escolhas do escritório; feche outros programas que usem a pasta do WorkForces e tente de novo";
-const portInUse = (port: number): string => `a porta ${port} já está em uso por outro programa; escolha outra em "Porta"`;
+export const PORT_RANGE_ERROR = (): string => tr("app.host.portRange");
+export const WAN_ADDRESS_ERROR = (): string => tr("app.host.wanAddress");
+const NOT_CREATED = (): string => tr("app.host.notCreated");
+const UNKNOWN_ADDRESS = (): string => tr("app.host.unknownAddress");
+const NO_NODE = (): string => tr("app.host.noNode");
+const NO_NETWORK = (): string => tr("app.host.noNetwork");
+const STOPPED_ALONE = (): string => tr("app.host.stoppedAlone");
+const START_FAILED = (): string => tr("app.host.startFailed");
+const START_TIMEOUT = (): string => tr("app.host.startTimeout");
+const SAVE_FAILED = (): string => tr("app.host.saveFailed");
+const portInUse = (port: number): string => tr("app.host.portInUse", { port });
 const LOOPBACK = "127.0.0.1";
 
 export type HostTurnOn = { ok: true; pin: string; anchor: string; adminInvite: string | null } | { ok: false; error: string };
@@ -68,7 +69,7 @@ export class Host {
   constructor(private readonly deps: HostDeps) {
     deps.server.onExit(() => {
       this.clearLive();
-      this.change("off", STOPPED_ALONE);
+      this.change("off", STOPPED_ALONE());
       // Sem servidor, a porta no roteador não leva a nada: desfaz na vez dela, antes de um novo ligar.
       void this.serial(() => this.closeMapping());
     });
@@ -91,9 +92,9 @@ export class Host {
 
   /** Grava as escolhas; com o escritório no ar, trocar o modo, a porta ou o endereço o reinicia. */
   async configure(input: HostSettingsInput): Promise<HostConfigResult> {
-    if (!Number.isInteger(input.port) || input.port < 1024 || input.port > 65535) return { ok: false, error: PORT_RANGE_ERROR };
-    if (input.lanAddress !== null && !this.deps.addresses().some((info) => info.address === input.lanAddress)) return { ok: false, error: UNKNOWN_ADDRESS };
-    if (input.wanAddress !== null && !isWanAddress(input.wanAddress)) return { ok: false, error: WAN_ADDRESS_ERROR };
+    if (!Number.isInteger(input.port) || input.port < 1024 || input.port > 65535) return { ok: false, error: PORT_RANGE_ERROR() };
+    if (input.lanAddress !== null && !this.deps.addresses().some((info) => info.address === input.lanAddress)) return { ok: false, error: UNKNOWN_ADDRESS() };
+    if (input.wanAddress !== null && !isWanAddress(input.wanAddress)) return { ok: false, error: WAN_ADDRESS_ERROR() };
     const previous = this.deps.settings.get();
     try {
       this.deps.settings.save({
@@ -106,7 +107,7 @@ export class Host {
       });
     } catch (error) {
       this.deps.log(`não consegui gravar o host.json (${errorText(error)})`);
-      return { ok: false, error: SAVE_FAILED };
+      return { ok: false, error: SAVE_FAILED() };
     }
     // Desligado, o erro da última tentativa (ex.: porta ocupada) já foi respondido com a escolha nova.
     if (this.state === "off") this.error = null;
@@ -227,12 +228,12 @@ export class Host {
   private async startNow(): Promise<HostTurnOn> {
     if (this.state === "on" && this.live) return { ok: true, ...this.live };
     const settings = this.deps.settings.get();
-    if (!settings) return { ok: false, error: NOT_CREATED };
+    if (!settings) return { ok: false, error: NOT_CREATED() };
     this.addressChanged = null;
     this.change("starting", null);
     try {
       const node = await this.deps.findNode();
-      if (!node) return await this.failed(NO_NODE);
+      if (!node) return await this.failed(NO_NODE());
       // Na WAN, a porta abre no roteador antes de o servidor subir: o convite já sai com o IP público.
       let mapped: MapResult | null = null;
       if (settings.mode === "wan") {
@@ -242,7 +243,7 @@ export class Host {
       const invite = this.inviteHost(settings, mapped);
       const publicUrl = `https://${invite.host}:${settings.port}`;
       const started = await this.deps.server.start({ node, entry: this.deps.entry, host: "0.0.0.0", port: settings.port, publicUrl, dataDir: this.deps.dataDir, mapFile: this.deps.mapFile });
-      if (!started.ok) return await this.failed(started.error === "port-in-use" ? portInUse(settings.port) : started.error === "timeout" ? START_TIMEOUT : START_FAILED);
+      if (!started.ok) return await this.failed(started.error === "port-in-use" ? portInUse(settings.port) : started.error === "timeout" ? START_TIMEOUT() : START_FAILED());
       const { pin, anchor, adminInvite } = started;
       // No Windows, o bind em 0.0.0.0 dá certo mesmo com outro programa só em 127.0.0.1 na porta, e o anfitrião cairia
       // nele: quem responde no loopback precisa ter o pino deste servidor.
@@ -265,11 +266,11 @@ export class Host {
       this.inviteOrigin = publicUrl;
       this.wan = mapped ? this.wanStatus(mapped) : null;
       this.usingLanFallback = invite.lanFallback;
-      this.change("on", invite.loopback ? NO_NETWORK : null);
+      this.change("on", invite.loopback ? NO_NETWORK() : null);
       return { ok: true, pin, anchor, adminInvite };
     } catch (error) {
       this.deps.log(`não consegui ligar o escritório (${errorText(error)})`);
-      return await this.failed(START_FAILED);
+      return await this.failed(START_FAILED());
     }
   }
 

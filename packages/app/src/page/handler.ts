@@ -2,6 +2,7 @@ import { forwardToOffice, jsonError } from "../net/forward.js";
 import { mainLog, withReason } from "../log/main-log.js";
 import type { AuthChange, ForwardTarget } from "../state.js";
 import { servePageFile } from "./files.js";
+import { tr } from "../i18n.js";
 
 export const PAGE_HOST = "workforces";
 
@@ -25,7 +26,7 @@ export function createPageHandler(deps: PageHandlerDeps): (request: Request) => 
 
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/map/")) {
       const target = deps.target();
-      if (target === null) return jsonError(409, "nenhum escritório aberto");
+      if (target === null) return jsonError(409, tr("app.page.noOffice"));
       const forwarded = await forwardToOffice(target, request, deps.fetchImpl);
       // Se outro escritório ou outra conta (no mesmo endereço) abriu enquanto este respondia, a sessão e o 401 não são
       // dela. Login, logout, a renovação do /api/me e o 401 passam: a sessão não muda entre o pedido e a resposta.

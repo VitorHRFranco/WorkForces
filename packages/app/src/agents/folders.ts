@@ -3,6 +3,7 @@ import { basename, isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import { ALIAS_PATTERN, MAX_ALIASES, type FolderInfo } from "@workforces/protocol";
 import { writeFileAtomic } from "../atomic-write.js";
+import { tr } from "../i18n.js";
 
 export interface FolderEntry {
   alias: string;
@@ -22,7 +23,7 @@ const AgentsFile = z.object({
 const MAX_PATTERNS = 50;
 const MAX_PATTERN_LENGTH = 500;
 
-const SAVE_FAILED = "não consegui salvar a lista de pastas; tente de novo";
+const SAVE_FAILED = (): string => tr("app.folders.saveFailed");
 
 /** Caminho comparável: absoluto e, no Windows, sem diferenciar maiúsculas. */
 export function folderKey(path: string, platform: NodeJS.Platform): string {
@@ -30,7 +31,7 @@ export function folderKey(path: string, platform: NodeJS.Platform): string {
 }
 
 const ALIAS_MAX = 32;
-const ALL_IN_USE = `já há ${MAX_ALIASES} pastas com agentes abertos; feche um agente antes`;
+const ALL_IN_USE = (): string => tr("app.folders.allInUse", { max: MAX_ALIASES });
 
 /**
  * O apelido a partir do nome da pasta, sempre dentro do `ALIAS_PATTERN`: sem acentos, minúsculas, o resto vira hífen, sem hífen
@@ -143,10 +144,10 @@ export class FolderStore {
     // A recusa vai para a página, que nunca recebe um caminho (spec 12): o caminho fica só no registro do app.
     if (!isDirectory(full)) {
       this.log(`pasta escolhida não é uma pasta: ${full}`);
-      return { ok: false, error: "essa pasta não pode ser usada; escolha outra" };
+      return { ok: false, error: tr("app.folders.unusable") };
     }
     // O Windows Terminal usa ";" para separar comandos: a janela não abriria nessa pasta.
-    if (full.includes(";")) return { ok: false, error: "o caminho não pode ter ; (o Windows Terminal não abre a pasta)" };
+    if (full.includes(";")) return { ok: false, error: tr("app.folders.semicolon") };
     const before = this.folders;
     const key = folderKey(full, platform);
     const same = before.find((folder) => folderKey(folder.path, platform) === key);
@@ -158,7 +159,7 @@ export class FolderStore {
       let kept = before;
       if (kept.length >= MAX_ALIASES) {
         const free = kept.filter((folder) => !inUse(folder.path));
-        if (free.length === 0) return { ok: false, error: ALL_IN_USE };
+        if (free.length === 0) return { ok: false, error: ALL_IN_USE() };
         const oldest = free.reduce((a, b) => ((b.usedAt ?? 0) < (a.usedAt ?? 0) ? b : a));
         kept = kept.filter((folder) => folder !== oldest);
       }
@@ -169,7 +170,7 @@ export class FolderStore {
     }
     if (!this.persist()) {
       this.folders = before;
-      return { ok: false, error: SAVE_FAILED };
+      return { ok: false, error: SAVE_FAILED() };
     }
     return { ok: true, alias };
   }

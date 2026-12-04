@@ -1,5 +1,6 @@
 import { fetchAnchor } from "../net/pinned.js";
 import { parseInviteLink, type Invite } from "../links.js";
+import { tr } from "../i18n.js";
 
 /** Lê o convite e, se ele leva um pino, busca a âncora do escritório e confere; o aviso diz o que fazer. */
 export async function prepareInvite(
@@ -12,7 +13,7 @@ export async function prepareInvite(
   const result = await fetchAnchorImpl(invite.server, invite.pin);
   if (result.ok) return { ok: true, invite, anchor: result.anchor };
   if (result.error === "mismatch") {
-    return { ok: false, notice: "o certificado do escritório não confere com o do convite; peça um convite novo a quem administra o escritório" };
+    return { ok: false, notice: tr("app.join.pinMismatch") };
   }
-  return { ok: false, notice: `não consegui falar com ${new URL(invite.server).host}; confira a rede (ou a VPN) e se o escritório está ligado` };
+  return { ok: false, notice: tr("app.join.unreachable", { host: new URL(invite.server).host }) };
 }

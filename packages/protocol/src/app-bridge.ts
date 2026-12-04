@@ -1,3 +1,4 @@
+import type { Lang } from "./i18n/index.js";
 import type { Appearance } from "./appearance.js";
 import type { AgentState } from "./bridge.js";
 import type { FrameBody } from "./frame.js";
@@ -108,6 +109,12 @@ export interface AppBridge {
   appearance: {
     get(): Promise<Appearance | null>;
     set(appearance: Appearance): Promise<{ ok: true } | { ok: false; error: string }>;
+  };
+  /** O idioma do app (#39): a escolha vale para o app inteiro (a página, a bandeja, as mensagens do processo principal). */
+  language: {
+    get(): Promise<Lang>;
+    set(lang: Lang): Promise<Lang>;
+    onChanged(listener: (lang: Lang) => void): () => void;
   };
   agents: {
     spawn(alias: string): Promise<SpawnOutcome>;
