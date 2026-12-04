@@ -80,7 +80,10 @@ describe("FolderStore", () => {
 
   it("as regras de hoje para a pasta continuam", () => {
     const store = FolderStore.load(file);
-    expect(store.register(join(dir, "nao-existe"), never, 1)).toEqual({ ok: false, error: `não é uma pasta: ${join(dir, "nao-existe")}` });
+    // A recusa vai para a página: nunca leva o caminho (spec 12, a página nunca recebe um caminho).
+    const missing = store.register(join(dir, "nao-existe"), never, 1);
+    expect(missing).toEqual({ ok: false, error: "essa pasta não pode ser usada; escolha outra" });
+    expect(JSON.stringify(missing)).not.toContain(dir);
     expect(store.register(makeDir("x;y"), never, 1)).toEqual({ ok: false, error: "o caminho não pode ter ; (o Windows Terminal não abre a pasta)" });
   });
 
