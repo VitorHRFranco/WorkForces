@@ -74,3 +74,22 @@ Todas as roupas e todos os cabelos partem do corpo e das animações originais d
 - `packages/client/public/sprites/robot.png`: o robô dos agentes, desenhado pixel a pixel em `tools/art/build_art.py`.
 - `assets/map/office.tmj`: o mapa do escritório, gerado por `tools/art/build_art.py --map` e editável no [Tiled](https://www.mapeditor.org/).
 - `packages/client/src/game/props.json`: posição e área de colisão de cada móvel no atlas.
+
+## Fontes (SIL Open Font License 1.1)
+
+As fontes ficam em `packages/client/public/fonts/`, junto com a licença de cada uma.
+
+- **Fredoka**, de The Fredoka Project Authors: títulos e botões.
+- **Patrick Hand**, de Patrick Wagesreiter: rótulos e chat.
+- **JetBrains Mono**, de The JetBrains Mono Project Authors: o terminal.
+
+## Logos das IAs
+
+Usados só para indicar com qual IA cada agente roda. As marcas são de seus donos (Anthropic, OpenAI e Google).
+
+- Claude e Gemini: [Simple Icons](https://simpleicons.org/) (CC0 1.0).
+- OpenAI: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT).
+
+## Logo do WorkForces (PolyForm Internal Use 1.0.0, como o resto do repositório)
+
+- `packages/client/public/brand/logo.svg`, `packages/client/public/brand/logo-48.png` e `packages/app/release/icon.png`: a caneca "WF", desenhada pixel a pixel em `tools/art/logo.py`.
