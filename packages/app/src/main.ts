@@ -588,14 +588,16 @@ async function start(): Promise<void> {
     if (knownAgent(agentId) && isInput(data)) agents.input(agentId, data);
   });
 
-  const icon = nativeImage.createFromPath(join(clientDir, "sprites", "robot.png")).crop({ x: 0, y: 0, width: 24, height: 28 });
+  // A janela mostra a caneca do logo; a bandeja continua com o robô.
+  const windowIcon = nativeImage.createFromPath(join(clientDir, "brand", "logo-48.png"));
+  const trayIcon = nativeImage.createFromPath(join(clientDir, "sprites", "robot.png")).crop({ x: 0, y: 0, width: 24, height: 28 });
 
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
     show: false,
     title: "WorkForces",
-    icon,
+    icon: windowIcon,
     autoHideMenuBar: true,
     webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
@@ -690,7 +692,7 @@ async function start(): Promise<void> {
     );
   }
 
-  tray = new Tray(icon.resize({ height: 16 }));
+  tray = new Tray(trayIcon.resize({ height: 16 }));
   tray.setToolTip("WorkForces");
   tray.setContextMenu(
     Menu.buildFromTemplate([

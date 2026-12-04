@@ -5,7 +5,8 @@ Uso, na raiz do repositório (precisa de Python 3.10+ e Pillow):
     python tools/art/logo.py
 
 Grava packages/client/public/brand/logo.svg (viewBox 0 0 48 48, um <rect> por trecho de pixels) e
-packages/app/release/icon.png (256×256: o logo ampliado 5×, 240 px, centralizado, sem suavizar).
+packages/app/release/icon.png (256×256: o logo ampliado 5×, 240 px, centralizado, sem suavizar) e
+packages/client/public/brand/logo-48.png (o ícone da janela, em 48×48).
 Use o SVG só em múltiplos de 48 px, para o pixel ficar nítido.
 """
 import os
@@ -150,7 +151,9 @@ def main():
     icon = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
     icon.paste(im.resize((240, 240), Image.Resampling.NEAREST), (8, 8))
     icon.save(os.path.join(ROOT, "packages", "app", "release", "icon.png"), optimize=True)
-    print("logo gravado em packages/client/public/brand/logo.svg e packages/app/release/icon.png")
+    # O ícone da janela: o nativeImage do Electron não lê SVG.
+    im.save(os.path.join(os.path.dirname(target), "logo-48.png"), optimize=True)
+    print("logo gravado em packages/client/public/brand/logo.svg e logo-48.png, e em packages/app/release/icon.png")
 
 if __name__ == "__main__":
     main()
