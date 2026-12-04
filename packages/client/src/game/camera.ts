@@ -31,3 +31,11 @@ export function cornerRight(stageWidth: number, panelOpen: boolean): number {
 export function cameraFrame(mapWidthPx: number, insetPx: number, zoom: number): { boundsWidth: number; offsetX: number } {
   return { boundsWidth: mapWidthPx + insetPx / zoom, offsetX: insetPx === 0 ? 0 : -insetPx / (2 * zoom) };
 }
+
+/** Largura máxima da coluna do alto (status e avisos): não passa da borda do painel aberto. */
+const TOP_MAX_WIDTH = 560;
+
+export function topWidth(stageWidth: number, panelOpen: boolean): number {
+  if (stageWidth <= 0) return TOP_MAX_WIDTH; // antes da primeira medida do palco
+  return Math.min(TOP_MAX_WIDTH, stageWidth - panelInset(stageWidth, panelOpen) - 2 * PANEL_MARGIN);
+}

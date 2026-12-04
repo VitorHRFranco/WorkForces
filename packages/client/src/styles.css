@@ -94,16 +94,16 @@ code {
 }
 
 /* O alto à esquerda do escritório (spec 8): o status e, embaixo, os avisos. */
+/* z 1: abaixo do painel do terminal (z 2) e da pilha (z 3); a largura máxima vem de topWidth (não passa da borda do painel). */
 .office-top {
   position: absolute;
   top: 12px;
   left: 12px;
-  z-index: 3;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  max-width: min(560px, calc(100% - 24px));
   pointer-events: none;
 }
 

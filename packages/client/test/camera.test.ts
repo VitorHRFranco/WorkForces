@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraFrame, cornerRight, panelInset } from "../src/game/camera";
+import { cameraFrame, cornerRight, panelInset, topWidth } from "../src/game/camera";
 
 describe("câmera com o painel do terminal", () => {
   it("o painel cobre a direita do canvas; a câmera só desvia se sobrar mapa à vista", () => {
@@ -25,5 +25,11 @@ describe("câmera com o painel do terminal", () => {
     // 1050 − 772 = 278 px de mapa à vista: a câmera desvia, mas o menu Escritório aberto (5 minis) não caberia ali.
     expect(cornerRight(1050, true)).toBe(12);
     expect(cornerRight(1170, true)).toBe(784); // 398 px: cabem os 5 minis e o botão
+  });
+
+  it("os avisos do alto não passam por cima do painel aberto", () => {
+    expect(topWidth(1280, false)).toBe(560);
+    expect(topWidth(1280, true)).toBe(484); // 1280 − 772 − 24
+    expect(topWidth(500, true)).toBe(476); // o painel cobre tudo: os avisos ficam por baixo dele
   });
 });

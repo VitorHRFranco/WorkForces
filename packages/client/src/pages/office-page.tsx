@@ -2,7 +2,7 @@ import { parseOfficeMap, type Me, type OfficeMap } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
-import { cornerRight } from "../game/camera";
+import { cornerRight, topWidth } from "../game/camera";
 import { ownDeskClicked } from "../game/desk-click";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
@@ -254,7 +254,7 @@ export function OfficePage() {
     <div class="office">
       <main class="stage" ref={stageRef}>
         <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !agentModal && !endedRef.current} panelOpen={panelOpen} />
-        <div class="office-top">
+        <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
           <OfficeStatus name={me.name} online={state.players.size} />
           <UpdateNotice />
           {notice && (
