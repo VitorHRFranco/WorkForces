@@ -1,0 +1,55 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { collectLibraries } from "../vite/credits-plugin";
+
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "wf-libs-"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+/** Um pacote do monorepo com as suas dependências, e cada dependência instalada em node_modules com o package.json dado. */
+function workspace(name: string, deps: Record<string, string>, installed: Record<string, { pkg: object; license?: [string, string] }>): string {
+  const dir = join(root, name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name, dependencies: deps }));
+  for (const [dep, { pkg, license }] of Object.entries(installed)) {
+    const depDir = join(dir, "node_modules", dep);
+    mkdirSync(depDir, { recursive: true });
+    writeFileSync(join(depDir, "package.json"), JSON.stringify({ name: dep, ...pkg }));
+    if (license) writeFileSync(join(depDir, license[0]), license[1]);
+  }
+  return dir;
+}
+
+describe("as bibliotecas dos créditos, coletadas no build", () => {
+  it("nome, versão, licença e o texto dela; sem as do próprio monorepo", () => {
+    const a = workspace(
+      "a",
+      { mit: "1.0.0", isc: "2.0.0", nada: "3.0.0", "@workforces/protocol": "workspace:*" },
+      {
+        mit: { pkg: { version: "1.0.0", license: "MIT" }, license: ["LICENSE", "texto MIT"] },
+        isc: { pkg: { version: "2.0.0", licenses: [{ type: "ISC" }] } },
+        nada: { pkg: { version: "3.0.0" } },
+      },
+    );
+    expect(collectLibraries([a])).toEqual([
+      { name: "isc", version: "2.0.0", license: "ISC", text: null },
+      { name: "mit", version: "1.0.0", license: "MIT", text: "texto MIT" },
+      { name: "nada", version: "3.0.0", license: "sem licença declarada", text: null },
+    ]);
+  });
+
+  it("a mesma biblioteca em dois pacotes aparece uma vez, com a versão mais alta", () => {
+    const a = workspace("a", { zod: "1.2.0" }, { zod: { pkg: { version: "1.2.0", license: "MIT" } } });
+    const b = workspace("b", { zod: "1.10.0" }, { zod: { pkg: { version: "1.10.0", license: "MIT" }, license: ["license.md", "texto"] } });
+    expect(collectLibraries([a, b])).toEqual([{ name: "zod", version: "1.10.0", license: "MIT", text: "texto" }]);
+  });
+
+  it("o arquivo de licença aceita COPYING e LICENCE.txt", () => {
+    const a = workspace("a", { x: "1.0.0" }, { x: { pkg: { version: "1.0.0", license: "GPL" }, license: ["COPYING", "gpl"] } });
+    expect(collectLibraries([a])[0]!.text).toBe("gpl");
+  });
+});

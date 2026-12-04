@@ -8,6 +8,7 @@
     "jsxImportSource": "preact",
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
@@ -15,5 +16,5 @@
     "customConditions": ["source"],
     "types": ["vite/client"]
   },
-  "include": ["src", "test", "vite.config.ts"]
+  "include": ["src", "test", "vite", "vite.config.ts"]
 }
