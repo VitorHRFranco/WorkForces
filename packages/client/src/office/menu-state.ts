@@ -13,12 +13,12 @@ export function menuAfterKey(current: OpenMenu, key: string, typingInField: bool
 
 export type OfficeItem = "convite" | "computadores" | "mesa" | "creditos" | "sair";
 
-/** Os minis do menu Escritório, na ordem: o convite só para quem administra, a mesa só para quem tem mesa. */
+/** Os minis do menu Escritório, na ordem: o convite só para quem administra, a mesa só para quem tem mesa; Créditos e Sair para todos. */
 export function officeItems({ isAdmin, desk }: { isAdmin: boolean; desk: { closed: boolean } | null }): OfficeItem[] {
   const items: OfficeItem[] = [];
   if (isAdmin) items.push("convite");
   items.push("computadores");
   if (desk) items.push("mesa");
-  items.push("sair");
+  items.push("creditos", "sair");
   return items;
 }

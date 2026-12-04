@@ -15,7 +15,7 @@ describe("os menus da pilha do escritório", () => {
   });
 
   it("o menu Escritório só mostra o que a pessoa pode usar, sem buraco", () => {
-    expect(officeItems({ isAdmin: true, desk: { closed: false } })).toEqual(["convite", "computadores", "mesa", "sair"]);
-    expect(officeItems({ isAdmin: false, desk: null })).toEqual(["computadores", "sair"]);
+    expect(officeItems({ isAdmin: true, desk: { closed: false } })).toEqual(["convite", "computadores", "mesa", "creditos", "sair"]);
+    expect(officeItems({ isAdmin: false, desk: null })).toEqual(["computadores", "creditos", "sair"]);
   });
 });
