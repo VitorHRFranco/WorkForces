@@ -254,8 +254,10 @@ code {
   flex: none;
 }
 
-/* Os botões comuns dentro do modal viram post-its escuros, sem a dobra; as amostras de cor ficam como estão. */
-:where(.modal) button:not(.wf-postit):not(.swatch) {
+/* Os botões comuns dentro do modal viram post-its escuros, sem a dobra; as amostras de cor ficam como estão.
+   As exclusões ficam no :where() para a regra pesar só como `button` (vence o global por vir depois) e a
+   ação principal (.wf-primary) vencer esta. */
+:where(.modal) button:where(:not(.wf-postit):not(.swatch)) {
   background: var(--wf-escuro-2);
   color: var(--wf-text);
   font-family: var(--wf-font-titulo);

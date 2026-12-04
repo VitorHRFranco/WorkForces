@@ -31,3 +31,24 @@ describe("CSS do post-it (#29)", () => {
     }
   });
 });
+
+/** Peso [ids, classes, elementos] de um seletor simples; :where() não conta, :not(x) conta como x. */
+function specificity(selector: string): [number, number, number] {
+  const s = selector.replace(/:where\((?:[^()]|\([^()]*\))*\)/g, "").replace(/:not\(([^()]*)\)/g, " $1");
+  const ids = (s.match(/#[\w-]+/g) ?? []).length;
+  const classes = (s.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+/g) ?? []).length;
+  const elements = (s.match(/(^|[\s>+~])[a-z][\w-]*/gi) ?? []).length;
+  return [ids, classes, elements];
+}
+const weight = ([a, b, c]: [number, number, number]) => a * 10000 + b * 100 + c;
+
+describe("botões do modal (#29)", () => {
+  const styles = rules(readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8"));
+  const pick = (needle: string) => styles.find((rule) => rule.selector.includes(needle) && rule.body.includes("background"))!.selector;
+
+  it("a ação principal (amarela) pesa mais que a regra geral dos botões do modal", () => {
+    const general = pick("button:where");
+    const primary = pick("button.wf-primary");
+    expect(weight(specificity(primary)), `${primary} vs ${general}`).toBeGreaterThan(weight(specificity(general)));
+  });
+});
