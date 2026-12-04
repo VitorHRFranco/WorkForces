@@ -114,6 +114,7 @@ export class AppState {
 
   list(): OfficeSummary[] {
     const hostedPin = this.hostedPin();
+    const lastId = this.store.lastUsed()?.id ?? null;
     return this.store.list().map((entry) => ({
       id: entry.id,
       url: entry.url,
@@ -122,6 +123,7 @@ export class AppState {
       loggedIn: entry.session !== null,
       hosted: hostedPin !== null && entry.pin === hostedPin,
       pinned: entry.pin !== null,
+      lastUsed: entry.id === lastId,
     }));
   }
 

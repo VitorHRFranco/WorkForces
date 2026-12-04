@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -225,6 +225,22 @@ describe("AppState", () => {
         ["https://escritorio.exemplo", false],
       ]);
     });
+  });
+
+  it("list diz qual escritório foi o último usado; sem último, nenhum", () => {
+    const state = fresh();
+    state.openInvite(INVITE, null);
+    state.applyAuth({ session: "s1", userName: "ana" });
+    state.openInvite({ server: "http://localhost:4700", code: "abc", pin: null }, null);
+    state.applyAuth({ session: "s2", userName: "bia" });
+    expect(state.list().map((office) => [office.host, office.lastUsed])).toEqual([
+      ["localhost:4600", false],
+      ["localhost:4700", true],
+    ]);
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { lastUsed: unknown };
+    saved.lastUsed = null;
+    writeFileSync(file, JSON.stringify(saved));
+    expect(fresh().list().map((office) => office.lastUsed)).toEqual([false, false]);
   });
 
   it("close fecha o escritório aberto", () => {

@@ -15,6 +15,8 @@ export interface OfficeSummary {
   hosted: boolean;
   /** Tem pino (não é segredo): só assim o app aceita trocar o endereço, porque o pino prova que é o mesmo escritório. */
   pinned: boolean;
+  /** É o último escritório usado (o "Continuar" da tela inicial). */
+  lastUsed: boolean;
 }
 
 /** O escritório aberto agora; `id` é null até a conta ser criada ou o login ser feito. */
