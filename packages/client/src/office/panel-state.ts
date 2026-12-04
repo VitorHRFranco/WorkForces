@@ -1,0 +1,22 @@
+import type { AiId } from "./ai-icons";
+
+/** A bolinha de estado de um agente nas abas do painel (spec 11). */
+export type DotState = "working" | "idle" | "offline";
+
+/**
+ * O estado da bolinha. `status` vem do escritório (`AgentInfo`), `state` do canal local (`LocalAgentInfo`).
+ * Agente desconectado do escritório (`connected` falso) é sempre "reconectando", seja qual for o último estado.
+ */
+export function dotState(agent: { connected?: boolean; status?: "working" | "idle"; state?: "working" | "idle" }): DotState {
+  if (agent.connected === false) return "offline";
+  return (agent.status ?? agent.state) === "working" ? "working" : "idle";
+}
+
+export function stateText(dot: DotState): string {
+  return dot === "working" ? "trabalhando" : dot === "idle" ? "parado" : "reconectando…";
+}
+
+/** Com qual IA o agente roda. Até a #9 todo agente é Claude; a #9 troca aqui. */
+export function aiOf(_agent: unknown): AiId {
+  return "claude";
+}

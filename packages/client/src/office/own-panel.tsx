@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
 import { chunkInput } from "./chunk-input";
+import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
+import { aiOf, dotState } from "./panel-state";
 
 /** Espera curta para juntar vários `changed` seguidos num só pedido de tela. */
 const REWATCH_MS = 300;
@@ -66,39 +68,19 @@ export function OwnPanel({ onClose, onFocusChange }: { onClose: () => void; onFo
   useEffect(() => () => onFocusChange(false), []);
 
   return (
-    <section class="desk-panel" aria-label="Meus agentes">
-      <header>
-        <strong>Meus agentes</strong>
-        <span class="readonly">você digita aqui</span>
-        <button type="button" onClick={onClose}>
-          Fechar
-        </button>
-      </header>
+    <PanelFrame label="Meus agentes" title="Meus agentes" mode="digitando" onClose={onClose}>
       {agents !== null && agents.length > 0 && (
-        <nav class="tabs">
-          {agents.map((candidate) => (
-            <button
-              type="button"
-              key={candidate.agentId}
-              class={candidate.agentId === active ? "tab active" : "tab"}
-              onClick={() => setSelected(candidate.agentId)}
-            >
-              <span class={`dot ${candidate.state}`} />
-              {candidate.label}
-            </button>
-          ))}
-        </nav>
+        <AgentTabs
+          tabs={agents.map((candidate) => ({ id: candidate.agentId, label: candidate.label, dot: dotState(candidate), ai: aiOf(candidate) }))}
+          active={active}
+          onSelect={setSelected}
+        />
       )}
       {agent ? (
         <TerminalPanel
           key={agent.agentId}
           agentId={agent.agentId}
-          header={
-            <header>
-              <strong>{agent.label}</strong>
-              <span class="muted">{agent.state === "working" ? "trabalhando" : "parado"}</span>
-            </header>
-          }
+          header={<PanelStatus dot={dotState(agent)} />}
           handle={handle}
           onReady={() => bridge.agents.watch(agent.agentId)}
           onInput={(data) => {
@@ -108,12 +90,8 @@ export function OwnPanel({ onClose, onFocusChange }: { onClose: () => void; onFo
           onFocusChange={onFocusChange}
         />
       ) : (
-        agents !== null && (
-          <div class="desk-panel-message">
-            <p>Nenhum agente seu aberto neste escritório. Use Chamar agente.</p>
-          </div>
-        )
+        agents !== null && <PanelNotice text="Nenhum agente aberto." />
       )}
-    </section>
+    </PanelFrame>
   );
 }

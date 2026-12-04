@@ -1,0 +1,107 @@
+import type { ComponentChildren } from "preact";
+import { Icon } from "../theme/icon";
+import type { IconName } from "../theme/icons";
+import { PostIt } from "../theme/postit";
+import { AiIcon, type AiId } from "./ai-icons";
+import { stateText, type DotState } from "./panel-state";
+
+/**
+ * A moldura dos dois painéis do terminal (spec 11): título em Fredoka, a etiqueta ("só olhando" ou "você digita aqui") e o fechar
+ * em post-it escuro. A classe `.desk-panel` fica: a largura dela está ligada a `panelInset` (game/camera.ts).
+ */
+export function PanelFrame({
+  label,
+  title,
+  mode,
+  onClose,
+  children,
+}: {
+  label: string;
+  title: string;
+  mode: "olhando" | "digitando";
+  onClose: () => void;
+  children: ComponentChildren;
+}) {
+  return (
+    <section class="desk-panel" aria-label={label}>
+      <header class="panel-head">
+        <h2 class="wf-titulo">{title}</h2>
+        <span class="panel-chip">
+          <Icon name={mode === "olhando" ? "olho" : "teclado"} size={16} />
+          {mode === "olhando" ? "só olhando" : "você digita aqui"}
+        </span>
+        <PostIt paper="escuro-2" size="pequeno" class="panel-close" label="Fechar" onClick={onClose}>
+          <Icon name="fechar" size={18} />
+        </PostIt>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function Dot({ state }: { state: DotState }) {
+  return <span class={`wf-dot ${state}`} aria-hidden="true" />;
+}
+
+/** As abas dos agentes: post-its pequenos com a bolinha, o logo da IA e o nome; a ativa fica amarela e erguida. */
+export function AgentTabs({
+  tabs,
+  active,
+  onSelect,
+}: {
+  tabs: { id: string; label: string; dot: DotState; ai: AiId }[];
+  active: string | null;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <nav class="wf-tabs" aria-label="Agentes">
+      {tabs.map((tab) => (
+        <PostIt
+          key={tab.id}
+          paper={tab.id === active ? "amarelo" : "neutro"}
+          size="pequeno"
+          chosen={tab.id === active}
+          class="wf-tab"
+          label={tab.label}
+          hint={`${tab.label}: ${stateText(tab.dot)}`}
+          onClick={() => onSelect(tab.id)}
+        >
+          <Dot state={tab.dot} />
+          <AiIcon ai={tab.ai} size={18} />
+          <span class="wf-tab-name">{tab.label}</span>
+        </PostIt>
+      ))}
+    </nav>
+  );
+}
+
+/** A linha de estado do agente aberto: "trabalhando · de bia", e "dono fora" quando for o caso. */
+export function PanelStatus({ dot, owner, away = false }: { dot: DotState; owner?: string; away?: boolean }) {
+  return (
+    <p class="panel-status">
+      <Dot state={dot} />
+      <span>{stateText(dot)}</span>
+      {owner !== undefined && <span class="panel-owner">· de {owner}</span>}
+      {away && <span class="panel-chip">dono fora</span>}
+    </p>
+  );
+}
+
+/** A tela de aviso no lugar do terminal (longe da mesa, nenhum agente). */
+export function PanelNotice({ icon, text, action }: { icon?: IconName; text: string; action?: { label: string; onClick: () => void } }) {
+  return (
+    <div class="panel-notice">
+      {icon && (
+        <span class="panel-notice-icon">
+          <Icon name={icon} size={56} />
+        </span>
+      )}
+      <p>{text}</p>
+      {action && (
+        <PostIt paper="azul" size="grande" class="panel-notice-action" label={action.label} hint={null} onClick={action.onClick}>
+          {action.label}
+        </PostIt>
+      )}
+    </div>
+  );
+}
