@@ -136,6 +136,13 @@ code {
   flex-direction: column;
   align-items: flex-end;
   gap: 14px;
+  transition: right 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .corner-stack {
+    transition: none;
+  }
 }
 
 .corner-row {

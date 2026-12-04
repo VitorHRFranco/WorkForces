@@ -1,7 +1,8 @@
 import { parseOfficeMap, type Me, type OfficeMap } from "@workforces/protocol";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
+import { cornerRight } from "../game/camera";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
 import type { OfficeSceneDeps } from "../game/office-scene";
@@ -44,6 +45,9 @@ export function OfficePage() {
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
   const [ownFocused, setOwnFocused] = useState(false);
+  /** Largura do palco, para a pilha do canto encostar no painel do terminal (o mesmo cálculo da câmera). */
+  const [stageWidth, setStageWidth] = useState(0);
+  const stageObserver = useRef<ResizeObserver | null>(null);
   /** Qual menu da pilha do canto está aberto (só um por vez). */
   const [menu, setMenu] = useState<OpenMenu>(null);
   const state = useMemo(() => new OfficeState(), []);
@@ -197,6 +201,17 @@ export function OfficePage() {
     };
   }, [menu]);
 
+  // O palco só existe depois de carregar: a ref de callback liga e desliga a medição junto com ele.
+  const stageRef = useCallback((element: HTMLElement | null) => {
+    stageObserver.current?.disconnect();
+    stageObserver.current = null;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setStageWidth(element.clientWidth));
+    observer.observe(element);
+    stageObserver.current = observer;
+    setStageWidth(element.clientWidth);
+  }, []);
+
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
     setModal(null);
@@ -226,11 +241,12 @@ export function OfficePage() {
   }
 
   const myDesk = state.me.deskId === null ? undefined : state.desks.get(state.me.deskId);
+  const panelOpen = ownOpen || deskAgents.length > 0;
 
   return (
     <div class="office">
-      <main class="stage">
-        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !agentModal && !endedRef.current} panelOpen={ownOpen || deskAgents.length > 0} />
+      <main class="stage" ref={stageRef}>
+        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !agentModal && !endedRef.current} panelOpen={panelOpen} />
         <div class="office-top">
           <OfficeStatus name={me.name} online={state.players.size} />
           <UpdateNotice />
@@ -246,7 +262,7 @@ export function OfficePage() {
           )}
         </div>
         <CornerStack
-          right={12}
+          right={cornerRight(stageWidth, panelOpen)}
           ownOpen={ownOpen}
           onToggleOwn={() => setOwnOpen(!ownOpen)}
           onCustomize={() => setModal("customize")}
