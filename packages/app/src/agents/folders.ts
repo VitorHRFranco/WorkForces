@@ -140,7 +140,11 @@ export class FolderStore {
    */
   register(path: string, inUse: (path: string) => boolean, now: number, platform: NodeJS.Platform = process.platform): { ok: true; alias: string } | { ok: false; error: string } {
     const full = resolve(path);
-    if (!isDirectory(full)) return { ok: false, error: `não é uma pasta: ${full}` };
+    // A recusa vai para a página, que nunca recebe um caminho (spec 12): o caminho fica só no registro do app.
+    if (!isDirectory(full)) {
+      this.log(`pasta escolhida não é uma pasta: ${full}`);
+      return { ok: false, error: "essa pasta não pode ser usada; escolha outra" };
+    }
     // O Windows Terminal usa ";" para separar comandos: a janela não abriria nessa pasta.
     if (full.includes(";")) return { ok: false, error: "o caminho não pode ter ; (o Windows Terminal não abre a pasta)" };
     const before = this.folders;
