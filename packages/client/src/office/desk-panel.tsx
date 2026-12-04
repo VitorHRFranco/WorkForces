@@ -1,11 +1,9 @@
 import type { AgentInfo } from "@workforces/protocol";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
+import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
+import { aiOf, dotState } from "./panel-state";
 
-function statusText(agent: AgentInfo): string {
-  if (!agent.connected) return "reconectando…";
-  return agent.status === "working" ? "trabalhando" : "parado";
-}
-
+/** A mesa de alguém (spec 11): só olhando. A aba ativa fica fixa; agente que cai mostra "reconectando…" na bolinha laranja. */
 export function DeskPanel({
   ownerName,
   agents,
@@ -30,51 +28,23 @@ export function DeskPanel({
 }) {
   const agent = agents.find((candidate) => candidate.id === watched) ?? null;
   return (
-    <section class="desk-panel" aria-label="Terminal da mesa">
-      <header>
-        <strong>{ownerName ? `Mesa de ${ownerName}` : "Mesa"}</strong>
-        <span class="readonly">somente leitura</span>
-        <button type="button" onClick={onClose}>
-          Fechar
-        </button>
-      </header>
-      <nav class="tabs">
-        {agents.map((candidate) => (
-          <button
-            type="button"
-            key={candidate.id}
-            class={candidate.id === watched ? "tab active" : "tab"}
-            title={statusText(candidate)}
-            onClick={() => onSelect(candidate.id)}
-          >
-            <span class={`dot ${candidate.connected ? candidate.status : "offline"}`} />
-            {candidate.label}
-          </button>
-        ))}
-      </nav>
+    <PanelFrame label="Terminal da mesa" title={ownerName ? `Mesa de ${ownerName}` : "Mesa"} mode="olhando" onClose={onClose}>
+      <AgentTabs
+        tabs={agents.map((candidate) => ({ id: candidate.id, label: candidate.label, dot: dotState(candidate), ai: aiOf(candidate) }))}
+        active={watched}
+        onSelect={onSelect}
+      />
       {agent && !blocked ? (
         <TerminalPanel
           key={agent.id}
           agentId={agent.id}
-          header={
-            <header>
-              <strong>{agent.label}</strong>
-              <span>{agent.ownerName}</span>
-              <span class="muted">{statusText(agent)}</span>
-              {agent.ownerAway && <span class="muted">dono fora</span>}
-            </header>
-          }
+          header={<PanelStatus dot={dotState(agent)} owner={agent.ownerName} away={agent.ownerAway} />}
           handle={handle}
           onReady={() => onReady(agent.id)}
         />
       ) : (
-        <div class="desk-panel-message">
-          <p>Chegue mais perto da mesa para ver o terminal.</p>
-          <button type="button" onClick={onRetry}>
-            Tentar de novo
-          </button>
-        </div>
+        <PanelNotice icon="computadores" text="Chegue mais perto da mesa para ver o terminal." action={{ label: "Tentar de novo", onClick: onRetry }} />
       )}
-    </section>
+    </PanelFrame>
   );
 }

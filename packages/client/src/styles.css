@@ -347,24 +347,6 @@ code {
   font-weight: 600;
 }
 
-.dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-
-.dot.working {
-  background: var(--ok);
-}
-
-.dot.idle {
-  background: var(--muted);
-}
-
-.dot.offline {
-  background: var(--warn);
-}
-
 .panel {
   flex: 1;
   display: flex;
@@ -372,29 +354,15 @@ code {
   min-width: 0;
 }
 
-.panel header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.panel header button {
-  margin-left: auto;
-}
-
-.panel .readonly,
-.desk-panel .readonly {
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .terminal-host {
   flex: 1;
+  min-height: 0;
+  margin: 0 16px 16px;
   padding: 8px;
   overflow: hidden;
-  background: #000;
+  background: #0d0f10;
+  border: 1px solid var(--wf-line);
+  border-radius: 6px;
 }
 
 .modal-backdrop {
@@ -515,49 +483,180 @@ code {
   width: min(760px, calc(100% - 24px));
   display: flex;
   flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  background: var(--wf-panel);
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  color: var(--wf-text);
   overflow: hidden;
   z-index: 2;
+  animation: wf-painel-in 0.24s cubic-bezier(0.2, 1, 0.4, 1) both;
 }
 
-.desk-panel > header {
+@keyframes wf-painel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-panel {
+    animation: none;
+  }
+}
+
+/* O cabeçalho dos painéis do terminal (spec 11): título, etiqueta e o fechar em post-it. */
+.panel-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  padding: 16px 16px 10px 20px;
 }
 
-.desk-panel > header button {
+.panel-head h2 {
+  margin: 0;
+  font-size: 24px;
+  color: var(--wf-text);
+}
+
+.panel-head .panel-close {
   margin-left: auto;
+  flex: none;
 }
 
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 12px 0;
-}
-
-.tab {
+.panel-chip {
+  --paper: var(--wf-escuro-2);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--line);
-  padding: 4px 10px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 14px;
+  background: var(--wf-escuro-2);
+  color: #d6dad7;
+  font-family: var(--wf-font-mao);
+  font-size: 18px;
+  white-space: nowrap;
 }
 
-.tab.active {
-  border-color: var(--accent);
+/* As abas: post-its pequenos, que rolam na horizontal quando não cabem. */
+.wf-tabs {
+  display: flex;
+  gap: 10px;
+  padding: 6px 16px 12px 20px;
+  overflow-x: auto;
+  flex: none;
 }
 
-.desk-panel-message {
+.wf-postit.wf-tab {
+  flex: none;
+  height: 40px;
+  max-width: 200px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.wf-tab .wf-postit-face {
+  max-width: 100%;
+  padding: 0 14px 2px 12px;
+}
+
+.wf-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wf-postit.wf-tab.is-chosen {
+  transform: translateY(-2px);
+}
+
+/* A bolinha de estado: verde pulsando (trabalhando), cinza (parado), laranja (reconectando). */
+.wf-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
+}
+
+.wf-dot.working {
+  background: #4cc38a;
+  animation: wf-pulsa 1.2s ease-in-out infinite;
+}
+
+.wf-dot.idle {
+  background: #8f9694;
+}
+
+.wf-dot.offline {
+  background: #ffb36b;
+}
+
+@keyframes wf-pulsa {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-dot.working {
+    animation: none;
+  }
+}
+
+.panel-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 20px 12px;
+  font-family: var(--wf-font-mao);
+  font-size: 19px;
+  color: var(--wf-text-2);
+}
+
+.panel-owner {
+  color: var(--wf-text-3);
+}
+
+/* Longe da mesa, ou nenhum agente: o aviso no lugar do terminal. */
+.panel-notice {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
   padding: 24px;
-  color: var(--muted);
+  text-align: center;
+  font-family: var(--wf-font-mao);
+  font-size: 21px;
+  color: var(--wf-text-2);
+}
+
+.panel-notice p {
+  margin: 0;
+}
+
+.panel-notice-icon {
+  --paper: var(--wf-panel);
+  color: var(--wf-azul);
+  display: inline-flex;
+}
+
+.wf-postit.panel-notice-action {
+  min-height: 48px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.panel-notice-action .wf-postit-face {
+  padding: 8px 22px 12px;
 }
 
 /* O chat (spec 8): fechado, um post-it verde no canto inferior esquerdo; aberto, um painel escuro por cima. */

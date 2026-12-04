@@ -14,6 +14,10 @@ const CHAR_WIDTH_RATIO = 0.6;
 
 const LINE_HEIGHT_RATIO = 1.2;
 
+/** A fonte do terminal (spec 7.2), embutida no app. O xterm mede a letra ao abrir: troca para ela quando terminar de carregar. */
+const TERMINAL_FONT = '"JetBrains Mono", ui-monospace, Consolas, monospace';
+const FALLBACK_FONT = "ui-monospace, Consolas, monospace";
+
 function fontSizeFor(width: number, height: number, cols: number, rows: number): number {
   return Math.max(8, Math.min(16, Math.floor(width / (cols * CHAR_WIDTH_RATIO)), Math.floor(height / (rows * LINE_HEIGHT_RATIO))));
 }
@@ -46,7 +50,15 @@ export function TerminalPanel({
   useEffect(() => {
     const element = container.current!;
     // Sem onInput é só leitura: o visitante nunca digita no agente de outra pessoa.
-    const term = new Terminal({ disableStdin: !interactive, cursorBlink: false, scrollback: 0, allowProposedApi: true, fontSize: 14 });
+    const term = new Terminal({
+      disableStdin: !interactive,
+      cursorBlink: false,
+      scrollback: 0,
+      allowProposedApi: true,
+      fontSize: 14,
+      fontFamily: FALLBACK_FONT,
+      theme: { background: "#0d0f10" },
+    });
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = "11";
     term.open(element);
@@ -69,6 +81,16 @@ export function TerminalPanel({
     // A fonte acompanha a largura do painel, não só os quadros-chave.
     const resize = new ResizeObserver(fit);
     resize.observe(element);
+    let disposed = false;
+    // Trocar a família faz o xterm medir de novo; com a fonte já em cache, a troca é imediata.
+    void document.fonts?.load('14px "JetBrains Mono"').then(
+      () => {
+        if (disposed) return;
+        term.options.fontFamily = TERMINAL_FONT;
+        fit();
+      },
+      () => undefined,
+    );
     const state: FrameState = { lastSeq: null, lastResyncAt: Date.now() };
     handle.current = {
       agentId,
@@ -83,6 +105,7 @@ export function TerminalPanel({
     };
     onReady();
     return () => {
+      disposed = true;
       resize.disconnect();
       if (handle.current?.agentId === agentId) handle.current = null;
       for (const subscription of subscriptions) subscription.dispose();
