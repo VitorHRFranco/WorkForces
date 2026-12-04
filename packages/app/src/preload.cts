@@ -35,11 +35,6 @@ const bridge: AppBridge = {
     close: (id, code) => ipcRenderer.send("socket:close", id, code),
     onEvent: (listener) => subscribe<[number, SocketEvent]>("socket:event", listener),
   },
-  folders: {
-    list: () => ipcRenderer.invoke("folders:list"),
-    pickAndAdd: (alias) => ipcRenderer.invoke("folders:pickAndAdd", alias),
-    remove: (alias) => ipcRenderer.invoke("folders:remove", alias),
-  },
   update: {
     current: () => ipcRenderer.invoke("app:updateCurrent"),
     onReady: (listener) => subscribe<[string]>("app:update", listener),
@@ -52,6 +47,7 @@ const bridge: AppBridge = {
   },
   agents: {
     spawn: (alias) => ipcRenderer.invoke("agents:spawn", alias),
+    pickAndSpawn: (ai) => ipcRenderer.invoke("agents:pickAndSpawn", ai),
     list: () => ipcRenderer.invoke("agents:list"),
     watch: (agentId) => ipcRenderer.send("agents:watch", agentId),
     unwatch: (agentId) => ipcRenderer.send("agents:unwatch", agentId),
