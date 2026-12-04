@@ -5,16 +5,19 @@ import { bridge } from "../bridge";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
 import type { OfficeSceneDeps } from "../game/office-scene";
-import { useTyping } from "../game/typing";
+import { isTypingTarget, useTyping } from "../game/typing";
 import { OfficeConnection } from "../office/connection";
 import { IpcSocket } from "../office/ipc-socket";
 import { ChatBox } from "../office/chat-box";
 import { AgentMenu } from "../office/agent-menu";
 import { ComputersModal } from "../office/computers-modal";
+import { CornerStack } from "../office/corner-stack";
 import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { InviteModal } from "../office/invite-modal";
+import { menuAfterKey, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
+import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
 import { sendProfileAppearance } from "../office/send-appearance";
@@ -41,6 +44,8 @@ export function OfficePage() {
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
   const [ownFocused, setOwnFocused] = useState(false);
+  /** Qual menu da pilha do canto está aberto (só um por vez). */
+  const [menu, setMenu] = useState<OpenMenu>(null);
   const state = useMemo(() => new OfficeState(), []);
   useOfficeVersion(state);
   const connection = useRef<OfficeConnection | null>(null);
@@ -177,20 +182,24 @@ export function OfficePage() {
     connection.current?.watch(agentId);
   };
 
+  // Os menus da pilha: um clique fora da pilha fecha; Esc fecha, menos com o foco num campo (ali o Esc é do campo).
+  useEffect(() => {
+    if (menu === null) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!(event.target instanceof Element && event.target.closest(".corner-stack"))) setMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => setMenu((current) => menuAfterKey(current, event.key, isTypingTarget(document.activeElement as HTMLElement | null)));
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
     setModal(null);
-  };
-
-  const logout = async () => {
-    try {
-      await api.logout();
-    } catch (failure) {
-      // A sessão continua válida no servidor: não navega.
-      setNotice(errorText(failure));
-      return;
-    }
-    navigate("/", { replace: true });
   };
 
   if (loadError !== null) {
@@ -236,43 +245,26 @@ export function OfficePage() {
             </p>
           )}
         </div>
-      <div class="corner-stack">
-        <AgentMenu onModalChange={setAgentModal} />
-        {myDesk && (
-          <button
-            type="button"
-            class={myDesk.closed ? "desk-toggle closed" : "desk-toggle"}
-            title={
-              myDesk.closed
-                ? "Ninguém vê o terminal dos seus agentes. Clique para abrir."
-                : "Quem chega perto vê o terminal dos seus agentes. Clique para fechar."
-            }
-            onClick={() => connection.current?.setDeskClosed(!myDesk.closed)}
-          >
-            {myDesk.closed ? "Mesa: fechada" : "Mesa: aberta"}
-          </button>
-        )}
-        <button type="button" onClick={() => setModal("customize")}>
-          Personalizar
-        </button>
-        <button type="button" onClick={() => navigate("/")}>
-          Escritórios
-        </button>
-        <button type="button" onClick={() => setOwnOpen(!ownOpen)}>
-          Meus agentes
-        </button>
-        <button type="button" onClick={() => setModal("computers")}>
-          Computadores
-        </button>
-        {me.isAdmin && (
-          <button type="button" onClick={() => setModal("invite")}>
-            Gerar convite
-          </button>
-        )}
-        <button type="button" onClick={logout}>
-          Sair
-        </button>
-      </div>
+        <CornerStack
+          right={12}
+          ownOpen={ownOpen}
+          onToggleOwn={() => setOwnOpen(!ownOpen)}
+          onCustomize={() => setModal("customize")}
+          agentMenu={<AgentMenu open={menu === "agent"} onToggle={() => setMenu(toggleMenu(menu, "agent"))} onClose={() => setMenu(null)} onModalChange={setAgentModal} />}
+          officeMenu={
+            <OfficeMenu
+              open={menu === "office"}
+              onToggle={() => setMenu(toggleMenu(menu, "office"))}
+              onClose={() => setMenu(null)}
+              isAdmin={me.isAdmin}
+              desk={myDesk ?? null}
+              onInvite={() => setModal("invite")}
+              onComputers={() => setModal("computers")}
+              onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
+              onLeave={() => navigate("/")}
+            />
+          }
+        />
         {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} />}
         {deskAgents.length > 0 && (
           <DeskPanel

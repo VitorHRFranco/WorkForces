@@ -127,62 +127,203 @@ code {
   color: var(--wf-text);
 }
 
-/* Provisório até a pilha de post-its (Task 2): os botões antigos no canto inferior direito. */
+/* A pilha de post-its do canto inferior direito (spec 8). Cada linha: os minis abertos à esquerda e o botão grande. */
 .corner-stack {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  bottom: 16px;
   z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  gap: 14px;
+}
+
+.corner-row {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 14px;
+}
+
+.corner-minis {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+
+.wf-postit.wf-stack-btn {
+  width: 64px;
+  height: 64px;
+}
+
+.wf-postit.wf-mini-btn {
+  width: 50px;
+  height: 50px;
+  animation: wf-mini-in 160ms ease-out backwards;
+}
+
+.wf-d1 {
+  animation-delay: 40ms;
+}
+
+.wf-d2 {
+  animation-delay: 80ms;
+}
+
+.wf-d3 {
+  animation-delay: 120ms;
+}
+
+.wf-d4 {
+  animation-delay: 160ms;
+}
+
+@keyframes wf-mini-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-postit.wf-mini-btn {
+    animation: none;
+  }
+}
+
+/* O botão do menu aberto: a dobra cresce um pouco, como o papel levantado da prancha. */
+.wf-stack-btn.is-chosen {
+  --dob: 18px;
+}
+
+.wf-stack-btn.is-chosen:hover {
+  transform: none;
+}
+
+/* Mesa fechada: o símbolo fica com a cor da placa do mapa. */
+.wf-postit.wf-mini-btn.is-fechada {
+  --ink: #ff8a80;
+}
+
+/* O balão com o nome: à esquerda dos grandes, acima dos minis. Só visual (o nome acessível é o aria-label). */
+.wf-balao {
+  position: absolute;
+  z-index: 4;
+  white-space: nowrap;
+  pointer-events: none;
+  padding: 6px 12px 7px;
+  border-radius: 10px;
+  background: var(--wf-escuro);
+  color: var(--wf-text);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 16px;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.wf-stack-btn .wf-balao {
+  right: calc(100% + 12px);
+  top: 50%;
+  transform: translate(6px, -50%);
+}
+
+.wf-mini-btn .wf-balao {
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translate(-50%, 6px);
+}
+
+/* Com um menu aberto, o balão do botão grande não cobre os minis. */
+.wf-stack-btn.is-chosen .wf-balao {
+  display: none;
+}
+
+.wf-postit:hover > .wf-postit-face > .wf-balao,
+.wf-postit:focus-visible > .wf-postit-face > .wf-balao {
+  opacity: 1;
+}
+
+.wf-stack-btn:hover .wf-balao,
+.wf-stack-btn:focus-visible .wf-balao {
+  transform: translate(0, -50%);
+}
+
+.wf-mini-btn:hover .wf-balao,
+.wf-mini-btn:focus-visible .wf-balao {
+  transform: translate(-50%, 0);
+}
+
+/* Até a #34: as pastas liberadas, num painel escuro acima dos minis do Chamar agente. */
+.agent-folders {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 12px);
+  min-width: 220px;
+  padding: 8px;
+  background: var(--wf-panel);
+  border: 1px solid var(--wf-line);
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+
+.agent-folders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
   gap: 6px;
 }
 
-.agent-menu {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.agent-menu-hint {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.agent-menu-list {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 5;
-  min-width: 180px;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.agent-menu-list li button {
+.agent-folders li button {
   width: 100%;
   text-align: left;
+  background: var(--wf-escuro-2);
+  color: var(--wf-text);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  border-radius: 3px;
 }
 
-.spawn-status {
-  font-size: 13px;
-  color: var(--muted);
+/* O aviso curto do Chamar agente: rótulo escuro no alto do palco, que some sozinho. */
+.wf-aviso {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 4;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(640px, calc(100vw - 24px));
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: rgb(35 39 42 / 94%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  color: var(--wf-text);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 17px;
+  animation: wf-aviso-in 0.22s ease both;
 }
 
-.spawn-status.error {
+.wf-aviso.error {
   color: #f4b41b;
 }
 
-/* Mesa fechada: o botão fica com a cor da placa do mapa. */
-.desk-toggle.closed {
-  background: #9c3b3b;
-  color: #ffffff;
+@keyframes wf-aviso-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+.agent-menu-hint {
+  color: var(--wf-text-3);
+  font-size: 14px;
+  padding: 2px 4px;
 }
 
 .notice {
@@ -472,24 +613,6 @@ code {
 .offices li > div {
   flex: 1;
   display: grid;
-}
-
-.ai-row {
-  display: flex;
-  gap: 10px;
-  padding: 2px 2px 10px;
-}
-
-/* Os minis das IAs são post-its (theme/postit.css): aqui só o tamanho. */
-.ai-row .ai-button {
-  width: 50px;
-  height: 50px;
-}
-
-.agent-menu-list ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 /* Personalizar */

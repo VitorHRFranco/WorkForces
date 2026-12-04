@@ -43,6 +43,7 @@ test("A visita a mesa de B: vê o terminal com o token mascarado, conversa no ch
   await biaPage.screenshot({ path: "test-results/escritorio.png" });
 
   // Mesa fechada: o painel some para quem visita, e volta quando a dona abre.
+  await biaPage.getByRole("button", { name: "Escritório", exact: true }).click();
   await biaPage.getByRole("button", { name: "Mesa: aberta" }).click();
   await expect(panel).toBeHidden();
   await expect.poll(async () => (await toAna()).some((message) => message.includes('"desk-closed"'))).toBe(true);

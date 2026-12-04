@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { menuAfterKey, officeItems, toggleMenu } from "../src/office/menu-state";
+
+describe("os menus da pilha do escritório", () => {
+  it("clicar no mesmo menu fecha; no outro, troca", () => {
+    expect(toggleMenu(null, "agent")).toBe("agent");
+    expect(toggleMenu("agent", "agent")).toBe(null);
+    expect(toggleMenu("agent", "office")).toBe("office");
+  });
+
+  it("Esc fecha o menu, menos com o foco num campo (ali o Esc é do campo)", () => {
+    expect(menuAfterKey("agent", "Escape", false)).toBe(null);
+    expect(menuAfterKey("agent", "Escape", true)).toBe("agent");
+    expect(menuAfterKey("office", "a", false)).toBe("office");
+  });
+
+  it("o menu Escritório só mostra o que a pessoa pode usar, sem buraco", () => {
+    expect(officeItems({ isAdmin: true, desk: { closed: false } })).toEqual(["convite", "computadores", "mesa", "sair"]);
+    expect(officeItems({ isAdmin: false, desk: null })).toEqual(["computadores", "sair"]);
+  });
+});

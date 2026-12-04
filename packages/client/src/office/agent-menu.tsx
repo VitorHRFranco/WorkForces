@@ -1,8 +1,8 @@
 import type { FolderInfo } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
-import { PostIt } from "../theme/postit";
 import { AiIcon } from "./ai-icons";
+import { Minis, StackButton, StackRow } from "./corner-stack";
 import { FoldersModal } from "./folders-modal";
 import { spawnErrorText } from "./spawn-text";
 
@@ -14,15 +14,14 @@ interface SpawnStatus {
 const STATUS_MS = 8_000;
 
 /**
- * "Chamar agente" na barra de cima: escolhe a IA e a pasta liberada neste computador. `onModalChange` avisa a página quando o
- * modal das pastas abre e fecha, para as teclas não irem ao jogo enquanto ele está aberto.
+ * "Chamar agente" na pilha do canto (spec 8): o post-it amarelo abre os minis das IAs e, até a #34, a lista das pastas liberadas.
+ * Qual menu está aberto vem da página (só um por vez). `onModalChange` avisa a página quando o modal das pastas abre e fecha,
+ * para as teclas não irem ao jogo enquanto ele está aberto.
  */
-export function AgentMenu({ onModalChange }: { onModalChange: (open: boolean) => void }) {
-  const [open, setOpen] = useState(false);
+export function AgentMenu({ open, onToggle, onClose, onModalChange }: { open: boolean; onToggle: () => void; onClose: () => void; onModalChange: (open: boolean) => void }) {
   const [folders, setFolders] = useState<FolderInfo[]>([]);
   const [status, setStatus] = useState<SpawnStatus | null>(null);
   const [foldersModal, setFoldersModal] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -40,20 +39,7 @@ export function AgentMenu({ onModalChange }: { onModalChange: (open: boolean) =>
   }, [foldersModal]);
 
   useEffect(() => {
-    if (!open) return;
-    bridge.folders.list().then(setFolders, () => setFolders([]));
-    const onPointer = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
+    if (open) bridge.folders.list().then(setFolders, () => setFolders([]));
   }, [open]);
 
   const show = (next: SpawnStatus) => {
@@ -63,7 +49,7 @@ export function AgentMenu({ onModalChange }: { onModalChange: (open: boolean) =>
   };
 
   const spawn = async (alias: string) => {
-    setOpen(false);
+    onClose();
     show({ state: "pending", text: `abrindo ${alias}…` });
     try {
       const outcome = await bridge.agents.spawn(alias);
@@ -75,7 +61,7 @@ export function AgentMenu({ onModalChange }: { onModalChange: (open: boolean) =>
   };
 
   const openFolders = () => {
-    setOpen(false);
+    onClose();
     setFoldersModal(true);
   };
 
@@ -86,47 +72,45 @@ export function AgentMenu({ onModalChange }: { onModalChange: (open: boolean) =>
   };
 
   return (
-    <div class="agent-menu" ref={root}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Chamar agente
-      </button>
+    <StackRow>
       {open && (
-        <div class="agent-menu-list">
-          <div class="ai-row">
-            <PostIt paper="claude" size="pequeno" class="ai-button" label="Claude">
-              <AiIcon ai="claude" />
-            </PostIt>
-            <PostIt paper="codex" size="pequeno" class="ai-button" label="Codex" hint="em breve" disabled>
-              <AiIcon ai="codex" />
-            </PostIt>
-            <PostIt paper="gemini" size="pequeno" class="ai-button" label="Gemini" hint="em breve" disabled>
-              <AiIcon ai="gemini" />
-            </PostIt>
-          </div>
-          <ul>
-            {folders.length === 0 && <li class="agent-menu-hint">Escolha uma pasta para abrir o Claude: libere uma em Pastas…</li>}
-            {folders.map((folder) => (
-              <li key={folder.alias}>
-                <button type="button" disabled={!folder.exists} onClick={() => spawn(folder.alias)}>
-                  {folder.alias}
-                  {!folder.exists && " (não existe mais)"}
+        <Minis label="Chamar agente">
+          <div class="agent-folders">
+            <ul>
+              {folders.length === 0 && <li class="agent-menu-hint">Escolha uma pasta para abrir o Claude: libere uma em Pastas…</li>}
+              {folders.map((folder) => (
+                <li key={folder.alias}>
+                  <button type="button" disabled={!folder.exists} onClick={() => spawn(folder.alias)}>
+                    {folder.alias}
+                    {!folder.exists && " (não existe mais)"}
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" onClick={openFolders}>
+                  Pastas…
                 </button>
               </li>
-            ))}
-            <li>
-              <button type="button" onClick={openFolders}>
-                Pastas…
-              </button>
-            </li>
-          </ul>
-        </div>
+            </ul>
+          </div>
+          <StackButton mini paper="claude" label="Claude" class="wf-d0">
+            <AiIcon ai="claude" />
+          </StackButton>
+          <StackButton mini paper="codex" label="Codex" hint="em breve" disabled class="wf-d1">
+            <AiIcon ai="codex" />
+          </StackButton>
+          <StackButton mini paper="gemini" label="Gemini" hint="em breve" disabled class="wf-d2">
+            <AiIcon ai="gemini" />
+          </StackButton>
+        </Minis>
       )}
+      <StackButton paper="amarelo" icon="robo" label="Chamar agente" open={open} onClick={onToggle} />
       {status && (
-        <span class={`spawn-status ${status.state}`} role="status">
+        <p class={`wf-aviso ${status.state}`} role="status">
           {status.text}
-        </span>
+        </p>
       )}
       {foldersModal && <FoldersModal onClose={closeFolders} />}
-    </div>
+    </StackRow>
   );
 }

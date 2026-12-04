@@ -106,6 +106,7 @@ test("o anfitrião cria o escritório neste computador, o convidado entra pelo p
   await createAccount(host.page, "ana");
 
   // 2. Convidar: o link do app, com o endereço escolhido e o pino do certificado.
+  await host.page.getByRole("button", { name: "Escritório", exact: true }).click();
   await host.page.getByRole("button", { name: "Gerar convite", exact: true }).click();
   const modal = host.page.getByRole("dialog", { name: "Gerar convite" });
   await modal.getByRole("button", { name: "Gerar link de convite" }).click();
@@ -134,7 +135,8 @@ test("o anfitrião cria o escritório neste computador, o convidado entra pelo p
   expect(saved.anchor).toContain("BEGIN CERTIFICATE");
 
   // 4. Trocar endereço: o mesmo escritório por outro caminho (127.0.0.1). O pino guardado vale para o endereço novo.
-  await guest.page.getByRole("button", { name: "Escritórios", exact: true }).click();
+  await guest.page.getByRole("button", { name: "Escritório", exact: true }).click();
+  await guest.page.getByRole("button", { name: "Sair", exact: true }).click();
   await guest.page.getByRole("button", { name: `Trocar o endereço de ${server.host}` }).click();
   await guest.page.getByRole("textbox", { name: "Novo endereço" }).fill(`https://127.0.0.1:${port}`);
   await guest.page.getByRole("button", { name: "Salvar" }).click();
@@ -146,7 +148,8 @@ test("o anfitrião cria o escritório neste computador, o convidado entra pelo p
   expect(moved.offices.map((office) => [office.url, office.pin])).toEqual([[`https://127.0.0.1:${port}`, saved.pin]]);
 
   // 5. WAN sem roteador: o runner não tem UPnP. A tela ensina a abrir a porta à mão, e o convite fica com a rede local.
-  await host.page.getByRole("button", { name: "Escritórios", exact: true }).click();
+  await host.page.getByRole("button", { name: "Escritório", exact: true }).click();
+  await host.page.getByRole("button", { name: "Sair", exact: true }).click();
   await host.page.getByRole("button", { name: "Configurar" }).click();
   // A porta salva no campo mostra que o formulário já carregou as escolhas gravadas (que senão viriam por cima da WAN).
   await expect(host.page.getByRole("spinbutton", { name: "Porta" })).toHaveValue(String(port));
