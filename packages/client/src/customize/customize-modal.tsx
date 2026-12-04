@@ -27,7 +27,7 @@ export function CustomizeModal({ putOffice, onClose }: { putOffice: ((appearance
   }, []);
 
   return (
-    <Modal title="Personalizar" onClose={onClose} locked={busy}>
+    <Modal title="Personalizar" onClose={onClose} locked={busy} wide>
       {initial && <CustomizeScreen mode="edit" initial={initial} putOffice={putOffice} onDone={onClose} onBusyChange={setBusy} />}
     </Modal>
   );
