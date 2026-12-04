@@ -7,7 +7,7 @@ import { navigate, routePath } from "../router";
 import { Logo } from "../theme/logo";
 import { useHostStatus } from "./host-page";
 import { HomeMenu } from "./launcher/home-menu";
-import { launcherMenu, type Reach } from "./launcher/launcher-menu";
+import { launcherMenu, mineNote, type Reach } from "./launcher/launcher-menu";
 import { MineView } from "./launcher/mine-view";
 import { OfficesView } from "./launcher/offices-view";
 import { Stage } from "./launcher/stage";
@@ -31,9 +31,14 @@ export function LauncherPage() {
   const [newAddress, setNewAddress] = useState("");
   const [view, setView] = useState<View>("inicio");
   const [appearance, setAppearance] = useState<Appearance | null>(null);
+  /** A leitura do status do host falhou (o menu não oferece "Criar escritório" por engano). */
+  const [hostFailed, setHostFailed] = useState(false);
   const [host, setHost] = useHostStatus(
     () => {},
-    () => setFlashText("não consegui ler o escritório deste computador"),
+    () => {
+      setHostFailed(true);
+      setFlashText("não consegui ler o escritório deste computador");
+    },
   );
 
   const load = () =>
@@ -136,7 +141,8 @@ export function LauncherPage() {
   const menu = launcherMenu(offices ?? [], { hasHost: host?.created === true });
   const continueOffice = offices?.find((office) => office.id === menu.continueId) ?? null;
   const lastUsed = offices?.find((office) => office.lastUsed) ?? null;
-  const hostLine = host?.created ? (host.state === "on" ? "● ligado" : "desligado") : null;
+  // O menu só aparece com a lista e o status do host lidos: antes, quem volta veria o menu da primeira vez por um instante.
+  const mine = mineNote(host, hostFailed);
 
   const inviteForm = (
     <form class="launcher-form" onSubmit={submitInvite}>
@@ -179,11 +185,11 @@ export function LauncherPage() {
       <div class="launcher-corpo">
         <Stage appearance={appearance} name={lastUsed?.userName ?? null} onCustomize={() => setCustomizing(true)} />
         <div class="launcher-lado">
-          {view === "inicio" && (
+          {view === "inicio" && offices !== null && mine !== null && (
             <HomeMenu
               menu={menu}
               continueHost={continueOffice?.host ?? null}
-              hostLine={hostLine}
+              mine={mine}
               busy={busy}
               onContinue={() => continueOffice && void run(() => bridge.offices.open(continueOffice.id))}
               onOffices={() => setView("escritorios")}

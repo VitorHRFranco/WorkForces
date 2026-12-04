@@ -1010,9 +1010,12 @@ code {
 .wf-postit.menu-wide {
   min-height: 112px;
   width: 100%;
+  /* Sem isto a coluna da grade do post-it cresce até o endereço inteiro, e ele vaza do papel em vez de cortar. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .menu-wide .wf-postit-face {
+  min-width: 0;
   flex-direction: row;
   justify-content: flex-start;
   gap: 20px;
@@ -1022,6 +1025,7 @@ code {
 }
 
 .menu-wide .menu-note-text {
+  flex: 1 1 auto;
   align-items: flex-start;
 }
 
@@ -1222,7 +1226,6 @@ code {
   gap: 12px;
 }
 
-.wf-postit.vista-acoes > *,
 .vista-acoes .wf-postit {
   width: 100%;
   min-height: 44px;

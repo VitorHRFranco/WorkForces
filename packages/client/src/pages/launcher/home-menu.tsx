@@ -4,7 +4,7 @@ import { Icon } from "../../theme/icon";
 import type { IconName } from "../../theme/icons";
 import { PostIt } from "../../theme/postit";
 import type { Paper } from "../../theme/postit-class";
-import type { LauncherMenu } from "./launcher-menu";
+import type { LauncherMenu, MineNote } from "./launcher-menu";
 
 /** Um post-it do menu inicial: símbolo, título em Fredoka e uma linha em Patrick Hand. A rotação é fixa por posição. */
 function MenuNote({
@@ -65,8 +65,8 @@ const TILTS = [-1.5, 1, -0.5, 1.5];
 export function HomeMenu(props: {
   menu: LauncherMenu;
   continueHost: string | null;
-  /** "Meu escritório": "● ligado"/"desligado"; vazio = ainda não há escritório neste computador (vira "Criar escritório"). */
-  hostLine: string | null;
+  /** O post-it do escritório deste computador: "Criar escritório" ou "Meu escritório" com o estado. */
+  mine: MineNote;
   busy: boolean;
   onContinue: () => void;
   onOffices: () => void;
@@ -79,10 +79,10 @@ export function HomeMenu(props: {
   const [form, setForm] = useState<"convite" | "conta" | null>(null);
   const toggle = (which: "convite" | "conta") => setForm((current) => (current === which ? null : which));
   const mineOrCreate = (tilt: number) =>
-    props.hostLine === null ? (
+    props.mine.kind === "criar" ? (
       <MenuNote paper="verde" icon="mais" title="Criar escritório" line="neste computador" tilt={tilt} onClick={props.onCreate} />
     ) : (
-      <MenuNote paper="verde" icon="escritorio" title="Meu escritório" line={props.hostLine} tilt={tilt} onClick={props.onMine} />
+      <MenuNote paper="verde" icon="escritorio" title="Meu escritório" line={props.mine.line} tilt={tilt} onClick={props.onMine} />
     );
   const customize = <MenuNote paper="rosa" icon="camisa" title="Personalizar" tilt={TILTS[3]!} onClick={props.onCustomize} />;
 

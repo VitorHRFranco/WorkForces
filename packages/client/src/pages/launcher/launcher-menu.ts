@@ -1,4 +1,4 @@
-import type { OfficeSummary } from "@workforces/protocol";
+import type { HostStatus, OfficeSummary } from "@workforces/protocol";
 
 /** O menu da tela inicial (spec 9): o normal ou o da primeira vez, e qual escritório o "Continuar" abre. */
 export interface LauncherMenu {
@@ -28,3 +28,17 @@ const reachText: Record<Reach, string> = { checking: "conferindo…", up: "no ar
 /** A dica de trocar o endereço só vale para escritório com pino: sem ele, o app não deixa trocar. */
 export const reachLine = (reach: Reach, pinned: boolean): string =>
   reach === "down" && pinned ? `${reachText.down} · se o endereço mudou, use "Trocar endereço"` : reachText[reach];
+
+/** O post-it do escritório deste computador no menu: "Criar escritório", "Meu escritório" com o estado, ou nenhum. */
+export type MineNote = { kind: "criar" } | { kind: "meu"; line: string };
+
+const HOST_LINE: Record<HostStatus["state"], string> = { on: "● ligado", off: "desligado", starting: "ligando…", stopping: "desligando…" };
+
+/**
+ * Enquanto o status do host não chega, nenhum dos dois (para quem hospeda não ver "Criar escritório" por um instante). Se a
+ * leitura falhou, "Meu escritório" com o aviso: oferecer "Criar escritório" ali levaria a criar um segundo por engano.
+ */
+export function mineNote(host: HostStatus | null, failed: boolean): MineNote | null {
+  if (host === null) return failed ? { kind: "meu", line: "não consegui ler" } : null;
+  return host.created ? { kind: "meu", line: HOST_LINE[host.state] } : { kind: "criar" };
+}

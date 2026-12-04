@@ -1,6 +1,7 @@
 import type { OfficeSummary } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { launcherMenu } from "../src/pages/launcher/launcher-menu";
+import type { HostStatus } from "@workforces/protocol";
+import { launcherMenu, mineNote } from "../src/pages/launcher/launcher-menu";
 
 const office = (id: string, extra: Partial<OfficeSummary> = {}): OfficeSummary => ({
   id,
@@ -31,5 +32,35 @@ describe("o menu da tela inicial", () => {
   it("o Continuar nunca aponta para o escritório deste computador", () => {
     expect(launcherMenu([office("h", { hosted: true, lastUsed: true }), office("a")])).toEqual({ mode: "normal", continueId: "a", savedCount: 1 });
     expect(launcherMenu([office("h", { hosted: true })])).toEqual({ mode: "normal", continueId: null, savedCount: 0 });
+  });
+});
+
+const host = (extra: Partial<HostStatus>): HostStatus => ({
+  created: true,
+  state: "off",
+  settings: null,
+  inviteOrigin: null,
+  addresses: [],
+  addressChanged: null,
+  usingLanFallback: false,
+  wan: null,
+  error: null,
+  ...extra,
+});
+
+describe("o post-it do escritório deste computador", () => {
+  it("enquanto o status do host não chegou, nenhum dos dois (nem Criar, nem Meu)", () => {
+    expect(mineNote(null, false)).toBeNull();
+  });
+
+  it("sem escritório neste computador, Criar escritório; com ele, Meu escritório e o estado", () => {
+    expect(mineNote(host({ created: false }), false)).toEqual({ kind: "criar" });
+    expect(mineNote(host({ state: "on" }), false)).toEqual({ kind: "meu", line: "● ligado" });
+    expect(mineNote(host({ state: "off" }), false)).toEqual({ kind: "meu", line: "desligado" });
+    expect(mineNote(host({ state: "starting" }), false)).toEqual({ kind: "meu", line: "ligando…" });
+  });
+
+  it("se a leitura do host falhou, não oferece Criar escritório por engano", () => {
+    expect(mineNote(null, true)).toEqual({ kind: "meu", line: "não consegui ler" });
   });
 });
