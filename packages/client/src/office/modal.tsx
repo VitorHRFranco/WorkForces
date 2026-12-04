@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { createPortal } from "preact/compat";
 import { useEffect, useRef } from "preact/hooks";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
@@ -44,7 +45,8 @@ export function Modal({ title, onClose, children, locked = false }: { title: str
     return () => removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  // Direto no body: dentro da pilha do canto (o modal das pastas), o z-index do fundo valeria só lá dentro, e o chat ficaria por cima.
+  return createPortal(
     <div
       class="modal-backdrop"
       onMouseDown={(event) => {
@@ -64,6 +66,7 @@ export function Modal({ title, onClose, children, locked = false }: { title: str
         </header>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
