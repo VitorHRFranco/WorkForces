@@ -1,31 +1,36 @@
-import type { AppRoute, OfficeSummary } from "@workforces/protocol";
+import type { Appearance, AppRoute, OfficeSummary } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { CustomizeModal } from "../customize/customize-modal";
 import { takeFlash } from "../flash";
 import { navigate, routePath } from "../router";
-import { AddressChangedNotice, hostStateText, useHostStatus } from "./host-page";
+import { Logo } from "../theme/logo";
+import { useHostStatus } from "./host-page";
+import { HomeMenu } from "./launcher/home-menu";
+import { launcherMenu, type Reach } from "./launcher/launcher-menu";
+import { MineView } from "./launcher/mine-view";
+import { OfficesView } from "./launcher/offices-view";
+import { Stage } from "./launcher/stage";
 import { UpdateNotice } from "./update-notice";
 
-type Reach = "checking" | "up" | "down";
+type View = "inicio" | "escritorios" | "meu";
 
-const reachText: Record<Reach, string> = { checking: "conferindo…", up: "no ar", down: "fora do ar" };
-
-/** A dica de trocar o endereço só vale para escritório com pino: sem ele, o app não deixa trocar. */
-const reachLine = (reach: Reach, pinned: boolean): string =>
-  reach === "down" && pinned ? `${reachText.down} · se o endereço mudou, use "Trocar endereço"` : reachText[reach];
-
+/**
+ * A tela inicial (spec 9): o logo, o palco com a personagem e, à direita, o menu de post-its ou uma das telas internas
+ * (Escritórios, Meu escritório). O que acontece por trás (convite, host, diagnóstico) é o de sempre.
+ */
 export function LauncherPage() {
   const [offices, setOffices] = useState<OfficeSummary[] | null>(null);
   const [reach, setReach] = useState<Record<string, Reach>>({});
   const [flash, setFlashText] = useState<string | null>(() => takeFlash());
   const [customizing, setCustomizing] = useState(false);
   const [invite, setInvite] = useState("");
-  const [showAddress, setShowAddress] = useState(false);
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [changing, setChanging] = useState<string | null>(null);
   const [newAddress, setNewAddress] = useState("");
+  const [view, setView] = useState<View>("inicio");
+  const [appearance, setAppearance] = useState<Appearance | null>(null);
   const [host, setHost] = useHostStatus(
     () => {},
     () => setFlashText("não consegui ler o escritório deste computador"),
@@ -35,7 +40,7 @@ export function LauncherPage() {
     bridge.offices.list().then(
       (list) => {
         setOffices(list);
-        // O escritório deste computador fica na seção dele, e não na lista comum.
+        // O escritório deste computador fica em "Meu escritório", e não na lista comum.
         for (const office of list.filter((entry) => !entry.hosted)) {
           setReach((current) => ({ ...current, [office.id]: "checking" }));
           bridge.offices.reachable(office.id).then(
@@ -50,8 +55,15 @@ export function LauncherPage() {
       },
     );
 
+  const loadAppearance = () =>
+    bridge.appearance.get().then(
+      (look) => setAppearance(look),
+      () => setAppearance(null),
+    );
+
   useEffect(() => {
     void load();
+    void loadAppearance();
   }, []);
 
   /** Rota de launcher com aviso mostra o aviso aqui mesmo; as outras rotas levam à tela delas. */
@@ -115,127 +127,122 @@ export function LauncherPage() {
     void run(() => bridge.offices.add(address));
   };
 
-  const common = offices?.filter((office) => !office.hosted) ?? null;
+  // Sair de uma tela interna no meio de uma troca de endereço não deixa o formulário escondido para depois.
+  const back = () => {
+    setChanging(null);
+    setView("inicio");
+  };
+
+  const menu = launcherMenu(offices ?? [], { hasHost: host?.created === true });
+  const continueOffice = offices?.find((office) => office.id === menu.continueId) ?? null;
+  const lastUsed = offices?.find((office) => office.lastUsed) ?? null;
+  const hostLine = host?.created ? (host.state === "on" ? "● ligado" : "desligado") : null;
+
+  const inviteForm = (
+    <form class="launcher-form" onSubmit={submitInvite}>
+      <label>
+        Link do convite
+        <input value={invite} onInput={(e) => setInvite(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
+      </label>
+      <button type="submit" class="wf-primary" disabled={busy}>
+        Entrar
+      </button>
+    </form>
+  );
+  const addressForm = (
+    <form class="launcher-form" onSubmit={submitAddress}>
+      <label>
+        Endereço do escritório
+        <input value={address} onInput={(e) => setAddress(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
+      </label>
+      <button type="submit" class="wf-primary" disabled={busy}>
+        Continuar
+      </button>
+    </form>
+  );
 
   return (
-    <main class="card launcher">
-      <UpdateNotice />
-      <h1>WorkForces</h1>
-      <button type="button" onClick={() => setCustomizing(true)}>
-        Personalizar
-      </button>
-      {customizing && <CustomizeModal putOffice={null} onClose={() => setCustomizing(false)} />}
-      {flash && (
-        <p class="error" role="alert">
-          {flash}
-        </p>
-      )}
-      <h2>Neste computador</h2>
-      {host && !host.created && (
-        <button type="button" onClick={() => navigate("/host")}>
-          Criar escritório
-        </button>
-      )}
-      {host?.created && (
-        <ul class="offices">
-          <li>
-            <div>
-              <strong>Seu escritório</strong>
-              <span class="muted">{hostStateText(host)}</span>
-              {host.error && host.error !== flash && <span class="error">{host.error}</span>}
-            </div>
-            <button
-              type="button"
-              disabled={busy || host.state === "starting" || host.state === "stopping"}
-              onClick={() => void run(() => bridge.host.enter())}
-            >
-              {host.state === "on" ? "Entrar" : "Ligar e entrar"}
-            </button>
-            {host.state === "on" && (
-              <button type="button" onClick={() => void stopHost()}>
-                Desligar
-              </button>
-            )}
-            <button type="button" onClick={() => navigate("/host")}>
-              Configurar
-            </button>
-          </li>
-        </ul>
-      )}
-      {host && <AddressChangedNotice status={host} />}
-      <h2>Seus escritórios</h2>
-      {common && common.length === 0 && <p class="muted">Nenhum escritório ainda. Entre com o convite que você recebeu.</p>}
-      <ul class="offices">
-        {(common ?? []).map((office) => (
-          <li key={office.id}>
-            <div>
-              <strong>{office.host}</strong>
-              <span class="muted">{office.userName ? `como ${office.userName}` : "sem conta salva"}</span>
-              <span class="muted">{reachLine(reach[office.id] ?? "checking", office.pinned)}</span>
-            </div>
-            <button type="button" aria-label={`Entrar em ${office.host}`} disabled={busy} onClick={() => void run(() => bridge.offices.open(office.id))}>
-              Entrar
-            </button>
-            <button type="button" aria-label={`Esquecer ${office.host}`} onClick={() => void forget(office)}>
-              Esquecer
-            </button>
-            {/* Sem pino, nada prova que o endereço novo é o mesmo escritório: a sessão e o token iriam para qualquer um. */}
-            {office.pinned && (
-              <button
-                type="button"
-                aria-label={`Trocar o endereço de ${office.host}`}
-                onClick={() => {
-                  setNewAddress("");
-                  setChanging(office.id);
-                }}
-              >
-                Trocar endereço
-              </button>
-            )}
-            {office.pinned && changing === office.id && (
-              <form onSubmit={(event) => void submitChange(event, office)}>
-                <label>
-                  Novo endereço
-                  <input value={newAddress} onInput={(e) => setNewAddress(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
-                </label>
-                <button type="submit">Salvar</button>
-                <button type="button" onClick={() => setChanging(null)}>
-                  Cancelar
-                </button>
-              </form>
-            )}
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={submitInvite}>
-        <label>
-          Link do convite
-          <input value={invite} onInput={(e) => setInvite(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
-        </label>
-        <button type="submit" disabled={busy}>
-          Entrar com convite
-        </button>
-      </form>
-      {showAddress ? (
-        <form onSubmit={submitAddress}>
-          <label>
-            Endereço do escritório
-            <input value={address} onInput={(e) => setAddress(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
-          </label>
-          <button type="submit" disabled={busy}>
-            Continuar
-          </button>
-        </form>
-      ) : (
-        <button type="button" onClick={() => setShowAddress(true)}>
-          Já tenho conta
-        </button>
-      )}
-      <footer>
-        <button type="button" onClick={() => void bridge.diagnostic.export()}>
+    <main class="launcher">
+      <header class="launcher-head">
+        <h1>
+          <Logo size={48} />
+        </h1>
+      </header>
+      <div class="launcher-avisos">
+        <UpdateNotice />
+        {flash && (
+          <p class="launcher-aviso" role="alert">
+            {flash}
+          </p>
+        )}
+      </div>
+      <div class="launcher-corpo">
+        <Stage appearance={appearance} name={lastUsed?.userName ?? null} onCustomize={() => setCustomizing(true)} />
+        <div class="launcher-lado">
+          {view === "inicio" && (
+            <HomeMenu
+              menu={menu}
+              continueHost={continueOffice?.host ?? null}
+              hostLine={hostLine}
+              busy={busy}
+              onContinue={() => continueOffice && void run(() => bridge.offices.open(continueOffice.id))}
+              onOffices={() => setView("escritorios")}
+              onMine={() => setView("meu")}
+              onCustomize={() => setCustomizing(true)}
+              onCreate={() => navigate("/host")}
+              inviteForm={inviteForm}
+              addressForm={addressForm}
+            />
+          )}
+          {view === "escritorios" && (
+            <OfficesView
+              offices={offices?.filter((office) => !office.hosted) ?? []}
+              reach={reach}
+              busy={busy}
+              changing={changing}
+              newAddress={newAddress}
+              onBack={back}
+              onEnter={(id) => void run(() => bridge.offices.open(id))}
+              onForget={(office) => void forget(office)}
+              onStartChange={(office) => {
+                setNewAddress("");
+                setChanging(office.id);
+              }}
+              onCancelChange={() => setChanging(null)}
+              onNewAddress={setNewAddress}
+              onSubmitChange={(event, office) => void submitChange(event, office)}
+              inviteForm={inviteForm}
+              addressForm={addressForm}
+            />
+          )}
+          {view === "meu" && (
+            <MineView
+              host={host}
+              busy={busy}
+              flash={flash}
+              onBack={back}
+              onEnter={() => void run(() => bridge.host.enter())}
+              onStop={() => void stopHost()}
+              onConfigure={() => navigate("/host")}
+            />
+          )}
+        </div>
+      </div>
+      <footer class="launcher-rodape">
+        <button type="button" class="launcher-link" onClick={() => void bridge.diagnostic.export()}>
           Exportar diagnóstico
         </button>
+        <span class="launcher-versao">v{__APP_VERSION__}</span>
       </footer>
+      {customizing && (
+        <CustomizeModal
+          putOffice={null}
+          onClose={() => {
+            setCustomizing(false);
+            void loadAppearance();
+          }}
+        />
+      )}
     </main>
   );
 }
