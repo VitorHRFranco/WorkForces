@@ -211,7 +211,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
               Continuar assim mesmo
             </button>
           )}
-          <button type="button" disabled={busy} onClick={() => void save()}>
+          <button type="button" class="wf-primary" disabled={busy} onClick={() => void save()}>
             Pronto
           </button>
         </div>

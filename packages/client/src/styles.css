@@ -223,25 +223,56 @@ code {
   place-items: center;
 }
 
+/* O modal no estilo novo (#29, spec 7.7): painel escuro, título em Fredoka, fechar e botões como post-its. */
 .modal {
   width: min(560px, 92vw);
   max-height: 85vh;
   overflow: auto;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--wf-panel);
+  color: var(--wf-text-2);
+  border: 2px solid var(--wf-line);
   border-radius: 10px;
-  padding: 20px;
+  padding: 20px 22px 22px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
 }
 
 .modal header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .modal h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 22px;
+  color: var(--wf-text);
+}
+
+.modal .modal-close {
+  flex: none;
+}
+
+/* Os botões comuns dentro do modal viram post-its escuros, sem a dobra; as amostras de cor ficam como estão. */
+:where(.modal) button:not(.wf-postit):not(.swatch) {
+  background: var(--wf-escuro-2);
+  color: var(--wf-text);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  border-radius: 3px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 3px 5px 6px -3px rgba(0, 0, 0, 0.6);
+}
+
+:where(.modal) button.wf-primary {
+  background: var(--wf-amarelo);
+  color: var(--wf-ink);
+}
+
+:where(.modal) input {
+  background: var(--wf-bg);
+  border-color: var(--wf-line);
+  color: var(--wf-text);
 }
 
 .inline {
