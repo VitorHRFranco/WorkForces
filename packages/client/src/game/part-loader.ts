@@ -37,3 +37,6 @@ export function decodeImage(url: string): Promise<Rgba> {
     img.src = url;
   });
 }
+
+/** O carregador único das peças fora do Phaser (prévia e miniaturas do Personalizar): cada arquivo é lido uma vez só. */
+export const partLoader = new PartLoader(decodeImage);
