@@ -48,6 +48,24 @@ describe("as bibliotecas dos créditos, coletadas no build", () => {
     expect(collectLibraries([a, b])).toEqual([{ name: "zod", version: "1.10.0", license: "MIT", text: "texto" }]);
   });
 
+  it("as dependências das dependências também entram (vão juntas no app), sem repetir e sem laço em ciclo", () => {
+    const a = workspace(
+      "a",
+      { fastify: "5.0.0" },
+      {
+        fastify: { pkg: { version: "5.0.0", license: "MIT", dependencies: { pino: "^9" }, optionalDependencies: { "pty-win": "1" } } },
+        pino: { pkg: { version: "9.1.0", license: "MIT", dependencies: { fastify: "^5" } } },
+        "pty-win": { pkg: { version: "1.0.0", license: "MIT" } },
+      },
+    );
+    expect(collectLibraries([a]).map((library) => library.name)).toEqual(["fastify", "pino", "pty-win"]);
+  });
+
+  it("um extra (o Electron, que é devDependency mas vai no app) entra pelo nome", () => {
+    const a = workspace("a", {}, { electron: { pkg: { version: "44.7.2", license: "MIT" }, license: ["LICENSE", "electron"] } });
+    expect(collectLibraries([a], [{ from: a, name: "electron" }])).toEqual([{ name: "electron", version: "44.7.2", license: "MIT", text: "electron" }]);
+  });
+
   it("o arquivo de licença aceita COPYING e LICENCE.txt", () => {
     const a = workspace("a", { x: "1.0.0" }, { x: { pkg: { version: "1.0.0", license: "GPL" }, license: ["COPYING", "gpl"] } });
     expect(collectLibraries([a])[0]!.text).toBe("gpl");
