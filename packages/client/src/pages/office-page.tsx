@@ -15,6 +15,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { InviteModal } from "../office/invite-modal";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
+import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
 import { sendProfileAppearance } from "../office/send-appearance";
 import { watchTarget } from "../office/watch-target";
@@ -219,12 +220,24 @@ export function OfficePage() {
 
   return (
     <div class="office">
-      <header class="topbar">
-        <strong>WorkForces</strong>
-        <UpdateNotice />
+      <main class="stage">
+        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !agentModal && !endedRef.current} panelOpen={ownOpen || deskAgents.length > 0} />
+        <div class="office-top">
+          <OfficeStatus name={me.name} online={state.players.size} />
+          <UpdateNotice />
+          {notice && (
+            <p class="notice" role="status">
+              {notice}
+            </p>
+          )}
+          {state.me.deskId === null && (
+            <p class="notice" role="status">
+              Não há mesa livre para você: peça a quem administra o escritório para ampliar o mapa. Seus agentes não aparecem no mapa.
+            </p>
+          )}
+        </div>
+      <div class="corner-stack">
         <AgentMenu onModalChange={setAgentModal} />
-        <span class="who">{me.name}</span>
-        <span class="online">{state.players.size === 1 ? "1 pessoa online" : `${state.players.size} pessoas online`}</span>
         {myDesk && (
           <button
             type="button"
@@ -239,7 +252,6 @@ export function OfficePage() {
             {myDesk.closed ? "Mesa: fechada" : "Mesa: aberta"}
           </button>
         )}
-        <span class="spacer" />
         <button type="button" onClick={() => setModal("customize")}>
           Personalizar
         </button>
@@ -260,19 +272,7 @@ export function OfficePage() {
         <button type="button" onClick={logout}>
           Sair
         </button>
-      </header>
-      {notice && (
-        <p class="notice" role="status">
-          {notice}
-        </p>
-      )}
-      {state.me.deskId === null && (
-        <p class="notice" role="status">
-          Não há mesa livre para você: peça a quem administra o escritório para ampliar o mapa. Seus agentes não aparecem no mapa.
-        </p>
-      )}
-      <main class="stage">
-        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !agentModal && !endedRef.current} panelOpen={ownOpen || deskAgents.length > 0} />
+      </div>
         {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} />}
         {deskAgents.length > 0 && (
           <DeskPanel

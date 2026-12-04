@@ -120,7 +120,7 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
   await page.getByRole("textbox", { name: /^Senha/ }).fill(PASSWORD);
   await page.getByRole("textbox", { name: "Repita a senha" }).fill(PASSWORD);
   await page.getByRole("button", { name: "Criar conta e entrar" }).click();
-  await expect(page.locator(".topbar .who")).toHaveText("ana", { timeout: PAGE_MS });
+  await expect(page.locator(".office-status .who")).toHaveText("ana", { timeout: PAGE_MS });
 
   // 4. O Node do app ficou no runtime copiado, fora da pasta de instalação.
   const nodes = readdirSync(runtimeDir).filter((name) => /^node-[\d.]+$/.test(name));
