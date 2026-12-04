@@ -19,3 +19,13 @@ export function chatDraft(text: string): string | null {
 export function formatChatTime(at: number): string {
   return new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
+
+/** Quantas mensagens chegaram depois da última vista (o `id` cresce no servidor). `seenId` null = nenhuma vista ainda: conta todas. */
+export function countUnread(messages: readonly { id: number }[], seenId: number | null): number {
+  return seenId === null ? messages.length : messages.filter((message) => message.id > seenId).length;
+}
+
+/** O número do selo de não lidas, que para em "99+". */
+export function unreadLabel(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
