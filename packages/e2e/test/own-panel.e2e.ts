@@ -28,7 +28,7 @@ test("o dono vê o próprio agente em Meus agentes e digita nele pelo app", asyn
 
 interface DeskHook {
   myDeskId(): string | null;
-  deskScreenPoint(deskId: string): Point | null;
+  deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null;
 }
 
 // O escritório é dividido entre os testes, e a mesa de cada um depende de quem entrou antes: o id vem do gancho da cena.
@@ -39,15 +39,24 @@ test("clicar na própria mesa abre Meus agentes", async () => {
   const deskId = await page.evaluate(() => (window as unknown as { __workforces: DeskHook }).__workforces.myDeskId());
   expect(deskId).not.toBeNull();
   const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
-  const pointOf = () => page.evaluate((id) => (window as unknown as { __workforces: DeskHook }).__workforces.deskScreenPoint(id), deskId!);
-  let point = await pointOf();
-  // Longe da tela (a câmera segue o avatar), anda até a mesa antes; os cantos têm a pilha e o chat por cima do mapa.
-  const onScreen = (p: Point | null) => p !== null && p.x > 120 && p.x < viewport.width - 120 && p.y > 120 && p.y < viewport.height - 120;
-  if (!onScreen(point)) {
+  // Longe dos cantos: ali ficam a pilha de botões, o chat e os avisos do alto, por cima do mapa.
+  const MARGIN = 120;
+  const zoneOf = () => page.evaluate((id) => (window as unknown as { __workforces: DeskHook }).__workforces.deskScreenZone(id), deskId!);
+  /** O ponto da zona da mesa mais perto do centro da tela, se ele cair longe dos cantos; senão null. */
+  const target = (zone: { x0: number; y0: number; x1: number; y1: number } | null): Point | null => {
+    if (!zone) return null;
+    const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
+    const point = { x: clamp(viewport.width / 2, zone.x0 + 4, zone.x1 - 4), y: clamp(viewport.height / 2, zone.y0 + 4, zone.y1 - 4) };
+    const free = point.x > MARGIN && point.x < viewport.width - MARGIN && point.y > MARGIN && point.y < viewport.height - MARGIN;
+    return free ? point : null;
+  };
+  let point = target(await zoneOf());
+  if (point === null) {
+    // A câmera segue o avatar: andando até a mesa, ela entra no meio da tela.
     await walkTo(page, deskSpot(office.map, deskId!));
-    point = await pointOf();
+    point = target(await zoneOf());
   }
-  expect(onScreen(point)).toBe(true);
+  expect(point, "a mesa ficou perto da borda mesmo depois de andar até ela").not.toBeNull();
   await page.mouse.click(point!.x, point!.y);
   const panel = page.getByRole("region", { name: "Meus agentes" });
   await expect(panel).toContainText("agente de brinquedo");

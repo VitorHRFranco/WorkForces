@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { LocalStart, SpawnOutcome } from "@workforces/protocol";
+import type { LocalStart, SpawnError, SpawnOutcome } from "@workforces/protocol";
 import { chooseAgent, type OpenAgent } from "./agent-choice.js";
 import type { AgentIdStore } from "./agent-ids.js";
 import type { TokenResult } from "./bridge-token.js";
@@ -59,6 +59,13 @@ export class AgentLauncher {
   private busy = false;
 
   constructor(private readonly deps: AgentLauncherDeps) {}
+
+  /** Dá para abrir um agente agora? (plataforma, um pedido em andamento, o intervalo de 5 s) — só pergunta, não conta como tentativa. */
+  canSpawn(): SpawnError | null {
+    if (this.deps.platform !== "win32") return "unsupported";
+    if (this.busy || this.deps.now() - this.last < SPAWN_INTERVAL_MS) return "rate-limited";
+    return null;
+  }
 
   async spawn(alias: string, office: SpawnOffice | null): Promise<SpawnOutcome> {
     // A contagem pode demorar mais que o intervalo de 5 s: com um pedido em andamento, outro veria a mesma contagem e abriria também.

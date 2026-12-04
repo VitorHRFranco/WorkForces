@@ -235,4 +235,18 @@ describe("AgentLauncher", () => {
     expect(await new AgentLauncher(deps).spawn("loja", OFFICE)).toEqual({ ok: false, error: "unsupported" });
     expect(opened).toEqual([]);
   });
+
+  it("canSpawn diz antes de abrir o seletor se dá para abrir agora, sem mudar o estado", async () => {
+    const off = setup({ platform: "linux" });
+    expect(new AgentLauncher(off.deps).canSpawn()).toBe("unsupported");
+    const on = setup();
+    const launcher = new AgentLauncher(on.deps);
+    expect(launcher.canSpawn()).toBeNull();
+    expect(launcher.canSpawn()).toBeNull(); // perguntar não conta como tentativa
+    expect(await launcher.spawn("loja", OFFICE)).toEqual({ ok: true });
+    on.clock.now = 1_000;
+    expect(launcher.canSpawn()).toBe("rate-limited");
+    on.clock.now = 10_000;
+    expect(launcher.canSpawn()).toBeNull();
+  });
 });
