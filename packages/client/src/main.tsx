@@ -1,5 +1,6 @@
 import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
+import "./theme/theme.css";
 import type { AppRoute } from "@workforces/protocol";
 import { render } from "preact";
 import { App } from "./app";

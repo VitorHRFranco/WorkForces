@@ -1,0 +1,78 @@
+/* Base do visual novo (#29): fontes embutidas (OFL, licenças em /fonts) e as cores. */
+
+@font-face {
+  font-family: "Fredoka";
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/fredoka-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Fredoka";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/fredoka-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Patrick Hand";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/patrick-hand-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-700.woff2") format("woff2");
+}
+
+:root {
+  --wf-bg: #1b1e1f;
+  --wf-panel: #222627;
+  --wf-panel-2: #262a2b;
+  --wf-line: #33393a;
+  --wf-text: #f4f2e8;
+  --wf-text-2: #bfc3c0;
+  --wf-text-3: #8f9694;
+  --wf-ink: #1f2324;
+  --wf-amarelo: #ffe24a;
+  --wf-rosa: #ff94c6;
+  --wf-azul: #6cc8f5;
+  --wf-verde: #7fdc8f;
+  --wf-laranja: #ffb36b;
+  --wf-roxo: #c39bff;
+  --wf-neutro: #f4efe1;
+  --wf-escuro: #23272a;
+  --wf-escuro-2: #33393a;
+  --wf-escolhido: #fbfaf5;
+  --wf-claude: #1f1f1e;
+  --wf-codex: #fbfaf7;
+  --wf-gemini: #4f8df5;
+  --wf-font-titulo: "Fredoka", system-ui, "Segoe UI", sans-serif;
+  --wf-font-mao: "Patrick Hand", system-ui, "Segoe UI", sans-serif;
+  --wf-font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+
+.wf-titulo {
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+}
+
+.wf-mao {
+  font-family: var(--wf-font-mao);
+  font-weight: 400;
+}
