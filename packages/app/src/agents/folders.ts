@@ -24,9 +24,6 @@ const MAX_PATTERN_LENGTH = 500;
 
 const SAVE_FAILED = "não consegui salvar a lista de pastas; tente de novo";
 
-/** A recusa de apelido fora do `ALIAS_PATTERN`, igual aqui e no seletor de pasta do processo principal. */
-export const INVALID_ALIAS = "apelido inválido: use até 32 letras minúsculas, números e hífen, começando por letra ou número";
-
 /** Caminho comparável: absoluto e, no Windows, sem diferenciar maiúsculas. */
 export function folderKey(path: string, platform: NodeJS.Platform): string {
   return platform === "win32" ? resolve(path).toLowerCase() : resolve(path);

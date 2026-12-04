@@ -20,9 +20,10 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { ALIAS_PATTERN, Appearance, HostSettingsInput, LOCAL_INPUT_MAX, type AppRoute, type FolderChange, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
+import { ALIAS_PATTERN, Appearance, HostSettingsInput, LOCAL_INPUT_MAX, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
-import { FolderStore, INVALID_ALIAS } from "./agents/folders.js";
+import { FolderStore, folderKey } from "./agents/folders.js";
+import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
 import { AgentLauncher } from "./agents/launcher.js";
 import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
@@ -542,23 +543,6 @@ async function start(): Promise<void> {
     if (isSocketId(id) && typeof code === "number" && Number.isInteger(code)) socketRelay.close(id, code);
   });
 
-  // Pastas: a página manda só o apelido; o caminho vem do seletor nativo, aqui no processo principal.
-  handle("folders:list", () => folders.list());
-  handle("folders:pickAndAdd", async (alias): Promise<FolderChange | null> => {
-    if (typeof alias !== "string") throw new Error("argumento inválido");
-    // O apelido vem do formulário: a recusa volta como texto para a página mostrar, sem abrir o seletor.
-    if (!isAlias(alias)) return { ok: false, error: INVALID_ALIAS };
-    const options: Electron.OpenDialogOptions = { title: "Escolha a pasta do projeto", properties: ["openDirectory"] };
-    const picked = window && !window.isDestroyed() ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
-    const path = picked.filePaths[0];
-    if (picked.canceled || path === undefined) return null;
-    return folders.add(alias, path);
-  });
-  handle("folders:remove", (alias) => {
-    if (!isAlias(alias)) throw new Error("argumento inválido");
-    return folders.remove(alias);
-  });
-
   // Agentes: só os que este app abriu para a conta aberta (escritório salvo e nome), que ele já achou pelo canal local.
   const myAgents = (): LocalAgentInfo[] => {
     const office = appState.agentOffice();
@@ -569,6 +553,20 @@ async function start(): Promise<void> {
     if (!isAlias(alias)) throw new Error("argumento inválido");
     return launcher.spawn(alias, appState.agentOffice());
   });
+  // "Chamar agente" pelo seletor de pastas (spec 12): o caminho sai do seletor nativo, aqui, e nunca vai para a página.
+  const pickAndSpawn = makePickAndSpawn({
+    office: () => appState.agentOffice(),
+    async pick(defaultPath) {
+      const options: Electron.OpenDialogOptions = { title: "Escolha a pasta do projeto", properties: ["openDirectory"], ...(defaultPath ? { defaultPath } : {}) };
+      const picked = window && !window.isDestroyed() ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+      return picked.canceled ? null : (picked.filePaths[0] ?? null);
+    },
+    folders,
+    inUse: (path) => agents.openAgents().some((agent) => agent.folder !== null && folderKey(agent.folder, process.platform) === folderKey(path, process.platform)),
+    spawn: (alias, office) => launcher.spawn(alias, office),
+    now: () => Date.now(),
+  });
+  handle("agents:pickAndSpawn", (ai) => pickAndSpawn(ai));
   handle("agents:list", async () => {
     await agents.scan();
     return myAgents();

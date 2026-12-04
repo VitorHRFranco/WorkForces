@@ -56,7 +56,11 @@ export interface FolderInfo {
   exists: boolean;
 }
 
-export type FolderChange = { ok: true; folders: FolderInfo[] } | { ok: false; error: string };
+/**
+ * O resultado do "Chamar agente" pelo seletor de pastas (spec 12): o agente abriu (com o apelido da pasta), a pessoa cancelou o
+ * seletor, o agente não abriu, ou a pasta foi recusada. O caminho nunca vem para a página.
+ */
+export type PickOutcome = { status: "opened"; alias: string } | { status: "cancelled" } | { status: "error"; error: SpawnError } | { status: "folder-error"; message: string };
 
 /** O resultado de trocar o endereço de um escritório salvo. */
 export type AddressChange = { ok: true } | { ok: false; error: string };
@@ -92,12 +96,6 @@ export interface AppBridge {
     close(id: number, code: number): void;
     onEvent(listener: (id: number, event: SocketEvent) => void): () => void;
   };
-  folders: {
-    list(): Promise<FolderInfo[]>;
-    /** Abre o seletor de pasta do sistema e libera a escolhida com o apelido; null = cancelou. */
-    pickAndAdd(alias: string): Promise<FolderChange | null>;
-    remove(alias: string): Promise<FolderInfo[]>;
-  };
   /** Atualização automática: a versão já baixada, que entra quando o app reiniciar. */
   update: {
     current(): Promise<string | null>;
@@ -113,6 +111,8 @@ export interface AppBridge {
   };
   agents: {
     spawn(alias: string): Promise<SpawnOutcome>;
+    /** Abre o seletor de pastas do Windows, registra a pasta escolhida e abre o agente nela; só "claude" por enquanto. */
+    pickAndSpawn(ai: "claude"): Promise<PickOutcome>;
     list(): Promise<LocalAgentInfo[]>;
     watch(agentId: string): void;
     unwatch(agentId: string): void;
