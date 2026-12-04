@@ -88,7 +88,7 @@ As fontes ficam em `packages/client/public/fonts/`, junto com a licença de cada
 Usados só para indicar com qual IA cada agente roda. As marcas são de seus donos (Anthropic, OpenAI e Google).
 
 - Claude e Gemini: [Simple Icons](https://simpleicons.org/) (CC0 1.0).
-- OpenAI: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT).
+- OpenAI: [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT), Copyright (c) 2023 LobeHub. O aviso de permissão completo está na [licença do Lobe Icons](https://github.com/lobehub/lobe-icons/blob/master/LICENSE).
 
 ## Logo do WorkForces (PolyForm Internal Use 1.0.0, como o resto do repositório)
 

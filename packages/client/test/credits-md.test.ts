@@ -44,6 +44,20 @@ describe("o leitor do CREDITS.md", () => {
     expect(headings).toContain("Logos das IAs");
   });
 
+  it("um [ solto numa célula não junta as células; \\| é um | dentro da célula", () => {
+    const [table] = parseCredits(["| a | b | c |", "|---|---|---|", "| [nota | x | y |", "| a \\| b | 2 | 3 |"].join("\n"));
+    expect(table).toMatchObject({ kind: "table" });
+    const rows = (table as Extract<Block, { kind: "table" }>).rows.map((row) => row.map(textOf));
+    expect(rows).toEqual([
+      ["[nota", "x", "y"],
+      ["a | b", "2", "3"],
+    ]);
+  });
+
+  it("títulos mais fundos que ### viram nível 3, não texto", () => {
+    expect(parseCredits("#### fundo")).toEqual([{ kind: "heading", level: 3, content: [{ kind: "text", text: "fundo" }] }]);
+  });
+
   it("linha indentada (sub-item, título, cerca de código) nunca trava o leitor", () => {
     expect(parseCredits("  - item")).toEqual([{ kind: "list", items: [[{ kind: "text", text: "item" }]] }]);
     expect(parseCredits("  # titulo")).toEqual([{ kind: "heading", level: 1, content: [{ kind: "text", text: "titulo" }] }]);

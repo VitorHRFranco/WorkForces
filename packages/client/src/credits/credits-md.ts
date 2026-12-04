@@ -77,36 +77,47 @@ export function parseInline(text: string): Inline[] {
 
 /** As células de uma linha de tabela; o `|` dentro de `[...](...)` não separa. */
 function cells(line: string): string[] {
-  const row = line.trim().replace(/^\|/, "").replace(/\|$/, "");
-  const out: string[] = [];
-  let current = "";
-  let inText = false;
-  let parens = 0;
-  for (let i = 0; i < row.length; i++) {
-    const char = row[i]!;
-    if (parens > 0) {
-      if (char === "(") parens++;
-      else if (char === ")") parens--;
-    } else if (inText) {
-      if (char === "]") {
-        inText = false;
-        if (row[i + 1] === "(") {
-          current += "](";
-          i++;
-          parens = 1;
-          continue;
-        }
+  const row = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  const split = (respectLinks: boolean): string[] | null => {
+    const out: string[] = [];
+    let current = "";
+    let inText = false;
+    let parens = 0;
+    for (let i = 0; i < row.length; i++) {
+      const char = row[i]!;
+      // "\|" é um | dentro da célula, em qualquer lugar.
+      if (char === "\\" && row[i + 1] === "|") {
+        current += "|";
+        i++;
+        continue;
       }
-    } else if (char === "[") inText = true;
-    else if (char === "|") {
-      out.push(current.trim());
-      current = "";
-      continue;
+      if (respectLinks && parens > 0) {
+        if (char === "(") parens++;
+        else if (char === ")") parens--;
+      } else if (respectLinks && inText) {
+        if (char === "]") {
+          inText = false;
+          if (row[i + 1] === "(") {
+            current += "](";
+            i++;
+            parens = 1;
+            continue;
+          }
+        }
+      } else if (respectLinks && char === "[") inText = true;
+      else if (char === "|") {
+        out.push(current.trim());
+        current = "";
+        continue;
+      }
+      current += char;
     }
-    current += char;
-  }
-  out.push(current.trim());
-  return out;
+    // Um "[" que nunca fechou não era link: a divisão que o respeitou juntou células por engano.
+    if (respectLinks && (inText || parens > 0)) return null;
+    out.push(current.trim());
+    return out;
+  };
+  return split(true) ?? split(false)!;
 }
 
 const SEPARATOR = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
@@ -118,7 +129,7 @@ export function parseCredits(md: string): Block[] {
   // Todas as decisões olham a linha sem a indentação (a mesma que o parágrafo usa): uma linha que nenhum bloco aceita e que o
   // parágrafo recusasse deixaria o laço parado na mesma linha para sempre, travando o app ao abrir.
   const at = (index: number): string => lines[index]!.trimStart();
-  const startsBlock = (text: string): boolean => /^(#{1,3}\s|[-*]\s|\||```)/.test(text);
+  const startsBlock = (text: string): boolean => /^(#{1,6}\s|[-*]\s|\||```)/.test(text);
   while (i < lines.length) {
     const line = at(i);
     if (line === "") {
@@ -133,9 +144,10 @@ export function parseCredits(md: string): Block[] {
       blocks.push({ kind: "paragraph", content: [{ kind: "code", text: body.join("\n") }] });
       continue;
     }
-    const heading = /^(#{1,3})\s+(.*)$/.exec(line);
+    // "####" e mais fundo ficam no nível 3 (o mais fundo que a janela mostra), em vez de virar texto com os "#".
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
-      blocks.push({ kind: "heading", level: heading[1]!.length as 1 | 2 | 3, content: parseInline(heading[2]!.trim()) });
+      blocks.push({ kind: "heading", level: Math.min(3, heading[1]!.length) as 1 | 2 | 3, content: parseInline(heading[2]!.trim()) });
       i++;
       continue;
     }
