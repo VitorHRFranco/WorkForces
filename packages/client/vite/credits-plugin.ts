@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { Plugin } from "vite";
 
 /** Uma biblioteca de código aberto que vai no app, para os Créditos. */
@@ -41,28 +41,60 @@ function licenseText(dir: string): string | null {
   return file === undefined ? null : readFileSync(join(dir, file), "utf8");
 }
 
+interface Manifest {
+  version?: string;
+  license?: unknown;
+  licenses?: unknown;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+}
+
 /**
- * As `dependencies` dos pacotes que vão no app (as `workspace:*` ficam de fora), lidas do `node_modules` de cada pacote (o pnpm
- * deixa um link ali): nome, versão, licença e o texto dela. A mesma biblioteca em dois pacotes aparece uma vez, com a versão mais alta.
+ * A pasta de `name` como o Node a acharia a partir de `fromDir`: subindo pelas pastas (a partir do caminho real, que no pnpm é
+ * `.pnpm/<pacote>@<versão>/node_modules/<pacote>`, onde as dependências dele ficam lado a lado) e olhando cada `node_modules`.
  */
-export function collectLibraries(packageDirs: string[]): Library[] {
-  const found = new Map<string, Library>();
-  for (const dir of packageDirs) {
-    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
-    for (const [name, range] of Object.entries(pkg.dependencies ?? {})) {
-      if (range.startsWith("workspace:")) continue;
-      const depDir = join(dir, "node_modules", name);
-      const manifest = join(depDir, "package.json");
-      if (!existsSync(manifest)) {
-        console.warn(`créditos: não achei ${name} em ${dir}`);
-        continue;
-      }
-      const dep = JSON.parse(readFileSync(manifest, "utf8")) as { version?: string; license?: unknown; licenses?: unknown };
-      const library: Library = { name, version: dep.version ?? "?", license: licenseOf(dep), text: licenseText(depDir) };
-      const previous = found.get(name);
-      if (!previous || newer(library.version, previous.version)) found.set(name, library);
-    }
+function resolvePackage(name: string, fromDir: string): string | null {
+  let dir = realpathSync(fromDir);
+  for (;;) {
+    const candidates = [join(dir, "node_modules", name)];
+    if (basename(dir) === "node_modules") candidates.push(join(dir, name));
+    for (const candidate of candidates) if (existsSync(join(candidate, "package.json"))) return candidate;
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
   }
+}
+
+/**
+ * As bibliotecas que vão no app: as `dependencies` dos pacotes do monorepo (as `workspace:*` ficam de fora) e, uma a uma, as
+ * dependências delas (também vão juntas, empacotadas), mais os `extras` (o Electron, que é devDependency mas é o runtime).
+ * Nome, versão, licença e o texto dela; a mesma biblioteca aparece uma vez, com a versão mais alta.
+ */
+export function collectLibraries(packageDirs: string[], extras: { from: string; name: string }[] = []): Library[] {
+  const found = new Map<string, Library>();
+  const visited = new Set<string>();
+  const visit = (name: string, fromDir: string, optional: boolean) => {
+    const depDir = resolvePackage(name, fromDir);
+    if (depDir === null) {
+      // Opcional de outra plataforma (o node-pty de Linux no Windows, por exemplo) não está instalado: não é erro.
+      if (!optional) console.warn(`créditos: não achei ${name} a partir de ${fromDir}`);
+      return;
+    }
+    const real = realpathSync(depDir);
+    if (visited.has(real)) return;
+    visited.add(real);
+    const dep = JSON.parse(readFileSync(join(depDir, "package.json"), "utf8")) as Manifest;
+    const library: Library = { name, version: dep.version ?? "?", license: licenseOf(dep), text: licenseText(depDir) };
+    const previous = found.get(name);
+    if (!previous || newer(library.version, previous.version)) found.set(name, library);
+    for (const child of Object.keys(dep.dependencies ?? {})) visit(child, depDir, false);
+    for (const child of Object.keys(dep.optionalDependencies ?? {})) visit(child, depDir, true);
+  };
+  for (const dir of packageDirs) {
+    const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Manifest;
+    for (const [name, range] of Object.entries(pkg.dependencies ?? {})) if (!range.startsWith("workspace:")) visit(name, dir, false);
+  }
+  for (const extra of extras) visit(extra.name, extra.from, false);
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -72,6 +104,7 @@ export function creditsPlugin(repoRoot: string): Plugin {
   return {
     name: "workforces-creditos",
     resolveId: (id) => (id === VIRTUAL_ID ? RESOLVED_ID : null),
-    load: (id) => (id === RESOLVED_ID ? `export default ${JSON.stringify(collectLibraries(dirs))};` : null),
+    // O Electron é devDependency do app, mas é o runtime que vai no instalador.
+    load: (id) => (id === RESOLVED_ID ? `export default ${JSON.stringify(collectLibraries(dirs, [{ from: join(repoRoot, "packages", "app"), name: "electron" }]))};` : null),
   };
 }
