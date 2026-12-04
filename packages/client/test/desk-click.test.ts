@@ -1,0 +1,40 @@
+import type { OfficeMap } from "@workforces/protocol";
+import { describe, expect, it } from "vitest";
+import { ownDeskClicked } from "../src/game/desk-click";
+
+const map: OfficeMap = {
+  tileSize: 16,
+  cols: 20,
+  rows: 10,
+  widthPx: 320,
+  heightPx: 160,
+  backgroundColor: null,
+  spawn: { x: 8, y: 8 },
+  tilesetImage: "tiles.png",
+  seats: [],
+  props: [],
+  desks: [
+    { id: "mesa-1", zone: { x: 0, y: 0, width: 96, height: 64 }, slots: [] },
+    { id: "mesa-2", zone: { x: 112, y: 0, width: 96, height: 64 }, slots: [] },
+  ],
+};
+
+describe("clicar na própria mesa", () => {
+  it("o centro da zona da própria mesa abre Meus agentes", () => {
+    expect(ownDeskClicked(map, { x: 48, y: 32 }, "mesa-1")).toBe(true);
+  });
+
+  it("a mesa de outra pessoa não abre nada", () => {
+    expect(ownDeskClicked(map, { x: 48, y: 32 }, "mesa-2")).toBe(false);
+  });
+
+  it("perto da mesa, mas fora da zona, não abre nada", () => {
+    expect(ownDeskClicked(map, { x: 96 + 1, y: 32 }, "mesa-1")).toBe(false);
+    expect(ownDeskClicked(map, { x: 48, y: 64 + 1 }, "mesa-1")).toBe(false);
+  });
+
+  it("quem está sem mesa (escritório lotado) nunca abre", () => {
+    expect(ownDeskClicked(map, { x: 48, y: 32 }, null)).toBe(false);
+    expect(ownDeskClicked(map, { x: 160, y: 32 }, null)).toBe(false);
+  });
+});

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
 import { cornerRight } from "../game/camera";
+import { ownDeskClicked } from "../game/desk-click";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
 import type { OfficeSceneDeps } from "../game/office-scene";
@@ -40,6 +41,8 @@ export function OfficePage() {
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [modal, setModal] = useState<"computers" | "invite" | "customize" | null>(null);
+  const modalRef = useRef(modal);
+  modalRef.current = modal;
   /** O modal das pastas, que fica dentro do "Chamar agente". */
   const [agentModal, setAgentModal] = useState(false);
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
@@ -138,6 +141,10 @@ export function OfficePage() {
         tilesUrl: `/map/${office.map.tilesetImage}`,
         onMove: (move) => moves.update(move),
         onZone: setZone,
+        // Os deps são criados uma vez: o estado de agora vem de refs.
+        onDeskClick: (point) => {
+          if (modalRef.current === null && ownDeskClicked(office.map, point, state.me?.deskId ?? null)) setOwnOpen(true);
+        },
       },
     [office],
   );
