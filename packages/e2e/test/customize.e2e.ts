@@ -52,10 +52,15 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
   // Corpo Masculino, penteado Topete, camisa em cor livre e gravata.
   await anaPage.getByRole("button", { name: "Personalizar" }).click();
   const dialog = anaPage.getByRole("dialog", { name: "Personalizar" });
-  await dialog.getByRole("radio", { name: "Masculino" }).check();
-  await dialog.getByRole("combobox", { name: "Penteado" }).selectOption({ label: "Topete" });
+  const tab = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
+  await tab("Masculino");
+  await tab("Cabelo");
+  await tab("Topete");
+  await tab("Roupa"); // a sub-parte "Em cima" é a padrão
   await dialog.getByLabel("Outra cor: Camisa").fill("#3a7d44");
-  await dialog.getByRole("checkbox", { name: "Gravata" }).check();
+  await tab("Extras");
+  await tab("Gravata");
+  await tab("Com");
   await dialog.getByRole("button", { name: "Pronto" }).click();
   await expect(dialog).toBeHidden();
 
@@ -66,7 +71,15 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
 
   // Cancelar: abre, troca o penteado, captura a tela e cancela; nada muda para bia nem no perfil.
   await anaPage.getByRole("button", { name: "Personalizar" }).click();
-  await dialog.getByRole("combobox", { name: "Penteado" }).selectOption({ label: "Raspado" });
+  // A barba é só do corpo Masculino: voltar ao Feminino tira a barba, e a aba Rosto avisa.
+  await tab("Rosto");
+  await tab("Barba aparada");
+  await tab("Corpo");
+  await tab("Feminino");
+  await tab("Rosto");
+  await expect(dialog.getByText("Só no corpo Masculino.")).toBeVisible();
+  await tab("Cabelo");
+  await tab("Raspado");
   await anaPage.waitForTimeout(500); // a prévia remonta com o penteado novo antes da captura
   await anaPage.screenshot({ path: "test-results/personalizar.png" });
   await dialog.getByRole("button", { name: "Cancelar" }).click();

@@ -1,10 +1,14 @@
-import { BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, SKINS, TOPS, RAMPS, type Appearance } from "@workforces/protocol";
+import { BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, TOPS, type Appearance } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
-import type { Family } from "../game/compose";
+import { Icon } from "../theme/icon";
+import { PostIt } from "../theme/postit";
 import { CharacterPreview } from "./character-preview";
-import { BODY_LABELS, LABELS, randomAppearance, swatches, withBody } from "./options";
+import { BODY_LABELS, LABELS, randomAppearance, withBody } from "./options";
+import { PieceGrid } from "./piece-grid";
 import { SAVE_MESSAGES, saveAppearance, type SaveResult } from "./save";
+import { SwatchRow } from "./swatch-row";
+import { Tabs } from "./tabs";
 
 export interface CustomizeScreenProps {
   mode: "first" | "edit";
@@ -16,67 +20,34 @@ export interface CustomizeScreenProps {
   onBusyChange?(busy: boolean): void;
 }
 
-/** O valor que o `<input type="color">` mostra: a cor livre, ou o tom do meio da cor pronta. */
-function hexOf(family: Family, color: string): string {
-  if (color.startsWith("#")) return color;
-  const ramp = (RAMPS[family].named as Record<string, readonly string[]>)[color];
-  return ramp ? ramp[Math.floor(ramp.length / 2)]! : "#000000";
-}
+type Aba = "corpo" | "cabelo" | "rosto" | "roupa" | "extras";
+type Roupa = "cima" | "baixo" | "pes";
+type Extra = "oculos" | "cardiga" | "suspensorio" | "gravata";
 
-function ColorField({ label, family, value, onChange }: { label: string; family: Family; value: string; onChange(color: string): void }) {
-  return (
-    <div class="color-field">
-      <div class="swatches">
-        {swatches(family).map(({ name, hex }) => (
-          <button
-            key={name}
-            type="button"
-            class="swatch"
-            title={name}
-            aria-label={`${label}: ${name}`}
-            aria-pressed={value === name}
-            style={{ background: hex }}
-            onClick={() => onChange(name)}
-          />
-        ))}
-      </div>
-      <label class="free-color">
-        Outra cor{" "}
-        <input type="color" aria-label={`Outra cor: ${label}`} value={hexOf(family, value)} onInput={(event) => onChange((event.target as HTMLInputElement).value.toLowerCase())} />
-      </label>
-    </div>
-  );
-}
+const ABAS: { id: Aba; label: string; paper: "amarelo" | "rosa" | "azul" | "verde" | "laranja" }[] = [
+  { id: "corpo", label: "Corpo", paper: "amarelo" },
+  { id: "cabelo", label: "Cabelo", paper: "rosa" },
+  { id: "rosto", label: "Rosto", paper: "azul" },
+  { id: "roupa", label: "Roupa", paper: "verde" },
+  { id: "extras", label: "Extras", paper: "laranja" },
+];
+const ROUPAS: { id: Roupa; label: string; paper: "verde" }[] = [
+  { id: "cima", label: "Em cima", paper: "verde" },
+  { id: "baixo", label: "Embaixo", paper: "verde" },
+  { id: "pes", label: "Pés", paper: "verde" },
+];
+const EXTRAS: { id: Extra; label: string; paper: "laranja" }[] = [
+  { id: "oculos", label: "Óculos", paper: "laranja" },
+  { id: "cardiga", label: "Cardigã", paper: "laranja" },
+  { id: "suspensorio", label: "Suspensório", paper: "laranja" },
+  { id: "gravata", label: "Gravata", paper: "laranja" },
+];
+const OPTIONAL = { cardiga: ["cardigan", "Cardigã"], suspensorio: ["suspenders", "Suspensório"], gravata: ["bowtie", "Gravata"] } as const;
 
-function PieceSelect<T extends string>({ label, options, value, onChange, none }: { label: string; options: readonly T[]; value: T | null; onChange(value: T | null): void; none?: string }) {
-  return (
-    <label class="piece">
-      {label}{" "}
-      <select aria-label={label} value={value ?? ""} onChange={(event) => onChange(((event.target as HTMLSelectElement).value || null) as T | null)}>
-        {none !== undefined && <option value="">{none}</option>}
-        {options.map((id) => (
-          <option key={id} value={id}>
-            {LABELS[id] ?? id}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-/** Uma peça opcional de roupa (cardigã, suspensório, gravata): marcada, ganha uma cor. */
-function OptionalPiece({ label, value, onChange }: { label: string; value: string | null; onChange(value: string | null): void }) {
-  return (
-    <fieldset class="customize-group">
-      <legend>
-        <label>
-          <input type="checkbox" checked={value !== null} onChange={(event) => onChange((event.target as HTMLInputElement).checked ? "Charcoal" : null)} /> {label}
-        </label>
-      </legend>
-      {value !== null && <ColorField label={label} family="clothing" value={value} onChange={onChange} />}
-    </fieldset>
-  );
-}
+const nameOf =
+  (none: string) =>
+  (value: string | null): string =>
+    value === null ? none : (LABELS[value] ?? value);
 
 /**
  * A tela "Personalizar": prévia andando, as escolhas de cada parte, "Aleatório", "Pronto" e (fora da primeira vez) "Cancelar".
@@ -110,112 +81,182 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
     else setResult(saved);
   };
 
+  const [aba, setAba] = useState<Aba>("corpo");
+  const [roupa, setRoupa] = useState<Roupa>("cima");
+  const [extra, setExtra] = useState<Extra>("oculos");
+  const paper = ABAS.find((item) => item.id === aba)!.paper;
+
+  const conteudo = () => {
+    switch (aba) {
+      case "corpo":
+        return (
+          <>
+            <h3 class="cz-titulo">Corpo</h3>
+            <div class="cz-pecas">
+              {(["feminine", "masculine"] as const).map((body) => (
+                <PostIt
+                  key={body}
+                  paper={look.body === body ? paper : "neutro"}
+                  size="pequeno"
+                  class="cz-opcao"
+                  label={BODY_LABELS[body]}
+                  hint={null}
+                  chosen={look.body === body}
+                  onClick={() => setLook((current) => withBody(current, body))}
+                >
+                  {BODY_LABELS[body]}
+                </PostIt>
+              ))}
+            </div>
+            <h3 class="cz-titulo">Tom de pele</h3>
+            <SwatchRow label="Pele" family="skin" value={look.skin} free={false} nameOf={(_name, index) => `Tom de pele ${index + 1}`} onChange={(skin) => set({ skin: skin as Appearance["skin"] })} />
+          </>
+        );
+      case "cabelo":
+        return (
+          <>
+            <h3 class="cz-titulo">Penteado</h3>
+            <PieceGrid look={look} kind="hair" options={HAIR_STYLES} value={look.hair.style} paper={paper} labelOf={nameOf("")} onChange={(style) => style && set({ hair: { ...look.hair, style: style as Appearance["hair"]["style"] } })} />
+            <h3 class="cz-titulo">Cor</h3>
+            <SwatchRow label="Cabelo" family="hair" value={look.hair.color} onChange={(color) => set({ hair: { ...look.hair, color } })} />
+          </>
+        );
+      case "rosto":
+        return (
+          <>
+            <h3 class="cz-titulo">Sobrancelha</h3>
+            <PieceGrid look={look} kind="brows" options={[null, ...BROWS]} value={look.brows} paper={paper} labelOf={nameOf("Nenhuma")} onChange={(brows) => set({ brows: brows as Appearance["brows"] })} />
+            <h3 class="cz-titulo">Barba e bigode</h3>
+            {look.body === "masculine" ? (
+              <PieceGrid look={look} kind="beard" options={[null, ...BEARDS]} value={look.beard} paper={paper} labelOf={nameOf("Nenhum")} onChange={(beard) => set({ beard: beard as Appearance["beard"] })} />
+            ) : (
+              <p class="cz-nota">Só no corpo Masculino.</p>
+            )}
+          </>
+        );
+      case "roupa": {
+        const slot = roupa === "cima" ? "top" : roupa === "baixo" ? "legs" : "feet";
+        const options = roupa === "cima" ? TOPS : roupa === "baixo" ? LEGS : FEET;
+        const colorLabel = roupa === "cima" ? "Camisa" : roupa === "baixo" ? "Peça de baixo" : "Pés";
+        return (
+          <>
+            <Tabs label="Parte da roupa" items={ROUPAS} active={roupa} onChange={setRoupa} size="sub" />
+            <h3 class="cz-titulo">Modelo</h3>
+            <PieceGrid
+              look={look}
+              kind={slot}
+              options={options}
+              value={look[slot].style}
+              paper={paper}
+              labelOf={nameOf("")}
+              onChange={(style) => style && set({ [slot]: { ...look[slot], style } } as Partial<Appearance>)}
+            />
+            <h3 class="cz-titulo">Cor</h3>
+            <SwatchRow label={colorLabel} family="clothing" value={look[slot].color} onChange={(color) => set({ [slot]: { ...look[slot], color } } as Partial<Appearance>)} />
+          </>
+        );
+      }
+      case "extras": {
+        if (extra === "oculos") {
+          return (
+            <>
+              <Tabs label="Peça extra" items={EXTRAS} active={extra} onChange={setExtra} size="sub" />
+              <h3 class="cz-titulo">Modelo</h3>
+              <PieceGrid
+                look={look}
+                kind="glasses"
+                options={[null, ...GLASSES]}
+                value={look.glasses?.style ?? null}
+                paper={paper}
+                labelOf={nameOf("Nenhum")}
+                onChange={(style) => set({ glasses: style ? { style: style as NonNullable<Appearance["glasses"]>["style"], color: look.glasses?.color ?? "Steel" } : null })}
+              />
+              {look.glasses && (
+                <>
+                  <h3 class="cz-titulo">Cor da armação</h3>
+                  <SwatchRow label="Óculos" family="metal" value={look.glasses.color} onChange={(color) => set({ glasses: { ...look.glasses!, color } })} />
+                </>
+              )}
+            </>
+          );
+        }
+        const [slot, label] = OPTIONAL[extra];
+        const color = look[slot];
+        return (
+          <>
+            <Tabs label="Peça extra" items={EXTRAS} active={extra} onChange={setExtra} size="sub" />
+            <h3 class="cz-titulo">Modelo</h3>
+            <PieceGrid
+              look={look}
+              kind={slot}
+              options={[null, "com"]}
+              value={color === null ? null : "com"}
+              paper={paper}
+              labelOf={(value) => (value === null ? "Sem" : "Com")}
+              onChange={(value) => set({ [slot]: value === null ? null : (color ?? "Charcoal") } as Partial<Appearance>)}
+            />
+            {color !== null && (
+              <>
+                <h3 class="cz-titulo">Cor</h3>
+                <SwatchRow label={label} family="clothing" value={color} onChange={(next) => set({ [slot]: next } as Partial<Appearance>)} />
+              </>
+            )}
+          </>
+        );
+      }
+    }
+  };
+
   return (
     <div class={`customize customize-${mode}`}>
-      {mode === "first" && (
-        <>
-          <h1>Seu personagem</h1>
-          <p>Escolha como você aparece nos escritórios. Dá para mudar depois em Personalizar.</p>
-        </>
-      )}
-      <CharacterPreview appearance={look} />
-      {/* Um <fieldset> desabilitado desabilita tudo o que está dentro: trava enquanto salva (o que vai ao perfil é o que está na tela) e depois do aviso do escritório. */}
-      <fieldset class="customize-form" disabled={settled || busy}>
-        <fieldset class="customize-group">
-          <legend>Corpo</legend>
-          {(["feminine", "masculine"] as const).map((body) => (
-            <label key={body}>
-              <input type="radio" name="body" checked={look.body === body} onChange={() => setLook((current) => withBody(current, body))} /> {BODY_LABELS[body]}
-            </label>
-          ))}
-        </fieldset>
-        <fieldset class="customize-group">
-          <legend>Pele</legend>
-          <div class="swatches">
-            {SKINS.map((skin, i) => (
-              <button
-                key={skin}
-                type="button"
-                class="swatch"
-                aria-label={`Tom de pele ${i + 1}`}
-                aria-pressed={look.skin === skin}
-                style={{ background: hexOf("skin", skin) }}
-                onClick={() => set({ skin })}
-              />
-            ))}
-          </div>
-        </fieldset>
-        <fieldset class="customize-group">
-          <legend>Cabelo</legend>
-          <PieceSelect label="Penteado" options={HAIR_STYLES} value={look.hair.style} onChange={(style) => style && set({ hair: { ...look.hair, style } })} />
-          <ColorField label="Cabelo" family="hair" value={look.hair.color} onChange={(color) => set({ hair: { ...look.hair, color } })} />
-        </fieldset>
-        <fieldset class="customize-group">
-          <legend>Sobrancelha</legend>
-          <PieceSelect label="Sobrancelha" options={BROWS} value={look.brows} none="Nenhuma" onChange={(brows) => set({ brows })} />
-        </fieldset>
-        {look.body === "masculine" && (
-          <fieldset class="customize-group">
-            <legend>Barba e bigode</legend>
-            <PieceSelect label="Barba e bigode" options={BEARDS} value={look.beard} none="Nenhum" onChange={(beard) => set({ beard })} />
-          </fieldset>
+      <div class="cz-esquerda">
+        {mode === "first" ? (
+          <>
+            <h1 class="wf-titulo">Seu personagem</h1>
+            <p class="cz-frase">Escolha como você aparece nos escritórios. Dá para mudar depois em Personalizar.</p>
+          </>
+        ) : (
+          <p class="cz-frase">É assim que os colegas veem você no escritório.</p>
         )}
-        <fieldset class="customize-group">
-          <legend>Em cima</legend>
-          <PieceSelect label="Camisa" options={TOPS} value={look.top.style} onChange={(style) => style && set({ top: { ...look.top, style } })} />
-          <ColorField label="Camisa" family="clothing" value={look.top.color} onChange={(color) => set({ top: { ...look.top, color } })} />
-        </fieldset>
-        <OptionalPiece label="Cardigã" value={look.cardigan} onChange={(cardigan) => set({ cardigan })} />
-        <OptionalPiece label="Suspensório" value={look.suspenders} onChange={(suspenders) => set({ suspenders })} />
-        <OptionalPiece label="Gravata" value={look.bowtie} onChange={(bowtie) => set({ bowtie })} />
-        <fieldset class="customize-group">
-          <legend>Embaixo</legend>
-          <PieceSelect label="Peça de baixo" options={LEGS} value={look.legs.style} onChange={(style) => style && set({ legs: { ...look.legs, style } })} />
-          <ColorField label="Peça de baixo" family="clothing" value={look.legs.color} onChange={(color) => set({ legs: { ...look.legs, color } })} />
-        </fieldset>
-        <fieldset class="customize-group">
-          <legend>Pés</legend>
-          <PieceSelect label="Pés" options={FEET} value={look.feet.style} onChange={(style) => style && set({ feet: { ...look.feet, style } })} />
-          <ColorField label="Pés" family="clothing" value={look.feet.color} onChange={(color) => set({ feet: { ...look.feet, color } })} />
-        </fieldset>
-        <fieldset class="customize-group">
-          <legend>Óculos</legend>
-          <PieceSelect
-            label="Óculos"
-            options={GLASSES}
-            value={look.glasses?.style ?? null}
-            none="Nenhum"
-            onChange={(style) => set({ glasses: style ? { style, color: look.glasses?.color ?? "Steel" } : null })}
-          />
-          {look.glasses && <ColorField label="Óculos" family="metal" value={look.glasses.color} onChange={(color) => set({ glasses: { ...look.glasses!, color } })} />}
-        </fieldset>
-      </fieldset>
-      {result && (
-        <p class="customize-status" role="status">
-          {SAVE_MESSAGES[result]}
-          {mode === "first" && result === "invalid" && " Você pode tentar de novo ou continuar; o WorkForces pergunta de novo na próxima vez que abrir."}
-        </p>
-      )}
-      {!settled && (
-        <div class="customize-actions">
-          <button type="button" disabled={busy} onClick={() => setLook(randomAppearance())}>
-            Aleatório
-          </button>
-          {mode === "edit" && (
-            <button type="button" disabled={busy} onClick={onDone}>
-              Cancelar
-            </button>
-          )}
-          {mode === "first" && result === "invalid" && (
-            <button type="button" disabled={busy} onClick={onDone}>
-              Continuar assim mesmo
-            </button>
-          )}
-          <button type="button" class="wf-primary" disabled={busy} onClick={() => void save()}>
-            Pronto
-          </button>
+        <div class="cz-palco">
+          <CharacterPreview appearance={look} pose="palco" />
         </div>
-      )}
+        <PostIt paper="roxo" size="grande" class="cz-aleatorio" label="Aleatório" hint={null} disabled={busy || settled} onClick={() => setLook(randomAppearance())}>
+          <Icon name="dado" size={24} />
+          Aleatório
+        </PostIt>
+      </div>
+      <div class="cz-direita">
+        <Tabs label="Partes do personagem" items={ABAS} active={aba} onChange={setAba} />
+        {/* Um <fieldset> desabilitado desabilita tudo o que está dentro: trava enquanto salva (o que vai ao perfil é o que está na tela) e depois do aviso do escritório. */}
+        <fieldset class="cz-painel" disabled={settled || busy}>
+          {conteudo()}
+        </fieldset>
+        {result && (
+          <p class="customize-status" role="status">
+            {SAVE_MESSAGES[result]}
+            {mode === "first" && result === "invalid" && " Você pode tentar de novo ou continuar; o WorkForces pergunta de novo na próxima vez que abrir."}
+          </p>
+        )}
+        {!settled && (
+          <div class="customize-actions">
+            {mode === "edit" && (
+              <PostIt paper="escuro-2" size="grande" class="cz-acao" label="Cancelar" hint={null} disabled={busy} onClick={onDone}>
+                Cancelar
+              </PostIt>
+            )}
+            {mode === "first" && result === "invalid" && (
+              <PostIt paper="escuro-2" size="grande" class="cz-acao" label="Continuar assim mesmo" hint={null} disabled={busy} onClick={onDone}>
+                Continuar assim mesmo
+              </PostIt>
+            )}
+            <PostIt paper="amarelo" size="grande" class="cz-acao" label="Pronto" hint={null} disabled={busy} onClick={() => void save()}>
+              <Icon name="check" size={22} />
+              Pronto
+            </PostIt>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

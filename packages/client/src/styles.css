@@ -410,7 +410,7 @@ code {
 /* Os botões comuns dentro do modal viram post-its escuros, sem a dobra; as amostras de cor ficam como estão.
    As exclusões ficam no :where() para a regra pesar só como `button` (vence o global por vir depois) e a
    ação principal (.wf-primary) vencer esta. */
-:where(.modal) button:where(:not(.wf-postit):not(.swatch)) {
+:where(.modal) button:where(:not(.wf-postit):not(.cz-amostra)) {
   background: var(--wf-escuro-2);
   color: var(--wf-text);
   font-family: var(--wf-font-titulo);
@@ -794,56 +794,252 @@ code {
   font-size: 13px;
 }
 
-/* Personalizar */
+/* O Personalizar (spec 10): o palco e o Aleatório à esquerda; as abas, o painel com as opções e os botões à direita. */
+.modal-backdrop.wide {
+  backdrop-filter: blur(3px);
+}
+
+.modal.wide {
+  width: min(1100px, 96vw);
+  max-height: 94vh;
+}
+
 .customize {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+  gap: 32px;
+  color: var(--wf-text);
+}
+
+.customize-first {
+  max-width: 1160px;
+  margin: 32px auto;
+  padding: 0 24px;
+}
+
+.customize-first h1 {
+  margin: 0;
+  font-size: 34px;
+}
+
+.cz-esquerda {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  gap: 18px;
 }
-.customize-first {
-  max-width: 760px;
-  margin: 24px auto;
-  padding: 0 16px;
+
+.cz-frase {
+  align-self: stretch;
+  margin: 0;
+  color: var(--wf-text-2);
+  font-family: var(--wf-font-mao);
+  font-size: 19px;
 }
+
+.cz-palco {
+  width: 100%;
+  max-width: 380px;
+  height: 300px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 44px;
+  background: url("/brand/piso.png") bottom center / 380px 128px no-repeat;
+  image-rendering: pixelated;
+}
+
 .character-preview {
   image-rendering: pixelated;
-  align-self: center;
 }
-.customize-form {
-  /* É um <fieldset> (para travar tudo de uma vez): sem a borda e o recuo padrão. */
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 12px;
-  max-height: 55vh;
-  overflow: auto;
+
+.wf-postit.cz-aleatorio,
+.wf-postit.cz-acao {
+  min-height: 56px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 18px;
 }
-.customize-group {
+
+.cz-aleatorio .wf-postit-face,
+.cz-acao .wf-postit-face {
+  padding: 10px 24px 14px;
+}
+
+.cz-direita {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 14px;
+  min-width: 0;
 }
-.swatches {
+
+.cz-abas,
+.cz-subs {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  gap: 12px;
 }
-.swatch {
-  width: 20px;
-  height: 20px;
+
+.wf-postit.cz-aba {
+  min-height: 46px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 17px;
+}
+
+.cz-aba .wf-postit-face {
+  padding: 8px 20px 12px;
+}
+
+.wf-postit.cz-aba.is-chosen {
+  transform: translateY(-4px);
+}
+
+.wf-postit.cz-sub,
+.wf-postit.cz-opcao {
+  min-height: 38px;
+  font-family: var(--wf-font-mao);
+  font-size: 17px;
+}
+
+.cz-sub .wf-postit-face,
+.cz-opcao .wf-postit-face {
+  padding: 4px 14px 8px;
+}
+
+.cz-painel {
+  /* É um <fieldset> (para travar tudo de uma vez): sem a borda e o recuo padrão. */
+  margin: 0;
+  min-width: 0;
+  /* Altura fixa: trocar de aba não faz o modal pular de tamanho. */
+  height: min(56vh, 460px);
+  overflow-y: auto;
+  padding: 16px 22px 22px;
+  border: 1px solid var(--wf-line);
+  border-radius: 8px;
+  background: var(--wf-panel);
+}
+
+.cz-titulo {
+  margin: 16px 0 10px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--wf-text-2);
+}
+
+.cz-subs + .cz-titulo,
+.cz-painel > .cz-titulo:first-child {
+  margin-top: 6px;
+}
+
+.cz-nota {
+  margin: 0;
+  color: var(--wf-text-3);
+  font-family: var(--wf-font-mao);
+  font-size: 18px;
+}
+
+.cz-pecas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.wf-postit.cz-peca {
+  width: 88px;
+  height: 100px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cz-peca .wf-postit-face {
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 4px 8px;
+}
+
+.cz-peca-thumb {
+  width: 64px;
+  height: 64px;
+}
+
+.cz-peca-thumb img {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.cz-peca-nome {
+  max-width: 100%;
+  font-family: var(--wf-font-mao);
+  font-size: 14px;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.cz-amostras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+button.cz-amostra {
+  width: 26px;
+  height: 26px;
   padding: 0;
-  border: 1px solid #1d2027;
+  border: 0;
+  border-radius: 3px;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
 }
-.swatch[aria-pressed="true"] {
-  outline: 2px solid #f4b41b;
+
+button.cz-amostra[aria-pressed="true"],
+.cz-outra.is-chosen {
+  outline: 3px solid var(--wf-escolhido);
+  outline-offset: 2px;
 }
+
+button.cz-amostra:focus-visible,
+.cz-outra:focus-within {
+  outline: 3px solid #ffe24a;
+  outline-offset: 3px;
+}
+
+.cz-outra {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  border-radius: 3px;
+  background: conic-gradient(#ff5f5f, #ffd25f, #7fdc8f, #6cc8f5, #c39bff, #ff5f5f);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.cz-outra input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.customize-status {
+  margin: 0;
+  color: #f4b41b;
+}
+
 .customize-actions {
   display: flex;
-  gap: 8px;
+  gap: 16px;
   justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .customize {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* A tela inicial (spec 9): logo no alto, o palco à esquerda e o menu de post-its (ou uma tela interna) à direita. */
