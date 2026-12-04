@@ -103,7 +103,6 @@ test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ai
   await page.getByRole("button", { name: "Continuar assim mesmo" }).click();
   await expect(page.getByRole("heading", { name: "WorkForces" })).toBeVisible();
 
-  // Na tela inicial há também o "Personalizar seu personagem" do palco: o do menu é o de nome exato.
   await page.getByRole("button", { name: "Personalizar", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Personalizar" });
   await dialog.getByRole("button", { name: "Pronto" }).click();
