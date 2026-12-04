@@ -39,7 +39,12 @@ test("A visita a mesa de B: vê o terminal com o token mascarado, conversa no ch
   await expect(anaChat).toBeVisible();
   await expect(anaPage.getByRole("textbox", { name: "Mensagem" })).toBeFocused();
   await expect(anaPage.getByRole("button", { name: "Claude", exact: true })).toBeHidden();
-  await anaPage.getByRole("textbox", { name: "Mensagem" }).fill("oi, bia! vi seu agente");
+  await anaPage.getByRole("textbox", { name: "Mensagem" }).press("Escape");
+  await expect(anaChat).toBeHidden();
+  // Digitar logo depois do Enter não perde letras: o foco chega ao campo antes da próxima tecla.
+  await anaPage.keyboard.press("Enter");
+  await anaPage.keyboard.type("oi, bia! vi seu agente");
+  await expect(anaPage.getByRole("textbox", { name: "Mensagem" })).toHaveValue("oi, bia! vi seu agente");
   await anaPage.getByRole("textbox", { name: "Mensagem" }).press("Enter");
   await biaPage.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(biaChat).toContainText("oi, bia! vi seu agente");

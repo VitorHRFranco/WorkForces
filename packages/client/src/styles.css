@@ -398,7 +398,7 @@ code {
 }
 
 .modal-backdrop {
-  /* Acima do jogo e dos painéis: um modal aberto de dentro da barra de cima (o das pastas) vem antes da área do jogo na página. */
+  /* Acima do jogo, dos painéis, da pilha e do chat: o Modal vai direto para o body (portal), fora das camadas do escritório. */
   position: fixed;
   inset: 0;
   z-index: 100;

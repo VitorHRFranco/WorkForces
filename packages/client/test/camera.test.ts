@@ -20,4 +20,10 @@ describe("câmera com o painel do terminal", () => {
     expect(cornerRight(1600, true)).toBe(784);
     expect(cornerRight(500, true)).toBe(12); // o painel cobre tudo: a pilha fica por cima dele, sem sumir da tela
   });
+
+  it("sem espaço para os minis à esquerda do painel, a pilha volta ao canto, por cima dele", () => {
+    // 1050 − 772 = 278 px de mapa à vista: a câmera desvia, mas o menu Escritório aberto (5 minis) não caberia ali.
+    expect(cornerRight(1050, true)).toBe(12);
+    expect(cornerRight(1170, true)).toBe(784); // 398 px: cabem os 5 minis e o botão
+  });
 });

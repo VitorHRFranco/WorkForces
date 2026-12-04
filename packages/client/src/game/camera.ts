@@ -11,9 +11,17 @@ export function panelInset(canvasWidth: number, open: boolean): number {
   return canvasWidth - inset >= MIN_VISIBLE ? inset : 0;
 }
 
-/** Distância da pilha de botões do canto até a direita do palco: encosta na borda esquerda do painel aberto, ou fica no canto. */
+/** O que a linha mais larga da pilha ocupa: o botão grande (64), o vão (14) e 5 minis de 50 com 4 vãos de 10, mais a margem. */
+const CORNER_ROW_WIDTH = 64 + 14 + 5 * 50 + 4 * 10 + PANEL_MARGIN;
+
+/**
+ * Distância da pilha de botões do canto até a direita do palco: encosta na borda esquerda do painel aberto. Se ali não cabe um menu
+ * aberto (o painel cobre quase tudo), fica no canto, por cima do painel: os minis nunca saem da tela.
+ */
 export function cornerRight(stageWidth: number, panelOpen: boolean): number {
-  return panelInset(stageWidth, panelOpen) + PANEL_MARGIN;
+  const inset = panelInset(stageWidth, panelOpen);
+  if (inset === 0 || stageWidth - inset - PANEL_MARGIN < CORNER_ROW_WIDTH) return PANEL_MARGIN;
+  return inset + PANEL_MARGIN;
 }
 
 /**

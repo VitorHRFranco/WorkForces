@@ -1,5 +1,5 @@
 import type { ChatEntry } from "@workforces/protocol";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { isTypingTarget } from "../game/typing";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
@@ -46,8 +46,8 @@ export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; o
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Ao abrir, o foco vai para o campo, e só então a pessoa digita.
-  useEffect(() => {
+  // Ao abrir, o foco vai para o campo junto com o render (antes da próxima tecla): quem digita logo depois do Enter não perde letras.
+  useLayoutEffect(() => {
     if (open) input.current?.focus();
   }, [open]);
 
