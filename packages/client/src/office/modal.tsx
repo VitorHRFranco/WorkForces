@@ -1,5 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
+import { Icon } from "../theme/icon";
+import { PostIt } from "../theme/postit";
 
 /** `locked`: no meio de algo que não pode ser largado (o salvar do Personalizar), o modal não fecha — nem pelo "Fechar", nem por Esc, nem pelo fundo. */
 export function Modal({ title, onClose, children, locked = false }: { title: string; onClose: () => void; children: ComponentChildren; locked?: boolean }) {
@@ -29,10 +31,10 @@ export function Modal({ title, onClose, children, locked = false }: { title: str
     >
       <div class="modal" role="dialog" aria-label={title}>
         <header>
-          <h2>{title}</h2>
-          <button type="button" disabled={locked} onClick={onClose}>
-            Fechar
-          </button>
+          <h2 class="wf-titulo">{title}</h2>
+          <PostIt paper="escuro-2" size="pequeno" class="modal-close" label="Fechar" disabled={locked} onClick={onClose}>
+            <Icon name="fechar" size={18} />
+          </PostIt>
         </header>
         {children}
       </div>

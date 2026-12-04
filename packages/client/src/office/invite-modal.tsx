@@ -31,7 +31,7 @@ export function InviteModal({ onClose }: { onClose: () => void }) {
           <p class="muted">Expira em {formatDate(invite.expiresAt)}.</p>
         </>
       ) : (
-        <button type="button" onClick={create}>
+        <button type="button" class="wf-primary" onClick={create}>
           Gerar link de convite
         </button>
       )}
