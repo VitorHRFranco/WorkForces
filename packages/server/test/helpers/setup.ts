@@ -30,6 +30,7 @@ export function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     trustProxy: false,
     tls: "off",
     pinFile: null,
+    officeName: null,
     ...overrides,
   };
 }

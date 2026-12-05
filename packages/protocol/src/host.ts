@@ -8,6 +8,10 @@ export type EmbeddedToHost =
 /** O que o app manda ao servidor embutido. */
 export type HostToEmbedded = { type: "stop" };
 
+/** O nome do escritório: uma linha, de 1 a 40 caracteres sem os espaços das pontas. */
+export const OFFICE_NAME_MAX = 40;
+export const OfficeName = z.string().trim().min(1).max(OFFICE_NAME_MAX).regex(/^[^\r\n]*$/);
+
 /** As escolhas da pessoa ao criar o escritório. */
 export const HostSettingsInput = z.object({
   mode: z.enum(["lan", "wan"]),
