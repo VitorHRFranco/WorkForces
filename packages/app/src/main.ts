@@ -1,5 +1,5 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
-import { hostname, release } from "node:os";
+import { homedir, hostname, release } from "node:os";
 import { join, resolve } from "node:path";
 import * as tls from "node:tls";
 import { fileURLToPath } from "node:url";
@@ -43,6 +43,7 @@ import { mainLog, setMainLogger, withReason } from "./log/main-log.js";
 import { PageLogGate } from "./log/page-log.js";
 import { probeFirewall, shouldProbeFirewall } from "./runtime/firewall-probe.js";
 import { cleanupRuntimes, ensureRuntime } from "./runtime/install.js";
+import { hasClaudeConversation } from "./agents/claude-history.js";
 import { packagedSource, pageFiles, runtimeRootDir, userDataDir, type Runtime } from "./runtime/layout.js";
 import { checkReachable } from "./net/forward.js";
 import { SocketRelay } from "./net/office-socket.js";
@@ -356,6 +357,7 @@ async function start(): Promise<void> {
     recordedAgentIds: () => records.list().map((record) => record.agentId),
     agentIds,
     findNode: nodePath,
+    hasConversation: (folder) => hasClaudeConversation(folder, homedir(), process.env),
     // O escritório é a foto tirada no pedido (agents:spawn): o token e o endereço do start saem do mesmo, mesmo que o aberto mude.
     async ensureToken(office) {
       const result = await ensureBridgeToken(office, tokenName(hostname()));

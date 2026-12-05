@@ -38,6 +38,8 @@ export interface AgentLauncherDeps {
   /** A identidade do último agente de cada pasta, nome e conta: chamar de novo volta ao mesmo agente. */
   agentIds: Pick<AgentIdStore, "get" | "set">;
   findNode(): Promise<string | null>;
+  /** A pasta já teve conversa do Claude: só então o primeiro agente dela abre com `--continue` (#44). */
+  hasConversation(folder: string): boolean;
   /** Recebe o mesmo escritório do pedido: o aberto pode mudar enquanto a contagem e a busca do Node rodam. */
   ensureToken(office: SpawnOffice): Promise<TokenResult>;
   spawner: Spawner;
@@ -110,7 +112,7 @@ export class AgentLauncher {
       const id = deps.agentIds.get(keyOf(label));
       return id !== null && !recorded.has(id) ? id : null;
     };
-    const choice = chooseAgent(alias, folder.path, openNow, remembered);
+    const choice = chooseAgent(alias, folder.path, deps.hasConversation(folder.path), openNow, remembered);
     const agentId = choice.agentId ?? randomUUID();
     const channelId = randomBytes(16).toString("hex");
     const title = windowTitle(choice.label, agentId);
