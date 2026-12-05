@@ -76,6 +76,8 @@ export function HomeMenu(props: {
   onCreate: () => void;
   inviteForm: ComponentChildren;
   addressForm: ComponentChildren;
+  /** Idioma e Créditos, no pé do menu nos dois estados. */
+  extras: ComponentChildren;
 }) {
   const [form, setForm] = useState<"convite" | "conta" | null>(null);
   const toggle = (which: "convite" | "conta") => setForm((current) => (current === which ? null : which));
@@ -107,6 +109,7 @@ export function HomeMenu(props: {
         </div>
         {form === "convite" && <div class="menu-form">{props.inviteForm}</div>}
         {form === "conta" && <div class="menu-form">{props.addressForm}</div>}
+        {props.extras}
       </nav>
     );
   }
@@ -133,6 +136,7 @@ export function HomeMenu(props: {
         {mineOrCreate(TILTS[2]!)}
         {customize}
       </div>
+      {props.extras}
     </nav>
   );
 }

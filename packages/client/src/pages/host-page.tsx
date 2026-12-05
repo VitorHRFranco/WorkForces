@@ -13,7 +13,7 @@ export function hostStateText(status: HostStatus): string {
     case "starting":
       return t("host.state.starting");
     case "on":
-      return t("host.state.on", { origin: status.inviteOrigin ?? "" });
+      return t("host.state.on");
     case "stopping":
       return t("host.state.stopping");
     default:

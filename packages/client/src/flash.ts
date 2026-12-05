@@ -11,3 +11,17 @@ export function takeFlash(): string | null {
   flash = null;
   return text;
 }
+
+let nextView: "meu" | null = null;
+
+/** A próxima tela inicial abre direto em Meu escritório (quem volta do Configurar). */
+export function setNextView(view: "meu"): void {
+  nextView = view;
+}
+
+/** Entrega a vista guardada, uma vez só. */
+export function takeNextView(): "meu" | null {
+  const view = nextView;
+  nextView = null;
+  return view;
+}
