@@ -298,7 +298,10 @@ export class Office {
       });
     });
     await haveAccount.click();
-    await page.getByRole("textbox", { name: "Endereço do escritório" }).fill(this.url);
+    // O endereço em dois campos (#40): IP e Porta.
+    const address = new URL(this.url);
+    await page.getByRole("textbox", { name: "IP" }).fill(address.hostname);
+    await page.getByRole("textbox", { name: "Porta" }).fill(address.port);
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByRole("textbox", { name: "Nome" }).fill(account.name);
     await page.getByRole("textbox", { name: "Senha" }).fill(PASSWORD);

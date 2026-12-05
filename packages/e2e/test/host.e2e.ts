@@ -171,6 +171,8 @@ test("o anfitrião cria o escritório neste computador, o convidado entra pelo p
   // 6. Porta ocupada: com o escritório desligado, outro programa pega a porta. Ligar falha, o app não troca de porta sozinho,
   // e "Usar outra porta" escolhe a seguinte livre, grava e entra.
   await host.page.getByRole("button", { name: "Desligar" }).click();
+  // Desligar fecha o escritório que estava aberto (o do anfitrião) e a página volta à tela inicial.
+  await host.page.getByRole("button", { name: "Meu escritório" }).click({ timeout: START_MS });
   await expect(host.page.getByRole("button", { name: "Ligar e entrar" })).toBeVisible({ timeout: START_MS });
   const blocker = createServer();
   await new Promise<void>((resolve) => blocker.listen(port, "0.0.0.0", resolve));
