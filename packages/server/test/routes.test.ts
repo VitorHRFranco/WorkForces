@@ -171,7 +171,7 @@ describe("pino do certificado nos convites", () => {
     const create = vi.spyOn(setup.accounts.invites, "create");
     const response = await invite(setup, cookie);
     expect(response.statusCode).toBe(503);
-    expect(response.json()).toEqual({ error: "o certificado da rede interna ainda não está disponível; tente de novo em instantes" });
+    expect(response.json()).toEqual({ error: "the internal network certificate isn't available yet; try again in a moment", code: "pin-unavailable" });
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -187,11 +187,11 @@ describe("pino do certificado nos convites", () => {
     const none = await setupApi();
     const missing = await none.app.inject({ method: "GET", url: "/api/tls/anchor" });
     expect(missing.statusCode).toBe(404);
-    expect(missing.json()).toEqual({ error: "não encontrado" });
+    expect(missing.json()).toEqual({ error: "not found", code: "not-found" });
     const waiting = await setupApi(testConfig(), fakePin(null));
     const response = await waiting.app.inject({ method: "GET", url: "/api/tls/anchor" });
     expect(response.statusCode).toBe(503);
-    expect(response.json()).toEqual({ error: "o certificado da rede interna ainda não está disponível; tente de novo em instantes" });
+    expect(response.json()).toEqual({ error: "the internal network certificate isn't available yet; try again in a moment", code: "pin-unavailable" });
   });
 });
 
@@ -231,17 +231,17 @@ describe("tokens da ponte", () => {
 });
 
 describe("erros da API", () => {
-  it("JSON quebrado e corpo grande demais respondem em português, no formato de sempre", async () => {
+  it("JSON quebrado e corpo grande demais respondem em inglês, com o código, no formato de sempre", async () => {
     const { app } = await setupApi();
     const broken = await app.inject({ method: "POST", url: "/api/login", headers: JSON_HEADERS, payload: "{" });
     expect(broken.statusCode).toBe(400);
-    expect(broken.json()).toEqual({ error: "pedido inválido" });
+    expect(broken.json()).toEqual({ error: "bad request", code: "bad-request" });
     const huge = await app.inject({ method: "POST", url: "/api/login", headers: JSON_HEADERS, payload: JSON.stringify({ name: "x".repeat(70_000), password: "y" }) });
     expect(huge.statusCode).toBe(413);
-    expect(huge.json()).toEqual({ error: "pedido grande demais" });
+    expect(huge.json()).toEqual({ error: "request too large", code: "too-large" });
   });
 
-  it("erro inesperado vira 500 em português e vai para o log com o padrão da rota, nunca com a URL", async () => {
+  it("erro inesperado vira 500 em inglês e vai para o log com o padrão da rota, nunca com a URL", async () => {
     const logs: string[] = [];
     const app = buildApp({ config: testConfig(), now: () => 0, log: (message) => logs.push(message), pin: null });
     app.get("/api/quebra/:code", async () => {
@@ -249,8 +249,8 @@ describe("erros da API", () => {
     });
     const response = await app.inject({ method: "GET", url: "/api/quebra/codigo-secreto-123" });
     expect(response.statusCode).toBe(500);
-    expect(response.json()).toEqual({ error: "erro interno do servidor" });
-    expect(logs).toEqual(["erro interno em GET /api/quebra/:code: o banco caiu"]);
+    expect(response.json()).toEqual({ error: "internal server error", code: "internal" });
+    expect(logs).toEqual(["internal error on GET /api/quebra/:code: o banco caiu"]);
     await app.close();
   });
 });
@@ -311,7 +311,7 @@ describe("PUT /api/me/appearance", () => {
     const { put, appearanceChanges } = await ana();
     const response = await put(LEGACY[2], JSON_HEADERS);
     expect(response.statusCode).toBe(401);
-    expect(response.json()).toEqual({ error: "faça login" });
+    expect(response.json()).toEqual({ error: "log in", code: "login-required" });
     expect(appearanceChanges).toHaveLength(0);
   });
 
@@ -323,7 +323,7 @@ describe("PUT /api/me/appearance", () => {
     for (const body of bodies) {
       const response = await put(body);
       expect(response.statusCode).toBe(400);
-      expect(response.json()).toEqual({ error: "aparência inválida" });
+      expect(response.json()).toEqual({ error: "invalid appearance", code: "bad-appearance" });
     }
     expect(accounts.appearances.get(user.id)).toBeNull();
     expect(appearanceChanges).toHaveLength(0);
@@ -340,7 +340,7 @@ describe("PUT /api/me/appearance", () => {
     for (let i = 0; i < 30; i++) expect((await put(LEGACY[i % 2])).statusCode).toBe(204);
     const response = await put(LEGACY[2]);
     expect(response.statusCode).toBe(429);
-    expect(response.json()).toEqual({ error: "mudanças demais na aparência; espere um pouco" });
+    expect(response.json()).toEqual({ error: "too many appearance changes; wait a moment", code: "appearance-rate" });
     expect(appearanceChanges).toHaveLength(30);
     expect(accounts.appearances.get(user.id)).toEqual(LEGACY[1]);
   });

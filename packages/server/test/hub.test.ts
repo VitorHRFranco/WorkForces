@@ -210,7 +210,7 @@ describe("Hub", () => {
     hub.addClient(watcher);
     hub.watch(watcher, AGENT);
     hub.closeBridgesForToken(7);
-    expect(mine.closed).toEqual([[4001, "token revogado"]]);
+    expect(mine.closed).toEqual([[4001, "token revoked"]]);
     expect(other.closed).toEqual([]);
     expect(watcher.messages.at(-1)).toMatchObject({ type: "agentUpdated", agent: { connected: false } });
   });
@@ -315,7 +315,7 @@ describe("Hub: navegador lento", () => {
     hub.addClient(normal);
     slow.buffered = SLOW_CLIENT_BYTES + 1;
     hub.broadcast({ type: "playerLeft", playerId: 9 });
-    expect(slow.closed).toEqual([[4008, "conexão lenta demais"]]);
+    expect(slow.closed).toEqual([[4008, "connection too slow"]]);
     expect(slow.messages).toEqual([]);
     expect(normal.messages).toEqual([{ type: "playerLeft", playerId: 9 }]);
   });

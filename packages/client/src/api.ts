@@ -1,17 +1,21 @@
-import type { ApiErrorBody, Appearance, InviteCreated, InviteStatus, Me, TokenCreated, TokenInfo } from "@workforces/protocol";
+import { API_ERROR_CODES, type ApiErrorBody, type ApiErrorCode, type Appearance, type InviteCreated, type InviteStatus, type Me, type TokenCreated, type TokenInfo } from "@workforces/protocol";
 import { t } from "./i18n";
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** O código do servidor (#39); servidores mais antigos não mandam. */
+    readonly code?: ApiErrorCode,
   ) {
     super(message);
   }
 }
 
 export function errorText(error: unknown): string {
-  return error instanceof ApiError ? error.message : t("common.unreachable");
+  if (!(error instanceof ApiError)) return t("common.unreachable");
+  // Pelo código, no idioma do app; sem código (servidor de antes do #39), o texto que veio.
+  return error.code ? t(`server.${error.code}`) : error.message;
 }
 
 /** Fora de GET, sempre JSON com corpo: o servidor exige application/json (proteção contra CSRF). O processo principal repassa sem Origin nem cookie, com a sessão como Bearer. */
@@ -24,7 +28,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const response = await fetch(path, init);
   if (response.status === 204) return undefined as T;
   const data = (await response.json().catch(() => ({}))) as Partial<ApiErrorBody>;
-  if (!response.ok) throw new ApiError(response.status, data.error ?? `erro ${response.status}`);
+  if (!response.ok) {
+    const code = API_ERROR_CODES.find((known) => known === data.code);
+    throw new ApiError(response.status, data.error ?? t("common.httpError", { status: response.status }), code);
+  }
   return data as T;
 }
 

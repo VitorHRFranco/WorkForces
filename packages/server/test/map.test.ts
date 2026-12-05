@@ -43,11 +43,11 @@ describe("mapa do escritório", () => {
     writeFileSync(join(dir, "sem-imagem.tmj"), JSON.stringify(office));
     writeFileSync(join(dir, "bmp.tmj"), JSON.stringify({ ...office, tilesets: [{ ...office.tilesets[0], image: "tiles.bmp" }] }));
     const start = (file: string) => () => createServer(testConfig({ mapFile: join(dir, file) }), quiet);
-    expect(start("externo.tmj")).toThrow(/mapa inválido.*tileset externo/);
-    expect(start("quebrado.tmj")).toThrow(/não é um JSON válido/);
-    expect(start("nao-existe.tmj")).toThrow(/não consegui ler o mapa/);
-    expect(start("sem-imagem.tmj")).toThrow(/imagem do tileset não encontrada: office.png/);
-    expect(start("bmp.tmj")).toThrow(/png, webp, gif ou jpg/);
+    expect(start("externo.tmj")).toThrow(/invalid map.*external tilesets/);
+    expect(start("quebrado.tmj")).toThrow(/not valid JSON/);
+    expect(start("nao-existe.tmj")).toThrow(/couldn't read the map/);
+    expect(start("sem-imagem.tmj")).toThrow(/tileset image not found: office.png/);
+    expect(start("bmp.tmj")).toThrow(/png, webp, gif or jpg/);
     copyFileSync(join(REPO_MAP, "..", "office.png"), join(dir, "office.png"));
     const { app } = start("sem-imagem.tmj")();
     await app.close();

@@ -1,0 +1,31 @@
+import type { ApiErrorBody, ApiErrorCode } from "@workforces/protocol";
+
+/** O texto em inglês de cada erro da API; o app mostra a tradução pelo código (#39). */
+const TEXT: Record<ApiErrorCode, string> = {
+  "bad-request": "bad request",
+  forbidden: "access denied",
+  "not-found": "not found",
+  "too-large": "request too large",
+  "json-only": "use application/json",
+  internal: "internal server error",
+  origin: "origin not allowed; open the office at {origin}",
+  "credentials-required": "name and password are required",
+  "rate-limited": "too many attempts; wait a few minutes",
+  "bad-login": "invalid name or password",
+  "login-required": "log in",
+  "bad-signup": "name with 2 to 32 letters, numbers, dot, _ or -; password with at least 10 characters",
+  "name-taken": "that name is already taken",
+  "invite-invalid": "invalid or expired invite",
+  "admin-only": "only admins create invites",
+  "bad-appearance": "invalid appearance",
+  "appearance-rate": "too many appearance changes; wait a moment",
+  "pin-unavailable": "the internal network certificate isn't available yet; try again in a moment",
+  "bad-token-name": "give the token a name of 1 to 40 characters",
+  "token-not-found": "token not found",
+  "bad-token": "invalid token",
+};
+
+/** O corpo de uma resposta de erro: o código e o texto em inglês. */
+export function apiError(code: ApiErrorCode, vars: Record<string, string> = {}): Required<ApiErrorBody> {
+  return { error: TEXT[code].replace(/\{(\w+)\}/g, (whole, name: string) => vars[name] ?? whole), code };
+}

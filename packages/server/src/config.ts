@@ -31,7 +31,7 @@ const LOOPBACK_BINDS = new Set(["localhost", "127.0.0.1", "::1"]);
  */
 export function exposureWarning(config: ServerConfig): string | null {
   if (LOOPBACK_BINDS.has(config.host) || config.publicUrl.protocol === "https:") return null;
-  return `escutando em ${config.host} com ${config.publicUrl.origin} (sem HTTPS): quem acessar pela rede manda senha e token sem criptografia; use HTTPS (ex.: atrás do Caddy) ou deixe o servidor só neste computador (WF_HOST=127.0.0.1; no Docker, publique a porta só em 127.0.0.1)`;
+  return `listening on ${config.host} with ${config.publicUrl.origin} (no HTTPS): anyone reaching it over the network sends passwords and tokens unencrypted; use HTTPS (e.g. behind Caddy) or keep the server on this computer only (WF_HOST=127.0.0.1; in Docker, publish the port on 127.0.0.1 only)`;
 }
 
 const isOn = (value: string | undefined) => value === "1" || value === "true";
@@ -39,29 +39,29 @@ const isOn = (value: string | undefined) => value === "1" || value === "true";
 export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
   const rawPort = env.WF_PORT?.trim() || "4600";
   const port = Number(rawPort);
-  if (!/^\d+$/.test(rawPort) || port < 1 || port > 65535) throw new ServerConfigError(`WF_PORT inválida: ${env.WF_PORT}`);
+  if (!/^\d+$/.test(rawPort) || port < 1 || port > 65535) throw new ServerConfigError(`invalid WF_PORT: ${env.WF_PORT}`);
 
   let publicUrl: URL;
   try {
     publicUrl = new URL(env.WF_PUBLIC_URL ?? `http://localhost:${port}`);
   } catch {
-    throw new ServerConfigError(`WF_PUBLIC_URL inválida: ${env.WF_PUBLIC_URL}`);
+    throw new ServerConfigError(`invalid WF_PUBLIC_URL: ${env.WF_PUBLIC_URL}`);
   }
   if (publicUrl.protocol !== "http:" && publicUrl.protocol !== "https:") {
-    throw new ServerConfigError(`WF_PUBLIC_URL precisa ser http ou https: ${env.WF_PUBLIC_URL}`);
+    throw new ServerConfigError(`WF_PUBLIC_URL must be http or https: ${env.WF_PUBLIC_URL}`);
   }
   const insecure = isOn(env.WF_INSECURE);
   if (publicUrl.protocol === "http:" && !LOCAL_HOSTS.has(publicUrl.hostname) && !insecure) {
-    throw new ServerConfigError(`${publicUrl.origin} usa HTTP sem TLS; use https (ex.: atrás do Caddy) ou WF_INSECURE=1`);
+    throw new ServerConfigError(`${publicUrl.origin} uses HTTP without TLS; use https (e.g. behind Caddy) or WF_INSECURE=1`);
   }
 
   const rawTls = env.WF_TLS?.trim();
-  if (rawTls && rawTls !== "self-signed") throw new ServerConfigError(`WF_TLS inválida: ${rawTls} (use self-signed)`);
+  if (rawTls && rawTls !== "self-signed") throw new ServerConfigError(`invalid WF_TLS: ${rawTls} (use self-signed)`);
   const tls = rawTls ? "self-signed" : "off";
   const rawPinFile = env.WF_TLS_PIN_FILE?.trim();
-  if (tls === "self-signed" && publicUrl.protocol !== "https:") throw new ServerConfigError("WF_TLS=self-signed pede WF_PUBLIC_URL com https");
-  if (rawPinFile && publicUrl.protocol !== "https:") throw new ServerConfigError("WF_TLS_PIN_FILE pede WF_PUBLIC_URL com https");
-  if (tls === "self-signed" && rawPinFile) throw new ServerConfigError("use WF_TLS=self-signed ou WF_TLS_PIN_FILE, não os dois");
+  if (tls === "self-signed" && publicUrl.protocol !== "https:") throw new ServerConfigError("WF_TLS=self-signed requires WF_PUBLIC_URL with https");
+  if (rawPinFile && publicUrl.protocol !== "https:") throw new ServerConfigError("WF_TLS_PIN_FILE requires WF_PUBLIC_URL with https");
+  if (tls === "self-signed" && rawPinFile) throw new ServerConfigError("use WF_TLS=self-signed or WF_TLS_PIN_FILE, not both");
 
   return {
     port,

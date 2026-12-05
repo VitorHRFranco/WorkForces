@@ -101,7 +101,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       else socket.destroy();
     } catch (error) {
       // Erro do servidor ao abrir a conexão (banco fora do ar, por exemplo): registra e derruba só esta conexão.
-      ctx.log(`erro ao abrir a conexão ${path}: ${(error as Error).message}`);
+      ctx.log(`error opening the connection ${path}: ${(error as Error).message}`);
       socket.destroy();
     }
   });
@@ -114,7 +114,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       return deskId;
     } catch (error) {
       // Nunca derruba a conexão: a pessoa segue com a mesa que o servidor já conhecia (ou sem mesa).
-      ctx.log(`não consegui gravar a mesa: ${(error as Error).message}`);
+      ctx.log(`couldn't save the desk: ${(error as Error).message}`);
       return world.deskIdOf(person.id);
     }
   }
@@ -128,7 +128,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       accounts.desks.setClosed(person.id, closed);
     } catch (error) {
       // A mesa continua como a pessoa pediu até o servidor reiniciar.
-      ctx.log(`não consegui gravar a mesa fechada: ${(error as Error).message}`);
+      ctx.log(`couldn't save the closed desk: ${(error as Error).message}`);
     }
   }
 
@@ -137,7 +137,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     trackAlive(ws);
     const auth = accounts.tokens.verify(bearerToken(request.headers.authorization));
     // Fecha depois do upgrade: a ponte entende 4001 como fatal e para de tentar.
-    if (!auth) return ws.close(CLOSE_CODES.unauthorized, "token inválido");
+    if (!auth) return ws.close(CLOSE_CODES.unauthorized, "invalid token");
     accounts.tokens.touch(auth.tokenId);
     const connection: BridgeConnection = { ws, tokenId: auth.tokenId };
     bridges.add(connection);
@@ -151,31 +151,31 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     const rate = new MessageRate(BRIDGE_MESSAGES_PER_SECOND, 1000, ctx.now);
     let agentId: string | null = null;
     const helloTimer = setTimeout(() => {
-      if (agentId === null) ws.close(CLOSE_CODES.invalidMessage, "hello não recebido");
+      if (agentId === null) ws.close(CLOSE_CODES.invalidMessage, "hello not received");
     }, helloTimeoutMs);
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
-      if (!rate.allow()) return ws.close(CLOSE_CODES.rateLimited, "mensagens demais");
+      if (!rate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
       const text = isBinary ? null : data.toString();
       if (agentId === null) {
         const hello = text === null ? null : parseJson(BridgeHello, text);
-        if (!hello) return ws.close(CLOSE_CODES.invalidMessage, "esperava hello");
-        if (hello.protocol !== PROTOCOL_VERSION) return ws.close(CLOSE_CODES.protocolMismatch, "versão do protocolo incompatível");
+        if (!hello) return ws.close(CLOSE_CODES.invalidMessage, "expected hello");
+        if (hello.protocol !== PROTOCOL_VERSION) return ws.close(CLOSE_CODES.protocolMismatch, "incompatible protocol version");
         // Token revogado entre o upgrade e o hello: o hub ainda não conhece esta ponte.
-        if (!accounts.tokens.isValid(auth.tokenId)) return ws.close(CLOSE_CODES.unauthorized, "token revogado");
+        if (!accounts.tokens.isValid(auth.tokenId)) return ws.close(CLOSE_CODES.unauthorized, "token revoked");
         ensureDesk(auth.user);
         const result = hub.registerAgent({ id: auth.user.id, name: auth.user.name }, hello, link);
-        if (!result.ok) return ws.close(CLOSE_CODES.invalidMessage, "agentId em uso");
+        if (!result.ok) return ws.close(CLOSE_CODES.invalidMessage, "agentId in use");
         agentId = hello.agentId;
         clearTimeout(helloTimer);
         return;
       }
       const message = text === null ? null : parseJson(AgentToServer, text);
-      if (!message) return ws.close(CLOSE_CODES.invalidMessage, "mensagem inválida");
+      if (!message) return ws.close(CLOSE_CODES.invalidMessage, "invalid message");
       if (message.type === "frame") hub.agentFrame(link, agentId!, message);
       else if (message.type === "status") hub.agentStatus(link, agentId!, message.state);
-      else ws.close(CLOSE_CODES.invalidMessage, "hello repetido");
+      else ws.close(CLOSE_CODES.invalidMessage, "repeated hello");
     });
 
     ws.on("close", (code) => {
@@ -191,16 +191,16 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   function onClient(ws: WebSocket, request: IncomingMessage): void {
     ws.on("error", () => {});
     trackAlive(ws);
-    if (!originAllowed(request.headers, origin)) return ws.close(CLOSE_CODES.originNotAllowed, "origem não permitida");
+    if (!originAllowed(request.headers, origin)) return ws.close(CLOSE_CODES.originNotAllowed, "origin not allowed");
     const sessionId = sessionIdOf(request.headers);
     // Abrir a página já renova a sessão via /api/me, que também reenvia o cookie; renovar aqui só faria o banco durar mais que o cookie.
     const user = accounts.sessions.lookup(sessionId, { renew: false });
-    if (!user || !sessionId) return ws.close(CLOSE_CODES.unauthorized, "faça login");
+    if (!user || !sessionId) return ws.close(CLOSE_CODES.unauthorized, "log in");
 
     const rates = ratesFor(user.id);
-    if (!rates.connect.allow()) return ws.close(CLOSE_CODES.rateLimited, "conexões demais");
+    if (!rates.connect.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many connections");
 
-    clients.get(user.id)?.ws.close(CLOSE_CODES.replacedByNewTab, "aberto em outra aba");
+    clients.get(user.id)?.ws.close(CLOSE_CODES.replacedByNewTab, "opened in another tab");
     const connection: ClientConnection = { ws, sessionId };
     clients.set(user.id, connection);
     const deskId = ensureDesk(user);
@@ -228,22 +228,22 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
-      if (!rate.allow()) return ws.close(CLOSE_CODES.rateLimited, "mensagens demais");
+      if (!rate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
       const message = isBinary ? null : parseJson(ClientToServer, data.toString());
-      if (!message) return ws.close(CLOSE_CODES.invalidMessage, "mensagem inválida");
+      if (!message) return ws.close(CLOSE_CODES.invalidMessage, "invalid message");
       if (message.type === "move") {
-        if (!moveRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "movimento demais");
+        if (!moveRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too much movement");
         const moved = world.move(user.id, message.x, message.y, message.dir, message.moving);
         if (moved) hub.broadcast({ type: "playerMoved", playerId: moved.id, x: moved.x, y: moved.y, dir: moved.dir, moving: moved.moving }, link);
         hub.recheckWatch(link);
         return;
       }
       if (message.type === "chat") {
-        if (!chatRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "mensagens de chat demais");
+        if (!chatRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many chat messages");
         hub.broadcast({ type: "chat", ...world.addChat(user, message.text, ctx.now()) });
         return;
       }
-      if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "mensagens demais");
+      if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
       if (message.type === "setDeskClosed") return setDeskClosed(user, message.closed);
       if (message.type === "unwatch") return hub.unwatch(link);
       const result = hub.watch(link, message.agentId);
@@ -263,12 +263,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     for (const bridge of bridges) {
       if (!accounts.tokens.isValid(bridge.tokenId)) {
         hub.closeBridgesForToken(bridge.tokenId);
-        bridge.ws.close(CLOSE_CODES.unauthorized, "token revogado");
+        bridge.ws.close(CLOSE_CODES.unauthorized, "token revoked");
       }
     }
     for (const client of clients.values()) {
       // Só confere: renovar aqui manteria viva para sempre a sessão de uma aba esquecida aberta.
-      if (!accounts.sessions.lookup(client.sessionId, { renew: false })) client.ws.close(CLOSE_CODES.unauthorized, "sessão encerrada");
+      if (!accounts.sessions.lookup(client.sessionId, { renew: false })) client.ws.close(CLOSE_CODES.unauthorized, "session ended");
     }
     // Conta desativada por outro processo (CLI): a mesa fica livre na tela também (spec 6.5).
     for (const desk of world.desks()) {

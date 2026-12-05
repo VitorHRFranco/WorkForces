@@ -10,11 +10,11 @@ export interface CliOutput {
   error(message: string): void;
 }
 
-const USAGE = `uso: workforces-server <comando>
+const USAGE = `usage: workforces-server <command>
 
-comandos:
-  start                 sobe o escritório (configuração pelas variáveis WF_*)
-  user disable <nome>   desativa uma conta e derruba as conexões dela
+commands:
+  start                 starts the office (configured through the WF_* variables)
+  user disable <name>   disables an account and drops its connections
 `;
 
 /** Devolve o código de saída, ou null quando o servidor fica rodando. */
@@ -50,7 +50,7 @@ export async function runServerCli(args: string[], env: NodeJS.ProcessEnv, out: 
         return 2;
       }
       if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
-      out.error(`workforces-server: a porta ${config.port} já está em uso (WF_PORT)`);
+      out.error(`workforces-server: port ${config.port} is already in use (WF_PORT)`);
       return 1;
     }
     const stop = () => void server.app.close().then(() => process.exit(0), () => process.exit(1));
@@ -63,7 +63,7 @@ export async function runServerCli(args: string[], env: NodeJS.ProcessEnv, out: 
 
 function disableByName(dbFile: string, name: string, out: CliOutput): number {
   if (!existsSync(dbFile)) {
-    out.error(`workforces-server: banco não encontrado em ${dbFile}`);
+    out.error(`workforces-server: database not found at ${dbFile}`);
     return 1;
   }
   const db = openDb(dbFile);
@@ -71,11 +71,11 @@ function disableByName(dbFile: string, name: string, out: CliOutput): number {
     const accounts = createAccountServices(db, Date.now);
     const user = accounts.users.byNameIncludingDisabled(name);
     if (!user) {
-      out.error(`workforces-server: conta não encontrada: ${name}`);
+      out.error(`workforces-server: account not found: ${name}`);
       return 1;
     }
     disableUser(accounts, user.id);
-    out.log(`conta ${user.name} desativada; conexões abertas caem em até 30 s`);
+    out.log(`account ${user.name} disabled; open connections drop within 30 s`);
     return 0;
   } finally {
     db.close();

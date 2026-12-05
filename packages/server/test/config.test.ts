@@ -37,12 +37,12 @@ describe("loadServerConfig", () => {
   });
 
   it("recusa combinações de TLS que não fazem sentido", () => {
-    expect(() => loadServerConfig({ WF_TLS: "sim" })).toThrow("WF_TLS inválida: sim (use self-signed)");
-    expect(() => loadServerConfig({ WF_TLS: "self-signed" })).toThrow("WF_TLS=self-signed pede WF_PUBLIC_URL com https");
-    expect(() => loadServerConfig({ WF_TLS_PIN_FILE: "x.crt" })).toThrow("WF_TLS_PIN_FILE pede WF_PUBLIC_URL com https");
+    expect(() => loadServerConfig({ WF_TLS: "sim" })).toThrow("invalid WF_TLS: sim (use self-signed)");
+    expect(() => loadServerConfig({ WF_TLS: "self-signed" })).toThrow("WF_TLS=self-signed requires WF_PUBLIC_URL with https");
+    expect(() => loadServerConfig({ WF_TLS_PIN_FILE: "x.crt" })).toThrow("WF_TLS_PIN_FILE requires WF_PUBLIC_URL with https");
     expect(() =>
       loadServerConfig({ WF_TLS: "self-signed", WF_TLS_PIN_FILE: "x.crt", WF_PUBLIC_URL: "https://a.b" }),
-    ).toThrow("use WF_TLS=self-signed ou WF_TLS_PIN_FILE, não os dois");
+    ).toThrow("use WF_TLS=self-signed or WF_TLS_PIN_FILE, not both");
   });
 
   it("recusa HTTP fora de localhost sem WF_INSECURE", () => {
@@ -63,7 +63,7 @@ describe("exposureWarning", () => {
   it("avisa quem escuta na rede sem HTTPS; localhost e HTTPS ficam quietos", () => {
     expect(exposureWarning(loadServerConfig({}))).toBeNull();
     expect(exposureWarning(loadServerConfig({ WF_HOST: "0.0.0.0", WF_PUBLIC_URL: "https://escritorio.exemplo" }))).toBeNull();
-    expect(exposureWarning(loadServerConfig({ WF_HOST: "0.0.0.0" }))).toContain("sem HTTPS");
+    expect(exposureWarning(loadServerConfig({ WF_HOST: "0.0.0.0" }))).toContain("no HTTPS");
     expect(exposureWarning(loadServerConfig({ WF_HOST: "192.168.0.10", WF_PUBLIC_URL: "http://192.168.0.10:4600", WF_INSECURE: "1" }))).toContain("192.168.0.10");
   });
 });
