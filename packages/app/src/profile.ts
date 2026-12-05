@@ -17,7 +17,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "language", value: unknown): void {
+  private write(field: "appearance" | "language" | "firewallAskedFor", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -38,5 +38,15 @@ export class ProfileStore {
 
   setLanguage(lang: Lang): void {
     this.write("language", lang);
+  }
+
+  /** O caminho do `node.exe` para o qual o Windows já perguntou do Firewall; null se nunca. */
+  firewallAskedFor(): string | null {
+    const value = this.read().firewallAskedFor;
+    return typeof value === "string" ? value : null;
+  }
+
+  setFirewallAskedFor(node: string): void {
+    this.write("firewallAskedFor", node);
   }
 }

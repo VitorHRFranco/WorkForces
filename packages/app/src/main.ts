@@ -41,6 +41,7 @@ import { buildDiagnostic, bridgeLogPath } from "./log/diagnostic.js";
 import { createLogger } from "./log/logger.js";
 import { mainLog, setMainLogger, withReason } from "./log/main-log.js";
 import { PageLogGate } from "./log/page-log.js";
+import { probeFirewall, shouldProbeFirewall } from "./runtime/firewall-probe.js";
 import { cleanupRuntimes, ensureRuntime } from "./runtime/install.js";
 import { packagedSource, pageFiles, runtimeRootDir, userDataDir, type Runtime } from "./runtime/layout.js";
 import { checkReachable } from "./net/forward.js";
@@ -261,6 +262,14 @@ async function start(): Promise<void> {
       const source = packagedSource(process.resourcesPath);
       runtime = await ensureRuntime(source, root, app.getVersion());
       void cleanupRuntimes(root, runtime.keep).catch((error: unknown) => logger.warn("runtime", withReason("não consegui limpar o runtime antigo", error)));
+      // A pergunta do Firewall já na primeira abertura, e não só na hora de hospedar (#40). O app não espera a resposta.
+      const node = runtime.node;
+      if (shouldProbeFirewall({ platform: process.platform, packaged: app.isPackaged, env: process.env, askedFor: profile.firewallAskedFor(), node })) {
+        void probeFirewall(node).then((ok) => {
+          if (ok) profile.setFirewallAskedFor(node);
+          else logger.warn("runtime", "não consegui pedir a permissão do Firewall (o Node do app não ouviu na rede)");
+        });
+      }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       dialog.showErrorBox("WorkForces", tr("app.main.prepareFailed", { root, reason }));
