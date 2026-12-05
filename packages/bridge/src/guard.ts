@@ -7,8 +7,8 @@ const describe = (error: unknown) => (error instanceof Error ? (error.stack ?? e
  * erros soltos e avisos do Node vão para o log. Os ouvintes anteriores voltam no fim.
  */
 export async function withSessionGuard<T>(log: Logger, run: () => Promise<T>): Promise<T> {
-  const onError = (error: unknown) => log(`erro inesperado na ponte: ${describe(error)}`);
-  const onWarning = (warning: Error) => log(`aviso do Node: ${warning.message}`);
+  const onError = (error: unknown) => log(`unexpected bridge error: ${describe(error)}`);
+  const onWarning = (warning: Error) => log(`Node warning: ${warning.message}`);
   const previousWarnings = process.listeners("warning");
   process.removeAllListeners("warning");
   process.on("warning", onWarning);

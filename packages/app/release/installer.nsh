@@ -26,10 +26,19 @@ Var wfChar
     ${if} ${isUpdated}
       Abort
     ${endIf}
-    !insertmacro MUI_HEADER_TEXT "Atalhos" "Onde abrir o WorkForces além do Menu Iniciar."
+    ; Os textos seguem o idioma do instalador (#39): 1046 é o português do Brasil; qualquer outro, inglês.
+    ${if} $LANGUAGE == 1046
+      !insertmacro MUI_HEADER_TEXT "Atalhos" "Onde abrir o WorkForces além do Menu Iniciar."
+    ${else}
+      !insertmacro MUI_HEADER_TEXT "Shortcuts" "Where to open WorkForces besides the Start menu."
+    ${endIf}
     nsDialogs::Create 1018
     Pop $0
-    ${NSD_CreateCheckbox} 0 0 100% 12u "Criar atalho na área de trabalho"
+    ${if} $LANGUAGE == 1046
+      ${NSD_CreateCheckbox} 0 0 100% 12u "Criar atalho na área de trabalho"
+    ${else}
+      ${NSD_CreateCheckbox} 0 0 100% 12u "Create a desktop shortcut"
+    ${endIf}
     Pop $wfDesktopBox
     ${if} $wfDesktop != "0"
       ${NSD_Check} $wfDesktopBox
@@ -77,7 +86,11 @@ Var wfChar
     !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
     ${if} $R0 == 0
     ${andIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-      DetailPrint "Pedindo ao WorkForces aberto que saia"
+      ${if} $LANGUAGE == 1046
+        DetailPrint "Pedindo ao WorkForces aberto que saia"
+      ${else}
+        DetailPrint "Asking the open WorkForces to quit"
+      ${endIf}
       ${StdUtils.ExecShellAsUser} $R1 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "--quit"
       StrCpy $R1 0
       ${Do}
@@ -108,6 +121,7 @@ Var wfChar
     WinShell::UninstShortcut "$SMPROGRAMS\WorkForces\WorkForces.lnk"
     Delete "$SMPROGRAMS\WorkForces\WorkForces.lnk"
     Delete "$SMPROGRAMS\WorkForces\Desinstalar WorkForces.lnk"
+    Delete "$SMPROGRAMS\WorkForces\Uninstall WorkForces.lnk"
     RMDir "$SMPROGRAMS\WorkForces"
     SetShellVarContext all
     ; O link em HKCU da instalação por usuário também fica para trás, apontando para o exe que ela já apagou.
@@ -135,7 +149,14 @@ Var wfChar
   CreateShortCut "$SMPROGRAMS\WorkForces\WorkForces.lnk" "$appExe"
   ClearErrors
   WinShell::SetLnkAUMI "$SMPROGRAMS\WorkForces\WorkForces.lnk" "${APP_ID}"
-  CreateShortCut "$SMPROGRAMS\WorkForces\Desinstalar WorkForces.lnk" "$INSTDIR\Uninstall WorkForces.exe"
+  ; O atalho de desinstalar tem o nome no idioma do instalador; o do outro idioma, de uma instalação anterior, sai.
+  ${if} $LANGUAGE == 1046
+    Delete "$SMPROGRAMS\WorkForces\Uninstall WorkForces.lnk"
+    CreateShortCut "$SMPROGRAMS\WorkForces\Desinstalar WorkForces.lnk" "$INSTDIR\Uninstall WorkForces.exe"
+  ${else}
+    Delete "$SMPROGRAMS\WorkForces\Desinstalar WorkForces.lnk"
+    CreateShortCut "$SMPROGRAMS\WorkForces\Uninstall WorkForces.lnk" "$INSTDIR\Uninstall WorkForces.exe"
+  ${endIf}
   ClearErrors
 !macroend
 
@@ -150,6 +171,7 @@ Var wfChar
     WinShell::UninstShortcut "$SMPROGRAMS\WorkForces\WorkForces.lnk"
     Delete "$SMPROGRAMS\WorkForces\WorkForces.lnk"
     Delete "$SMPROGRAMS\WorkForces\Desinstalar WorkForces.lnk"
+    Delete "$SMPROGRAMS\WorkForces\Uninstall WorkForces.lnk"
     ; Só sai se ficou vazia.
     RMDir "$SMPROGRAMS\WorkForces"
 
@@ -170,7 +192,11 @@ Var wfChar
       nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -C "if ((Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$LOCALAPPDATA\WorkForces\runtime', 'CurrentCultureIgnoreCase')}).Count -gt 0) { exit 0 } else { exit 1 }"`
       Pop $wfChar
       ${if} $wfChar == 0
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Há agentes do WorkForces abertos. Feche as janelas deles e clique em Repetir para remover tudo, ou em Cancelar para deixar os arquivos deles para trás." IDRETRY wfAgentsOpen
+        ${if} $LANGUAGE == 1046
+          MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Há agentes do WorkForces abertos. Feche as janelas deles e clique em Repetir para remover tudo, ou em Cancelar para deixar os arquivos deles para trás." IDRETRY wfAgentsOpen
+        ${else}
+          MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "There are WorkForces agents open. Close their windows and click Retry to remove everything, or Cancel to leave their files behind." IDRETRY wfAgentsOpen
+        ${endIf}
       ${endIf}
     ${endIf}
 
@@ -179,7 +205,11 @@ Var wfChar
     RMDir "$LOCALAPPDATA\WorkForces"
 
     ; Em silêncio (/S) a resposta é Não: os dados ficam.
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus escritórios salvos e o seu personagem?$\r$\n$\r$\nEles ficam em $APPDATA\@workforces\app. Se responder Não, eles continuam lá para uma próxima instalação." /SD IDNO IDNO wfKeepData
+    ${if} $LANGUAGE == 1046
+      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Apagar também os seus escritórios salvos e o seu personagem?$\r$\n$\r$\nEles ficam em $APPDATA\@workforces\app. Se responder Não, eles continuam lá para uma próxima instalação." /SD IDNO IDNO wfKeepData
+    ${else}
+      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your saved offices and your character?$\r$\n$\r$\nThey are in $APPDATA\@workforces\app. If you answer No, they stay there for a future installation." /SD IDNO IDNO wfKeepData
+    ${endIf}
       RMDir /r "$APPDATA\@workforces\app"
       ; Só sai se ficou vazia.
       RMDir "$APPDATA\@workforces"

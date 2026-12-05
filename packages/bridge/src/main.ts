@@ -10,14 +10,14 @@ import { compileExtraPatterns } from "./masking/mask.js";
 import { BUILTIN_PATTERNS } from "./masking/patterns.js";
 import { AgentConnection, ServerUrlError, bridgeSocketUrl } from "./net/agent-connection.js";
 
-const USAGE = `uso: workforces claude --agent-id <uuid> --channel <id> [args do claude…]
+const USAGE = `usage: workforces claude --agent-id <uuid> --channel <id> [claude args…]
 
-Comando interno: o app do WorkForces roda este comando ao chamar um agente.
-O endereço do escritório e o token da ponte chegam pelo canal local, nunca pela linha de comando.
-Para abrir um agente, use "Chamar agente" no app.
+Internal command: the WorkForces app runs it when calling an agent.
+The office address and the bridge token come through the local channel, never on the command line.
+To open an agent, use "Call agent" in the app.
 `;
 
-const NEEDS_APP = 'workforces: abra o agente pelo app do WorkForces ("Chamar agente")\n';
+const NEEDS_APP = 'workforces: open the agent from the WorkForces app ("Call agent")\n';
 
 export interface MainContext {
   argv: string[];
@@ -34,7 +34,7 @@ export async function main(ctx: MainContext): Promise<number> {
     ctx.io.stdout.write(USAGE);
     return 0;
   }
-  ctx.io.stderr.write(`workforces: comando desconhecido: ${command}\n${USAGE}`);
+  ctx.io.stderr.write(`workforces: unknown command: ${command}\n${USAGE}`);
   return 2;
 }
 
@@ -73,7 +73,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
 
   const resolved = resolveClaude(parsed.claudeArgs, { env: ctx.env, platform: ctx.platform });
   if (!resolved) {
-    ctx.io.stderr.write("workforces: não encontrei o `claude` no PATH\n");
+    ctx.io.stderr.write("workforces: couldn't find `claude` on the PATH\n");
     return 127;
   }
   if (!shouldUsePty(ctx.io)) return runDirect(resolved, ctx.cwd, ctx.env);
@@ -114,7 +114,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             url = bridgeSocketUrl(start.server);
           } catch (err) {
             if (!(err instanceof ServerUrlError)) throw err;
-            warn(`${err.message}; rodando sem espelhar`);
+            warn(`${err.message}; running without mirroring`);
             return;
           }
           const extra = compileExtraPatterns(start.secretPatterns, warn);
@@ -157,7 +157,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
       await candidate.listen();
       channel = candidate;
     } catch (err) {
-      warn(`não consegui abrir o canal com o app (${err instanceof Error ? err.message : String(err)}); rodando sem espelhar`);
+      warn(`couldn't open the channel with the app (${err instanceof Error ? err.message : String(err)}); running without mirroring`);
     }
 
     try {

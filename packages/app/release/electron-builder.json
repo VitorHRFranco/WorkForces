@@ -38,8 +38,7 @@
     "uninstallDisplayName": "WorkForces",
     "runAfterFinish": true,
     "deleteAppDataOnUninstall": false,
-    "installerLanguages": ["pt_BR"],
-    "language": "1046",
+    "installerLanguages": ["en_US", "pt_BR"],
     "include": "release/installer.nsh"
   },
   "publish": {

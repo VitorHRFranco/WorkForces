@@ -22,7 +22,8 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 
 1. Baixe o `WorkForces-Setup-<versão>.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho.
 2. Se o Windows avisar "O Windows protegeu o computador" (o instalador ainda não tem assinatura), clique em "Mais informações" e em "Executar assim mesmo".
-3. Para chamar agentes, o computador precisa do Claude Code (o comando `claude`) e do Windows Terminal, que já vem no Windows 11 (no Windows 10: `winget install Microsoft.WindowsTerminal`). O Node.js vem com o app.
+3. O app abre no idioma do Windows (português ou inglês); dá para trocar no rodapé da tela inicial ou no menu Escritório.
+4. Para chamar agentes, o computador precisa do Claude Code (o comando `claude`) e do Windows Terminal, que já vem no Windows 11 (no Windows 10: `winget install Microsoft.WindowsTerminal`). O Node.js vem com o app.
 
 ## Começar
 

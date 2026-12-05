@@ -7,7 +7,7 @@ interface BuilderConfig {
   productName?: string;
   artifactName?: string;
   npmRebuild?: boolean;
-  nsis?: { perMachine?: boolean; oneClick?: boolean; allowElevation?: boolean; allowToChangeInstallationDirectory?: boolean; license?: string };
+  nsis?: { perMachine?: boolean; oneClick?: boolean; allowElevation?: boolean; allowToChangeInstallationDirectory?: boolean; license?: string; installerLanguages?: string[]; language?: string };
   protocols?: { schemes: string[] }[];
   publish?: unknown;
   extraResources?: unknown[];
@@ -35,6 +35,9 @@ describe("configuração do electron-builder", () => {
     expect(config.nsis?.allowElevation).toBe(true);
     expect(config.nsis?.allowToChangeInstallationDirectory).toBe(true);
     expect(config.nsis?.license).toBe("release/stage/LICENSE.txt");
+    // #39: o instalador escolhe entre inglês e português pelo idioma do Windows, sem um idioma fixo por cima.
+    expect(config.nsis?.installerLanguages).toEqual(["en_US", "pt_BR"]);
+    expect(config.nsis?.language).toBeUndefined();
   });
 
   it("registra o link workforces://", () => {

@@ -25,7 +25,7 @@ const cleanTempDirs = () => {
 };
 
 const FAKE = fileURLToPath(new URL("./fixtures/fake-claude.mjs", import.meta.url));
-const APP_MESSAGE = 'abra o agente pelo app do WorkForces ("Chamar agente")';
+const APP_MESSAGE = 'open the agent from the WorkForces app ("Call agent")';
 
 function bufferIO() {
   const stdout = new PassThrough();
@@ -96,7 +96,7 @@ describe("main", () => {
   it("comando desconhecido devolve 2", async () => {
     const { ctx, io } = context(["login"], { WORKFORCES_HOME: home() });
     expect(await main(ctx)).toBe(2);
-    expect(io.err()).toContain("comando desconhecido: login");
+    expect(io.err()).toContain("unknown command: login");
   });
 
   it("claude sem --channel, ou com --agent-id inválido, sai com 2 e pede o app", async () => {
@@ -117,7 +117,7 @@ describe("main", () => {
   it("claude fora do PATH devolve 127", async () => {
     const { ctx, io } = context(["claude", ...agentArgs()], { WORKFORCES_HOME: home(), PATH: home() });
     expect(await main(ctx)).toBe(127);
-    expect(io.err()).toContain("não encontrei o `claude`");
+    expect(io.err()).toContain("couldn't find `claude`");
   });
 
   it("sem terminal roda o claude direto e repassa o código", async () => {
@@ -181,6 +181,6 @@ describe("main", () => {
     stdin.write("sair\r");
     expect(await done).toBe(7);
     // Durante a sessão a ponte não escreve no terminal: o aviso só aparece ao sair, uma vez.
-    expect(err.split("padrão de segredo inválido").length - 1).toBe(1);
+    expect(err.split("invalid secret pattern").length - 1).toBe(1);
   });
 });

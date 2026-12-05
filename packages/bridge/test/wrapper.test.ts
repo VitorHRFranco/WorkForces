@@ -104,7 +104,7 @@ describe("startPty", () => {
     const logs: string[] = [];
     const { fake, done } = run(fakeCommand(), realConnector(url, logs));
     await fake.waitFor("OLÁ_DO_FALSO");
-    await waitUntil(() => logs.filter((line) => line.includes("inválida")).length >= 2, 15_000, "mensagens recebidas do servidor");
+    await waitUntil(() => logs.filter((line) => line.includes("invalid")).length >= 2, 15_000, "mensagens recebidas do servidor");
     const early = await Promise.race([done.then(() => "saiu"), sleep(1500).then(() => "vivo")]);
     expect(early).toBe("vivo");
     fake.type("sair\r");
@@ -153,7 +153,7 @@ describe("startPty", () => {
     await fake.waitFor("OLÁ_DO_FALSO");
     fake.type("sair\r");
     expect(await done).toBe(7);
-    expect(logs.some((line) => line.includes("não consegui conectar ao escritório: token ruim"))).toBe(true);
+    expect(logs.some((line) => line.includes("couldn't connect to the office: token ruim"))).toBe(true);
   });
 
   it("fechar a janela do terminal (SIGHUP) avisa o escritório e encerra o Claude", async () => {

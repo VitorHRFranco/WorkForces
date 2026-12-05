@@ -57,7 +57,7 @@ export class AgentConnection implements AgentLink {
       onMessage: (text) => {
         const message = parseJson(ServerToAgent, text);
         if (!message) {
-          options.log("mensagem inválida do servidor ignorada");
+          options.log("invalid message from the server ignored");
           return;
         }
         options.handlers.onViewers(message.n);
