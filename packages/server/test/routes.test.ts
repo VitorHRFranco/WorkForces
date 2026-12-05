@@ -3,6 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { JSON_HEADERS, ORIGIN, cookieOf, createUser, sessionOf, setupApi, testConfig } from "./helpers/setup.js";
 
+describe("/api/health", () => {
+  it("responde o nome do escritório, ou null", async () => {
+    const named = await setupApi(testConfig({ officeName: "Loja" }));
+    expect((await named.app.inject({ method: "GET", url: "/api/health" })).json()).toEqual({ ok: true, name: "Loja" });
+    const plain = await setupApi();
+    expect((await plain.app.inject({ method: "GET", url: "/api/health" })).json()).toEqual({ ok: true, name: null });
+  });
+});
+
 describe("login e sessão", () => {
   it("login certo devolve o usuário e um cookie protegido", async () => {
     const { app, accounts } = await setupApi();

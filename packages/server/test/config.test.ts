@@ -29,6 +29,14 @@ describe("loadServerConfig", () => {
     expect(loadServerConfig({ WF_MAP: "mapas/outro.tmj" }).mapFile).toBe(resolve("mapas/outro.tmj"));
   });
 
+  it("lê o nome do escritório (WF_OFFICE_NAME), sem espaços nas pontas", () => {
+    expect(loadServerConfig({ WF_OFFICE_NAME: "  Estúdio da Ana " }).officeName).toBe("Estúdio da Ana");
+    expect(loadServerConfig({}).officeName).toBeNull();
+    expect(loadServerConfig({ WF_OFFICE_NAME: "   " }).officeName).toBeNull();
+    expect(() => loadServerConfig({ WF_OFFICE_NAME: "a".repeat(41) })).toThrow("invalid WF_OFFICE_NAME (1 to 40 characters, one line)");
+    expect(() => loadServerConfig({ WF_OFFICE_NAME: "a\nb" })).toThrow(ServerConfigError);
+  });
+
   it("liga o HTTPS próprio e o pino por arquivo", () => {
     expect(loadServerConfig({}).tls).toBe("off");
     expect(loadServerConfig({}).pinFile).toBeNull();

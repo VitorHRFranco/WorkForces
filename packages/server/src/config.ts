@@ -1,3 +1,4 @@
+import { OfficeName } from "@workforces/protocol";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,8 @@ export interface ServerConfig {
   tls: "off" | "self-signed";
   /** Certificado (PEM) da CA da rede interna, cujo pino vai nos convites; o HTTPS em si fica com o proxy. */
   pinFile: string | null;
+  /** O nome do escritório (WF_OFFICE_NAME), entregue no /api/health; null sem nome. */
+  officeName: string | null;
 }
 
 export class ServerConfigError extends Error {}
@@ -63,6 +66,14 @@ export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
   if (rawPinFile && publicUrl.protocol !== "https:") throw new ServerConfigError("WF_TLS_PIN_FILE requires WF_PUBLIC_URL with https");
   if (tls === "self-signed" && rawPinFile) throw new ServerConfigError("use WF_TLS=self-signed or WF_TLS_PIN_FILE, not both");
 
+  const rawName = env.WF_OFFICE_NAME?.trim() ?? "";
+  let officeName: string | null = null;
+  if (rawName !== "") {
+    const parsed = OfficeName.safeParse(rawName);
+    if (!parsed.success) throw new ServerConfigError("invalid WF_OFFICE_NAME (1 to 40 characters, one line)");
+    officeName = parsed.data;
+  }
+
   return {
     port,
     host: env.WF_HOST ?? "127.0.0.1",
@@ -74,5 +85,6 @@ export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
     trustProxy: isOn(env.WF_TRUST_PROXY),
     tls,
     pinFile: rawPinFile ? resolve(rawPinFile) : null,
+    officeName,
   };
 }
