@@ -44,3 +44,11 @@ describe("ipFieldValue", () => {
     expect(ipFieldValue("escritorio.exemplo", "blur")).toEqual({ ip: "escritorio.exemplo", port: null });
   });
 });
+
+describe("http:// explícito (servidor sem criptografia no próprio computador)", () => {
+  it("fica no campo IP e no endereço montado; https:// some, porque é o padrão", () => {
+    expect(ipFieldValue("http://localhost:4600", "blur")).toEqual({ ip: "http://localhost", port: "4600" });
+    expect(joinAddress("http://localhost", "4600")).toBe("http://localhost:4600");
+    expect(ipFieldValue("https://10.0.0.5:4700", "paste")).toEqual({ ip: "10.0.0.5", port: "4700" });
+  });
+});
