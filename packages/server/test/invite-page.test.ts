@@ -39,7 +39,7 @@ describe("página do convite", () => {
     for (const url of ["/invite/%3Cscript%3E", `/invite/${"a".repeat(65)}`, "/invite/a/b", "/invite/"]) {
       const response = await app.inject({ method: "GET", url });
       expect(response.statusCode, url).toBe(404);
-      expect(response.json()).toEqual({ error: "não encontrado" });
+      expect(response.json()).toEqual({ error: "not found", code: "not-found" });
     }
     await app.close();
   });
@@ -49,7 +49,7 @@ describe("página do convite", () => {
     for (const url of ["/", "/login", "/office", "/index.html", "/assets/app.js", "/api/nada"]) {
       const response = await app.inject({ method: "GET", url });
       expect(response.statusCode, url).toBe(404);
-      expect(response.json()).toEqual({ error: "não encontrado" });
+      expect(response.json()).toEqual({ error: "not found", code: "not-found" });
     }
     expect((await app.inject({ method: "GET", url: "/map/map.tmj" })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: "/api/health" })).json()).toEqual({ ok: true });

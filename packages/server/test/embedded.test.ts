@@ -113,7 +113,7 @@ describe("runEmbedded", () => {
     const { sent, channel } = fakeChannel();
     const env = envFor(port, { WF_TLS: undefined, WF_PUBLIC_URL: `http://127.0.0.1:${port}` });
     expect(await runEmbedded(env, channel, () => {})).toBeNull();
-    expect(sent).toEqual([{ type: "failed", reason: "error", message: "o servidor embutido precisa de WF_TLS=self-signed" }]);
+    expect(sent).toEqual([{ type: "failed", reason: "error", message: "the embedded server requires WF_TLS=self-signed" }]);
   });
 
   it("onStop fecha o servidor e libera a porta", async () => {

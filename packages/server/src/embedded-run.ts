@@ -25,20 +25,20 @@ export async function runEmbedded(
     return fail("error", error.message);
   }
   // Sem TLS próprio o pino do convite não existiria, e o app não conseguiria confiar no escritório.
-  if (config.tls !== "self-signed") return fail("error", "o servidor embutido precisa de WF_TLS=self-signed");
+  if (config.tls !== "self-signed") return fail("error", "the embedded server requires WF_TLS=self-signed");
   let adminInvite: string | null = null;
   let server;
   try {
     // O código do convite vai só para esta variável, nunca para o log.
     server = await startServer(config, { log, onAdminInvite: (code) => (adminInvite = code) });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") return fail("port-in-use", `a porta ${config.port} já está em uso`);
+    if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") return fail("port-in-use", `port ${config.port} is already in use`);
     return fail("error", error instanceof Error ? error.message : String(error));
   }
   const current = server.ctx.pin?.current();
   if (!current) {
     await server.app.close().catch(() => {});
-    return fail("error", "o servidor não gerou o certificado");
+    return fail("error", "the server didn't generate the certificate");
   }
   channel.send({ type: "ready", pin: current.pin, anchor: current.anchor, adminInvite });
   channel.onStop(() => void server.app.close().catch(() => {}));
@@ -49,7 +49,7 @@ export async function runEmbedded(
 export async function main(): Promise<void> {
   const send = process.send?.bind(process);
   if (!send) {
-    console.error("uso: rode pelo app do WorkForces");
+    console.error("usage: run it from the WorkForces app");
     process.exit(2);
   }
   const channel: EmbeddedChannel = {

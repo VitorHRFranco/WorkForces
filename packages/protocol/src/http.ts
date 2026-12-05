@@ -51,6 +51,34 @@ export interface WhoAmI {
   name: string;
 }
 
+/** O que deu errado num pedido à API (#39): o app traduz pelo código; o texto em inglês fica para quem lê o JSON. */
+export const API_ERROR_CODES = [
+  "bad-request",
+  "forbidden",
+  "not-found",
+  "too-large",
+  "json-only",
+  "internal",
+  "origin",
+  "credentials-required",
+  "rate-limited",
+  "bad-login",
+  "login-required",
+  "bad-signup",
+  "name-taken",
+  "invite-invalid",
+  "admin-only",
+  "bad-appearance",
+  "appearance-rate",
+  "pin-unavailable",
+  "bad-token-name",
+  "token-not-found",
+  "bad-token",
+] as const;
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+
 export interface ApiErrorBody {
   error: string;
+  /** Servidores de antes do #39 não mandam. */
+  code?: ApiErrorCode;
 }

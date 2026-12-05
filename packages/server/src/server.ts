@@ -95,8 +95,8 @@ export async function startServer(config: ServerConfig, options: CreateServerOpt
     throw error;
   }
   const { log } = server.ctx;
-  log(`escritório no ar em ${config.publicUrl.origin} (escutando em ${config.host}:${config.port})`);
-  if (config.insecure) log("WF_INSECURE ligado: o tráfego pode não ter TLS");
+  log(`office online at ${config.publicUrl.origin} (listening on ${config.host}:${config.port})`);
+  if (config.insecure) log("WF_INSECURE on: traffic may not use TLS");
   const exposure = exposureWarning(config);
   if (exposure) log(exposure);
   if (server.accounts.users.count() === 0) {
@@ -105,14 +105,14 @@ export async function startServer(config: ServerConfig, options: CreateServerOpt
       options.onAdminInvite(invite.code);
     } else {
       const show = (pin: string | null) =>
-        log(`nenhuma conta ainda; convite de admin válido por 24 h: ${pin ? inviteAppLink(config.publicUrl.origin, invite.code, pin) : `${config.publicUrl.origin}/invite/${invite.code}`}`);
+        log(`no accounts yet; admin invite valid for 24 h: ${pin ? inviteAppLink(config.publicUrl.origin, invite.code, pin) : `${config.publicUrl.origin}/invite/${invite.code}`}`);
       const { pin } = server.ctx;
       const first = pin?.current();
       if (!pin || first) {
         show(first?.pin ?? null);
       } else if (config.pinFile) {
         // O certificado da CA interna pode chegar depois do servidor: mostra o convite quando ele aparecer.
-        log(`aguardando o certificado da rede interna em ${config.pinFile} para mostrar o convite de admin`);
+        log(`waiting for the internal network certificate at ${config.pinFile} to show the admin invite`);
         const timer = setInterval(() => {
           const ready = pin.current();
           if (!ready) return;

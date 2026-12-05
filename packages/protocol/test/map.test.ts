@@ -67,22 +67,22 @@ describe("parseOfficeMap", () => {
   });
 
   it("recusa o que o escritório não sabe usar, dizendo o motivo", () => {
-    expectMapError("x", /formato/);
-    expectMapError("{", /formato/);
-    expectMapError(broken((map) => (map.tilesets = [{ firstgid: 1, source: "kenney.tsx" }])), /tileset externo/);
-    expectMapError(broken((map) => map.tilesets.push({ ...map.tilesets[0], firstgid: 2000, name: "outro" })), /um tileset/);
-    expectMapError(broken((map) => (map.tilesets[0].image = "../segredo.png")), /imagem/);
-    expectMapError(broken((map) => (map.layers[0].data = [1, 2, 3])), /camada floor/);
-    expectMapError(broken((map) => (objectsOf(map)[1].name = "")), /mesa com nome inválido/);
-    expectMapError(broken((map) => (objectsOf(map)[2].name = "mesa-1")), /mesa repetida: mesa-1/);
-    expectMapError(broken((map) => (objectsOf(map)[1].x = 5000)), /mesa-1 fora do mapa/);
+    expectMapError("x", /format/);
+    expectMapError("{", /format/);
+    expectMapError(broken((map) => (map.tilesets = [{ firstgid: 1, source: "kenney.tsx" }])), /external tilesets/);
+    expectMapError(broken((map) => map.tilesets.push({ ...map.tilesets[0], firstgid: 2000, name: "outro" })), /one tileset/);
+    expectMapError(broken((map) => (map.tilesets[0].image = "../segredo.png")), /image/);
+    expectMapError(broken((map) => (map.layers[0].data = [1, 2, 3])), /layer floor/);
+    expectMapError(broken((map) => (objectsOf(map)[1].name = "")), /desk with invalid name/);
+    expectMapError(broken((map) => (objectsOf(map)[2].name = "mesa-1")), /duplicate desk: mesa-1/);
+    expectMapError(broken((map) => (objectsOf(map)[1].x = 5000)), /mesa-1 outside the map/);
     expectMapError(broken((map) => (objectsOf(map)[9].properties[0].value = "mesa-99")), /mesa-99/);
-    expectMapError(broken((map) => objectsOf(map).push({ ...objectsOf(map)[9], id: 999 })), /mais de 3/);
-    expectMapError(broken((map) => objectsOf(map).splice(0, 1)), /entrada/);
-    expectMapError(broken((map) => (map.infinite = true)), /infinito/);
-    expectMapError(broken((map) => objectsOf(map).push(seatObject("sideways"))), /assento com direção inválida: sideways/);
-    expectMapError(broken((map) => objectsOf(map).push(seatObject("up", -1))), /assento fora do mapa/);
-    expectMapError(broken((map) => objectsOf(map).push(propObject("../segredo"))), /prop com sprite inválido: \.\.\/segredo/);
-    expectMapError(broken((map) => objectsOf(map).push(propObject("desk-wood", 99_999))), /prop desk-wood fora do mapa/);
+    expectMapError(broken((map) => objectsOf(map).push({ ...objectsOf(map)[9], id: 999 })), /more than 3/);
+    expectMapError(broken((map) => objectsOf(map).splice(0, 1)), /entrance/);
+    expectMapError(broken((map) => (map.infinite = true)), /infinite/);
+    expectMapError(broken((map) => objectsOf(map).push(seatObject("sideways"))), /seat with invalid direction: sideways/);
+    expectMapError(broken((map) => objectsOf(map).push(seatObject("up", -1))), /seat outside the map/);
+    expectMapError(broken((map) => objectsOf(map).push(propObject("../segredo"))), /prop with invalid sprite: \.\.\/segredo/);
+    expectMapError(broken((map) => objectsOf(map).push(propObject("desk-wood", 99_999))), /prop desk-wood outside the map/);
   });
 });

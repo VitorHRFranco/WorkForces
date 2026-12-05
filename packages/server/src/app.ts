@@ -1,13 +1,15 @@
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from "fastify";
 import type { AppContext } from "./context.js";
+import { apiError } from "./http/api-errors.js";
+import type { ApiErrorCode } from "@workforces/protocol";
 
 /** Erros que o próprio Fastify gera (JSON quebrado, corpo grande demais…), no formato das outras respostas. */
-const ERROR_TEXT: Record<number, string> = {
-  400: "pedido inválido",
-  403: "acesso negado",
-  404: "não encontrado",
-  413: "pedido grande demais",
-  415: "use application/json",
+const ERROR_CODE: Record<number, ApiErrorCode> = {
+  400: "bad-request",
+  403: "forbidden",
+  404: "not-found",
+  413: "too-large",
+  415: "json-only",
 };
 
 export function buildApp(ctx: AppContext, https?: { key: string; cert: string }): FastifyInstance {
@@ -19,8 +21,8 @@ export function buildApp(ctx: AppContext, https?: { key: string; cert: string })
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const status = typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
     // Com o logger desligado, sem isto um erro interno sumiria. Vai o padrão da rota, nunca a URL (pode ter código de convite).
-    if (status === 500) ctx.log(`erro interno em ${request.method} ${request.routeOptions.url ?? "(sem rota)"}: ${error.message}`);
-    return reply.code(status).send({ error: ERROR_TEXT[status] ?? (status === 500 ? "erro interno do servidor" : "pedido inválido") });
+    if (status === 500) ctx.log(`internal error on ${request.method} ${request.routeOptions.url ?? "(no route)"}: ${error.message}`);
+    return reply.code(status).send(apiError(ERROR_CODE[status] ?? (status === 500 ? "internal" : "bad-request")));
   });
   app.get("/api/health", async () => ({ ok: true }));
   return app;

@@ -108,21 +108,21 @@ const kindOf = (object: MapObject) => object.type || object.class || "";
 export function parseOfficeMap(raw: unknown): OfficeMap {
   const parsed = TiledMap.safeParse(raw);
   if (!parsed.success) {
-    throw new MapError(`formato não suportado: ${parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`);
+    throw new MapError(`unsupported format: ${parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ")}`);
   }
   const tiled = parsed.data;
-  if (tiled.infinite) throw new MapError("mapa infinito não é suportado");
-  if (tiled.tilewidth !== tiled.tileheight) throw new MapError("os tiles precisam ser quadrados");
+  if (tiled.infinite) throw new MapError("infinite maps aren't supported");
+  if (tiled.tilewidth !== tiled.tileheight) throw new MapError("tiles must be square");
   const tileSize = tiled.tilewidth;
   const widthPx = tiled.width * tileSize;
   const heightPx = tiled.height * tileSize;
 
-  if (tiled.tilesets.length !== 1) throw new MapError("o mapa precisa ter exatamente um tileset");
+  if (tiled.tilesets.length !== 1) throw new MapError("the map must have exactly one tileset");
   const tilesetImage = readTileset(tiled.tilesets[0], tileSize);
 
   for (const layer of tiled.layers) {
     if (layer.type === "tilelayer" && (layer.width !== tiled.width || layer.height !== tiled.height || layer.data.length !== tiled.width * tiled.height)) {
-      throw new MapError(`camada ${layer.name} com tamanho diferente do mapa`);
+      throw new MapError(`layer ${layer.name} has a different size than the map`);
     }
   }
 
@@ -132,47 +132,47 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
   const propertyOf = (object: MapObject, name: string): unknown => object.properties?.find((property) => property.name === name)?.value;
 
   const spawnObject = objects.find((object) => kindOf(object) === "spawn");
-  if (!spawnObject) throw new MapError("o mapa precisa de um objeto de entrada (tipo spawn)");
+  if (!spawnObject) throw new MapError("the map needs an entrance object (type spawn)");
   const spawn = { x: spawnObject.x, y: spawnObject.y };
-  if (!insidePoint(spawn)) throw new MapError("entrada fora do mapa");
+  if (!insidePoint(spawn)) throw new MapError("entrance outside the map");
 
   const desks: DeskSpot[] = [];
   for (const object of objects.filter((candidate) => kindOf(candidate) === "desk")) {
     const id = object.name ?? "";
-    if (!DESK_ID_PATTERN.test(id)) throw new MapError(`mesa com nome inválido: "${id}" (use letras minúsculas, números e hífen)`);
-    if (desks.some((desk) => desk.id === id)) throw new MapError(`mesa repetida: ${id}`);
+    if (!DESK_ID_PATTERN.test(id)) throw new MapError(`desk with invalid name: "${id}" (use lowercase letters, numbers and hyphens)`);
+    if (desks.some((desk) => desk.id === id)) throw new MapError(`duplicate desk: ${id}`);
     const zone = { x: object.x, y: object.y, width: object.width ?? 0, height: object.height ?? 0 };
-    if (zone.width <= 0 || zone.height <= 0) throw new MapError(`mesa ${id} precisa ser um retângulo`);
-    if (!insideRect(zone)) throw new MapError(`mesa ${id} fora do mapa`);
+    if (zone.width <= 0 || zone.height <= 0) throw new MapError(`desk ${id} must be a rectangle`);
+    if (!insideRect(zone)) throw new MapError(`desk ${id} outside the map`);
     desks.push({ id, zone, slots: [] });
   }
 
   for (const object of objects.filter((candidate) => kindOf(candidate) === "robot")) {
     const deskId = propertyOf(object, "desk");
     const desk = desks.find((candidate) => candidate.id === deskId);
-    if (!desk) throw new MapError(`robô aponta para uma mesa que não existe: ${String(deskId)}`);
-    if (desk.slots.length >= MAX_ROBOT_SLOTS) throw new MapError(`mesa ${desk.id} tem mais de ${MAX_ROBOT_SLOTS} posições de robô`);
+    if (!desk) throw new MapError(`robot points to a desk that doesn't exist: ${String(deskId)}`);
+    if (desk.slots.length >= MAX_ROBOT_SLOTS) throw new MapError(`desk ${desk.id} has more than ${MAX_ROBOT_SLOTS} robot slots`);
     const slot = { x: object.x, y: object.y };
-    if (!insidePoint(slot)) throw new MapError(`robô da mesa ${desk.id} fora do mapa`);
+    if (!insidePoint(slot)) throw new MapError(`robot of desk ${desk.id} outside the map`);
     desk.slots.push(slot);
   }
 
   const seats: Seat[] = [];
   for (const object of objects.filter((candidate) => kindOf(candidate) === "seat")) {
     const dir = propertyOf(object, "dir");
-    if (!isSeatDirection(dir)) throw new MapError(`assento com direção inválida: ${String(dir)} (use up, down, left ou right)`);
+    if (!isSeatDirection(dir)) throw new MapError(`seat with invalid direction: ${String(dir)} (use up, down, left or right)`);
     // O Tiled grava coordenadas em double; os clientes enviam posições inteiras e detectam "sentado" por igualdade exata.
     const seat = { x: Math.round(object.x), y: Math.round(object.y), dir };
-    if (!insidePoint(seat)) throw new MapError("assento fora do mapa");
+    if (!insidePoint(seat)) throw new MapError("seat outside the map");
     seats.push(seat);
   }
 
   const props: MapProp[] = [];
   for (const object of objects.filter((candidate) => kindOf(candidate) === "prop")) {
     const sprite = propertyOf(object, "sprite");
-    if (typeof sprite !== "string" || !PROP_SPRITE_PATTERN.test(sprite)) throw new MapError(`prop com sprite inválido: ${String(sprite)}`);
+    if (typeof sprite !== "string" || !PROP_SPRITE_PATTERN.test(sprite)) throw new MapError(`prop with invalid sprite: ${String(sprite)}`);
     const prop = { x: object.x, y: object.y, sprite };
-    if (!insidePoint(prop)) throw new MapError(`prop ${sprite} fora do mapa`);
+    if (!insidePoint(prop)) throw new MapError(`prop ${sprite} outside the map`);
     props.push(prop);
   }
 
@@ -182,14 +182,14 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
 
 function readTileset(value: unknown, tileSize: number): string {
   if (typeof value === "object" && value !== null && "source" in value) {
-    throw new MapError("tileset externo (.tsx) não é suportado: no Tiled, embuta o tileset no mapa");
+    throw new MapError("external tilesets (.tsx) aren't supported: in Tiled, embed the tileset in the map");
   }
   const result = Tileset.safeParse(value);
-  if (!result.success) throw new MapError("tileset inválido");
+  if (!result.success) throw new MapError("invalid tileset");
   const tileset = result.data;
-  if (tileset.tilewidth !== tileSize || tileset.tileheight !== tileSize) throw new MapError(`tileset ${tileset.name} com tiles de outro tamanho`);
+  if (tileset.tilewidth !== tileSize || tileset.tileheight !== tileSize) throw new MapError(`tileset ${tileset.name} has tiles of a different size`);
   if (!IMAGE_NAME_PATTERN.test(tileset.image)) {
-    throw new MapError(`a imagem do tileset ${tileset.name} precisa ficar na pasta do mapa (só o nome do arquivo): ${tileset.image}`);
+    throw new MapError(`the image of tileset ${tileset.name} must sit in the map folder (file name only): ${tileset.image}`);
   }
   return tileset.image;
 }

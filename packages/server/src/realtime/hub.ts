@@ -76,7 +76,7 @@ export class Hub {
     const existing = this.agents.get(hello.agentId);
     if (existing && existing.info.ownerId !== owner.id) return { ok: false, reason: "agent-id-taken" };
     if (existing) {
-      if (existing.link && existing.link !== link) existing.link.close(CLOSE_CODES.invalidMessage, "substituída por outra conexão");
+      if (existing.link && existing.link !== link) existing.link.close(CLOSE_CODES.invalidMessage, "replaced by another connection");
       if (existing.removal) clearTimeout(existing.removal);
       existing.removal = null;
       existing.link = link;
@@ -252,7 +252,7 @@ export class Hub {
     for (const entry of this.agents.values()) {
       const link = entry.link;
       if (link?.tokenId === tokenId) {
-        link.close(CLOSE_CODES.unauthorized, "token revogado");
+        link.close(CLOSE_CODES.unauthorized, "token revoked");
         this.agentDisconnected(link, entry.info.id);
       }
     }
@@ -344,7 +344,7 @@ export class Hub {
     for (const client of this.clients) {
       if (client === except) continue;
       if (client.bufferedAmount() > SLOW_CLIENT_BYTES) {
-        client.close(CLOSE_CODES.rateLimited, "conexão lenta demais");
+        client.close(CLOSE_CODES.rateLimited, "connection too slow");
         continue;
       }
       client.send(message);

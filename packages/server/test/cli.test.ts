@@ -34,12 +34,12 @@ describe("startServer", () => {
     const dataDir = tempDir("wf-data-");
     const logs: string[] = [];
     const first = await startServer(testConfig({ dataDir }), { log: (m) => logs.push(m) });
-    expect(logs.join("\n")).toMatch(/convite de admin válido por 24 h: http:\/\/localhost:4600\/invite\/[A-Za-z0-9_-]+/);
+    expect(logs.join("\n")).toMatch(/admin invite valid for 24 h: http:\/\/localhost:4600\/invite\/[A-Za-z0-9_-]+/);
     await createUser(first.accounts, "ana", { admin: true });
     await first.app.close();
     logs.length = 0;
     const second = await startServer(testConfig({ dataDir }), { log: (m) => logs.push(m) });
-    expect(logs.join("\n")).not.toContain("convite");
+    expect(logs.join("\n")).not.toContain("invite");
     await second.app.close();
   });
 
@@ -62,7 +62,7 @@ describe("startServer", () => {
     const config = testConfig({ dataDir: dir, pinFile, publicUrl: new URL("https://escritorio.interno") });
     const server = await startServer(config, { log: (m) => logs.push(m) });
     try {
-      expect(logs.join("\n")).toContain(`aguardando o certificado da rede interna em ${pinFile} para mostrar o convite de admin`);
+      expect(logs.join("\n")).toContain(`waiting for the internal network certificate at ${pinFile} to show the admin invite`);
       expect(logs.join("\n")).not.toContain("workforces://");
       writeFileSync(pinFile, loadOrCreateCertificate(join(dir, "ca")).cert);
       await waitUntil(() => logs.some((m) => /workforces:\/\/invite\?.*&pin=[A-Za-z0-9_-]{43}/.test(m)), 5000, "o convite de admin com pino");
@@ -98,7 +98,7 @@ describe("workforces-server user disable", () => {
     db.close();
     const { lines, out } = output();
     expect(await runServerCli(["user", "disable", "ana"], { WF_DATA_DIR: dataDir }, out)).toBe(0);
-    expect(lines.join("\n")).toContain("conta Ana desativada");
+    expect(lines.join("\n")).toContain("account Ana disabled");
     const check = openDb(join(dataDir, "workforces.db"));
     expect(createAccountServices(check, Date.now).users.byNameIncludingDisabled("ana")?.disabled).toBe(true);
     check.close();
@@ -112,7 +112,7 @@ describe("workforces-server user disable", () => {
       const { lines, out } = output();
       const env = { WF_PORT: String(port), WF_HOST: "127.0.0.1", WF_DATA_DIR: tempDir("wf-data-") };
       expect(await runServerCli(["start"], env, out)).toBe(1);
-      expect(lines.join("\n")).toContain("já está em uso");
+      expect(lines.join("\n")).toContain("already in use");
     } finally {
       await new Promise((resolve) => blocker.close(resolve));
     }
@@ -122,23 +122,23 @@ describe("workforces-server user disable", () => {
     const dir = tempDir("wf-data-");
     const { lines, out } = output();
     expect(await runServerCli(["start"], { WF_DATA_DIR: dir, WF_MAP: join(dir, "nao-existe.tmj") }, out)).toBe(2);
-    expect(lines.join("\n")).toContain("não consegui ler o mapa");
+    expect(lines.join("\n")).toContain("couldn't read the map");
   });
 
   it("banco ausente, uso errado e configuração insegura", async () => {
     const empty = tempDir("wf-data-");
     const a = output();
     expect(await runServerCli(["user", "disable", "ninguem"], { WF_DATA_DIR: empty }, a.out)).toBe(1);
-    expect(a.lines.join("\n")).toContain("banco não encontrado");
+    expect(a.lines.join("\n")).toContain("database not found");
     const b = output();
     expect(await runServerCli(["voar"], {}, b.out)).toBe(2);
-    expect(b.lines.join("\n")).toContain("uso: workforces-server");
+    expect(b.lines.join("\n")).toContain("usage: workforces-server");
     const h = output();
     expect(await runServerCli(["--help"], {}, h.out)).toBe(0);
-    expect(h.lines.join("\n")).toContain("uso: workforces-server");
+    expect(h.lines.join("\n")).toContain("usage: workforces-server");
     expect(h.lines.join("\n")).not.toContain("ERRO");
     const c = output();
     expect(await runServerCli(["start"], { WF_PUBLIC_URL: "http://10.0.0.5" }, c.out)).toBe(2);
-    expect(c.lines.join("\n")).toContain("HTTP sem TLS");
+    expect(c.lines.join("\n")).toContain("HTTP without TLS");
   });
 });

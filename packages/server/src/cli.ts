@@ -6,7 +6,7 @@ runServerCli(process.argv.slice(2), process.env, { log: (m) => console.log(m), e
     if (code !== null) process.exit(code);
   },
   (error: unknown) => {
-    console.error(`workforces-server: erro inesperado: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
+    console.error(`workforces-server: unexpected error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
     process.exit(1);
   },
 );

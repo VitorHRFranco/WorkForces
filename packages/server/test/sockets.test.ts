@@ -201,7 +201,7 @@ describe("conexão do navegador", () => {
     const tab = clientSocket(server, ana.session);
     const welcome = await tab.waitFor(knowsAgent(agentId), "agente registrado");
     expect(welcome.type === "welcome" ? welcome.me : null).toMatchObject({ name: "ana", deskId: null });
-    expect(server.logs.some((line) => line.includes("não consegui gravar a mesa"))).toBe(true);
+    expect(server.logs.some((line) => line.includes("couldn't save the desk"))).toBe(true);
   });
 
   it("erro do servidor ao abrir a conexão vai para o log e derruba só aquela conexão", async () => {
@@ -212,7 +212,7 @@ describe("conexão do navegador", () => {
     };
     const tab = clientSocket(server, ana.session);
     expect(await tab.closed).toBe(1006);
-    expect(server.logs).toContain("erro ao abrir a conexão /ws/client: banco fora do ar");
+    expect(server.logs).toContain("error opening the connection /ws/client: banco fora do ar");
   });
 
   it("reconectar não renova a sessão: a aba vai para o login 14 dias depois da última vez que a página foi aberta", async () => {
