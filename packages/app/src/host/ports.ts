@@ -8,11 +8,15 @@ export async function pickFreePort(first: number, isFree: (port: number) => Prom
   return null;
 }
 
-/** Dá para ouvir nesta porta em todas as redes agora? Abre e fecha um servidor na hora. */
+/**
+ * A porta parece livre? Abre e fecha um servidor em 127.0.0.1 na hora. Só no loopback: ouvir em todas as redes faria o Windows
+ * perguntar do Firewall para o próprio app. Quem ocupa a porta só em 0.0.0.0 escapa daqui, mas o servidor não sobe nela e a
+ * tela oferece "Usar outra porta".
+ */
 export function canListen(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const server = createServer();
     server.once("error", () => resolve(false));
-    server.listen({ port, host: "0.0.0.0", exclusive: true }, () => server.close(() => resolve(true)));
+    server.listen({ port, host: "127.0.0.1", exclusive: true }, () => server.close(() => resolve(true)));
   });
 }

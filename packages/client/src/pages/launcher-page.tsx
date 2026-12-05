@@ -7,17 +7,15 @@ import { navigate, routePath } from "../router";
 import { CreditsModal } from "../credits/credits-modal";
 import { DEFAULT_PORT, displayName, joinAddress } from "../address";
 import { t } from "../i18n";
-import { Logo } from "../theme/logo";
 import { useHostStatus } from "./host-page";
 import { AddressFields } from "./launcher/address-fields";
+import { LauncherFrame } from "./launcher/frame";
 import { HomeMenu } from "./launcher/home-menu";
 import { MenuExtras } from "./launcher/menu-extras";
 import { launcherMenu, mineNote, stageName, type Reach } from "./launcher/launcher-menu";
 import { randomAppearance } from "../customize/options";
 import { MineView } from "./launcher/mine-view";
 import { OfficesView } from "./launcher/offices-view";
-import { Stage } from "./launcher/stage";
-import { UpdateNotice } from "./update-notice";
 
 type View = "inicio" | "escritorios" | "meu";
 
@@ -180,91 +178,74 @@ export function LauncherPage() {
   );
 
   return (
-    <main class="launcher">
-      <header class="launcher-head">
-        <h1>
-          <Logo size={48} />
-        </h1>
-      </header>
-      <div class="launcher-avisos">
-        <UpdateNotice />
-        {flash && (
-          <p class="launcher-aviso" role="alert">
-            {flash}
-          </p>
-        )}
-      </div>
-      <div class="launcher-corpo">
-        <Stage appearance={appearance ?? fallback} name={stageName(offices ?? [], menu.continueId)} />
-        <div class="launcher-lado">
-          {view === "inicio" && offices !== null && mine !== null && (
-            <HomeMenu
-              menu={menu}
-              continueHost={continueOffice ? displayName(continueOffice) : null}
-              mine={mine}
-              busy={busy}
-              onContinue={() => continueOffice && void run(() => bridge.offices.open(continueOffice.id))}
-              onOffices={() => setView("escritorios")}
-              onMine={() => setView("meu")}
-              onCustomize={() => setCustomizing(true)}
-              onCreate={() => navigate("/host")}
-              inviteForm={inviteForm}
-              addressForm={addressForm}
-              extras={<MenuExtras onCredits={() => setCredits(true)} />}
-            />
-          )}
-          {view === "escritorios" && (
-            <OfficesView
-              offices={offices?.filter((office) => !office.hosted) ?? []}
-              reach={reach}
-              busy={busy}
-              changing={changing}
-              changeFields={<AddressFields ip={newIp} port={newPort} onIp={setNewIp} onPort={setNewPort} />}
-              onBack={back}
-              onEnter={(id) => void run(() => bridge.offices.open(id))}
-              onForget={(office) => void forget(office)}
-              onStartChange={(office) => {
-                setNewIp("");
-                setNewPort(DEFAULT_PORT);
-                setChanging(office.id);
+    <LauncherFrame
+      stage={{ appearance: appearance ?? fallback, name: stageName(offices ?? [], menu.continueId) }}
+      flash={flash}
+      after={
+        <>
+          {credits && <CreditsModal onClose={() => setCredits(false)} />}
+          {customizing && (
+            <CustomizeModal
+              putOffice={null}
+              fallback={fallback}
+              onClose={() => {
+                setCustomizing(false);
+                void loadAppearance();
               }}
-              onCancelChange={() => setChanging(null)}
-              onSubmitChange={(event, office) => void submitChange(event, office)}
-              inviteForm={inviteForm}
-              addressForm={addressForm}
             />
           )}
-          {view === "meu" && (
-            <MineView
-              host={host}
-              busy={busy}
-              flash={flash}
-              onBack={back}
-              onEnter={() => void run(() => bridge.host.enter())}
-              onStop={() => void stopHost()}
-              onConfigure={() => navigate("/host")}
-              onUseAnotherPort={() => void run(() => bridge.host.useAnotherPort())}
-            />
-          )}
-        </div>
-      </div>
-      <footer class="launcher-rodape">
-        <button type="button" class="launcher-link" onClick={() => void bridge.diagnostic.export()}>
-          {t("launcher.export")}
-        </button>
-        <span class="launcher-versao">v{__APP_VERSION__}</span>
-      </footer>
-      {credits && <CreditsModal onClose={() => setCredits(false)} />}
-      {customizing && (
-        <CustomizeModal
-          putOffice={null}
-          fallback={fallback}
-          onClose={() => {
-            setCustomizing(false);
-            void loadAppearance();
-          }}
+        </>
+      }
+    >
+      {view === "inicio" && offices !== null && mine !== null && (
+        <HomeMenu
+          menu={menu}
+          continueHost={continueOffice ? displayName(continueOffice) : null}
+          mine={mine}
+          busy={busy}
+          onContinue={() => continueOffice && void run(() => bridge.offices.open(continueOffice.id))}
+          onOffices={() => setView("escritorios")}
+          onMine={() => setView("meu")}
+          onCustomize={() => setCustomizing(true)}
+          onCreate={() => navigate("/host")}
+          inviteForm={inviteForm}
+          addressForm={addressForm}
+          extras={<MenuExtras onCredits={() => setCredits(true)} />}
         />
       )}
-    </main>
+      {view === "escritorios" && (
+        <OfficesView
+          offices={offices?.filter((office) => !office.hosted) ?? []}
+          reach={reach}
+          busy={busy}
+          changing={changing}
+          changeFields={<AddressFields ip={newIp} port={newPort} onIp={setNewIp} onPort={setNewPort} />}
+          onBack={back}
+          onEnter={(id) => void run(() => bridge.offices.open(id))}
+          onForget={(office) => void forget(office)}
+          onStartChange={(office) => {
+            setNewIp("");
+            setNewPort(DEFAULT_PORT);
+            setChanging(office.id);
+          }}
+          onCancelChange={() => setChanging(null)}
+          onSubmitChange={(event, office) => void submitChange(event, office)}
+          inviteForm={inviteForm}
+          addressForm={addressForm}
+        />
+      )}
+      {view === "meu" && (
+        <MineView
+          host={host}
+          busy={busy}
+          flash={flash}
+          onBack={back}
+          onEnter={() => void run(() => bridge.host.enter())}
+          onStop={() => void stopHost()}
+          onConfigure={() => navigate("/host")}
+          onUseAnotherPort={() => void run(() => bridge.host.useAnotherPort())}
+        />
+      )}
+    </LauncherFrame>
   );
 }
