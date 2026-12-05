@@ -359,4 +359,6 @@ export const en = {
   "server.token-not-found": "token not found",
   "server.bad-token": "invalid token",
   "common.httpError": "error {status}",
+  "map.reconnecting": "reconnecting",
+  "invite.modal.expires": "Expires on {date}.",
 } satisfies Record<string, string>;

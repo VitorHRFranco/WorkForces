@@ -29,7 +29,7 @@ export function InviteModal({ onClose }: { onClose: () => void }) {
           {invite.url.startsWith("workforces://") && (
             <p class="muted">{t("invite.modal.paste")}</p>
           )}
-          <p class="muted">Expira em {formatDate(invite.expiresAt)}.</p>
+          <p class="muted">{t("invite.modal.expires", { date: formatDate(invite.expiresAt) })}</p>
         </>
       ) : (
         <button type="button" class="wf-primary" onClick={create}>

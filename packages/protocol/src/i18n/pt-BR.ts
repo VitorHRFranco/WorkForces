@@ -361,4 +361,6 @@ export const ptBR: Record<keyof typeof en, string> = {
   "server.token-not-found": "token não encontrado",
   "server.bad-token": "token inválido",
   "common.httpError": "erro {status}",
+  "map.reconnecting": "reconectando",
+  "invite.modal.expires": "Expira em {date}.",
 };

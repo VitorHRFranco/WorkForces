@@ -649,10 +649,15 @@ async function start(): Promise<void> {
   handle("app:languageGet", () => appLanguage());
   handle("app:languageSet", (value) => {
     if (!isLang(value)) throw new Error("argumento inválido");
-    profile.setLanguage(value);
+    // Vale na hora mesmo se o perfil não grava (disco recusando): só a próxima abertura volta ao idioma de antes.
     setAppLanguage(value);
     rebuildTrayMenu();
     sendToPage("app:languageChanged", value);
+    try {
+      profile.setLanguage(value);
+    } catch (error) {
+      mainLog.error("app", "não consegui salvar o idioma no perfil", error);
+    }
     return value;
   });
   handle("app:appearanceGet", () => profile.appearance());

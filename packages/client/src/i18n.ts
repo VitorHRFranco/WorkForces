@@ -15,7 +15,19 @@ export function lang(): Lang {
 export function setLang(next: Lang): void {
   if (next === current) return;
   current = next;
+  markPage();
   for (const listener of listeners) listener();
+}
+
+/** O `lang` da página acompanha o idioma: leitor de tela e corretor do chat usam o certo. */
+function markPage(): void {
+  if (typeof document !== "undefined") document.documentElement.lang = current;
+}
+
+/** Ouve as trocas de idioma fora do Preact (a cena do Phaser); devolve como parar de ouvir. */
+export function onLangChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 /** O texto da chave no idioma de agora. Componentes chamam direto: o `App` redesenha a árvore quando o idioma muda. */
@@ -42,6 +54,7 @@ export async function initLanguage(language: AppBridge["language"]): Promise<voi
   } catch {
     current = "en";
   }
+  markPage();
   language.onChanged(setLang);
 }
 

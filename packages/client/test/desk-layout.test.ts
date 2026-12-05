@@ -84,4 +84,14 @@ describe("robotLook", () => {
     expect(robotLook(agent(1, "a", { ownerAway: true }))).toEqual({ alpha: 0.5, dot: 0x9aa3b2, note: "dono fora" });
     expect(robotLook(agent(1, "a", { connected: false, ownerAway: true }))).toEqual({ alpha: 0.5, dot: 0xf4b41b, note: "reconectando" });
   });
+
+  it("as etiquetas do robô seguem o idioma (#39)", () => {
+    setLang("en");
+    try {
+      expect(robotLook(agent(1, "a", { connected: false })).note).toBe("reconnecting");
+      expect(robotLook(agent(1, "a", { ownerAway: true })).note).toBe("owner away");
+    } finally {
+      setLang("pt-BR");
+    }
+  });
 });

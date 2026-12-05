@@ -168,6 +168,6 @@ describe("arquivos únicos", () => {
     copyPackage(packageDir(join(pty, "package.json"), `@lydell/node-pty-${target}`), join(out, "node_modules"), `@lydell/node-pty-${target}`);
     const run = spawnSync(process.execPath, [join(out, "cli.js")], { encoding: "utf8", cwd: dir });
     expect(run.status).toBe(0);
-    expect(run.stdout.startsWith("uso: workforces claude")).toBe(true);
+    expect(run.stdout.startsWith("usage: workforces claude")).toBe(true);
   }, 60_000);
 });
