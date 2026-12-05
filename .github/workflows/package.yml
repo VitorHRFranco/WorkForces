@@ -69,7 +69,8 @@ jobs:
         run: |
           $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\WorkForces"
           $desktop = [Environment]::GetFolderPath("Desktop")
-          foreach ($link in @("$menu\WorkForces.lnk", "$menu\Desinstalar WorkForces.lnk", "$desktop\WorkForces.lnk")) {
+          # O Windows do runner é em inglês: o instalador fala inglês e o atalho de desinstalar leva o nome em inglês (#39).
+          foreach ($link in @("$menu\WorkForces.lnk", "$menu\Uninstall WorkForces.lnk", "$desktop\WorkForces.lnk")) {
             if (-not (Test-Path -LiteralPath $link)) { throw "não achei o atalho $link" }
           }
           $entry = @(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object { $_.DisplayName -like "WorkForces*" })
@@ -208,7 +209,7 @@ jobs:
           $command = (Get-ItemProperty -LiteralPath "HKLM:\Software\Classes\workforces\shell\open\command").'(default)'
           if (-not $command -or $command.IndexOf($exe, [StringComparison]::OrdinalIgnoreCase) -lt 0) { throw "o comando do workforces:// em HKLM é '$command', sem $exe" }
           $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WorkForces"
-          foreach ($link in @("$menu\WorkForces.lnk", "$menu\Desinstalar WorkForces.lnk", "$env:PUBLIC\Desktop\WorkForces.lnk")) {
+          foreach ($link in @("$menu\WorkForces.lnk", "$menu\Uninstall WorkForces.lnk", "$env:PUBLIC\Desktop\WorkForces.lnk")) {
             if (-not (Test-Path -LiteralPath $link)) { throw "não achei o atalho $link" }
           }
           # O instalador é de 32 bits: a entrada pode cair na vista de 32 bits do registro.

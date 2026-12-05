@@ -106,9 +106,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4600/)" = 404
           curl -fsS http://127.0.0.1:4600/invite/convite-de-teste | grep -q "workforces://invite"
           curl -fsS -o /dev/null http://127.0.0.1:4600/map/map.tmj
-          docker logs wf 2>&1 | grep -q "convite de admin"
+          # O log do servidor é em inglês (#39).
+          docker logs wf 2>&1 | grep -q "admin invite"
           [ "$(docker exec wf id -u)" -ne 0 ]
-          docker logs wf 2>&1 | grep -q "sem HTTPS"
+          docker logs wf 2>&1 | grep -q "no HTTPS"
           for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' wf)" = healthy ] && break; sleep 2; done
           test "$(docker inspect -f '{{.State.Health.Status}}' wf)" = healthy
       - name: O compose de exemplo é válido
