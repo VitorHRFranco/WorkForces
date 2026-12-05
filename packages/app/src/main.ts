@@ -525,16 +525,12 @@ async function start(): Promise<void> {
     if (quitting) return { page: "launcher" };
     socketRelay.closeAll();
     stopWatching();
-    const hostedBefore = appState.findHosted();
-    const urlBefore = officeHost.localUrl();
     const on = await turnOn();
     if (!on.ok) return { page: "launcher", notice: on.error };
     const localUrl = officeHost.localUrl()!; // ligado, o escritório existe
     // Porta nova pelo "Usar outra porta": a entrada do anfitrião passa para o endereço novo, com a mesma conta e pino.
-    if (hostedBefore !== null && urlBefore !== null && urlBefore !== localUrl) {
-      const change = appState.changeAddress(hostedBefore, localUrl);
-      if (!change.ok) logger.warn("escritório", `não consegui trocar o endereço do escritório deste computador (${change.error})`);
-    }
+    const moveError = appState.followHostedUrl(localUrl);
+    if (moveError !== null) logger.warn("escritório", `não consegui trocar o endereço do escritório deste computador (${moveError})`);
     const hosted = appState.findHosted();
     if (hosted !== null) return appState.open(hosted);
     // Sem conta ainda: o convite de admin abre a criação da primeira; com conta e sem entrada salva, o login.
