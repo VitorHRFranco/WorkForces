@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { aiOf, dotState, stateText, tabLabel } from "../src/office/panel-state";
+import { setLang } from "../src/i18n";
+
+// Os textos esperados aqui estão em português.
+setLang("pt-BR");
 
 describe("a bolinha de estado dos agentes", () => {
   it("trabalhando, parado ou reconectando, nos dois formatos (escritório e canal local)", () => {

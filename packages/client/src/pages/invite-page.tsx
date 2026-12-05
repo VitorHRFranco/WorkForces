@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
 import { navigate } from "../router";
+import { t } from "../i18n";
 
 export function InvitePage({ code }: { code: string }) {
   const [valid, setValid] = useState<boolean | null>(null);
@@ -36,8 +37,8 @@ export function InvitePage({ code }: { code: string }) {
 
   const submit = async (event: Event) => {
     event.preventDefault();
-    if (password !== confirm) return setError("as senhas não conferem");
-    if (password.length < MIN_PASSWORD_LENGTH) return setError(`a senha precisa de pelo menos ${MIN_PASSWORD_LENGTH} caracteres`);
+    if (password !== confirm) return setError(t("invite.mismatch"));
+    if (password.length < MIN_PASSWORD_LENGTH) return setError(t("invite.tooShort", { min: MIN_PASSWORD_LENGTH }));
     setBusy(true);
     setError(null);
     try {
@@ -53,7 +54,7 @@ export function InvitePage({ code }: { code: string }) {
   if (host === null) {
     return (
       <main class="card">
-        <p role="status">Conferindo o convite…</p>
+        <p role="status">{t("invite.checking")}</p>
       </main>
     );
   }
@@ -61,13 +62,13 @@ export function InvitePage({ code }: { code: string }) {
     return (
       <main class="card">
         <p class="error" role="alert">
-          Não consegui falar com {host}. Confira a internet ou a VPN e tente de novo.
+          {t("invite.unreachable", { host })}
         </p>
         <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Tentar de novo
+          {t("common.tryAgain")}
         </button>
         <button type="button" onClick={() => navigate("/")}>
-          Voltar aos escritórios
+          {t("common.backToOffices")}
         </button>
       </main>
     );
@@ -75,7 +76,7 @@ export function InvitePage({ code }: { code: string }) {
   if (valid === null) {
     return (
       <main class="card">
-        <p role="status">Conferindo o convite…</p>
+        <p role="status">{t("invite.checking")}</p>
       </main>
     );
   }
@@ -83,35 +84,35 @@ export function InvitePage({ code }: { code: string }) {
     return (
       <main class="card">
         <h1>WorkForces</h1>
-        <p class="error" role="alert">Este convite é inválido ou já foi usado. Peça um novo a quem administra o escritório.</p>
+        <p class="error" role="alert">{t("invite.invalid")}</p>
         <button type="button" onClick={() => navigate("/login")}>
-          Entrar com uma conta que já tenho
+          {t("invite.haveAccount")}
         </button>
         <button type="button" onClick={() => navigate("/")}>
-          Voltar aos escritórios
+          {t("common.backToOffices")}
         </button>
       </main>
     );
   }
   return (
     <main class="card">
-      <h1>Criar sua conta em {host}</h1>
+      <h1>{t("invite.title", { host })}</h1>
       <form onSubmit={submit}>
         <label>
-          Nome (2 a 32 letras, números, ponto, _ ou -)
+          {t("invite.nameLabel")}
           <input value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="username" autocapitalize="none" spellcheck={false} maxLength={32} required />
         </label>
         <label>
-          Senha (pelo menos {MIN_PASSWORD_LENGTH} caracteres)
+          {t("invite.passwordLabel", { min: MIN_PASSWORD_LENGTH })}
           <input type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={200} required />
         </label>
         <label>
-          Repita a senha
+          {t("invite.repeat")}
           <input type="password" value={confirm} onInput={(e) => setConfirm(e.currentTarget.value)} autocomplete="new-password" minLength={MIN_PASSWORD_LENGTH} maxLength={200} required />
         </label>
         {error && <p class="error" role="alert">{error}</p>}
         <button type="submit" disabled={busy}>
-          Criar conta e entrar
+          {t("invite.submit")}
         </button>
       </form>
     </main>

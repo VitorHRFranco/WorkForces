@@ -1,4 +1,5 @@
 import { CHAT_FORBIDDEN, CHAT_VISIBLE, LIMITS } from "@workforces/protocol";
+import { lang } from "../i18n";
 
 // O que o servidor recusa (controle, separadores de linha, controles bidi) e surrogates soltos viram espaço.
 const FORBIDDEN = new RegExp(CHAT_FORBIDDEN.source, "g");
@@ -17,7 +18,7 @@ export function chatDraft(text: string): string | null {
 }
 
 export function formatChatTime(at: number): string {
-  return new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return new Date(at).toLocaleTimeString(lang(), { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Quantas mensagens chegaram depois da última vista (o `id` cresce no servidor). `seenId` null = nenhuma vista ainda: conta todas. */

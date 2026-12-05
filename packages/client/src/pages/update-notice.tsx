@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
+import { t } from "../i18n";
 
 /**
  * Avisa que há versão nova baixada; ela entra quando o app reinicia. Com o escritório deste computador ligado, diz que ele
@@ -39,16 +40,16 @@ export function UpdateNotice() {
   if (failed) {
     return (
       <p class="update-notice" role="alert">
-        Não consegui reiniciar para atualizar. Feche o WorkForces pela bandeja e abra de novo.
+        {t("update.failed")}
       </p>
     );
   }
   return (
     <p class="update-notice" role="status">
-      versão {version} baixada: ela entra quando o app reiniciar
-      {hostOn ? ". O seu escritório desliga por alguns segundos e volta sozinho." : ""}{" "}
+      {t("update.ready", { version })}
+      {hostOn ? t("update.hostOn") : ""}{" "}
       <button type="button" onClick={() => void bridge.update.restart().catch(() => {})}>
-        Reiniciar agora
+        {t("update.restart")}
       </button>
     </p>
   );

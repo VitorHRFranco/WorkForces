@@ -5,6 +5,7 @@ import type { IconName } from "../../theme/icons";
 import { PostIt } from "../../theme/postit";
 import type { Paper } from "../../theme/postit-class";
 import type { LauncherMenu, MineNote } from "./launcher-menu";
+import { t } from "../../i18n";
 
 /** Um post-it do menu inicial: símbolo, título em Fredoka e uma linha em Patrick Hand. A rotação é fixa por posição. */
 function MenuNote({
@@ -80,27 +81,27 @@ export function HomeMenu(props: {
   const toggle = (which: "convite" | "conta") => setForm((current) => (current === which ? null : which));
   const mineOrCreate = (tilt: number) =>
     props.mine.kind === "criar" ? (
-      <MenuNote paper="verde" icon="mais" title="Criar escritório" line="neste computador" tilt={tilt} onClick={props.onCreate} />
+      <MenuNote paper="verde" icon="mais" title={t("launcher.create")} line={t("launcher.createLine")} tilt={tilt} onClick={props.onCreate} />
     ) : (
-      <MenuNote paper="verde" icon="escritorio" title="Meu escritório" line={props.mine.line} tilt={tilt} onClick={props.onMine} />
+      <MenuNote paper="verde" icon="escritorio" title={t("launcher.mine")} line={props.mine.line} tilt={tilt} onClick={props.onMine} />
     );
-  const customize = <MenuNote paper="rosa" icon="camisa" title="Personalizar" tilt={TILTS[3]!} onClick={props.onCustomize} />;
+  const customize = <MenuNote paper="rosa" icon="camisa" title={t("launcher.customize")} tilt={TILTS[3]!} onClick={props.onCustomize} />;
 
   if (props.menu.mode === "primeira") {
     return (
-      <nav class="menu-inicial" aria-label="Menu">
+      <nav class="menu-inicial" aria-label={t("launcher.menu")}>
         <MenuNote
           paper="amarelo"
           icon="convite"
-          title="Entrar com convite"
-          line="cole o link que recebeu"
+          title={t("launcher.joinInvite")}
+          line={t("launcher.joinInviteLine")}
           wide
           tilt={TILTS[0]!}
           chosen={form === "convite"}
           onClick={() => toggle("convite")}
         />
         <div class="menu-grade">
-          <MenuNote paper="azul" icon="conta" title="Já tenho conta" tilt={TILTS[1]!} chosen={form === "conta"} onClick={() => toggle("conta")} />
+          <MenuNote paper="azul" icon="conta" title={t("launcher.haveAccount")} tilt={TILTS[1]!} chosen={form === "conta"} onClick={() => toggle("conta")} />
           {mineOrCreate(TILTS[2]!)}
           {customize}
         </div>
@@ -110,17 +111,17 @@ export function HomeMenu(props: {
     );
   }
 
-  const saved = props.menu.savedCount === 1 ? "1 salvo" : `${props.menu.savedCount} salvos`;
+  const saved = props.menu.savedCount === 1 ? t("launcher.savedOne") : t("launcher.savedMany", { count: props.menu.savedCount });
   return (
-    <nav class="menu-inicial" aria-label="Menu">
+    <nav class="menu-inicial" aria-label={t("launcher.menu")}>
       {props.continueHost !== null && (
         <MenuNote
           paper="amarelo"
           icon="play"
-          title="Continuar"
+          title={t("launcher.continue")}
           line={props.continueHost}
           lineTitle={props.continueHost}
-          label={`Continuar em ${props.continueHost}`}
+          label={t("launcher.continueAt", { host: props.continueHost })}
           wide
           tilt={TILTS[0]!}
           disabled={props.busy}
@@ -128,7 +129,7 @@ export function HomeMenu(props: {
         />
       )}
       <div class="menu-grade">
-        <MenuNote paper="azul" icon="predio" title="Escritórios" line={saved} tilt={TILTS[1]!} onClick={props.onOffices} />
+        <MenuNote paper="azul" icon="predio" title={t("launcher.offices")} line={saved} tilt={TILTS[1]!} onClick={props.onOffices} />
         {mineOrCreate(TILTS[2]!)}
         {customize}
       </div>

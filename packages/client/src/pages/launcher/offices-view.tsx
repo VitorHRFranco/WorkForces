@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../theme/icon";
 import { PostIt } from "../../theme/postit";
 import { reachLine, type Reach } from "./launcher-menu";
+import { t } from "../../i18n";
 
 /** O "…" de um escritório: abre Trocar endereço (só com pino) e Esquecer; clique fora ou Esc fecha. */
 function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; onForget: () => void; onStartChange: () => void }) {
@@ -26,7 +27,7 @@ function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; 
   }, [open]);
   return (
     <div class="office-more" ref={root}>
-      <PostIt paper="escuro-2" size="pequeno" label={`Mais opções de ${office.host}`} hint={null} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <PostIt paper="escuro-2" size="pequeno" label={t("launcher.more", { host: office.host })} hint={null} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span class="office-more-dots" aria-hidden="true">
           •••
         </span>
@@ -37,24 +38,24 @@ function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; 
           {office.pinned && (
             <button
               type="button"
-              aria-label={`Trocar o endereço de ${office.host}`}
+              aria-label={t("launcher.changeAddressOf", { host: office.host })}
               onClick={() => {
                 setOpen(false);
                 onStartChange();
               }}
             >
-              Trocar endereço
+              {t("launcher.changeAddress")}
             </button>
           )}
           <button
             type="button"
-            aria-label={`Esquecer ${office.host}`}
+            aria-label={t("launcher.forgetOf", { host: office.host })}
             onClick={() => {
               setOpen(false);
               onForget();
             }}
           >
-            Esquecer
+            {t("launcher.forget")}
           </button>
         </div>
       )}
@@ -81,14 +82,14 @@ export function OfficesView(props: {
 }) {
   const [form, setForm] = useState<"convite" | "conta" | null>(null);
   return (
-    <section class="launcher-vista" aria-label="Escritórios">
+    <section class="launcher-vista" aria-label={t("launcher.offices")}>
       <header class="vista-head">
-        <PostIt paper="escuro-2" size="pequeno" class="vista-voltar" label="Voltar" hint={null} onClick={props.onBack}>
-          <span aria-hidden="true">‹ Voltar</span>
+        <PostIt paper="escuro-2" size="pequeno" class="vista-voltar" label={t("common.back")} hint={null} onClick={props.onBack}>
+          <span aria-hidden="true">{t("launcher.backVisible")}</span>
         </PostIt>
-        <h2 class="wf-titulo">Escritórios</h2>
+        <h2 class="wf-titulo">{t("launcher.offices")}</h2>
       </header>
-      {props.offices.length === 0 && <p class="vista-vazio">Nenhum escritório ainda. Entre com o convite que você recebeu.</p>}
+      {props.offices.length === 0 && <p class="vista-vazio">{t("launcher.noOffices")}</p>}
       <ul class="office-list">
         {props.offices.map((office) => {
           const reach = props.reach[office.id] ?? "checking";
@@ -97,7 +98,7 @@ export function OfficesView(props: {
               <div class="office-info">
                 <strong title={office.host}>{office.host}</strong>
                 <span>
-                  {office.userName ? `como ${office.userName}` : "sem conta salva"} · <span class={`office-reach ${reach}`} aria-hidden="true" />
+                  {office.userName ? t("launcher.as", { user: office.userName }) : t("launcher.noAccount")} · <span class={`office-reach ${reach}`} aria-hidden="true" />
                   {reachLine(reach, office.pinned)}
                 </span>
               </div>
@@ -105,25 +106,25 @@ export function OfficesView(props: {
                 paper="amarelo"
                 size="pequeno"
                 class="office-enter"
-                label={`Entrar em ${office.host}`}
+                label={t("launcher.enterAt", { host: office.host })}
                 hint={null}
                 disabled={props.busy}
                 onClick={() => props.onEnter(office.id)}
               >
-                Entrar
+                {t("launcher.enter")}
               </PostIt>
               <MoreMenu office={office} onForget={() => props.onForget(office)} onStartChange={() => props.onStartChange(office)} />
               {office.pinned && props.changing === office.id && (
                 <form class="office-change" onSubmit={(event) => props.onSubmitChange(event, office)}>
                   <label>
-                    Novo endereço
+                    {t("launcher.newAddress")}
                     <input value={props.newAddress} onInput={(e) => props.onNewAddress(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
                   </label>
                   <button type="submit" class="wf-primary">
-                    Salvar
+                    {t("common.save")}
                   </button>
                   <button type="button" onClick={props.onCancelChange}>
-                    Cancelar
+                    {t("common.cancel")}
                   </button>
                 </form>
               )}
@@ -132,11 +133,11 @@ export function OfficesView(props: {
         })}
       </ul>
       <div class="vista-acoes">
-        <PostIt paper="azul" size="pequeno" class="vista-acao" label="Entrar com convite" hint={null} chosen={form === "convite"} onClick={() => setForm(form === "convite" ? null : "convite")}>
-          <Icon name="convite" size={18} /> Entrar com convite
+        <PostIt paper="azul" size="pequeno" class="vista-acao" label={t("launcher.joinInvite")} hint={null} chosen={form === "convite"} onClick={() => setForm(form === "convite" ? null : "convite")}>
+          <Icon name="convite" size={18} /> {t("launcher.joinInvite")}
         </PostIt>
-        <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label="Já tenho conta" hint={null} chosen={form === "conta"} onClick={() => setForm(form === "conta" ? null : "conta")}>
-          <Icon name="conta" size={18} /> Já tenho conta
+        <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label={t("launcher.haveAccount")} hint={null} chosen={form === "conta"} onClick={() => setForm(form === "conta" ? null : "conta")}>
+          <Icon name="conta" size={18} /> {t("launcher.haveAccount")}
         </PostIt>
       </div>
       {form === "convite" && <div class="menu-form">{props.inviteForm}</div>}

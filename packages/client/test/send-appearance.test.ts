@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { LEGACY, type Appearance } from "@workforces/protocol";
 import { ApiError } from "../src/api";
 import { sendProfileAppearance } from "../src/office/send-appearance";
+import { setLang } from "../src/i18n";
+
+// Os textos esperados aqui estão em português.
+setLang("pt-BR");
 
 const appearance: Appearance = LEGACY[3];
 

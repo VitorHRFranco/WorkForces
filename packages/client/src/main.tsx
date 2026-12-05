@@ -8,6 +8,7 @@ import { App } from "./app";
 import { bridge, hasBridge } from "./bridge";
 import { setFlash } from "./flash";
 import { bumpGeneration } from "./generation";
+import { initLanguage, t } from "./i18n";
 import { navigate, routePath } from "./router";
 
 const root = document.getElementById("app")!;
@@ -42,16 +43,17 @@ function reportErrors(): void {
 if (!hasBridge()) {
   render(
     <main class="card">
-      <p>Abra o escritório pelo app WorkForces.</p>
+      <p>Open the office through the WorkForces app.</p>
     </main>,
     root,
   );
 } else {
   reportErrors();
   bridge.onRoute(go);
-  bridge
-    .startup()
-    .catch((): AppRoute => ({ page: "launcher", notice: "não consegui ler os escritórios salvos" }))
+  // O idioma vem antes de tudo: nenhuma tela (nem o aviso de erro da subida) aparece num idioma e muda em seguida.
+  void initLanguage(bridge.language)
+    .then(() => bridge.startup())
+    .catch((): AppRoute => ({ page: "launcher", notice: t("common.officesUnreadable") }))
     .then((route) => {
       go(route);
       render(<App />, root);

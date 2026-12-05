@@ -1,4 +1,5 @@
 import type { AiId } from "./ai-icons";
+import { t } from "../i18n";
 
 /** A bolinha de estado de um agente nas abas do painel (spec 11). */
 export type DotState = "working" | "idle" | "offline";
@@ -13,7 +14,7 @@ export function dotState(agent: { connected?: boolean; status?: "working" | "idl
 }
 
 export function stateText(dot: DotState): string {
-  return dot === "working" ? "trabalhando" : dot === "idle" ? "parado" : "reconectando…";
+  return dot === "working" ? t("panel.working") : dot === "idle" ? t("panel.idle") : t("panel.offline");
 }
 
 /** O nome acessível da aba: o rótulo e o estado (a bolinha é só visual). */

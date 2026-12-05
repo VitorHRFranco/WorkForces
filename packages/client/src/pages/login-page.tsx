@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, errorText } from "../api";
 import { bridge } from "../bridge";
 import { navigate } from "../router";
+import { t } from "../i18n";
 
 export function LoginPage() {
   const [name, setName] = useState("");
@@ -32,32 +33,32 @@ export function LoginPage() {
     }
   };
 
-  if (!office) return <p class="loading" role="status">Carregando…</p>;
+  if (!office) return <p class="loading" role="status">{t("common.loading")}</p>;
 
   return (
     <main class="card">
-      <h1>Entrar em {office.host}</h1>
+      <h1>{t("login.title", { host: office.host })}</h1>
       {office.sessionExpired && (
         <p class="notice" role="status">
-          Sua sessão expirou. Entre de novo.
+          {t("login.expired")}
         </p>
       )}
       <form onSubmit={submit}>
         <label>
-          Nome
+          {t("common.name")}
           <input value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="username" autocapitalize="none" spellcheck={false} required />
         </label>
         <label>
-          Senha
+          {t("common.password")}
           <input type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="current-password" required />
         </label>
         {error && <p class="error" role="alert">{error}</p>}
         <button type="submit" disabled={busy}>
-          Entrar
+          {t("common.signIn")}
         </button>
       </form>
       <button type="button" onClick={() => navigate("/")}>
-        Voltar aos escritórios
+        {t("common.backToOffices")}
       </button>
     </main>
   );

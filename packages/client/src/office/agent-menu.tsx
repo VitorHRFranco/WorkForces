@@ -3,6 +3,7 @@ import { bridge } from "../bridge";
 import { AiIcon } from "./ai-icons";
 import { Minis, StackButton, StackRow } from "./corner-stack";
 import { spawnErrorText } from "./spawn-text";
+import { t } from "../i18n";
 
 interface SpawnStatus {
   state: "pending" | "ok" | "error";
@@ -36,10 +37,10 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
     // Com o seletor aberto (o aviso "escolha a pasta…" na tela), outro clique não manda nada.
     if (status?.state === "pending") return;
     onClose();
-    show({ state: "pending", text: "Claude: escolha a pasta na janela do Windows…" });
+    show({ state: "pending", text: t("office.pickFolder") });
     try {
       const outcome = await bridge.agents.pickAndSpawn("claude");
-      if (outcome.status === "opened") show({ state: "ok", text: `${outcome.alias} aberto: a janela fica minimizada na barra de tarefas` });
+      if (outcome.status === "opened") show({ state: "ok", text: t("office.agentOpened", { alias: outcome.alias }) });
       else if (outcome.status === "cancelled") show(null);
       else if (outcome.status === "folder-error") show({ state: "error", text: outcome.message });
       else show({ state: "error", text: spawnErrorText(outcome.error) });
@@ -51,19 +52,19 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
   return (
     <StackRow>
       {open && (
-        <Minis label="Chamar agente">
+        <Minis label={t("office.callAgent")}>
           <StackButton mini paper="claude" label="Claude" class="wf-d0" onClick={() => void callClaude()}>
             <AiIcon ai="claude" />
           </StackButton>
-          <StackButton mini paper="codex" label="Codex" hint="em breve" disabled class="wf-d1">
+          <StackButton mini paper="codex" label="Codex" hint={t("office.soon")} disabled class="wf-d1">
             <AiIcon ai="codex" />
           </StackButton>
-          <StackButton mini paper="gemini" label="Gemini" hint="em breve" disabled class="wf-d2">
+          <StackButton mini paper="gemini" label="Gemini" hint={t("office.soon")} disabled class="wf-d2">
             <AiIcon ai="gemini" />
           </StackButton>
         </Minis>
       )}
-      <StackButton paper="amarelo" icon="robo" label="Chamar agente" open={open} onClick={onToggle} />
+      <StackButton paper="amarelo" icon="robo" label={t("office.callAgent")} open={open} onClick={onToggle} />
       {status && (
         <p class={`wf-aviso ${status.state}`} role="status">
           {status.text}

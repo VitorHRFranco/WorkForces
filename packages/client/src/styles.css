@@ -1519,3 +1519,17 @@ button.launcher-link:hover {
   white-space: pre-wrap;
   font-size: 12px;
 }
+
+/* A troca de idioma no rodapé da tela inicial: o idioma de agora fica em destaque. */
+.launcher-idiomas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wf-text-3);
+}
+
+.launcher-idiomas button[aria-pressed="true"] {
+  color: var(--wf-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

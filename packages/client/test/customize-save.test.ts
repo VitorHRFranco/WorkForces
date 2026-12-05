@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { LEGACY } from "@workforces/protocol";
 import { ApiError } from "../src/api";
 import { OFFICE_TIMEOUT_MS, saveAppearance } from "../src/customize/save";
+import { setLang } from "../src/i18n";
+
+// Os textos esperados aqui estão em português.
+setLang("pt-BR");
 
 const appearance = LEGACY[3];
 const okProfile = () => vi.fn(async () => ({ ok: true as const }));

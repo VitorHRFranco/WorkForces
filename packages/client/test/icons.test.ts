@@ -6,7 +6,7 @@ const entries = Object.entries(ICONS) as [string, string][];
 describe("símbolos cheios (#29)", () => {
   it("os nomes são exatamente os do desenho", () => {
     expect(Object.keys(ICONS)).toEqual([
-      "robo", "camisa", "escritorio", "chat", "convite", "computadores", "mesa", "creditos", "sair",
+      "robo", "camisa", "escritorio", "chat", "convite", "computadores", "mesa", "idioma", "creditos", "sair",
       "play", "predio", "conta", "mais", "terminal", "olho", "teclado", "fechar", "dado", "check",
     ]);
   });

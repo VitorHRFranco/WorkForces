@@ -7,6 +7,7 @@ import { InvitePage } from "./pages/invite-page";
 import { LauncherPage } from "./pages/launcher-page";
 import { LoginPage } from "./pages/login-page";
 import { OfficePage } from "./pages/office-page";
+import { useLang } from "./i18n";
 import { useGeneration, usePath } from "./router";
 
 function decodeCode(raw: string): string {
@@ -30,6 +31,8 @@ function Routes() {
 
 /** Na primeira vez (perfil sem personagem), o "Personalizar" vem antes de qualquer tela; depois, a rota de antes. */
 export function App() {
+  // Redesenha tudo quando o idioma muda (os componentes leem o texto com t()).
+  useLang();
   const [firstTime, setFirstTime] = useState<boolean | null>(null);
   const [initial] = useState(() => randomAppearance());
 

@@ -4,6 +4,7 @@ import { isTypingTarget } from "../game/typing";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { chatDraft, countUnread, formatChatTime, unreadLabel } from "./chat-format";
+import { t } from "../i18n";
 
 const lastId = (messages: readonly ChatEntry[]): number | null => messages.at(-1)?.id ?? null;
 
@@ -70,7 +71,7 @@ export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; o
       setDraft("");
       setWarning(null);
     } else {
-      setWarning("Mensagem não enviada: espere um pouco (ou confira a conexão).");
+      setWarning(t("chat.notSent"));
     }
   };
 
@@ -79,10 +80,10 @@ export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; o
   return (
     <>
       {open && (
-        <section class="chat" aria-label="Chat">
+        <section class="chat" aria-label={t("chat.region")}>
           <header class="chat-head">
-            <h2 class="wf-titulo">Chat do escritório</h2>
-            <PostIt paper="escuro-2" size="pequeno" class="chat-close" label="Fechar o chat" onClick={hide}>
+            <h2 class="wf-titulo">{t("chat.title")}</h2>
+            <PostIt paper="escuro-2" size="pequeno" class="chat-close" label={t("chat.close")} onClick={hide}>
               <Icon name="fechar" size={16} />
             </PostIt>
           </header>
@@ -99,8 +100,8 @@ export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; o
               ref={input}
               value={draft}
               maxLength={1000}
-              placeholder="Escreva e aperte Enter · Esc fecha"
-              aria-label="Mensagem"
+              placeholder={t("chat.placeholder")}
+              aria-label={t("chat.input")}
               onInput={(event) => setDraft(event.currentTarget.value)}
               onKeyDown={(event) => {
                 // As teclas são do campo: o jogo (que escuta a janela) não as vê, nem para travar o espaço antes de o foco chegar a ele.
@@ -117,11 +118,11 @@ export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; o
         </section>
       )}
       <div class="chat-corner">
-        <PostIt paper="verde" size="grande" class={open ? "chat-button is-chosen" : "chat-button"} label="Chat" aria-expanded={open} onClick={() => (open ? hide() : show())}>
+        <PostIt paper="verde" size="grande" class={open ? "chat-button is-chosen" : "chat-button"} label={t("chat.region")} aria-expanded={open} onClick={() => (open ? hide() : show())}>
           <Icon name="chat" size={30} />
         </PostIt>
         {unread > 0 && (
-          <span class="wf-selo" role="status" aria-label={`${unread} ${unread === 1 ? "mensagem nova" : "mensagens novas"}`}>
+          <span class="wf-selo" role="status" aria-label={unread === 1 ? t("chat.unreadOne") : t("chat.unreadMany", { count: unread })}>
             {unreadLabel(unread)}
           </span>
         )}
