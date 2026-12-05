@@ -120,7 +120,7 @@ describe("forwardToOffice", () => {
     expect(out.response.status).toBe(502);
     const body = (await out.response.json()) as { error: string };
     expect(body.error).toContain(new URL(url).host);
-    expect(body.error).toContain("internet ou a VPN");
+    expect(body.error).toContain("não respondeu. Confira a conexão e tente de novo.");
   });
 
   it("certificado não confiável dá 502 dizendo que é o certificado, não a VPN", async () => {
