@@ -26,6 +26,7 @@ function setup(overrides: Partial<AgentLauncherDeps> = {}) {
     openAgents: async () => [],
     recordedAgentIds: () => [],
     agentIds: { get: (key) => ids.get(keyOf(key)) ?? null, set: (key, agentId) => void ids.set(keyOf(key), agentId) },
+    hasConversation: () => true,
     findNode: async () => "C:\\node\\node.exe",
     ensureToken: async () => ({ ok: true, token: "tok", created: false }),
     spawner: { open: async (window) => void opened.push(window) },
@@ -68,6 +69,14 @@ describe("AgentLauncher", () => {
     expect(opened[0]!.resume).toBe(true);
     expect(delivered[0]!.start.label).toBe("loja");
     expect(ids.get(keyOf({ office: OFFICE.url, user: "ana", folder: "C:\\proj\\loja", label: "loja" }))).toBe(opened[0]!.agentId);
+  });
+
+  it("primeira chamada numa pasta sem conversa do Claude: abre sem --continue (#44)", async () => {
+    const asked: string[] = [];
+    const { deps, opened } = setup({ hasConversation: (folder) => (asked.push(folder), false) });
+    expect(await new AgentLauncher(deps).spawn("loja", OFFICE)).toEqual({ ok: true });
+    expect(opened[0]!.resume).toBe(false);
+    expect(asked).toEqual([deps.folders.find("loja")!.path]);
   });
 
   it("com um agente aberto na pasta: loja 2, conversa nova", async () => {
