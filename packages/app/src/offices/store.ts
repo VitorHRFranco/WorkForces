@@ -3,7 +3,7 @@ import { copyFileSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
-import { PIN_PATTERN } from "@workforces/protocol";
+import { OfficeName, PIN_PATTERN } from "@workforces/protocol";
 import { parseOfficeAddress } from "../links.js";
 import { MAX_ANCHOR_LENGTH } from "../net/pinned.js";
 import { tr } from "../i18n.js";
@@ -28,6 +28,8 @@ export interface StoredOffice {
   /** O pino do certificado do convite e a âncora conferida por ele; os dois nulos (CA pública) ou os dois preenchidos. */
   pin: string | null;
   anchor: string | null;
+  /** O nome que o escritório informou no `/api/health` da última vez que respondeu. */
+  name: string | null;
 }
 
 /** Avisos da tela inicial quando o perfil não pôde ser lido. */
@@ -41,7 +43,7 @@ const profileReset = (copied: string | null): string =>
 const OfficesFile = z.object({
   version: z.literal(1),
   lastUsed: z.string().nullable(),
-  offices: z.array(z.object({ id: z.string(), url: z.string().refine((u) => { const r = parseOfficeAddress(u); return "url" in r && r.url === u; }, "endereço de escritório inválido"), userName: z.string().nullable(), session: z.string().nullable(), bridgeToken: z.string().nullable().default(null), pin: z.string().regex(PIN_PATTERN).nullable().default(null), anchor: z.string().max(MAX_ANCHOR_LENGTH).nullable().default(null) }).refine((o) => (o.pin === null) === (o.anchor === null), "pin e âncora andam juntos")),
+  offices: z.array(z.object({ id: z.string(), url: z.string().refine((u) => { const r = parseOfficeAddress(u); return "url" in r && r.url === u; }, "endereço de escritório inválido"), userName: z.string().nullable(), session: z.string().nullable(), bridgeToken: z.string().nullable().default(null), pin: z.string().regex(PIN_PATTERN).nullable().default(null), anchor: z.string().max(MAX_ANCHOR_LENGTH).nullable().default(null), name: OfficeName.nullable().catch(null).default(null) }).refine((o) => (o.pin === null) === (o.anchor === null), "pin e âncora andam juntos")),
 });
 
 /** Os escritórios do perfil local: quem o app já abriu e a sessão de cada um. */
@@ -145,7 +147,7 @@ export class OfficeStore {
         entry.anchor = tls.anchor;
       }
     } else {
-      entry = { id: randomUUID(), url, userName, session, bridgeToken: null, pin: tls.pin, anchor: tls.anchor };
+      entry = { id: randomUUID(), url, userName, session, bridgeToken: null, pin: tls.pin, anchor: tls.anchor, name: null };
       this.offices.push(entry);
     }
     this.last = entry.id;
@@ -164,6 +166,14 @@ export class OfficeStore {
     const entry = this.offices.find((e) => e.id === id);
     if (!entry) return;
     entry.bridgeToken = token;
+    this.persist();
+  }
+
+  /** O nome que o escritório informou; o mesmo nome não regrava o arquivo. */
+  setName(id: string, name: string | null): void {
+    const entry = this.offices.find((e) => e.id === id);
+    if (!entry || entry.name === name) return;
+    entry.name = name;
     this.persist();
   }
 

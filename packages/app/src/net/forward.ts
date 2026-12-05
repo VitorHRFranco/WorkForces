@@ -1,3 +1,4 @@
+import { OfficeName, type OfficeReach } from "@workforces/protocol";
 import type { AuthChange, ForwardTarget } from "../state.js";
 import { officeFetch } from "./pinned.js";
 import { readCapped } from "./read-capped.js";
@@ -6,6 +7,8 @@ import { tr } from "../i18n.js";
 const SESSION_COOKIE = "wf_session=";
 const FORWARD_TIMEOUT_MS = 15_000;
 const HEALTH_TIMEOUT_MS = 3_000;
+/** O `/api/health` é pequeno; mais que isto não é de um escritório. */
+const HEALTH_MAX_BYTES = 4096;
 const BAD_GATEWAY = 502;
 const NOT_FOUND = 404;
 /** A resposta repassada tem a origem da página: sem isto, um HTML vindo do escritório rodaria com os poderes dela. */
@@ -147,13 +150,29 @@ export async function forwardToOffice(target: ForwardTarget, request: Request, f
   };
 }
 
-/** O escritório responde? Só pergunta `/api/health`, sem sessão. */
-export async function checkReachable(url: string, fetchImpl: typeof fetch = officeFetch(null)): Promise<boolean> {
+/** O nome no corpo do `/api/health`: texto de fora, então só vale um nome válido (uma linha, até 40 caracteres). */
+function nameFrom(body: ArrayBuffer | null): string | null {
+  if (body === null) return null;
+  try {
+    const data: unknown = JSON.parse(new TextDecoder().decode(body));
+    const name = typeof data === "object" && data !== null ? (data as { name?: unknown }).name : undefined;
+    const parsed = OfficeName.safeParse(name);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** O escritório responde, e com que nome? Só pergunta `/api/health`, sem sessão. */
+export async function checkReachable(url: string, fetchImpl: typeof fetch = officeFetch(null)): Promise<OfficeReach> {
   try {
     const response = await fetchImpl(new URL("/api/health", url), { redirect: "manual", signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
-    await response.body?.cancel();
-    return response.ok;
+    if (!response.ok) {
+      await response.body?.cancel();
+      return { up: false, name: null };
+    }
+    return { up: true, name: nameFrom(await readCapped(response, HEALTH_MAX_BYTES).catch(() => null)) };
   } catch {
-    return false;
+    return { up: false, name: null };
   }
 }

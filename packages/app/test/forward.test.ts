@@ -202,15 +202,24 @@ describe("sessionFromSetCookie", () => {
 });
 
 describe("checkReachable", () => {
-  it("diz se o escritório responde", async () => {
-    const { base, seen } = await fakeOffice({ status: 200, body: "{}" });
-    expect(await checkReachable(base)).toBe(true);
+  it("diz se o escritório responde, e com que nome", async () => {
+    const { base, seen } = await fakeOffice({ status: 200, body: JSON.stringify({ ok: true, name: "Loja" }) });
+    expect(await checkReachable(base)).toEqual({ up: true, name: "Loja" });
     expect(seen[0].url).toBe("/api/health");
-    expect(await checkReachable(await closedPort())).toBe(false);
+    expect(await checkReachable(await closedPort())).toEqual({ up: false, name: null });
   });
 
   it("checkReachable não segue redirecionamento", async () => {
     const { base } = await fakeOffice({ status: 302, headers: { location: "http://127.0.0.1:1/" } });
-    expect(await checkReachable(base)).toBe(false);
+    expect(await checkReachable(base)).toEqual({ up: false, name: null });
+  });
+
+  it("o nome que vem do servidor é texto de fora: longo, com quebra de linha ou ausente vira null", async () => {
+    for (const body of [JSON.stringify({ ok: true, name: "a".repeat(500) }), JSON.stringify({ ok: true, name: "x\ny" }), JSON.stringify({ ok: true }), "não é json"]) {
+      const { base } = await fakeOffice({ status: 200, body });
+      expect(await checkReachable(base)).toEqual({ up: true, name: null });
+    }
+    const { base } = await fakeOffice({ status: 500, body: JSON.stringify({ ok: true, name: "Loja" }) });
+    expect(await checkReachable(base)).toEqual({ up: false, name: null });
   });
 });
