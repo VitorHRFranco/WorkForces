@@ -38,7 +38,7 @@ export function compileExtraPatterns(sources: readonly string[], warn: (message:
     try {
       patterns.push({ name: `extra:${source}`, regex: new RegExp(source, "gd") });
     } catch (err) {
-      warn(`padrão de segredo inválido ignorado: ${source} (${(err as Error).message})`);
+      warn(`invalid secret pattern ignored: ${source} (${(err as Error).message})`);
     }
   }
   return patterns;

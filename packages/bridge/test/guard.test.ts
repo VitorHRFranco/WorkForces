@@ -21,7 +21,7 @@ describe("withSessionGuard", () => {
       },
     );
     expect(result).toBe(42);
-    expect(logs.join("\n")).toContain("aviso do Node: aviso de teste");
+    expect(logs.join("\n")).toContain("Node warning: aviso de teste");
     expect(process.listenerCount("uncaughtException")).toBe(before.exceptions);
     expect(process.listenerCount("unhandledRejection")).toBe(before.rejections);
     expect(process.listeners("warning")).toEqual(before.warnings);

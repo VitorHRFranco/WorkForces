@@ -79,6 +79,11 @@ export interface LaunchOptions {
   size?: Size;
   /** O executável de um app instalado (o WorkForces.exe), no lugar do Electron do repositório abrindo o app do build. */
   executablePath?: string;
+  /**
+   * O idioma do app (`WF_LANG`). Padrão: "pt-BR", o dos textos que os testes procuram; `null` não fixa nada, e o app
+   * segue a escolha salva no perfil ou, sem ela, o idioma do sistema (#39).
+   */
+  lang?: "en" | "pt-BR" | null;
 }
 
 export interface LaunchedApp {
@@ -162,6 +167,11 @@ export async function startOffice(): Promise<Office> {
  * se `options.dataDir` não vier), sem registrar o `workforces://` no sistema e sem depender de servidor nenhum. No Linux
  * sem chaveiro, `--password-store=basic` deixa o `safeStorage` no modo de texto do Chromium, e a sessão sobrevive ao reabrir.
  */
+/** O `WF_LANG` do app: pt-BR por padrão; com `null`, nenhum (e um WF_LANG de fora não vaza para o app). */
+function langEnv(lang: LaunchOptions["lang"]): Record<string, string> {
+  return lang === null ? {} : { WF_LANG: lang ?? "pt-BR" };
+}
+
 /** Quantos apps este processo já abriu: o perfil semeado vai variando entre as 12 aparências de hoje. */
 let launched = 0;
 
@@ -174,12 +184,12 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   }
   launched++;
   const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== "WF_LANG") env[key] = value;
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
     args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", ...(options.link ? [options.link] : [])],
-    env: { ...env, WF_APP_DATA_DIR: dataDir, WF_APP_NO_PROTOCOL: "1" },
+    env: { ...env, WF_APP_DATA_DIR: dataDir, WF_APP_NO_PROTOCOL: "1", ...langEnv(options.lang) },
   });
   try {
     const page = await app.firstWindow();

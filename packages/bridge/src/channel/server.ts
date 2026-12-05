@@ -23,7 +23,7 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
 function preparePrivateDir(dir: string): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const stat = lstatSync(dir);
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.()) throw new Error(`a pasta ${dir} não é deste usuário`);
+  if (!stat.isDirectory() || stat.uid !== process.getuid?.()) throw new Error(`the folder ${dir} doesn't belong to this user`);
   if ((stat.mode & 0o077) !== 0) chmodSync(dir, 0o700);
 }
 
@@ -60,7 +60,7 @@ export class LocalChannel {
       this.server.once("error", reject);
       this.server.listen(this.path, () => {
         this.server.removeListener("error", reject);
-        this.server.on("error", (error) => this.log(`erro no canal local: ${errorMessage(error)}`));
+        this.server.on("error", (error) => this.log(`local channel error: ${errorMessage(error)}`));
         resolve();
       });
     });
@@ -91,7 +91,7 @@ export class LocalChannel {
     this.sockets.add(socket);
     let authenticated = false;
     let pending: Buffer = Buffer.alloc(0);
-    const helloTimer = setTimeout(() => this.drop(socket, "conexão sem hello no prazo"), this.helloTimeoutMs);
+    const helloTimer = setTimeout(() => this.drop(socket, "connection without hello in time"), this.helloTimeoutMs);
 
     socket.on("data", (chunk: Buffer) => {
       pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
@@ -99,12 +99,12 @@ export class LocalChannel {
         if (end > MAX_LINE_BYTES) return this.drop(socket, "linha grande demais");
         const message = parseJson(AppToAgent, pending.subarray(0, end).toString("utf8"));
         pending = pending.subarray(end + 1);
-        if (!message) return this.drop(socket, "mensagem inválida");
+        if (!message) return this.drop(socket, "invalid message");
         if (!authenticated) {
-          if (message.type !== "hello") return this.drop(socket, `${message.type} antes do hello`);
+          if (message.type !== "hello") return this.drop(socket, `${message.type} before hello`);
           if (message.protocol !== LOCAL_PROTOCOL_VERSION) {
             clearTimeout(helloTimer);
-            this.log(`canal local: hello na versão ${message.protocol}; esta ponte usa a ${LOCAL_PROTOCOL_VERSION}; conexão fechada`);
+            this.log(`local channel: hello on version ${message.protocol}; this bridge uses ${LOCAL_PROTOCOL_VERSION}; connection closed`);
             // Diz a versão desta ponte antes de fechar: o app de outra versão para de tentar este agente.
             socket.end(`${JSON.stringify({ type: "refused", reason: "protocol", protocol: LOCAL_PROTOCOL_VERSION })}
 `);
@@ -130,7 +130,7 @@ export class LocalChannel {
       this.call("onWatch", () => this.handlers.onWatch(false));
     });
 
-    socket.on("error", (error) => this.log(`erro numa conexão do canal local: ${errorMessage(error)}`));
+    socket.on("error", (error) => this.log(`error on a local channel connection: ${errorMessage(error)}`));
   }
 
   /** Um `hello` válido: este passa a ser o cliente atual, e o anterior cai. */
@@ -153,7 +153,7 @@ export class LocalChannel {
       case "start":
         // As credenciais valem uma vez na vida do canal: outro cliente não troca o escritório depois.
         if (this.started) {
-          this.log("start repetido no canal local ignorado");
+          this.log("repeated start on the local channel ignored");
           return;
         }
         this.started = true;
@@ -175,7 +175,7 @@ export class LocalChannel {
   }
 
   private drop(socket: Socket, reason: string): void {
-    this.log(`canal local: ${reason}; conexão fechada`);
+    this.log(`local channel: ${reason}; connection closed`);
     socket.destroy();
   }
 
@@ -184,7 +184,7 @@ export class LocalChannel {
     try {
       run();
     } catch (error) {
-      this.log(`erro no canal local (${what}): ${errorMessage(error)}`);
+      this.log(`local channel error (${what}): ${errorMessage(error)}`);
     }
   }
 }

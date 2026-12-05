@@ -74,7 +74,7 @@ describe("AgentConnection", () => {
     connection.start();
     const { socket } = await pending;
     socket.send(JSON.stringify({ type: "input", data: "sair\r" }));
-    await waitUntil(() => events.logs.some((l) => l.includes("inválida")), 5000, "log");
+    await waitUntil(() => events.logs.some((l) => l.includes("invalid")), 5000, "log");
     expect(events.viewers).toEqual([]);
     connection.close();
   });
@@ -104,11 +104,11 @@ describe("AgentConnection", () => {
     });
     await sleep(1200);
     expect(reconnected).toBe(false);
-    expect(events.fatal[0]).toContain("chame o agente de novo pelo app do WorkForces");
+    expect(events.fatal[0]).toContain("call the agent again from the WorkForces app");
   });
 
   const delays = (logs: string[]) =>
-    logs.map((line) => /nova tentativa em (\d+) ms/.exec(line)?.[1]).filter((value): value is string => value !== undefined).map(Number);
+    logs.map((line) => /retrying in (\d+) ms/.exec(line)?.[1]).filter((value): value is string => value !== undefined).map(Number);
 
   it("não volta ao início da espera se a conexão cai logo depois de abrir", async () => {
     const { wss, url } = await startServer();
@@ -138,7 +138,7 @@ describe("AgentConnection", () => {
     const { connection, events } = makeConnection(`ws://127.0.0.1:${port}/ws/bridge`, { random: () => 0 });
     connection.start();
     await waitUntil(() => events.fatal.length === 1, 5000, "onFatal");
-    expect(events.fatal[0]).toContain("chame o agente de novo pelo app do WorkForces");
+    expect(events.fatal[0]).toContain("call the agent again from the WorkForces app");
     await sleep(1200);
     expect(delays(events.logs)).toEqual([]);
     http.close();

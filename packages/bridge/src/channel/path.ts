@@ -18,7 +18,7 @@ export function channelDir(platform: NodeJS.Platform = process.platform): string
 }
 
 export function channelPath(id: string, platform: NodeJS.Platform = process.platform): string {
-  if (!isChannelId(id)) throw new Error(`id de canal inválido: ${id}`);
+  if (!isChannelId(id)) throw new Error(`invalid channel id: ${id}`);
   const name = CHANNEL_PREFIX + id;
   return platform === "win32" ? channelDir(platform) + name : join(channelDir(platform), name);
 }

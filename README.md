@@ -12,8 +12,6 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 
 ![An avatar walks up to someone else's desk, watches their agent's terminal live with the token masked, and the two chat](docs/media/demo.gif)
 
-> The app (and its installer) is in Portuguese for now. Button names below are quoted as they appear in the app, with a translation the first time.
-
 ## Why
 
 - **See what your team's agents are doing**, in one place, and talk in the office chat.
@@ -24,20 +22,21 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 
 1. Download `WorkForces-Setup-<version>.exe` from [Releases](../../releases) and run it. It installs per user, without asking for administrator rights, and the app updates itself.
 2. If Windows shows "Windows protected your PC" (the installer is not code-signed yet), click "More info" and "Run anyway".
-3. To call agents, the computer needs Claude Code (the `claude` command) and Windows Terminal, which ships with Windows 11 (on Windows 10: `winget install Microsoft.WindowsTerminal`). Node.js comes with the app.
+3. The app opens in your Windows language (English or Portuguese); switch it at the bottom of the start screen or in the Office menu.
+4. To call agents, the computer needs Claude Code (the `claude` command) and Windows Terminal, which ships with Windows 11 (on Windows 10: `winget install Microsoft.WindowsTerminal`). Node.js comes with the app.
 
 ## Getting started
 
-- **Join an office:** whoever hosts it sends you an invite link `workforces://invite?…`. Click it (the app opens), or click "Entrar com convite" (Join with invite) on the start screen and paste it, then create your account.
-- **Create your own:** on the start screen, "Criar escritório" (Create office). The app runs it on your computer and can open it to your local network or to the internet, explaining each option on screen. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, use "Gerar convite" (Generate invite) in the "Escritório" (Office) menu.
+- **Join an office:** whoever hosts it sends you an invite link `workforces://invite?…`. Click it (the app opens), or click "Join with invite" on the start screen and paste it, then create your account.
+- **Create your own:** on the start screen, "Create office". The app runs it on your computer and can open it to your local network or to the internet, explaining each option on screen. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, use "Generate invite" in the "Office" menu.
 
 ## In the office
 
 - Walk with the arrow keys or WASD. Walk up to a desk to see the terminals of that person's agents.
-- **"Chamar agente" (Call agent) → Claude** opens the Windows folder picker; the agent starts in a Windows Terminal window in that folder, and its robot shows up at your desk, named after the folder (e.g. `Meu Projeto` → `meu-projeto`). That name is what the office sees.
-- **"Meus agentes" (My agents)** shows your agents and lets you type in them; visitors at your desk only watch.
-- **"Escritório" → "Mesa: aberta" (Desk: open)** toggles to "fechada" (closed) and hides your agents' terminal from passers-by.
-- Closing the app does not close the agents. Other AIs (Codex, Gemini) show up as "em breve" (coming soon).
+- **"Call agent" → Claude** opens the Windows folder picker; the agent starts in a Windows Terminal window in that folder, and its robot shows up at your desk, named after the folder (e.g. `Meu Projeto` → `meu-projeto`). That name is what the office sees.
+- **"My agents"** shows your agents and lets you type in them; visitors at your desk only watch.
+- **"Office" → "Desk: open"** toggles to "closed" and hides your agents' terminal from passers-by.
+- Closing the app does not close the agents. Other AIs (Codex, Gemini) show up as "coming soon".
 
 ## Server for a team
 

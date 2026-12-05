@@ -33,13 +33,13 @@ export function bridgeSocketUrl(server: string): string {
   try {
     url = new URL(server);
   } catch {
-    throw new ServerUrlError(`URL de servidor inválida: ${server}`);
+    throw new ServerUrlError(`invalid server URL: ${server}`);
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new ServerUrlError(`URL de servidor inválida: ${server}`);
+    throw new ServerUrlError(`invalid server URL: ${server}`);
   }
   if (url.protocol === "http:" && !LOCAL_HOSTS.has(url.hostname)) {
-    throw new ServerUrlError(`${server} usa HTTP sem TLS; use https`);
+    throw new ServerUrlError(`${server} uses HTTP without TLS; use https`);
   }
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.pathname = "/ws/bridge";
@@ -120,7 +120,7 @@ export class BridgeSocket {
     const touch = () => {
       if (this.livenessTimer) clearTimeout(this.livenessTimer);
       this.livenessTimer = setTimeout(() => {
-        this.options.log("servidor sem sinal de vida; derrubando a conexão");
+        this.options.log("server shows no sign of life; dropping the connection");
         socket.terminate();
       }, this.options.livenessMs ?? LIVENESS_TIMEOUT_MS);
     };
@@ -147,7 +147,7 @@ export class BridgeSocket {
     socket.on("error", (err) => {
       // Um proxy (ou servidor) que pede autenticação no upgrade (401) não manda o código 4001; um 403 de intermediário pode ser passageiro e segue o backoff.
       if (/Unexpected server response: 401\b/.test(err.message)) this.rejected = true;
-      this.options.log(`erro na conexão: ${err.message}`);
+      this.options.log(`connection error: ${err.message}`);
     });
 
     socket.on("close", (code) => {
@@ -158,17 +158,17 @@ export class BridgeSocket {
       if (this.closed) return;
       if (code === CLOSE_CODES.unauthorized || this.rejected) {
         this.closed = true;
-        this.options.onFatal("o escritório recusou o token da ponte: chame o agente de novo pelo app do WorkForces");
+        this.options.onFatal("the office refused the bridge token: call the agent again from the WorkForces app");
         return;
       }
       if (code === CLOSE_CODES.protocolMismatch) {
         this.closed = true;
-        this.options.onFatal("versão do protocolo incompatível com o servidor: atualize a ponte");
+        this.options.onFatal("protocol version incompatible with the server: update the bridge");
         return;
       }
       this.options.onDrop();
       const delay = reconnectDelay(this.attempt++, this.options.random);
-      this.options.log(`conexão fechada (${code}); nova tentativa em ${delay} ms`);
+      this.options.log(`connection closed (${code}); retrying in ${delay} ms`);
       this.retryTimer = setTimeout(() => this.connect(), delay);
     });
   }

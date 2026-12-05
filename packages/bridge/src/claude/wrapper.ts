@@ -71,7 +71,7 @@ export function startPty(options: PtyRunOptions): PtySession {
     patterns: options.patterns,
     send: (message) => link?.send(message) ?? false,
     local: options.local,
-    onError: (error) => options.log?.(`erro no espelho: ${errorMessage(error)}`),
+    onError: (error) => options.log?.(`mirror error: ${errorMessage(error)}`),
   });
   mirror.start();
 
@@ -106,16 +106,16 @@ export function startPty(options: PtyRunOptions): PtySession {
   // Janela do terminal fechada por fora (no Windows o Node recebe SIGHUP quando o console fecha):
   // fecha a conexão primeiro, para o escritório tirar o agente na hora, e depois encerra o Claude.
   const onHangup = () => {
-    options.log?.("a janela do terminal foi fechada; encerrando o agente");
+    options.log?.("the terminal window was closed; shutting the agent down");
     try {
       link?.close();
     } catch (error) {
-      options.log?.(`erro ao avisar o escritório: ${errorMessage(error)}`);
+      options.log?.(`error notifying the office: ${errorMessage(error)}`);
     }
     try {
       child.kill();
     } catch (error) {
-      options.log?.(`erro ao encerrar o Claude: ${errorMessage(error)}`);
+      options.log?.(`error shutting Claude down: ${errorMessage(error)}`);
     }
   };
   process.on("SIGHUP", onHangup);
@@ -130,7 +130,7 @@ export function startPty(options: PtyRunOptions): PtySession {
         if (io.stdin.isTTY) io.stdin.setRawMode?.(false);
         io.stdin.pause();
       } catch (error) {
-        options.log?.(`erro ao restaurar o terminal: ${errorMessage(error)}`);
+        options.log?.(`error restoring the terminal: ${errorMessage(error)}`);
       }
       try {
         mirror.stop();
@@ -153,7 +153,7 @@ export function startPty(options: PtyRunOptions): PtySession {
       try {
         link = connector({ cols, rows }, { onOpen: () => mirror.connectionOpened(), onViewers: (n) => mirror.setViewers(n) });
       } catch (error) {
-        options.log?.(`não consegui conectar ao escritório: ${errorMessage(error)}`);
+        options.log?.(`couldn't connect to the office: ${errorMessage(error)}`);
         link = null;
       }
     },
@@ -162,7 +162,7 @@ export function startPty(options: PtyRunOptions): PtySession {
       try {
         child.write(data);
       } catch (error) {
-        options.log?.(`erro ao repassar a digitação do painel: ${errorMessage(error)}`);
+        options.log?.(`error forwarding typing from the panel: ${errorMessage(error)}`);
       }
     },
     watchLocal: (on) => mirror.setLocalWatching(on),
