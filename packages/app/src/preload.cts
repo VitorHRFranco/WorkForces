@@ -27,6 +27,7 @@ const bridge: AppBridge = {
     configure: (input) => ipcRenderer.invoke("host:configure", input),
     enter: () => ipcRenderer.invoke("host:enter"),
     stop: () => ipcRenderer.invoke("host:stop"),
+    useAnotherPort: () => ipcRenderer.invoke("host:useAnotherPort"),
     onStatus: (listener) => subscribe<[HostStatus]>("host:status", listener),
   },
   socket: {

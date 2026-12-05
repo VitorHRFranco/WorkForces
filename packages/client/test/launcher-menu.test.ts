@@ -46,9 +46,9 @@ const host = (extra: Partial<HostStatus>): HostStatus => ({
   inviteOrigin: null,
   addresses: [],
   addressChanged: null,
-  usingLanFallback: false,
   wan: null,
   error: null,
+  portBusy: false,
   ...extra,
 });
 

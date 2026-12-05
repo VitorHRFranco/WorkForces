@@ -3,8 +3,6 @@ import type { en } from "./en.js";
 /** As mensagens em português (Brasil): as mesmas chaves do inglês. */
 export const ptBR: Record<keyof typeof en, string> = {
   "common.online": "{count} pessoas online",
-  "app.host.portRange": "a porta precisa ser um número de 1024 a 65535",
-  "app.host.wanAddress": "use um IP (como 203.0.113.7) ou um nome (como escritorio.ddns.net), sem https:// e sem porta",
   "app.host.notCreated": "crie o escritório primeiro",
   "app.host.unknownAddress": "esse endereço não é de nenhuma rede deste computador; escolha um da lista",
   "app.host.noNode": "para hospedar, instale o Node.js 22.12 ou mais novo (o mesmo que os agentes usam) e tente de novo",
@@ -13,7 +11,9 @@ export const ptBR: Record<keyof typeof en, string> = {
   "app.host.startFailed": "não consegui ligar o escritório; tente de novo e, se repetir, feche e abra o WorkForces",
   "app.host.startTimeout": "o escritório demorou demais para ligar; tente de novo",
   "app.host.saveFailed": "não consegui gravar as escolhas do escritório; feche outros programas que usem a pasta do WorkForces e tente de novo",
-  "app.host.portInUse": 'a porta {port} já está em uso por outro programa; escolha outra em "Porta"',
+  "app.host.portInUse": "a porta {port} está ocupada por outro programa",
+  "app.host.noFreePort": "não achei uma porta livre a partir de {port}",
+  "app.host.badName": "o nome do escritório precisa ter de 1 a 40 caracteres, numa linha só",
   "app.links.notAnInvite": "isso não parece um convite do WorkForces; cole o link que você recebeu",
   "app.links.inviteWithoutHttps": "o convite aponta para um endereço sem https; peça um link com https a quem administra o escritório",
   "app.links.badCode": "o convite está incompleto; copie o link inteiro de novo",

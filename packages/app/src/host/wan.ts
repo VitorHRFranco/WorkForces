@@ -74,17 +74,6 @@ export function localAddressFor(gatewayHost: string, interfaces: NodeJS.Dict<Net
   return null;
 }
 
-/** Um rótulo de nome: letras, números e hífen, sem hífen nas pontas. */
-const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
-
-/** O endereço da internet que a pessoa digita: um IPv4 ou um nome com ponto (DDNS), sem esquema e sem porta. */
-export function isWanAddress(text: string): boolean {
-  if (/^[\d.]+$/.test(text)) return isIPv4(text);
-  const labels = text.split(".");
-  const last = labels[labels.length - 1] ?? "";
-  return text.length <= 253 && labels.length >= 2 && labels.every((label) => LABEL.test(label)) && /[a-z]/i.test(last);
-}
-
 /** O UPnP IGD (v1 ou v2) do roteador: abre a porta pedida no IP deste computador e a renova enquanto o app roda. */
 export function upnpPortMapper(
   deps: {

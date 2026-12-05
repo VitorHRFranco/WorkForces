@@ -1,20 +1,31 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { HostSettingsInput } from "@workforces/protocol";
+import { OfficeName } from "@workforces/protocol";
 import { writeFileAtomic } from "../atomic-write.js";
 
 export const DEFAULT_HOST_PORT = 4600;
 
 /** As escolhas da pessoa mais o que o app aprendeu ao subir o escritório. */
-export interface HostSettings extends HostSettingsInput {
+export interface HostSettings {
+  /** O nome do escritório; null num host.json de antes do nome. */
+  name: string | null;
+  mode: "lan" | "wan";
+  /** Escolhida pelo app ao criar; só muda pelo "Usar outra porta". */
+  port: number;
+  lanAddress: string | null;
   /** O pino do certificado do escritório hospedado. */
   pin: string | null;
   /** O endereço usado no último convite (para refazer o link se o endereço mudar). */
   lastInviteHost: string | null;
 }
 
-const HostFile = HostSettingsInput.extend({
+// Um host.json de antes do nome não tem `name` e pode ter `wanAddress` (descartado): os dois carregam com o pino.
+const HostFile = z.object({
   version: z.literal(1),
+  name: OfficeName.nullable().default(null),
+  mode: z.enum(["lan", "wan"]),
+  port: z.number().int().min(1024).max(65535),
+  lanAddress: z.string().min(1).max(64).nullable(),
   pin: z.string().nullable(),
   lastInviteHost: z.string().nullable(),
 });
