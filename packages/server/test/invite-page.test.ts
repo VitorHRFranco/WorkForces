@@ -52,7 +52,7 @@ describe("página do convite", () => {
       expect(response.json()).toEqual({ error: "not found", code: "not-found" });
     }
     expect((await app.inject({ method: "GET", url: "/map/map.tmj" })).statusCode).toBe(200);
-    expect((await app.inject({ method: "GET", url: "/api/health" })).json()).toEqual({ ok: true });
+    expect((await app.inject({ method: "GET", url: "/api/health" })).json()).toEqual({ ok: true, name: null });
     await app.close();
   });
 });
