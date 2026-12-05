@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayName, hostOf, joinAddress, splitAddress } from "../src/address";
+import { displayName, hostOf, ipFieldValue, joinAddress, splitAddress } from "../src/address";
 
 describe("splitAddress", () => {
   it.each([
@@ -29,5 +29,18 @@ describe("displayName e hostOf", () => {
 
   it("o host:porta de uma origem, sem o esquema", () => {
     expect(hostOf("https://192.168.0.10:4601")).toBe("192.168.0.10:4601");
+  });
+});
+
+describe("ipFieldValue", () => {
+  it("digitando, o texto fica como está (digitar ip:porta não perde o dois-pontos nem joga a porta no IP)", () => {
+    expect(ipFieldValue("10.0.0.5:", "type")).toEqual({ ip: "10.0.0.5:", port: null });
+    expect(ipFieldValue("[:", "type")).toEqual({ ip: "[:", port: null });
+  });
+
+  it("colando ou saindo do campo, separa IP e porta", () => {
+    expect(ipFieldValue("https://10.0.0.5:4700/", "paste")).toEqual({ ip: "10.0.0.5", port: "4700" });
+    expect(ipFieldValue("10.0.0.5:4700", "blur")).toEqual({ ip: "10.0.0.5", port: "4700" });
+    expect(ipFieldValue("escritorio.exemplo", "blur")).toEqual({ ip: "escritorio.exemplo", port: null });
   });
 });

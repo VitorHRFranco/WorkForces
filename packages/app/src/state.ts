@@ -169,6 +169,20 @@ export class AppState {
     return entry ? { url: entry.url, anchor: entry.anchor } : null;
   }
 
+  /**
+   * A entrada do anfitrião aponta para 127.0.0.1 na porta do escritório deste computador: se a porta mudou (o "Usar outra
+   * porta"), a entrada passa para o endereço de agora, com a mesma conta e pino. Compara com a própria entrada, e não com a
+   * porta de antes de ligar: uma troca que gravou a porta e falhou ao ligar também é alcançada no próximo ligar que der certo.
+   * Devolve o erro da troca, ou null.
+   */
+  followHostedUrl(localUrl: string): string | null {
+    const hosted = this.findHosted();
+    const entry = hosted === null ? undefined : this.store.get(hosted);
+    if (!entry || entry.url === localUrl) return null;
+    const change = this.changeAddress(entry.id, localUrl);
+    return change.ok ? null : change.error;
+  }
+
   /** Guarda o nome que um escritório salvo informou ao responder. */
   saveName(officeId: string, name: string | null): void {
     this.store.setName(officeId, name);

@@ -14,9 +14,23 @@ export function splitAddress(text: string): { ip: string; port: string } {
   return { ip: rest, port: "" };
 }
 
-/** O endereço que o app recebe: `ip:porta`, com a 4600 quando a porta fica vazia. */
+/**
+ * O endereço que o app recebe: `ip:porta`, com a 4600 quando a porta fica vazia. Uma porta digitada no próprio campo IP
+ * (`10.0.0.5:4700`, enviado com Enter sem sair do campo) vale mais que a do campo Porta.
+ */
 export function joinAddress(ip: string, port: string): string {
-  return `${ip.trim()}:${port.trim() || DEFAULT_PORT}`;
+  const parts = splitAddress(ip);
+  return `${parts.ip}:${parts.port || port.trim() || DEFAULT_PORT}`;
+}
+
+/**
+ * O que o campo IP faz com o texto: digitando, fica como está (senão `10.0.0.5:` perderia o dois-pontos e a porta digitada
+ * iria para o IP); colando ou saindo do campo, separa IP e porta. `port` null: a Porta não muda.
+ */
+export function ipFieldValue(value: string, how: "type" | "paste" | "blur"): { ip: string; port: string | null } {
+  if (how === "type") return { ip: value, port: null };
+  const parts = splitAddress(value);
+  return { ip: parts.ip, port: parts.port === "" ? null : parts.port };
 }
 
 /** Como um escritório aparece: o nome que ele informou ou, sem nome, o `host:porta`. */

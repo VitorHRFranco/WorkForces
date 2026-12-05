@@ -289,6 +289,18 @@ describe("AppState", () => {
       expect(state.findHosted()).toBe(list[0]!.id);
     });
 
+    it("a entrada do anfitrião segue o endereço local de agora, mesmo que uma troca de porta anterior não tenha chegado nela", () => {
+      const state = new AppState(OfficeStore.load(file, box), () => HOSTED_PIN);
+      state.openInvite({ server: LOCAL, code: "abc", pin: HOSTED_PIN }, "PEM");
+      state.applyAuth({ session: "s1", userName: "ana" });
+      // A porta passou de 4600 para 4602 (um "Usar outra porta" que gravou a porta e falhou ao ligar, e depois um ligar que deu certo).
+      state.followHostedUrl("https://127.0.0.1:4602");
+      expect(state.list().map((office) => office.url)).toEqual(["https://127.0.0.1:4602"]);
+      // De novo, com o mesmo endereço: nada muda.
+      state.followHostedUrl("https://127.0.0.1:4602");
+      expect(OfficeStore.load(file, box).list().map((office) => office.url)).toEqual(["https://127.0.0.1:4602"]);
+    });
+
     it("openPending leva ao login, com a âncora no alvo; o login salva a entrada com o pino", () => {
       const state = new AppState(OfficeStore.load(file, box), () => HOSTED_PIN);
       expect(state.openPending(LOCAL, HOSTED_PIN, "PEM")).toEqual({ page: "login" });
