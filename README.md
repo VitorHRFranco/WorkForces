@@ -22,13 +22,13 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 
 1. Download `WorkForces-Setup-<version>.exe` from [Releases](../../releases) and run it. It installs per user, without asking for administrator rights, and the app updates itself.
 2. If Windows shows "Windows protected your PC" (the installer is not code-signed yet), click "More info" and "Run anyway".
-3. The app opens in your Windows language (English or Portuguese); switch it at the bottom of the start screen or in the Office menu.
+3. The app opens in your Windows language (English or Portuguese); switch it with "Language" on the start screen. On first launch, Windows asks to let the app through the Firewall: allow it, so others can join an office you host.
 4. To call agents, the computer needs Claude Code (the `claude` command) and Windows Terminal, which ships with Windows 11 (on Windows 10: `winget install Microsoft.WindowsTerminal`). Node.js comes with the app.
 
 ## Getting started
 
 - **Join an office:** whoever hosts it sends you an invite link `workforces://invite?…`. Click it (the app opens), or click "Join with invite" on the start screen and paste it, then create your account.
-- **Create your own:** on the start screen, "Create office". The app runs it on your computer and can open it to your local network or to the internet, explaining each option on screen. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, use "Generate invite" in the "Office" menu.
+- **Create your own:** on the start screen, "Create office". Give it a name and choose "Host LAN" (local networks) or "Host WAN" (internet); the app picks the port and runs the office on your computer. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, use "Generate invite" in the "Office" menu.
 
 ## In the office
 

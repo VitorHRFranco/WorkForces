@@ -94,7 +94,8 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
   const path = splitPath(process.env.PATH ?? "");
   expect(path.withNode).not.toHaveLength(0);
   const env = { PATH: path.rest.join(delimiter), WF_RUNTIME_DIR: runtimeDir, WF_NO_UPDATE: "1" };
-  const { app, page, dataDir } = await withEnv(env, () => launchApp(root, { executablePath: EXE! }));
+  const port = await freePort();
+  const { app, page, dataDir } = await withEnv(env, () => launchApp(root, { executablePath: EXE!, firstPort: port }));
   const log: string[] = [];
   app.on("console", (message) => {
     log.push(message.text());
@@ -106,12 +107,12 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
   const create = page.getByRole("button", { name: "Criar escritório" });
   await expect(create).toBeVisible();
 
-  // 2. Criar: Hospedar LAN, na porta sondada. O servidor sobe no node.exe que o app copiou para o WF_RUNTIME_DIR.
-  const port = await freePort();
+  // 2. Criar: com nome, Hospedar LAN. A porta é do app (a sondada, pelo WF_HOST_FIRST_PORT dado ao abrir). O servidor sobe no
+  // node.exe que o app copiou para o WF_RUNTIME_DIR.
   await create.click();
-  await expect(page.getByRole("heading", { name: "Escritório neste computador" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Criar escritório" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Nome do escritório" }).fill("Loja");
   await page.getByRole("radio", { name: /Hospedar LAN/ }).check();
-  await page.getByRole("spinbutton", { name: "Porta" }).fill(String(port));
   await page.getByRole("button", { name: "Criar e entrar" }).click();
   await expect(page.getByRole("heading", { name: `Criar sua conta em 127.0.0.1:${port}` })).toBeVisible({ timeout: START_MS });
 
@@ -193,7 +194,7 @@ test("o app instalado, com a atualização ligada, verifica os Releases e contin
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
   await expect(create).toBeVisible();
   await create.click();
-  await expect(page.getByRole("heading", { name: "Escritório neste computador" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Criar escritório" })).toBeVisible();
 
   // 4. E fecha sozinho, sem precisar ser morto.
   opened = undefined;
