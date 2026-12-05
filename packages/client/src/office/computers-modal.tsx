@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, errorText } from "../api";
 import { formatDate } from "../format";
 import { Modal } from "./modal";
+import { t } from "../i18n";
 
 export function ComputersModal({ onClose }: { onClose: () => void }) {
   const [tokens, setTokens] = useState<TokenInfo[]>([]);
@@ -15,7 +16,7 @@ export function ComputersModal({ onClose }: { onClose: () => void }) {
   }, []);
 
   const revoke = async (token: TokenInfo) => {
-    if (!confirm(`Revogar o acesso "${token.name}"? Os agentes desse computador saem do escritório.`)) return;
+    if (!confirm(t("computers.confirm", { name: token.name }))) return;
     setError(null);
     try {
       await api.revokeToken(token.id);
@@ -26,9 +27,9 @@ export function ComputersModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal title="Computadores" onClose={onClose}>
+    <Modal title={t("computers.title")} onClose={onClose}>
       <p class="muted">
-        Cada computador com o app recebe um acesso próprio. Revogue o de um computador perdido; o app cria outro quando você chamar um agente.
+        {t("computers.intro")}
       </p>
       {error && (
         <p class="error" role="alert">
@@ -40,10 +41,10 @@ export function ComputersModal({ onClose }: { onClose: () => void }) {
           <li key={token.id}>
             <span>{token.name}</span>
             <button type="button" onClick={() => revoke(token)}>
-              Revogar
+              {t("computers.revoke")}
             </button>
             <span class="muted">
-              criado em {formatDate(token.createdAt)} · {token.lastUsedAt ? `usado em ${formatDate(token.lastUsedAt)}` : "nunca usado"}
+              {t("computers.created", { date: formatDate(token.createdAt) })} · {token.lastUsedAt ? t("computers.used", { date: formatDate(token.lastUsedAt) }) : t("computers.neverUsed")}
             </span>
           </li>
         ))}

@@ -13,65 +13,21 @@ import {
   TOPS,
   CATALOG_VERSION,
   type Appearance,
+  CATALOGS,
+  type MessageKey,
 } from "@workforces/protocol";
 import type { Family } from "../game/compose";
+import { t } from "../i18n";
 
 type Body = Appearance["body"];
 
-export const BODY_LABELS: Record<Body, string> = { feminine: "Feminino", masculine: "Masculino" };
+export const bodyLabel = (body: Body): string => t(`cz.body.${body}`);
 
-/** O nome de cada peça na tela. */
-export const LABELS: Record<string, string> = {
-  "medium-01": "Pajem",
-  "medium-02": "Cacheado",
-  "medium-03": "Idol",
-  "medium-04": "Franja e coque",
-  "medium-05": "Tranças nagô",
-  "medium-06": "Dreadlocks",
-  "medium-07": "Chanel, risca de lado",
-  "medium-08": "Chanel com franja",
-  "medium-09": "Twists",
-  "medium-10": "Twists com degradê",
-  "short-01": "Raspado",
-  "short-02": "Repartido",
-  "short-03": "Cacheado curto",
-  "short-04": "Topete",
-  "short-05": "Natural",
-  "short-06": "Calvície",
-  "short-07": "Flat top",
-  "short-08": "Flat top com degradê",
-  "facial-01": "Bigode morsa",
-  "facial-02": "Bigode chevron",
-  "facial-03": "Bigode guidão",
-  "facial-04": "Bigode largo",
-  "facial-05": "Bigode ferradura",
-  "facial-06": "Barba aparada",
-  "facial-07": "Barba média",
-  "brows-01": "Finas",
-  "brows-02": "Grossas",
-  "shirt-01": "Manga longa",
-  "shirt-02": "Manga longa, gola V",
-  "shirt-03": "Manga longa, gola canoa",
-  "shirt-04": "Camiseta",
-  "shirt-05": "Camiseta, gola V",
-  "shirt-06": "Camiseta, gola canoa",
-  "shirt-07": "Camisa de manga longa",
-  "shirt-08": "Camisa de manga curta",
-  "shirt-09": "Polo",
-  "pants-01": "Meia-calça",
-  "pants-02": "Legging",
-  "pants-03": "Calça",
-  "pants-04": "Calça dobrada",
-  "pants-05": "Macacão",
-  "shorts-01": "Bermuda",
-  "shorts-02": "Short",
-  shoes: "Sapato",
-  boots: "Bota",
-  "socks-ankle": "Meia curta",
-  "socks-high": "Meia alta",
-  "glasses-01": "Óculos",
-  "glasses-02": "Meia-lua",
-};
+/** O nome de cada peça na tela, no idioma de agora (as chaves `piece.<id>` do catálogo). */
+export function pieceLabel(id: string): string {
+  const key = `piece.${id}` as MessageKey;
+  return key in CATALOGS.en ? t(key) : id;
+}
 
 /** Troca o corpo; no Feminino, a barba sai (barba e bigode só no Masculino). */
 export function withBody(appearance: Appearance, body: Body): Appearance {

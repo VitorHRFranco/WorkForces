@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { Appearance, BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGACY, LEGS, RAMPS, TOPS } from "@workforces/protocol";
-import { LABELS, randomAppearance, swatches, withBody, sortedSwatches } from "../src/customize/options";
+import { pieceLabel, randomAppearance, swatches, withBody, sortedSwatches } from "../src/customize/options";
+import { setLang } from "../src/i18n";
+
+// Os textos esperados aqui estão em português.
+setLang("pt-BR");
 
 /** Gerador com semente (LCG), para o sorteio ser repetível no teste. */
 function seeded(seed: number): () => number {
@@ -34,9 +38,9 @@ describe("withBody", () => {
   });
 });
 
-describe("LABELS e swatches", () => {
-  it("toda peça do catálogo tem nome em português", () => {
-    for (const id of [...HAIR_STYLES, ...BEARDS, ...BROWS, ...TOPS, ...LEGS, ...FEET, ...GLASSES]) expect(LABELS[id], id).toBeTruthy();
+describe("nomes das peças e swatches", () => {
+  it("toda peça do catálogo tem nome (e não cai no id cru)", () => {
+    for (const id of [...HAIR_STYLES, ...BEARDS, ...BROWS, ...TOPS, ...LEGS, ...FEET, ...GLASSES]) expect(pieceLabel(id), id).not.toBe(id);
   });
 
   it("as amostras são as cores prontas da família, com o tom do meio", () => {

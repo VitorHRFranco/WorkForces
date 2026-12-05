@@ -3,6 +3,7 @@ import { Icon } from "../theme/icon";
 import type { IconName } from "../theme/icons";
 import { PostIt } from "../theme/postit";
 import type { Paper } from "../theme/postit-class";
+import { t } from "../i18n";
 
 /**
  * Um botão da pilha do canto (spec 8): post-it grande (ou mini) com o símbolo, e o nome num balão ao passar o mouse ou focar.
@@ -81,11 +82,11 @@ export function CornerStack(props: {
   return (
     <div class="corner-stack" style={{ right: `${props.right}px` }}>
       <StackRow>
-        <StackButton paper="laranja" icon="terminal" label="Meus agentes" pressed={props.ownOpen} onClick={props.onToggleOwn} />
+        <StackButton paper="laranja" icon="terminal" label={t("office.myAgents")} pressed={props.ownOpen} onClick={props.onToggleOwn} />
       </StackRow>
       {props.agentMenu}
       <StackRow>
-        <StackButton paper="rosa" icon="camisa" label="Personalizar personagem" onClick={props.onCustomize} />
+        <StackButton paper="rosa" icon="camisa" label={t("office.customize")} onClick={props.onCustomize} />
       </StackRow>
       {props.officeMenu}
     </div>

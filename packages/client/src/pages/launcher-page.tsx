@@ -5,6 +5,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { takeFlash } from "../flash";
 import { navigate, routePath } from "../router";
 import { CreditsModal } from "../credits/credits-modal";
+import { chooseLanguage, lang, t } from "../i18n";
 import { Logo } from "../theme/logo";
 import { useHostStatus } from "./host-page";
 import { HomeMenu } from "./launcher/home-menu";
@@ -42,7 +43,7 @@ export function LauncherPage() {
     () => {},
     () => {
       setHostFailed(true);
-      setFlashText("não consegui ler o escritório deste computador");
+      setFlashText(t("launcher.err.host"));
     },
   );
 
@@ -61,7 +62,7 @@ export function LauncherPage() {
       },
       () => {
         setOffices([]);
-        setFlashText("não consegui ler os escritórios salvos");
+        setFlashText(t("common.officesUnreadable"));
       },
     );
 
@@ -88,7 +89,7 @@ export function LauncherPage() {
     try {
       follow(await action());
     } catch {
-      setFlashText("não consegui fazer isso. Tente de novo.");
+      setFlashText(t("launcher.err.generic"));
     } finally {
       setBusy(false);
     }
@@ -99,7 +100,7 @@ export function LauncherPage() {
     try {
       setHost(await bridge.host.stop());
     } catch {
-      setFlashText("não consegui desligar o escritório. Tente de novo.");
+      setFlashText(t("launcher.err.stop"));
     }
   };
 
@@ -108,7 +109,7 @@ export function LauncherPage() {
     try {
       await bridge.offices.forget(office.id);
     } catch {
-      setFlashText("não consegui esquecer este escritório. Tente de novo.");
+      setFlashText(t("launcher.err.forget"));
     }
     await load();
   };
@@ -123,7 +124,7 @@ export function LauncherPage() {
         await load();
       } else setFlashText(result.error);
     } catch {
-      setFlashText("não consegui trocar o endereço. Tente de novo.");
+      setFlashText(t("launcher.err.change"));
     }
   };
 
@@ -151,23 +152,23 @@ export function LauncherPage() {
   const inviteForm = (
     <form class="launcher-form" onSubmit={submitInvite}>
       <label>
-        Link do convite
+        {t("launcher.inviteLink")}
         <input value={invite} onInput={(e) => setInvite(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
       </label>
       {/* "Entrar com o convite" como nome: na tela Escritórios há também os "Entrar em <endereço>". */}
-      <button type="submit" class="wf-primary" aria-label="Entrar com o convite" disabled={busy}>
-        Entrar
+      <button type="submit" class="wf-primary" aria-label={t("launcher.enterWithInvite")} disabled={busy}>
+        {t("launcher.enter")}
       </button>
     </form>
   );
   const addressForm = (
     <form class="launcher-form" onSubmit={submitAddress}>
       <label>
-        Endereço do escritório
+        {t("launcher.address")}
         <input value={address} onInput={(e) => setAddress(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
       </label>
       <button type="submit" class="wf-primary" disabled={busy}>
-        Continuar
+        {t("launcher.continue")}
       </button>
     </form>
   );
@@ -241,11 +242,21 @@ export function LauncherPage() {
       </div>
       <footer class="launcher-rodape">
         <button type="button" class="launcher-link" onClick={() => void bridge.diagnostic.export()}>
-          Exportar diagnóstico
+          {t("launcher.export")}
         </button>
         <button type="button" class="launcher-link" onClick={() => setCredits(true)}>
-          Créditos
+          {t("launcher.credits")}
         </button>
+        {/* A troca de idioma (#39): vale para o app inteiro e fica salva. */}
+        <span class="launcher-idiomas" role="group" aria-label={t("launcher.language")}>
+          <button type="button" class="launcher-link" aria-pressed={lang() === "en"} onClick={() => chooseLanguage("en")}>
+            English
+          </button>
+          <span aria-hidden="true">|</span>
+          <button type="button" class="launcher-link" aria-pressed={lang() === "pt-BR"} onClick={() => chooseLanguage("pt-BR")}>
+            Português
+          </button>
+        </span>
         <span class="launcher-versao">v{__APP_VERSION__}</span>
       </footer>
       {credits && <CreditsModal onClose={() => setCredits(false)} />}

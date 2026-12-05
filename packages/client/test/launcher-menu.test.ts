@@ -2,6 +2,10 @@ import type { OfficeSummary } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import type { HostStatus } from "@workforces/protocol";
 import { launcherMenu, mineNote, stageName } from "../src/pages/launcher/launcher-menu";
+import { setLang } from "../src/i18n";
+
+// Os textos esperados aqui estão em português.
+setLang("pt-BR");
 
 const office = (id: string, extra: Partial<OfficeSummary> = {}): OfficeSummary => ({
   id,

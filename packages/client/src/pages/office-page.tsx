@@ -28,6 +28,7 @@ import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
 import { navigate } from "../router";
 import { UpdateNotice } from "./update-notice";
+import { t } from "../i18n";
 
 interface LoadedMap {
   map: OfficeMap;
@@ -104,13 +105,13 @@ export function OfficePage() {
       },
       onStatus: (status) => {
         if (endedRef.current) return;
-        setNotice(status === "reconnecting" ? "Reconectando ao escritório…" : null);
+        setNotice(status === "reconnecting" ? t("office.reconnecting") : null);
       },
       onEnd: (reason) => {
         if (reason === "unauthorized") navigate("/login", { replace: true });
-        else if (reason === "outdated") end("Este app e o escritório estão em versões diferentes. Atualize o WorkForces ou peça para atualizarem o servidor.");
-        else if (reason === "origin") end("O escritório recusou a conexão deste app. Volte aos escritórios e entre de novo.");
-        else end("Você abriu este escritório em outro lugar. Volte aos escritórios para entrar de novo aqui.");
+        else if (reason === "outdated") end(t("office.end.outdated"));
+        else if (reason === "origin") end(t("office.end.origin"));
+        else end(t("office.end.elsewhere"));
       },
     }, () => new IpcSocket(bridge.socket));
     connection.current = conn;
@@ -226,7 +227,7 @@ export function OfficePage() {
     setModal(null);
     if (returnToOffice.current) {
       returnToOffice.current = false;
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('.corner-stack [aria-label="Escritório"]')?.focus());
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.corner-stack [aria-label="${t("office.menu")}"]`)?.focus());
     }
   };
 
@@ -237,10 +238,10 @@ export function OfficePage() {
           {loadError}
         </p>
         <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Tentar de novo
+          {t("common.tryAgain")}
         </button>
         <button type="button" onClick={() => navigate("/")}>
-          Voltar aos escritórios
+          {t("common.backToOffices")}
         </button>
       </div>
     );
@@ -248,7 +249,7 @@ export function OfficePage() {
   if (!me || !sceneDeps || !state.me) {
     return (
       <p class={notice ? "notice" : "loading"} role="status">
-        {notice ?? "Carregando…"}
+        {notice ?? t("common.loading")}
       </p>
     );
   }
@@ -270,7 +271,7 @@ export function OfficePage() {
           )}
           {state.me.deskId === null && (
             <p class="notice" role="status">
-              Não há mesa livre para você: peça a quem administra o escritório para ampliar o mapa. Seus agentes não aparecem no mapa.
+              {t("office.noDesk")}
             </p>
           )}
         </div>

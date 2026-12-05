@@ -10,6 +10,7 @@ import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
 import { Track } from "./track";
+import { lang, t } from "../i18n";
 
 const TILES_KEY = "tiles";
 /** As peças do personagem são carregadas como "part:<arquivo>" (sprites/parts/<arquivo>). */
@@ -462,14 +463,15 @@ export class OfficeScene extends Phaser.Scene {
   private syncDesks(): void {
     const { state, map } = this.deps;
     // Só redesenha quando agentes ou mesas mudam (o estado também muda a cada passo dos outros jogadores).
-    const signature = JSON.stringify([[...state.desks.values()], [...state.agents.values()]]);
+    // O idioma entra na assinatura: trocar de idioma redesenha "livre" e "fechada".
+    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()]]);
     if (signature === this.deskSignature) return;
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
     this.deskObjects = [];
 
     for (const view of layoutDesks(map, state.desks, state.agents.values())) {
-      this.deskObjects.push(this.smallText(view.plate.x, view.plate.y, view.ownerName ?? "livre", view.ownerName ? "#e6e8ec" : "#9aa3b2"));
+      this.deskObjects.push(this.smallText(view.plate.x, view.plate.y, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2"));
       if (view.closed) this.deskObjects.push(...this.closedSign(view.plate.x, view.plate.y + CLOSED_SIGN_BELOW));
       for (const { agent, at } of view.robots) {
         const look = robotLook(agent);
@@ -536,7 +538,7 @@ export class OfficeScene extends Phaser.Scene {
   /** Placa de mesa fechada (spec 8): "fechada" num retângulo vermelho, logo abaixo do nome do dono. */
   private closedSign(x: number, y: number): Phaser.GameObjects.GameObject[] {
     const text = this.add
-      .text(x, y, "fechada", { fontFamily: "monospace", fontSize: "7px", color: "#ffffff", resolution: 4 })
+      .text(x, y, t("map.closed"), { fontFamily: "monospace", fontSize: "7px", color: "#ffffff", resolution: 4 })
       .setOrigin(0.5, 1)
       .setDepth(SMALL_TEXT_DEPTH + 1);
     const width = Math.ceil(text.width) + 6;

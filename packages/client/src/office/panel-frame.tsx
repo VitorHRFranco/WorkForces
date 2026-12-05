@@ -4,6 +4,7 @@ import type { IconName } from "../theme/icons";
 import { PostIt } from "../theme/postit";
 import { AiIcon, type AiId } from "./ai-icons";
 import { stateText, tabLabel, type DotState } from "./panel-state";
+import { t } from "../i18n";
 
 /**
  * A moldura dos dois painéis do terminal (spec 11): título em Fredoka, a etiqueta ("só olhando" ou "você digita aqui") e o fechar
@@ -28,9 +29,9 @@ export function PanelFrame({
         <h2 class="wf-titulo">{title}</h2>
         <span class="panel-chip">
           <Icon name={mode === "olhando" ? "olho" : "teclado"} size={16} />
-          {mode === "olhando" ? "só olhando" : "você digita aqui"}
+          {mode === "olhando" ? t("panel.watching") : t("panel.typing")}
         </span>
-        <PostIt paper="escuro-2" size="pequeno" class="panel-close" label="Fechar" onClick={onClose}>
+        <PostIt paper="escuro-2" size="pequeno" class="panel-close" label={t("modal.close")} onClick={onClose}>
           <Icon name="fechar" size={18} />
         </PostIt>
       </header>
@@ -54,7 +55,7 @@ export function AgentTabs({
   onSelect: (id: string) => void;
 }) {
   return (
-    <nav class="wf-tabs" aria-label="Agentes">
+    <nav class="wf-tabs" aria-label={t("panel.agents")}>
       {tabs.map((tab) => (
         <PostIt
           key={tab.id}
@@ -81,8 +82,8 @@ export function PanelStatus({ dot, owner, away = false }: { dot: DotState; owner
     <p class="panel-status">
       <Dot state={dot} />
       <span>{stateText(dot)}</span>
-      {owner !== undefined && <span class="panel-owner">· de {owner}</span>}
-      {away && <span class="panel-chip">dono fora</span>}
+      {owner !== undefined && <span class="panel-owner">{t("panel.of", { owner })}</span>}
+      {away && <span class="panel-chip">{t("panel.ownerAway")}</span>}
     </p>
   );
 }

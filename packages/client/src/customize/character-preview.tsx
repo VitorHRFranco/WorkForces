@@ -3,6 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { composeSheet, layersOf, type Rgba } from "../game/compose";
 import { partLoader as loader } from "../game/part-loader";
 import { PERSON_FRAME } from "../game/people";
+import { t } from "../i18n";
 
 const SCALE = 2;
 const DIRECTIONS = 4;
@@ -84,8 +85,8 @@ export function CharacterPreview({ appearance, pose = "quatro" }: { appearance: 
   }, [stage]);
 
   return stage ? (
-    <canvas ref={canvasRef} class="character-preview palco" width={PERSON_FRAME * STAGE_SCALE} height={PERSON_FRAME * STAGE_SCALE} aria-label="Prévia do personagem" />
+    <canvas ref={canvasRef} class="character-preview palco" width={PERSON_FRAME * STAGE_SCALE} height={PERSON_FRAME * STAGE_SCALE} aria-label={t("cz.preview")} />
   ) : (
-    <canvas ref={canvasRef} class="character-preview" width={PERSON_FRAME * SCALE * DIRECTIONS} height={PERSON_FRAME * SCALE} aria-label="Prévia do personagem" />
+    <canvas ref={canvasRef} class="character-preview" width={PERSON_FRAME * SCALE * DIRECTIONS} height={PERSON_FRAME * SCALE} aria-label={t("cz.preview")} />
   );
 }

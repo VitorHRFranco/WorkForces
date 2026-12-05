@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { chatDraft, countUnread, formatChatTime, unreadLabel } from "../src/office/chat-format";
+import { setLang } from "../src/i18n";
+
+// Os textos esperados aqui estão em português.
+setLang("pt-BR");
 
 describe("chatDraft", () => {
   it("manda o texto limpo, que o servidor aceita", () => {

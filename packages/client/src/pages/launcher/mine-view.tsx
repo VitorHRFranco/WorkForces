@@ -2,6 +2,7 @@ import type { HostStatus } from "@workforces/protocol";
 import { Icon } from "../../theme/icon";
 import { PostIt } from "../../theme/postit";
 import { AddressChangedNotice, hostStateText } from "../host-page";
+import { t } from "../../i18n";
 
 /** A tela "Meu escritório" (spec 9): o escritório hospedado neste computador, com os mesmos comandos de antes. */
 export function MineView(props: {
@@ -17,12 +18,12 @@ export function MineView(props: {
   const { host } = props;
   const changing = host?.state === "starting" || host?.state === "stopping";
   return (
-    <section class="launcher-vista" aria-label="Meu escritório">
+    <section class="launcher-vista" aria-label={t("launcher.mine")}>
       <header class="vista-head">
-        <PostIt paper="escuro-2" size="pequeno" class="vista-voltar" label="Voltar" hint={null} onClick={props.onBack}>
-          <span aria-hidden="true">‹ Voltar</span>
+        <PostIt paper="escuro-2" size="pequeno" class="vista-voltar" label={t("common.back")} hint={null} onClick={props.onBack}>
+          <span aria-hidden="true">{t("launcher.backVisible")}</span>
         </PostIt>
-        <h2 class="wf-titulo">Meu escritório</h2>
+        <h2 class="wf-titulo">{t("launcher.mine")}</h2>
       </header>
       {host?.created && (
         <div class="mine-card">
@@ -31,7 +32,7 @@ export function MineView(props: {
               <Icon name="computadores" size={26} />
             </span>
             <div class="office-info">
-              <strong>Hospedado neste computador</strong>
+              <strong>{t("launcher.hosted")}</strong>
               <span>
                 <span class={`office-reach ${host.state === "on" ? "up" : "checking"}`} aria-hidden="true" />
                 {hostStateText(host)}
@@ -40,25 +41,23 @@ export function MineView(props: {
             </div>
           </div>
           <div class="mine-acoes">
-            <PostIt paper="amarelo" size="pequeno" class="vista-acao" label={host.state === "on" ? "Entrar" : "Ligar e entrar"} hint={null} disabled={props.busy || changing} onClick={props.onEnter}>
-              {host.state === "on" ? "Entrar" : "Ligar e entrar"}
+            <PostIt paper="amarelo" size="pequeno" class="vista-acao" label={host.state === "on" ? t("launcher.enter") : t("launcher.turnOnAndEnter")} hint={null} disabled={props.busy || changing} onClick={props.onEnter}>
+              {host.state === "on" ? t("launcher.enter") : t("launcher.turnOnAndEnter")}
             </PostIt>
             {host.state === "on" && (
-              <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label="Desligar" hint={null} onClick={props.onStop}>
-                Desligar
+              <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label={t("launcher.turnOff")} hint={null} onClick={props.onStop}>
+                {t("launcher.turnOff")}
               </PostIt>
             )}
-            <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label="Configurar" hint={null} onClick={props.onConfigure}>
-              Configurar
+            <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label={t("launcher.configure")} hint={null} onClick={props.onConfigure}>
+              {t("launcher.configure")}
             </PostIt>
           </div>
         </div>
       )}
       {host && <AddressChangedNotice status={host} />}
       <p class="vista-nota">
-        {host?.state === "on"
-          ? 'Quem tiver o convite entra pelo endereço acima. Para chamar mais gente, use "Gerar convite" no menu Escritório.'
-          : "Ligue o escritório para ver o endereço dos convites."}
+        {host?.state === "on" ? t("launcher.noteOn") : t("launcher.noteOff")}
       </p>
     </section>
   );

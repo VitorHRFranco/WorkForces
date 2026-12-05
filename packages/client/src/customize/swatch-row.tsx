@@ -1,6 +1,7 @@
 import { RAMPS } from "@workforces/protocol";
 import type { Family } from "../game/compose";
 import { sortedSwatches } from "./options";
+import { t } from "../i18n";
 
 /** O valor que o `<input type="color">` mostra: a cor livre, ou o tom do meio da cor pronta. */
 export function hexOf(family: Family, color: string): string {
@@ -44,8 +45,8 @@ export function SwatchRow({
         />
       ))}
       {free && (
-        <label class={isFree ? "cz-outra is-chosen" : "cz-outra"} title="Outra cor">
-          <input type="color" aria-label={`Outra cor: ${label}`} value={hexOf(family, value)} onInput={(event) => onChange((event.target as HTMLInputElement).value.toLowerCase())} />
+        <label class={isFree ? "cz-outra is-chosen" : "cz-outra"} title={t("cz.otherColor")}>
+          <input type="color" aria-label={t("cz.otherColorOf", { label })} value={hexOf(family, value)} onInput={(event) => onChange((event.target as HTMLInputElement).value.toLowerCase())} />
         </label>
       )}
     </div>

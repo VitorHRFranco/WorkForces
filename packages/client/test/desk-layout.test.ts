@@ -1,6 +1,10 @@
 import type { AgentInfo, DeskInfo, OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { layoutDesks, robotLook } from "../src/game/desk-layout";
+import { setLang } from "../src/i18n";
+
+// Os textos esperados aqui estão em português.
+setLang("pt-BR");
 
 const map: OfficeMap = {
   tileSize: 16,

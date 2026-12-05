@@ -1,4 +1,5 @@
 import type { ApiErrorBody, Appearance, InviteCreated, InviteStatus, Me, TokenCreated, TokenInfo } from "@workforces/protocol";
+import { t } from "./i18n";
 
 export class ApiError extends Error {
   constructor(
@@ -10,7 +11,7 @@ export class ApiError extends Error {
 }
 
 export function errorText(error: unknown): string {
-  return error instanceof ApiError ? error.message : "não consegui falar com o escritório";
+  return error instanceof ApiError ? error.message : t("common.unreachable");
 }
 
 /** Fora de GET, sempre JSON com corpo: o servidor exige application/json (proteção contra CSRF). O processo principal repassa sem Origin nem cookie, com a sessão como Bearer. */

@@ -1,5 +1,6 @@
 import type { Appearance } from "@workforces/protocol";
 import { ApiError } from "../api";
+import { t } from "../i18n";
 
 /** Quanto o salvar espera o escritório antes de dizer que não conseguiu avisar. */
 export const OFFICE_TIMEOUT_MS = 10_000;
@@ -13,11 +14,7 @@ export interface SaveDeps {
 }
 
 /** O que a tela mostra quando não deu tudo certo. */
-export const SAVE_MESSAGES: Record<Exclude<SaveResult, "saved">, string> = {
-  "office-refused": "Seu personagem foi salvo, mas este escritório não aceitou: ele está numa versão mais antiga do WorkForces. Os outros continuam vendo você como antes.",
-  "office-unreachable": "Seu personagem foi salvo neste computador, mas não consegui avisar o escritório agora. Ele chega na próxima vez que você entrar.",
-  invalid: "Não consegui salvar o personagem.",
-};
+export const saveMessage = (result: Exclude<SaveResult, "saved">): string => t(`cz.save.${result}`);
 
 /** Grava no perfil local e, dentro de um escritório, manda a ele. Nunca lança. */
 export async function saveAppearance(appearance: Appearance, deps: SaveDeps): Promise<SaveResult> {

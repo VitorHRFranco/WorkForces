@@ -1,12 +1,13 @@
-import { BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, TOPS, type Appearance } from "@workforces/protocol";
+import { type MessageKey, BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, TOPS, type Appearance } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { CharacterPreview } from "./character-preview";
-import { BODY_LABELS, LABELS, randomAppearance, withBody } from "./options";
+import { t } from "../i18n";
+import { bodyLabel, pieceLabel, randomAppearance, withBody } from "./options";
 import { PieceGrid } from "./piece-grid";
-import { SAVE_MESSAGES, saveAppearance, type SaveResult } from "./save";
+import { saveAppearance, saveMessage, type SaveResult } from "./save";
 import { SwatchRow } from "./swatch-row";
 import { Tabs } from "./tabs";
 
@@ -24,30 +25,33 @@ type Aba = "corpo" | "cabelo" | "rosto" | "roupa" | "extras";
 type Roupa = "cima" | "baixo" | "pes";
 type Extra = "oculos" | "cardiga" | "suspensorio" | "gravata";
 
-const ABAS: { id: Aba; label: string; paper: "amarelo" | "rosa" | "azul" | "verde" | "laranja" }[] = [
-  { id: "corpo", label: "Corpo", paper: "amarelo" },
-  { id: "cabelo", label: "Cabelo", paper: "rosa" },
-  { id: "rosto", label: "Rosto", paper: "azul" },
-  { id: "roupa", label: "Roupa", paper: "verde" },
-  { id: "extras", label: "Extras", paper: "laranja" },
+const ABAS: { id: Aba; label: MessageKey; paper: "amarelo" | "rosa" | "azul" | "verde" | "laranja" }[] = [
+  { id: "corpo", label: "cz.tab.corpo", paper: "amarelo" },
+  { id: "cabelo", label: "cz.tab.cabelo", paper: "rosa" },
+  { id: "rosto", label: "cz.tab.rosto", paper: "azul" },
+  { id: "roupa", label: "cz.tab.roupa", paper: "verde" },
+  { id: "extras", label: "cz.tab.extras", paper: "laranja" },
 ];
-const ROUPAS: { id: Roupa; label: string; paper: "verde" }[] = [
-  { id: "cima", label: "Em cima", paper: "verde" },
-  { id: "baixo", label: "Embaixo", paper: "verde" },
-  { id: "pes", label: "Pés", paper: "verde" },
+const ROUPAS: { id: Roupa; label: MessageKey; paper: "verde" }[] = [
+  { id: "cima", label: "cz.outfit.cima", paper: "verde" },
+  { id: "baixo", label: "cz.outfit.baixo", paper: "verde" },
+  { id: "pes", label: "cz.outfit.pes", paper: "verde" },
 ];
-const EXTRAS: { id: Extra; label: string; paper: "laranja" }[] = [
-  { id: "oculos", label: "Óculos", paper: "laranja" },
-  { id: "cardiga", label: "Cardigã", paper: "laranja" },
-  { id: "suspensorio", label: "Suspensório", paper: "laranja" },
-  { id: "gravata", label: "Gravata", paper: "laranja" },
+const EXTRAS: { id: Extra; label: MessageKey; paper: "laranja" }[] = [
+  { id: "oculos", label: "cz.extra.oculos", paper: "laranja" },
+  { id: "cardiga", label: "cz.extra.cardiga", paper: "laranja" },
+  { id: "suspensorio", label: "cz.extra.suspensorio", paper: "laranja" },
+  { id: "gravata", label: "cz.extra.gravata", paper: "laranja" },
 ];
-const OPTIONAL = { cardiga: ["cardigan", "Cardigã"], suspensorio: ["suspenders", "Suspensório"], gravata: ["bowtie", "Gravata"] } as const;
+const OPTIONAL = { cardiga: ["cardigan", "cz.extra.cardiga"], suspensorio: ["suspenders", "cz.extra.suspensorio"], gravata: ["bowtie", "cz.extra.gravata"] } as const;
+
+/** Os itens das abas com o nome no idioma de agora. */
+const translated = <T extends { label: MessageKey }>(items: T[]): (Omit<T, "label"> & { label: string })[] => items.map((item) => ({ ...item, label: t(item.label) }));
 
 const nameOf =
   (none: string) =>
   (value: string | null): string =>
-    value === null ? none : (LABELS[value] ?? value);
+    value === null ? none : pieceLabel(value);
 
 /**
  * A tela "Personalizar": prévia andando, as escolhas de cada parte, "Aleatório", "Pronto" e (fora da primeira vez) "Cancelar".
@@ -91,7 +95,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
       case "corpo":
         return (
           <>
-            <h3 class="cz-titulo">Corpo</h3>
+            <h3 class="cz-titulo">{t("cz.h.body")}</h3>
             <div class="cz-pecas">
               {(["feminine", "masculine"] as const).map((body) => (
                 <PostIt
@@ -99,49 +103,49 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
                   paper={look.body === body ? paper : "neutro"}
                   size="pequeno"
                   class="cz-opcao"
-                  label={BODY_LABELS[body]}
+                  label={bodyLabel(body)}
                   hint={null}
                   chosen={look.body === body}
                   onClick={() => setLook((current) => withBody(current, body))}
                 >
-                  {BODY_LABELS[body]}
+                  {bodyLabel(body)}
                 </PostIt>
               ))}
             </div>
-            <h3 class="cz-titulo">Tom de pele</h3>
-            <SwatchRow label="Pele" family="skin" value={look.skin} free={false} nameOf={(_name, index) => `Tom de pele ${index + 1}`} onChange={(skin) => set({ skin: skin as Appearance["skin"] })} />
+            <h3 class="cz-titulo">{t("cz.h.skinTone")}</h3>
+            <SwatchRow label={t("cz.skin")} family="skin" value={look.skin} free={false} nameOf={(_name, index) => t("cz.skinTone", { n: index + 1 })} onChange={(skin) => set({ skin: skin as Appearance["skin"] })} />
           </>
         );
       case "cabelo":
         return (
           <>
-            <h3 class="cz-titulo">Penteado</h3>
+            <h3 class="cz-titulo">{t("cz.h.hairstyle")}</h3>
             <PieceGrid look={look} kind="hair" options={HAIR_STYLES} value={look.hair.style} paper={paper} labelOf={nameOf("")} onChange={(style) => style && set({ hair: { ...look.hair, style: style as Appearance["hair"]["style"] } })} />
-            <h3 class="cz-titulo">Cor</h3>
-            <SwatchRow label="Cabelo" family="hair" value={look.hair.color} onChange={(color) => set({ hair: { ...look.hair, color } })} />
+            <h3 class="cz-titulo">{t("cz.h.color")}</h3>
+            <SwatchRow label={t("cz.hairColor")} family="hair" value={look.hair.color} onChange={(color) => set({ hair: { ...look.hair, color } })} />
           </>
         );
       case "rosto":
         return (
           <>
-            <h3 class="cz-titulo">Sobrancelha</h3>
-            <PieceGrid look={look} kind="brows" options={[null, ...BROWS]} value={look.brows} paper={paper} labelOf={nameOf("Nenhuma")} onChange={(brows) => set({ brows: brows as Appearance["brows"] })} />
-            <h3 class="cz-titulo">Barba e bigode</h3>
+            <h3 class="cz-titulo">{t("cz.h.brows")}</h3>
+            <PieceGrid look={look} kind="brows" options={[null, ...BROWS]} value={look.brows} paper={paper} labelOf={nameOf(t("cz.noneF"))} onChange={(brows) => set({ brows: brows as Appearance["brows"] })} />
+            <h3 class="cz-titulo">{t("cz.h.beard")}</h3>
             {look.body === "masculine" ? (
-              <PieceGrid look={look} kind="beard" options={[null, ...BEARDS]} value={look.beard} paper={paper} labelOf={nameOf("Nenhum")} onChange={(beard) => set({ beard: beard as Appearance["beard"] })} />
+              <PieceGrid look={look} kind="beard" options={[null, ...BEARDS]} value={look.beard} paper={paper} labelOf={nameOf(t("cz.noneM"))} onChange={(beard) => set({ beard: beard as Appearance["beard"] })} />
             ) : (
-              <p class="cz-nota">Só no corpo Masculino.</p>
+              <p class="cz-nota">{t("cz.onlyMasculine")}</p>
             )}
           </>
         );
       case "roupa": {
         const slot = roupa === "cima" ? "top" : roupa === "baixo" ? "legs" : "feet";
         const options = roupa === "cima" ? TOPS : roupa === "baixo" ? LEGS : FEET;
-        const colorLabel = roupa === "cima" ? "Camisa" : roupa === "baixo" ? "Peça de baixo" : "Pés";
+        const colorLabel = roupa === "cima" ? t("cz.color.top") : roupa === "baixo" ? t("cz.color.bottom") : t("cz.color.feet");
         return (
           <>
-            <Tabs label="Parte da roupa" items={ROUPAS} active={roupa} onChange={setRoupa} size="sub" />
-            <h3 class="cz-titulo">Modelo</h3>
+            <Tabs label={t("cz.outfitPart")} items={translated(ROUPAS)} active={roupa} onChange={setRoupa} size="sub" />
+            <h3 class="cz-titulo">{t("cz.h.model")}</h3>
             <PieceGrid
               look={look}
               kind={slot}
@@ -151,7 +155,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
               labelOf={nameOf("")}
               onChange={(style) => style && set({ [slot]: { ...look[slot], style } } as Partial<Appearance>)}
             />
-            <h3 class="cz-titulo">Cor</h3>
+            <h3 class="cz-titulo">{t("cz.h.color")}</h3>
             <SwatchRow label={colorLabel} family="clothing" value={look[slot].color} onChange={(color) => set({ [slot]: { ...look[slot], color } } as Partial<Appearance>)} />
           </>
         );
@@ -160,21 +164,21 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
         if (extra === "oculos") {
           return (
             <>
-              <Tabs label="Peça extra" items={EXTRAS} active={extra} onChange={setExtra} size="sub" />
-              <h3 class="cz-titulo">Modelo</h3>
+              <Tabs label={t("cz.extraPiece")} items={translated(EXTRAS)} active={extra} onChange={setExtra} size="sub" />
+              <h3 class="cz-titulo">{t("cz.h.model")}</h3>
               <PieceGrid
                 look={look}
                 kind="glasses"
                 options={[null, ...GLASSES]}
                 value={look.glasses?.style ?? null}
                 paper={paper}
-                labelOf={nameOf("Nenhum")}
+                labelOf={nameOf(t("cz.noneM"))}
                 onChange={(style) => set({ glasses: style ? { style: style as NonNullable<Appearance["glasses"]>["style"], color: look.glasses?.color ?? "Steel" } : null })}
               />
               {look.glasses && (
                 <>
-                  <h3 class="cz-titulo">Cor da armação</h3>
-                  <SwatchRow label="Óculos" family="metal" value={look.glasses.color} onChange={(color) => set({ glasses: { ...look.glasses!, color } })} />
+                  <h3 class="cz-titulo">{t("cz.h.frameColor")}</h3>
+                  <SwatchRow label={t("cz.glassesColor")} family="metal" value={look.glasses.color} onChange={(color) => set({ glasses: { ...look.glasses!, color } })} />
                 </>
               )}
             </>
@@ -184,21 +188,21 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
         const color = look[slot];
         return (
           <>
-            <Tabs label="Peça extra" items={EXTRAS} active={extra} onChange={setExtra} size="sub" />
-            <h3 class="cz-titulo">Modelo</h3>
+            <Tabs label={t("cz.extraPiece")} items={translated(EXTRAS)} active={extra} onChange={setExtra} size="sub" />
+            <h3 class="cz-titulo">{t("cz.h.model")}</h3>
             <PieceGrid
               look={look}
               kind={slot}
               options={[null, "com"]}
               value={color === null ? null : "com"}
               paper={paper}
-              labelOf={(value) => (value === null ? "Sem" : "Com")}
+              labelOf={(value) => (value === null ? t("cz.without") : t("cz.with"))}
               onChange={(value) => set({ [slot]: value === null ? null : (color ?? "Charcoal") } as Partial<Appearance>)}
             />
             {color !== null && (
               <>
-                <h3 class="cz-titulo">Cor</h3>
-                <SwatchRow label={label} family="clothing" value={color} onChange={(next) => set({ [slot]: next } as Partial<Appearance>)} />
+                <h3 class="cz-titulo">{t("cz.h.color")}</h3>
+                <SwatchRow label={t(label)} family="clothing" value={color} onChange={(next) => set({ [slot]: next } as Partial<Appearance>)} />
               </>
             )}
           </>
@@ -212,47 +216,47 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
       <div class="cz-esquerda">
         {mode === "first" ? (
           <>
-            <h1 class="wf-titulo">Seu personagem</h1>
-            <p class="cz-frase">Escolha como você aparece nos escritórios. Dá para mudar depois em Personalizar.</p>
+            <h1 class="wf-titulo">{t("cz.firstTitle")}</h1>
+            <p class="cz-frase">{t("cz.firstLine")}</p>
           </>
         ) : (
-          <p class="cz-frase">É assim que os colegas veem você no escritório.</p>
+          <p class="cz-frase">{t("cz.editLine")}</p>
         )}
         <div class="cz-palco">
           <CharacterPreview appearance={look} pose="palco" />
         </div>
-        <PostIt paper="roxo" size="grande" class="cz-aleatorio" label="Aleatório" hint={null} disabled={busy || settled} onClick={() => setLook(randomAppearance())}>
+        <PostIt paper="roxo" size="grande" class="cz-aleatorio" label={t("cz.random")} hint={null} disabled={busy || settled} onClick={() => setLook(randomAppearance())}>
           <Icon name="dado" size={24} />
-          Aleatório
+          {t("cz.random")}
         </PostIt>
       </div>
       <div class="cz-direita">
-        <Tabs label="Partes do personagem" items={ABAS} active={aba} onChange={setAba} />
+        <Tabs label={t("cz.parts")} items={translated(ABAS)} active={aba} onChange={setAba} />
         {/* Um <fieldset> desabilitado desabilita tudo o que está dentro: trava enquanto salva (o que vai ao perfil é o que está na tela) e depois do aviso do escritório. */}
         <fieldset class="cz-painel" disabled={settled || busy}>
           {conteudo()}
         </fieldset>
         {result && (
           <p class="customize-status" role="status">
-            {SAVE_MESSAGES[result]}
-            {mode === "first" && result === "invalid" && " Você pode tentar de novo ou continuar; o WorkForces pergunta de novo na próxima vez que abrir."}
+            {saveMessage(result)}
+            {mode === "first" && result === "invalid" && t("cz.firstInvalid")}
           </p>
         )}
         {!settled && (
           <div class="customize-actions">
             {mode === "edit" && (
-              <PostIt paper="escuro-2" size="grande" class="cz-acao" label="Cancelar" hint={null} disabled={busy} onClick={onDone}>
-                Cancelar
+              <PostIt paper="escuro-2" size="grande" class="cz-acao" label={t("common.cancel")} hint={null} disabled={busy} onClick={onDone}>
+                {t("common.cancel")}
               </PostIt>
             )}
             {mode === "first" && result === "invalid" && (
-              <PostIt paper="escuro-2" size="grande" class="cz-acao" label="Continuar assim mesmo" hint={null} disabled={busy} onClick={onDone}>
-                Continuar assim mesmo
+              <PostIt paper="escuro-2" size="grande" class="cz-acao" label={t("cz.continueAnyway")} hint={null} disabled={busy} onClick={onDone}>
+                {t("cz.continueAnyway")}
               </PostIt>
             )}
-            <PostIt paper="amarelo" size="grande" class="cz-acao" label="Pronto" hint={null} disabled={busy} onClick={() => void save()}>
+            <PostIt paper="amarelo" size="grande" class="cz-acao" label={t("cz.done")} hint={null} disabled={busy} onClick={() => void save()}>
               <Icon name="check" size={22} />
-              Pronto
+              {t("cz.done")}
             </PostIt>
           </div>
         )}

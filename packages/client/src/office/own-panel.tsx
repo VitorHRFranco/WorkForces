@@ -5,6 +5,7 @@ import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
 import { chunkInput } from "./chunk-input";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
+import { t } from "../i18n";
 
 /** Espera curta para juntar vários `changed` seguidos num só pedido de tela. */
 const REWATCH_MS = 300;
@@ -68,7 +69,7 @@ export function OwnPanel({ onClose, onFocusChange }: { onClose: () => void; onFo
   useEffect(() => () => onFocusChange(false), []);
 
   return (
-    <PanelFrame label="Meus agentes" title="Meus agentes" mode="digitando" onClose={onClose}>
+    <PanelFrame label={t("office.myAgents")} title={t("office.myAgents")} mode="digitando" onClose={onClose}>
       {agents !== null && agents.length > 0 && (
         <AgentTabs
           tabs={agents.map((candidate) => ({ id: candidate.agentId, label: candidate.label, dot: dotState(candidate), ai: aiOf(candidate) }))}
@@ -90,7 +91,7 @@ export function OwnPanel({ onClose, onFocusChange }: { onClose: () => void; onFo
           onFocusChange={onFocusChange}
         />
       ) : (
-        agents !== null && <PanelNotice text="Nenhum agente aberto." />
+        agents !== null && <PanelNotice text={t("panel.noAgents")} />
       )}
     </PanelFrame>
   );

@@ -4,6 +4,7 @@ import { bridge } from "../bridge";
 import { Modal } from "../office/modal";
 import { CustomizeScreen } from "./customize-screen";
 import { randomAppearance } from "./options";
+import { t } from "../i18n";
 
 /** O "Personalizar" num modal, começando do personagem do perfil. `putOffice` manda ao escritório aberto (null fora dele). */
 export function CustomizeModal({
@@ -36,7 +37,7 @@ export function CustomizeModal({
   }, []);
 
   return (
-    <Modal title="Personalizar" onClose={onClose} locked={busy} wide>
+    <Modal title={t("cz.title")} onClose={onClose} locked={busy} wide>
       {initial && <CustomizeScreen mode="edit" initial={initial} putOffice={putOffice} onDone={onClose} onBusyChange={setBusy} />}
     </Modal>
   );

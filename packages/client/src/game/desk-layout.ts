@@ -1,5 +1,6 @@
 import type { AgentInfo, DeskInfo, OfficeMap, Point } from "@workforces/protocol";
 import { compareAgents } from "../office/office-state";
+import { t } from "../i18n";
 
 export interface RobotSpot {
   agent: AgentInfo;
@@ -55,5 +56,5 @@ const YELLOW = 0xf4b41b;
 export function robotLook(agent: AgentInfo): { alpha: number; dot: number; note: string | null } {
   if (!agent.connected) return { alpha: 0.5, dot: YELLOW, note: "reconectando" };
   const dot = agent.status === "working" ? GREEN : GRAY;
-  return agent.ownerAway ? { alpha: 0.5, dot, note: "dono fora" } : { alpha: 1, dot, note: null };
+  return agent.ownerAway ? { alpha: 0.5, dot, note: t("panel.ownerAway") } : { alpha: 1, dot, note: null };
 }

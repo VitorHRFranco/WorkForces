@@ -4,6 +4,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { nextFocusIndex } from "./focus-trap";
+import { t } from "../i18n";
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])';
 
@@ -75,7 +76,7 @@ export function Modal({
       <div class={wide ? "modal wide" : "modal"} role="dialog" aria-modal="true" aria-label={title} ref={dialog}>
         <header>
           <h2 class="wf-titulo">{title}</h2>
-          <PostIt paper="escuro-2" size="pequeno" class="modal-close" label="Fechar" disabled={locked} onClick={onClose}>
+          <PostIt paper="escuro-2" size="pequeno" class="modal-close" label={t("modal.close")} disabled={locked} onClick={onClose}>
             <Icon name="fechar" size={18} />
           </PostIt>
         </header>

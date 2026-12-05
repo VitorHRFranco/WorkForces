@@ -1,11 +1,9 @@
 import type { AppRoute, HostAddressInfo, HostSettingsInput, HostStatus, WanStatus } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
+import { t } from "../i18n";
 import { navigate, routePath } from "../router";
 
-const FIREWALL =
-  "Ao ligar, o Windows pode perguntar se libera o Node.js (o programa que roda o escritório) na rede. Marque redes privadas e também públicas: o Windows trata o Hamachi e outras VPNs como rede pública.";
-const FIREWALL_HELP = "Painel de Controle → Firewall do Windows Defender → Permitir um aplicativo → Node.js → marque Privada e Pública.";
 /** O rádio ocupa só o tamanho dele, ao lado do texto (o estilo geral estica os campos). */
 const RADIO = { width: "auto" };
 
@@ -13,13 +11,13 @@ const RADIO = { width: "auto" };
 export function hostStateText(status: HostStatus): string {
   switch (status.state) {
     case "starting":
-      return "ligando…";
+      return t("host.state.starting");
     case "on":
-      return `ligado · ${status.inviteOrigin ?? ""}`;
+      return t("host.state.on", { origin: status.inviteOrigin ?? "" });
     case "stopping":
-      return "desligando…";
+      return t("host.state.stopping");
     default:
-      return "desligado";
+      return t("host.state.off");
   }
 }
 
@@ -28,7 +26,7 @@ export function AddressChangedNotice({ status }: { status: HostStatus }) {
   if (!status.addressChanged) return null;
   return (
     <p class="notice" role="status">
-      {`o endereço deste computador mudou de ${status.addressChanged.from} para ${status.addressChanged.to}; quem já entrou precisa usar "Trocar endereço" no app`}
+      {t("host.addressChanged", { from: status.addressChanged.from, to: status.addressChanged.to })}
     </p>
   );
 }
@@ -61,32 +59,32 @@ function WanReport({ status, wan }: { status: HostStatus; wan: WanStatus }) {
     <>
       {wan.mapping === "port-taken" && (
         <p class="notice" role="status">
-          {`o roteador diz que a porta ${port} já está redirecionada para outro aparelho: escolha outra porta em Porta ou apague o redirecionamento antigo no roteador.`}
+          {t("host.wan.portTaken", { port: port ?? "" })}
         </p>
       )}
       {wan.mapping === "mapped" ? (
-        <p class="notice" role="status">{`porta ${port} aberta no roteador (UPnP)`}</p>
+        <p class="notice" role="status">{t("host.wan.mapped", { port: port ?? "" })}</p>
       ) : (
         // Sem IP local não há para onde redirecionar: o aviso de "Nenhuma rede encontrada" já diz o que fazer.
         wan.localIp !== null && (
           <>
-            <p>o roteador não abriu a porta sozinho; veja como abrir à mão:</p>
+            <p>{t("host.wan.manualIntro")}</p>
             <ol>
-              <li>{`Deixe o IP deste computador fixo na rede: no roteador, reserve o IP ${wan.localIp} para este computador (reserva de DHCP).`}</li>
-              <li>{`Redirecione a porta ${port} (TCP) para ${wan.localIp}.`}</li>
-              <li>Libere o Node.js no Firewall do Windows (redes privadas e públicas).</li>
+              <li>{t("host.wan.step1", { ip: wan.localIp })}</li>
+              <li>{t("host.wan.step2", { port: port ?? "", ip: wan.localIp })}</li>
+              <li>{t("host.wan.step3")}</li>
             </ol>
           </>
         )
       )}
       {wan.notPublic && (
         <p class="notice" role="status">
-          {`O IP que o roteador informa (${wan.externalIp}) não é público: o provedor usa CGNAT, ou há dois roteadores em sequência. Gente de fora não chega por ele. Peça um IP público ao provedor ou hospede em LAN com uma VPN como o Hamachi.`}
+          {t("host.wan.notPublic", { ip: wan.externalIp ?? "" })}
         </p>
       )}
       {status.usingLanFallback && (
         <p class="notice" role="status">
-          {`Sem o endereço da internet, os convites levam o endereço da rede local (${status.inviteOrigin}). Digite o IP público ou um nome (DDNS) acima.`}
+          {t("host.wan.lanFallback", { origin: status.inviteOrigin ?? "" })}
         </p>
       )}
     </>
@@ -111,7 +109,7 @@ export function HostPage() {
       const saved = first.addresses.find((info) => info.address === first.settings?.lanAddress);
       setAddress((saved ?? suggestion(first.addresses))?.address ?? "");
     },
-    () => setError("não consegui ler o escritório deste computador; volte e tente de novo"),
+    () => setError(t("host.err.read")),
   );
 
   const act = async (action: () => Promise<void>, failure: string) => {
@@ -149,8 +147,8 @@ export function HostPage() {
     return true;
   };
 
-  const enter = () => void act(async () => follow(await bridge.host.enter()), "não consegui ligar o escritório. Tente de novo.");
-  const stop = () => void act(async () => setStatus(await bridge.host.stop()), "não consegui desligar o escritório. Tente de novo.");
+  const enter = () => void act(async () => follow(await bridge.host.enter()), t("host.err.start"));
+  const stop = () => void act(async () => setStatus(await bridge.host.stop()), t("host.err.stop"));
 
   const submit = (event: Event) => {
     event.preventDefault();
@@ -160,7 +158,7 @@ export function HostPage() {
       async () => {
         if ((await save()) && creating) follow(await bridge.host.enter());
       },
-      creating ? "não consegui criar o escritório. Tente de novo." : "não consegui salvar. Tente de novo.",
+      creating ? t("host.err.create") : t("host.err.save"),
     );
   };
 
@@ -168,7 +166,7 @@ export function HostPage() {
 
   return (
     <main class="card launcher">
-      <h1>Escritório neste computador</h1>
+      <h1>{t("host.title")}</h1>
       {status?.created && <p class="muted">{hostStateText(status)}</p>}
       {errors.map((text) => (
         <p key={text} class="error" role="alert">
@@ -178,35 +176,35 @@ export function HostPage() {
       {status && <AddressChangedNotice status={status} />}
       {status && (
         <form onSubmit={submit}>
-          <div role="radiogroup" aria-label="Modo">
+          <div role="radiogroup" aria-label={t("host.mode")}>
             <label>
               <span>
                 <input type="radio" name="mode" style={RADIO} checked={mode === "lan"} onChange={() => setMode("lan")} />
-                {" Hospedar LAN (rede local ou VPN como o Hamachi)"}
+                {t("host.modeLan")}
               </span>
             </label>
             <label>
               <span>
                 <input type="radio" name="mode" style={RADIO} checked={mode === "wan"} onChange={() => setMode("wan")} />
-                {" Hospedar WAN (internet)"}
+                {t("host.modeWan")}
               </span>
             </label>
           </div>
           <label>
-            Porta
+            {t("host.port")}
             <input type="number" min={1024} max={65535} value={port} onInput={(e) => setPort(e.currentTarget.value)} required />
           </label>
           {mode === "wan" ? (
             <>
               <label>
-                Endereço da internet (opcional): IP público ou nome (DDNS)
+                {t("host.wanAddress")}
                 <input value={wanAddress} onInput={(e) => setWanAddress(e.currentTarget.value)} autocapitalize="none" spellcheck={false} maxLength={253} />
               </label>
               {status.state === "on" && status.wan && <WanReport status={status} wan={status.wan} />}
             </>
           ) : (
             <label>
-              Endereço no convite
+              {t("host.inviteAddress")}
               <select value={address} onChange={(e) => setAddress(e.currentTarget.value)}>
                 {status.addresses.map((info) => (
                   <option key={info.address} value={info.address}>
@@ -216,35 +214,35 @@ export function HostPage() {
               </select>
             </label>
           )}
-          {status.addresses.length === 0 && <p class="muted">Nenhuma rede encontrada: conecte este computador ao Wi-Fi, ao cabo ou à VPN para outras pessoas entrarem.</p>}
-          <p class="muted">{FIREWALL}</p>
+          {status.addresses.length === 0 && <p class="muted">{t("host.noNetwork")}</p>}
+          <p class="muted">{t("host.firewall")}</p>
           <details>
-            <summary>Negou sem querer?</summary>
-            <p class="muted">{FIREWALL_HELP}</p>
+            <summary>{t("host.deniedByMistake")}</summary>
+            <p class="muted">{t("host.firewallHelp")}</p>
           </details>
           {status.created ? (
             <>
               <button type="submit" disabled={busy}>
-                Salvar
+                {t("common.save")}
               </button>
               <button type="button" disabled={busy || status.state === "starting" || status.state === "stopping"} onClick={enter}>
-                {status.state === "on" ? "Entrar" : "Ligar e entrar"}
+                {status.state === "on" ? t("launcher.enter") : t("launcher.turnOnAndEnter")}
               </button>
               {status.state === "on" && (
                 <button type="button" disabled={busy} onClick={stop}>
-                  Desligar
+                  {t("launcher.turnOff")}
                 </button>
               )}
             </>
           ) : (
             <button type="submit" disabled={busy}>
-              Criar e entrar
+              {t("host.createAndEnter")}
             </button>
           )}
         </form>
       )}
       <button type="button" onClick={() => navigate("/")}>
-        Voltar
+        {t("common.back")}
       </button>
     </main>
   );

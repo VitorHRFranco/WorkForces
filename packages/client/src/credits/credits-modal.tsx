@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { Modal } from "../office/modal";
 import creditsText from "../../../../assets/CREDITS.md?raw";
 import { parseCredits, type Block, type Inline } from "./credits-md";
+import { t } from "../i18n";
 
 // O CREDITS.md entra no build como texto e é lido uma vez; o leitor devolve dados, e aqui eles viram nós (nunca innerHTML).
 const blocks = parseCredits(creditsText);
@@ -93,7 +94,7 @@ function LicenseText({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
     <details onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}>
-      <summary>Ver a licença</summary>
+      <summary>{t("credits.seeLicense")}</summary>
       {open && <pre>{text}</pre>}
     </details>
   );
@@ -102,12 +103,12 @@ function LicenseText({ text }: { text: string }) {
 /** A janela "Créditos" (spec 13): o CREDITS.md inteiro e as bibliotecas que vão no app, cada uma com a sua licença. */
 export function CreditsModal({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="Créditos" onClose={onClose} wide>
+    <Modal title={t("credits.title")} onClose={onClose} wide>
       <div class="creditos">
         {blocks.map((block, index) => (
           <BlockView key={index} block={block} />
         ))}
-        <h4>Bibliotecas</h4>
+        <h4>{t("credits.libraries")}</h4>
         <ul class="creditos-libs">
           {libraries.map((library) => (
             <li key={library.name}>
