@@ -20,7 +20,12 @@ export function splitAddress(text: string): { ip: string; port: string } {
  */
 export function joinAddress(ip: string, port: string): string {
   const parts = splitAddress(ip);
-  return `${parts.ip}:${parts.port || port.trim() || DEFAULT_PORT}`;
+  return `${httpPrefix(ip)}${parts.ip}:${parts.port || port.trim() || DEFAULT_PORT}`;
+}
+
+/** O app usa https por padrão; um `http://` digitado (servidor sem criptografia no próprio computador) fica. */
+function httpPrefix(text: string): string {
+  return /^http:[/][/]/i.test(text.trim()) ? "http://" : "";
 }
 
 /**
@@ -30,7 +35,7 @@ export function joinAddress(ip: string, port: string): string {
 export function ipFieldValue(value: string, how: "type" | "paste" | "blur"): { ip: string; port: string | null } {
   if (how === "type") return { ip: value, port: null };
   const parts = splitAddress(value);
-  return { ip: parts.ip, port: parts.port === "" ? null : parts.port };
+  return { ip: `${httpPrefix(value)}${parts.ip}`, port: parts.port === "" ? null : parts.port };
 }
 
 /** Como um escritório aparece: o nome que ele informou ou, sem nome, o `host:porta`. */

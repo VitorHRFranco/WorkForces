@@ -300,7 +300,8 @@ export class Office {
     await haveAccount.click();
     // O endereço em dois campos (#40): IP e Porta.
     const address = new URL(this.url);
-    await page.getByRole("textbox", { name: "IP" }).fill(address.hostname);
+    // O escritório de teste é http em localhost: o http:// digitado fica (o padrão do app é https).
+    await page.getByRole("textbox", { name: "IP" }).fill(address.protocol === "http:" ? `http://${address.hostname}` : address.hostname);
     await page.getByRole("textbox", { name: "Porta" }).fill(address.port);
     await page.getByRole("button", { name: "Continuar" }).click();
     await page.getByRole("textbox", { name: "Nome" }).fill(account.name);
