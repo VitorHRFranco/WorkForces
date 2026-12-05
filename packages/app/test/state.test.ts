@@ -35,7 +35,7 @@ describe("AppState", () => {
   it("convite pela linha de comando abre a criação da conta naquele escritório", () => {
     const state = fresh();
     expect(state.openInvite(INVITE, null)).toEqual({ page: "invite", code: "abc" });
-    expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", userName: null, loggedIn: false, sessionExpired: false });
+    expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", name: null, userName: null, loggedIn: false, sessionExpired: false });
   });
 
   it("convite com pino guarda a âncora, e ela volta pelo alvo, pelo escritório dos agentes e pelo teste de rede", () => {
@@ -71,6 +71,18 @@ describe("AppState", () => {
 
   it("perfil novo abre a tela inicial sem aviso", () => {
     expect(fresh().startup()).toEqual({ page: "launcher" });
+  });
+
+  it("a lista e o escritório aberto levam o nome que o escritório informou", () => {
+    const store = OfficeStore.load(file, box);
+    const state = new AppState(store);
+    state.openInvite(INVITE, null);
+    state.applyAuth({ session: "s1", userName: "ana" });
+    const id = state.list()[0]!.id;
+    expect(state.list()[0]!.name).toBeNull();
+    store.setName(id, "Loja");
+    expect(state.list()[0]!.name).toBe("Loja");
+    expect(state.current()!.name).toBe("Loja");
   });
 
   it("a sessão entregue no login salva o escritório e vira o último usado", () => {

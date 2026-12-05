@@ -120,6 +120,7 @@ export class AppState {
       id: entry.id,
       url: entry.url,
       host: new URL(entry.url).host,
+      name: entry.name,
       userName: entry.userName,
       loggedIn: entry.session !== null,
       hosted: hostedPin !== null && entry.pin === hostedPin,
@@ -143,6 +144,7 @@ export class AppState {
       id: open.officeId,
       url: open.url,
       host: new URL(open.url).host,
+      name: open.officeId !== null ? (this.store.get(open.officeId)?.name ?? null) : null,
       userName: open.userName,
       loggedIn: open.session !== null,
       sessionExpired: open.sessionExpired,
@@ -165,6 +167,11 @@ export class AppState {
   reachTarget(id: string): { url: string; anchor: string | null } | null {
     const entry = this.store.get(id);
     return entry ? { url: entry.url, anchor: entry.anchor } : null;
+  }
+
+  /** Guarda o nome que um escritório salvo informou ao responder. */
+  saveName(officeId: string, name: string | null): void {
+    this.store.setName(officeId, name);
   }
 
   /** Guarda o token da ponte de um escritório, pelo id: o aberto pode ter mudado enquanto o token era criado. */

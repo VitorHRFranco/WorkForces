@@ -10,6 +10,8 @@ export interface OfficeSummary {
   /** Origem do servidor (https://…, ou http:// só em localhost). */
   url: string;
   host: string;
+  /** O nome que o escritório informou da última vez que respondeu; null sem nome. */
+  name: string | null;
   userName: string | null;
   loggedIn: boolean;
   /** É o escritório deste computador (o pino é o dele): a tela inicial o mostra em "Neste computador". */
@@ -20,11 +22,15 @@ export interface OfficeSummary {
   lastUsed: boolean;
 }
 
+/** Um escritório salvo respondeu? E o nome que ele informou (null: sem nome, ou não respondeu). */
+export type OfficeReach = { up: boolean; name: string | null };
+
 /** O escritório aberto agora; `id` é null até a conta ser criada ou o login ser feito. */
 export interface CurrentOffice {
   id: string | null;
   url: string;
   host: string;
+  name: string | null;
   userName: string | null;
   loggedIn: boolean;
   /** O servidor recusou a sessão guardada: a tela de login avisa. */
@@ -74,7 +80,7 @@ export interface AppBridge {
   onRoute(listener: (route: AppRoute) => void): () => void;
   offices: {
     list(): Promise<OfficeSummary[]>;
-    reachable(id: string): Promise<boolean>;
+    reachable(id: string): Promise<OfficeReach>;
     open(id: string): Promise<AppRoute>;
     add(address: string): Promise<AppRoute>;
     forget(id: string): Promise<void>;

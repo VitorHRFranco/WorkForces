@@ -88,7 +88,18 @@ describe("OfficeStore", () => {
 
   it("offices.json antigo, sem pin nem anchor, carrega com os dois nulos", () => {
     writeFileSync(file, JSON.stringify({ version: 1, lastUsed: null, offices: [{ id: "a", url: "https://e.exemplo", userName: "ana", session: null, bridgeToken: null }] }));
-    expect(OfficeStore.load(file, box()).get("a")).toMatchObject({ pin: null, anchor: null });
+    expect(OfficeStore.load(file, box()).get("a")).toMatchObject({ pin: null, anchor: null, name: null });
+  });
+
+  it("o nome do escritório é gravado e volta ao recarregar; o mesmo nome não regrava", () => {
+    const store = OfficeStore.load(file, box());
+    const saved = store.saveLogin("https://e.exemplo", "ana", "s", NO_TLS);
+    expect(saved.name).toBeNull();
+    store.setName(saved.id, "Loja");
+    expect(OfficeStore.load(file, box()).get(saved.id)!.name).toBe("Loja");
+    rmSync(file);
+    store.setName(saved.id, "Loja");
+    expect(existsSync(file)).toBe(false);
   });
 
   it("pin e anchor são gravados em claro (a âncora é pública), voltam ao recarregar e são atualizados na entrada existente", () => {
