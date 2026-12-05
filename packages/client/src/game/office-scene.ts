@@ -10,7 +10,7 @@ import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
 import { Track } from "./track";
-import { lang, t } from "../i18n";
+import { lang, onLangChange, t } from "../i18n";
 
 const TILES_KEY = "tiles";
 /** As peças do personagem são carregadas como "part:<arquivo>" (sprites/parts/<arquivo>). */
@@ -179,6 +179,8 @@ export class OfficeScene extends Phaser.Scene {
     });
 
     const unsubscribe = state.subscribe(() => this.sync());
+    // Trocar de idioma não chega pelo estado do escritório: redesenha as etiquetas do mapa ("livre", "fechada"…) na hora.
+    const offLang = onLangChange(() => this.sync());
     // Para os testes E2E: só lê o que já vai para todo mundo (a posição, pelo `move`) ou está na tela (a aparência).
     const hook: WorkforcesHook = {
       position: () => ({ x: this.player.x, y: this.player.y }),
@@ -190,6 +192,7 @@ export class OfficeScene extends Phaser.Scene {
     (window as WindowWithHook).__workforces = hook;
     const cleanup = () => {
       unsubscribe();
+      offLang();
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       if ((window as WindowWithHook).__workforces === hook) delete (window as WindowWithHook).__workforces;
     };

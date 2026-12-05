@@ -54,7 +54,7 @@ const YELLOW = 0xf4b41b;
 
 /** Visual do robô conforme o estado do agente (spec 8: "dono fora" e "reconectando" esmaecidos). */
 export function robotLook(agent: AgentInfo): { alpha: number; dot: number; note: string | null } {
-  if (!agent.connected) return { alpha: 0.5, dot: YELLOW, note: "reconectando" };
+  if (!agent.connected) return { alpha: 0.5, dot: YELLOW, note: t("map.reconnecting") };
   const dot = agent.status === "working" ? GREEN : GRAY;
   return agent.ownerAway ? { alpha: 0.5, dot, note: t("panel.ownerAway") } : { alpha: 1, dot, note: null };
 }
