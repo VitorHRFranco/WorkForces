@@ -174,7 +174,8 @@ test("o anfitrião cria o escritório neste computador, o convidado entra pelo p
   // Desligar fecha o escritório que estava aberto (o do anfitrião) e a página volta à tela inicial.
   await host.page.getByRole("button", { name: "Meu escritório" }).click({ timeout: START_MS });
   await expect(host.page.getByRole("button", { name: "Ligar e entrar" })).toBeVisible({ timeout: START_MS });
-  const blocker = createServer();
+  // Quem conectar (o convidado tenta reconectar nessa porta) cai na hora: senão o close esperaria essas conexões para sempre.
+  const blocker = createServer((socket) => socket.destroy());
   await new Promise<void>((resolve) => blocker.listen(port, "0.0.0.0", resolve));
   try {
     await host.page.getByRole("button", { name: "Ligar e entrar" }).click();
