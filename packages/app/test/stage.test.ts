@@ -147,6 +147,7 @@ describe("arquivos únicos", () => {
       const result = await server.start({
         node: process.execPath,
         entry: join(out, "embedded.js"),
+        officeName: null,
         host: "127.0.0.1",
         port: await freePort(),
         publicUrl: "https://127.0.0.1",

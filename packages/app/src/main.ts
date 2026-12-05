@@ -31,9 +31,10 @@ import { AgentIdStore } from "./agents/agent-ids.js";
 import { countOpenAgents } from "./agents/open-agents.js";
 import { findNode, windowsTerminalSpawner } from "./agents/windows-terminal.js";
 import { listAddresses } from "./host/addresses.js";
-import { Host, PORT_RANGE_ERROR, WAN_ADDRESS_ERROR } from "./host/host.js";
+import { Host, type HostTurnOn } from "./host/host.js";
+import { canListen } from "./host/ports.js";
 import { EmbeddedServer } from "./host/server-process.js";
-import { HostSettingsStore } from "./host/settings.js";
+import { DEFAULT_HOST_PORT, HostSettingsStore } from "./host/settings.js";
 import { upnpPortMapper } from "./host/wan.js";
 import { findInviteArg } from "./links.js";
 import { buildDiagnostic, bridgeLogPath } from "./log/diagnostic.js";
@@ -275,6 +276,9 @@ async function start(): Promise<void> {
     server: new EmbeddedServer({ log: (message, level) => logTo("escritório", level, "[escritório] ")(message) }),
     portMapper: upnpPortMapper({ log: logTo("escritório") }),
     findNode: nodePath,
+    isPortFree: canListen,
+    // Só os testes mudam a primeira porta tentada (vários apps na mesma máquina do CI).
+    firstPort: Number(process.env.WF_HOST_FIRST_PORT) || DEFAULT_HOST_PORT,
     addresses: () => listAddresses(),
     confirmLocal: async (url, pin) => (await fetchAnchor(url, pin)).ok,
     entry: runtime?.serverEntry ?? fileURLToPath(new URL("../../server/dist/embedded.js", import.meta.url)),
@@ -485,12 +489,8 @@ async function start(): Promise<void> {
   handle("host:status", () => officeHost.status());
   handle("host:configure", async (input): Promise<HostConfigResult> => {
     const parsed = HostSettingsInput.safeParse(input);
-    if (!parsed.success) {
-      // A porta e o endereço da internet vêm de campos que a pessoa digita; o resto, só a própria página monta.
-      if (parsed.error.issues.some((issue) => issue.path[0] === "port")) return { ok: false, error: PORT_RANGE_ERROR() };
-      if (parsed.error.issues.some((issue) => issue.path[0] === "wanAddress")) return { ok: false, error: WAN_ADDRESS_ERROR() };
-      throw new Error("argumento inválido");
-    }
+    // O nome é conferido pelo Host (a mensagem é dele); o resto, só a própria página monta.
+    if (!parsed.success) throw new Error("argumento inválido");
     // Saindo, o escritório está desligando: nada aqui pode religá-lo depois do desligar da saída.
     if (quitting) return { ok: false, error: tr("app.main.quitting") };
     const before = officeHost.localUrl();
@@ -506,20 +506,30 @@ async function start(): Promise<void> {
     }
     return result;
   });
-  handle("host:enter", async (): Promise<AppRoute> => {
+  /** Liga (pelo `turnOn` ou pelo "Usar outra porta") e abre o escritório deste computador como o anfitrião. */
+  const enterHosted = async (turnOn: () => Promise<HostTurnOn>): Promise<AppRoute> => {
     // Um "Ligar e entrar" no meio da saída religaria o servidor depois do desligar, e o app sairia com ele no ar.
     if (quitting) return { page: "launcher" };
     socketRelay.closeAll();
     stopWatching();
-    const on = await officeHost.turnOn();
+    const hostedBefore = appState.findHosted();
+    const urlBefore = officeHost.localUrl();
+    const on = await turnOn();
     if (!on.ok) return { page: "launcher", notice: on.error };
     const localUrl = officeHost.localUrl()!; // ligado, o escritório existe
+    // Porta nova pelo "Usar outra porta": a entrada do anfitrião passa para o endereço novo, com a mesma conta e pino.
+    if (hostedBefore !== null && urlBefore !== null && urlBefore !== localUrl) {
+      const change = appState.changeAddress(hostedBefore, localUrl);
+      if (!change.ok) logger.warn("escritório", `não consegui trocar o endereço do escritório deste computador (${change.error})`);
+    }
     const hosted = appState.findHosted();
     if (hosted !== null) return appState.open(hosted);
     // Sem conta ainda: o convite de admin abre a criação da primeira; com conta e sem entrada salva, o login.
     if (on.adminInvite !== null) return appState.openInvite({ server: localUrl, code: on.adminInvite, pin: on.pin }, on.anchor);
     return appState.openPending(localUrl, on.pin, on.anchor);
-  });
+  };
+  handle("host:enter", () => enterHosted(() => officeHost.turnOn()));
+  handle("host:useAnotherPort", () => enterHosted(() => officeHost.useAnotherPort()));
   handle("host:stop", async () => {
     await officeHost.turnOff();
     const localUrl = officeHost.localUrl();

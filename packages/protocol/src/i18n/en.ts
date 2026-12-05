@@ -1,8 +1,6 @@
 /** As mensagens em inglês (o idioma padrão). As chaves são planas, por área; `{nome}` marca uma variável. */
 export const en = {
   "common.online": "{count} people online",
-  "app.host.portRange": "the port must be a number from 1024 to 65535",
-  "app.host.wanAddress": "use an IP (like 203.0.113.7) or a name (like office.ddns.net), without https:// and without a port",
   "app.host.notCreated": "create the office first",
   "app.host.unknownAddress": "that address is not on any network of this computer; pick one from the list",
   "app.host.noNode": "to host, install Node.js 22.12 or newer (the same one the agents use) and try again",
@@ -11,7 +9,9 @@ export const en = {
   "app.host.startFailed": "couldn't start the office; try again and, if it keeps happening, close and reopen WorkForces",
   "app.host.startTimeout": "the office took too long to start; try again",
   "app.host.saveFailed": "couldn't save the office settings; close other programs using the WorkForces folder and try again",
-  "app.host.portInUse": 'port {port} is already in use by another program; pick another one in "Port"',
+  "app.host.portInUse": "port {port} is taken by another program",
+  "app.host.noFreePort": "couldn't find a free port from {port}",
+  "app.host.badName": "the office name must be 1 to 40 characters, on one line",
   "app.links.notAnInvite": "this doesn't look like a WorkForces invite; paste the link you received",
   "app.links.inviteWithoutHttps": "the invite points to an address without https; ask the office admin for a link with https",
   "app.links.badCode": "the invite is incomplete; copy the whole link again",

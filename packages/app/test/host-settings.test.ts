@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-const settings: HostSettings = { mode: "lan", port: 4600, lanAddress: "192.168.0.10", wanAddress: null, pin: null, lastInviteHost: null };
+const settings: HostSettings = { name: "Loja", mode: "lan", port: 4600, lanAddress: "192.168.0.10", pin: null, lastInviteHost: null };
 
 describe("HostSettingsStore", () => {
   it("sem arquivo, get() dá null", () => {
@@ -22,6 +22,15 @@ describe("HostSettingsStore", () => {
   it("save grava e recarrega", () => {
     HostSettingsStore.load(file, () => {}).save(settings);
     expect(HostSettingsStore.load(file, () => {}).get()).toEqual(settings);
+  });
+
+  it("o host.json de antes do nome (com wanAddress) carrega com o pino, e a próxima gravação esquece o wanAddress", () => {
+    const pin = "P".repeat(43);
+    writeFileSync(file, JSON.stringify({ version: 1, mode: "wan", port: 4700, lanAddress: null, wanAddress: "x.ddns.net", pin, lastInviteHost: "1.2.3.4" }));
+    const store = HostSettingsStore.load(file, () => {});
+    expect(store.get()).toEqual({ name: null, mode: "wan", port: 4700, lanAddress: null, pin, lastInviteHost: "1.2.3.4" });
+    store.save({ ...store.get()!, name: "Loja" });
+    expect(JSON.parse(readFileSync(file, "utf8"))).not.toHaveProperty("wanAddress");
   });
 
   it.each([

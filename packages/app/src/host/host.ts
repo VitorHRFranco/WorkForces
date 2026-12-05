@@ -1,13 +1,14 @@
 import { isIPv4 } from "node:net";
-import type { HostAddressInfo, HostConfigResult, HostSettingsInput, HostState, HostStatus, WanStatus } from "@workforces/protocol";
+import { OfficeName, type HostAddressInfo, type HostConfigResult, type HostSettingsInput, type HostState, type HostStatus, type WanStatus } from "@workforces/protocol";
 import { suggestAddress } from "./addresses.js";
 import type { EmbeddedServer } from "./server-process.js";
 import type { HostSettings, HostSettingsStore } from "./settings.js";
-import { classifyIp, isWanAddress, type MapResult, type PortMapper } from "./wan.js";
+import { pickFreePort } from "./ports.js";
+import { classifyIp, type MapResult, type PortMapper } from "./wan.js";
 import { tr } from "../i18n.js";
 
-export const PORT_RANGE_ERROR = (): string => tr("app.host.portRange");
-export const WAN_ADDRESS_ERROR = (): string => tr("app.host.wanAddress");
+const BAD_NAME = (): string => tr("app.host.badName");
+const noFreePort = (port: number): string => tr("app.host.noFreePort", { port });
 const NOT_CREATED = (): string => tr("app.host.notCreated");
 const UNKNOWN_ADDRESS = (): string => tr("app.host.unknownAddress");
 const NO_NODE = (): string => tr("app.host.noNode");
@@ -27,6 +28,10 @@ export interface HostDeps {
   /** Na WAN, abre a porta no roteador (UPnP) antes de o servidor subir. */
   portMapper: PortMapper;
   findNode(): Promise<string | null>;
+  /** Dá para ouvir nesta porta agora (ao criar e no "Usar outra porta"). */
+  isPortFree(port: number): Promise<boolean>;
+  /** A primeira porta que o app tenta ao criar: 4600, ou `WF_HOST_FIRST_PORT` nos testes. */
+  firstPort: number;
   addresses(): HostAddressInfo[];
   /** true quando quem responde em `url` tem o certificado deste `pin` (é o servidor que acabou de subir). */
   confirmLocal(url: string, pin: string): Promise<boolean>;
@@ -42,8 +47,8 @@ export interface HostDeps {
 
 const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** O host que vai no convite; `loopback` é o próprio computador (sem rede) e `lanFallback`, a LAN no lugar da internet. */
-type InviteHost = { host: string; loopback: boolean; lanFallback: boolean };
+/** O host que vai no convite; `loopback` é o próprio computador (sem rede). */
+type InviteHost = { host: string; loopback: boolean };
 
 /** O que vem do roteador não é confiável: só um IPv4 vale como IP público (nem aviso, nem convite com o resto). */
 const onlyIPv4 = (mapped: MapResult): MapResult => (mapped.ok && mapped.externalIp !== null && !isIPv4(mapped.externalIp) ? { ok: true, externalIp: null } : mapped);
@@ -56,7 +61,8 @@ export class Host {
   private addressChanged: { from: string; to: string } | null = null;
   /** Na WAN ligada: o que o roteador respondeu e se os convites caíram na LAN. */
   private wan: WanStatus | null = null;
-  private usingLanFallback = false;
+  /** O último ligar falhou por porta em uso. */
+  private portBusy = false;
   /** O `portMapper` foi chamado para abrir e ainda não foi fechado. */
   private portOpen = false;
   /** O que o servidor no ar respondeu no ready. */
@@ -80,28 +86,33 @@ export class Host {
     return {
       created: saved !== null,
       state: this.state,
-      settings: saved ? { mode: saved.mode, port: saved.port, lanAddress: saved.lanAddress, wanAddress: saved.wanAddress } : null,
+      settings: saved ? { name: saved.name, mode: saved.mode, port: saved.port, lanAddress: saved.lanAddress } : null,
       inviteOrigin: this.inviteOrigin,
       addresses: this.deps.addresses(),
       addressChanged: this.addressChanged,
-      usingLanFallback: this.usingLanFallback,
       wan: this.wan,
       error: this.error,
+      portBusy: this.portBusy,
     };
   }
 
-  /** Grava as escolhas; com o escritório no ar, trocar o modo, a porta ou o endereço o reinicia. */
+  /**
+   * Grava as escolhas; com o escritório no ar, trocar o nome, o modo ou o endereço o reinicia. Ao criar, a porta é a primeira
+   * livre a partir de `firstPort`; depois ela só muda pelo "Usar outra porta" (mudar sozinha quebraria quem já entrou).
+   */
   async configure(input: HostSettingsInput): Promise<HostConfigResult> {
-    if (!Number.isInteger(input.port) || input.port < 1024 || input.port > 65535) return { ok: false, error: PORT_RANGE_ERROR() };
+    const name = OfficeName.safeParse(input.name);
+    if (!name.success) return { ok: false, error: BAD_NAME() };
     if (input.lanAddress !== null && !this.deps.addresses().some((info) => info.address === input.lanAddress)) return { ok: false, error: UNKNOWN_ADDRESS() };
-    if (input.wanAddress !== null && !isWanAddress(input.wanAddress)) return { ok: false, error: WAN_ADDRESS_ERROR() };
     const previous = this.deps.settings.get();
+    const port = previous?.port ?? (await pickFreePort(this.deps.firstPort, this.deps.isPortFree));
+    if (port === null) return { ok: false, error: noFreePort(this.deps.firstPort) };
     try {
       this.deps.settings.save({
+        name: name.data,
         mode: input.mode,
-        port: input.port,
+        port,
         lanAddress: input.lanAddress,
-        wanAddress: input.wanAddress,
         pin: previous?.pin ?? null,
         lastInviteHost: previous?.lastInviteHost ?? null,
       });
@@ -110,11 +121,14 @@ export class Host {
       return { ok: false, error: SAVE_FAILED() };
     }
     // Desligado, o erro da última tentativa (ex.: porta ocupada) já foi respondido com a escolha nova.
-    if (this.state === "off") this.error = null;
+    if (this.state === "off") {
+      this.error = null;
+      this.portBusy = false;
+    }
     this.deps.emit(this.status());
     const changed =
       previous !== null &&
-      (previous.mode !== input.mode || previous.port !== input.port || previous.lanAddress !== input.lanAddress || previous.wanAddress !== input.wanAddress);
+      (previous.name !== name.data || previous.mode !== input.mode || previous.lanAddress !== input.lanAddress);
     if (changed) {
       await this.serial(async () => {
         if (this.state !== "on") return;
@@ -133,6 +147,24 @@ export class Host {
     });
     this.turningOn = pending;
     return pending;
+  }
+
+  /** A porta salva está ocupada: escolhe a seguinte livre, grava e liga (desligando antes, se estiver no ar). */
+  useAnotherPort(): Promise<HostTurnOn> {
+    return this.serial(async () => {
+      const saved = this.deps.settings.get();
+      if (!saved) return { ok: false, error: NOT_CREATED() };
+      const port = await pickFreePort(saved.port + 1, this.deps.isPortFree);
+      if (port === null) return { ok: false, error: noFreePort(saved.port + 1) };
+      await this.stopNow();
+      try {
+        this.deps.settings.save({ ...saved, port });
+      } catch (error) {
+        this.deps.log(`não consegui gravar o host.json (${errorText(error)})`);
+        return { ok: false, error: SAVE_FAILED() };
+      }
+      return this.startNow();
+    });
   }
 
   turnOff(): Promise<void> {
@@ -161,9 +193,10 @@ export class Host {
     return run;
   }
 
-  private change(state: HostState, error: string | null): void {
+  private change(state: HostState, error: string | null, portBusy = false): void {
     this.state = state;
     this.error = error;
+    this.portBusy = portBusy;
     this.deps.emit(this.status());
   }
 
@@ -172,15 +205,14 @@ export class Host {
     this.live = null;
     this.inviteOrigin = null;
     this.wan = null;
-    this.usingLanFallback = false;
   }
 
-  private async failed(error: string): Promise<HostTurnOn> {
+  private async failed(error: string, portBusy = false): Promise<HostTurnOn> {
     this.deps.log(`não consegui ligar o escritório: ${error}`);
     // Sem servidor, a porta aberta no roteador não leva a nada.
     await this.closeMapping();
     this.clearLive();
-    this.change("off", error);
+    this.change("off", error, portBusy);
     return { ok: false, error };
   }
 
@@ -199,29 +231,24 @@ export class Host {
   private lanHost(settings: HostSettings): InviteHost {
     const list = this.deps.addresses();
     const chosen = list.find((info) => info.address === settings.lanAddress) ?? suggestAddress(list);
-    return chosen ? { host: chosen.address, loopback: false, lanFallback: false } : { host: LOOPBACK, loopback: true, lanFallback: false };
+    return chosen ? { host: chosen.address, loopback: false } : { host: LOOPBACK, loopback: true };
   }
 
-  /** O endereço do convite. Na WAN: o digitado, depois o IP público do roteador e, sem nenhum dos dois, o da rede local. */
+  /** O endereço do convite. Na WAN: o IP público do roteador e, sem ele, o da rede local (sem consultar nada de fora). */
   private inviteHost(settings: HostSettings, mapped: MapResult | null): InviteHost {
     if (settings.mode === "lan") return this.lanHost(settings);
-    if (settings.wanAddress !== null) return { host: settings.wanAddress, loopback: false, lanFallback: false };
     const externalIp = mapped?.ok ? mapped.externalIp : null;
-    if (externalIp !== null && classifyIp(externalIp) === "public") return { host: externalIp, loopback: false, lanFallback: false };
-    // Sem rede nenhuma, o 127.0.0.1 não é "o endereço da rede local": o aviso de nenhuma rede já cobre esse caso.
-    const lan = this.lanHost(settings);
-    return { ...lan, lanFallback: !lan.loopback };
+    if (externalIp !== null && classifyIp(externalIp) === "public") return { host: externalIp, loopback: false };
+    return this.lanHost(settings);
   }
 
-  /** O que a tela mostra da WAN: a porta no roteador, o IP que ele informa e o IP local para o passo a passo. */
+  /** O que a tela mostra da WAN: a porta no roteador e o IP que ele informa. */
   private wanStatus(mapped: MapResult): WanStatus {
     const externalIp = mapped.ok ? mapped.externalIp : null;
     return {
       mapping: mapped.ok ? "mapped" : mapped.reason,
       externalIp,
       notPublic: externalIp !== null && classifyIp(externalIp) !== "public",
-      // O passo a passo vale para o Wi-Fi ou a Ethernet (a rede do roteador), não para a VPN.
-      localIp: suggestAddress(this.deps.addresses())?.address ?? null,
     };
   }
 
@@ -242,15 +269,18 @@ export class Host {
       }
       const invite = this.inviteHost(settings, mapped);
       const publicUrl = `https://${invite.host}:${settings.port}`;
-      const started = await this.deps.server.start({ node, entry: this.deps.entry, host: "0.0.0.0", port: settings.port, publicUrl, dataDir: this.deps.dataDir, mapFile: this.deps.mapFile });
-      if (!started.ok) return await this.failed(started.error === "port-in-use" ? portInUse(settings.port) : started.error === "timeout" ? START_TIMEOUT() : START_FAILED());
+      const started = await this.deps.server.start({ node, entry: this.deps.entry, host: "0.0.0.0", port: settings.port, publicUrl, dataDir: this.deps.dataDir, mapFile: this.deps.mapFile, officeName: settings.name });
+      if (!started.ok) {
+        if (started.error === "port-in-use") return await this.failed(portInUse(settings.port), true);
+        return await this.failed(started.error === "timeout" ? START_TIMEOUT() : START_FAILED());
+      }
       const { pin, anchor, adminInvite } = started;
       // No Windows, o bind em 0.0.0.0 dá certo mesmo com outro programa só em 127.0.0.1 na porta, e o anfitrião cairia
       // nele: quem responde no loopback precisa ter o pino deste servidor.
       const local = await this.deps.confirmLocal(`https://${LOOPBACK}:${settings.port}`, pin).catch(() => false);
       if (!local) {
         await this.deps.server.stop();
-        return await this.failed(portInUse(settings.port));
+        return await this.failed(portInUse(settings.port), true);
       }
       const before = settings.lastInviteHost;
       // Sem rede, o 127.0.0.1 não é o endereço de ninguém: o último endereço de verdade continua valendo para comparar.
@@ -265,7 +295,6 @@ export class Host {
       this.live = { pin, anchor, adminInvite };
       this.inviteOrigin = publicUrl;
       this.wan = mapped ? this.wanStatus(mapped) : null;
-      this.usingLanFallback = invite.lanFallback;
       this.change("on", invite.loopback ? NO_NETWORK() : null);
       return { ok: true, pin, anchor, adminInvite };
     } catch (error) {

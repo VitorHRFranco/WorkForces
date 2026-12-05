@@ -14,12 +14,19 @@ export const OfficeName = z.string().trim().min(1).max(OFFICE_NAME_MAX).regex(/^
 
 /** As escolhas da pessoa ao criar o escritório. */
 export const HostSettingsInput = z.object({
+  name: z.string().max(200),
   mode: z.enum(["lan", "wan"]),
-  port: z.number().int().min(1024).max(65535),
   lanAddress: z.string().min(1).max(64).nullable(),
-  wanAddress: z.string().min(1).max(253).nullable(),
 });
 export type HostSettingsInput = z.infer<typeof HostSettingsInput>;
+
+/** O que a tela vê das escolhas gravadas: a porta é do app (escolhida ao criar), e o nome pode faltar num host.json antigo. */
+export interface HostSettingsView {
+  name: string | null;
+  mode: "lan" | "wan";
+  port: number;
+  lanAddress: string | null;
+}
 
 /** O escritório deste computador: desligado, ligando, ligado ou desligando. */
 export type HostState = "off" | "starting" | "on" | "stopping";
@@ -37,24 +44,22 @@ export interface WanStatus {
   externalIp: string | null;
   /** O IP que o roteador informa não é público (CGNAT ou dois roteadores em sequência). */
   notPublic: boolean;
-  /** O IP deste computador na rede do roteador, para o passo a passo. */
-  localIp: string | null;
 }
 
 /** O que a tela sabe do escritório deste computador (nunca o pino nem o convite de admin). */
 export interface HostStatus {
   created: boolean;
   state: HostState;
-  settings: HostSettingsInput | null;
+  settings: HostSettingsView | null;
   /** A origem que vai nos convites, ex.: https://192.168.0.10:4600. */
   inviteOrigin: string | null;
   addresses: HostAddressInfo[];
   /** O endereço dos convites mudou desde a última vez que o escritório ligou. */
   addressChanged: { from: string; to: string } | null;
-  /** Na WAN, os convites levam o endereço da LAN por falta do da internet. */
-  usingLanFallback: boolean;
   wan: WanStatus | null;
   error: string | null;
+  /** O último ligar falhou porque a porta salva está ocupada: a tela oferece "Usar outra porta". */
+  portBusy: boolean;
 }
 
 export type HostConfigResult = { ok: true; status: HostStatus } | { ok: false; error: string };

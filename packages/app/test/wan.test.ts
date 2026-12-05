@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from "node:os";
 import { describe, expect, it } from "vitest";
-import { classifyIp, isWanAddress, localAddressFor } from "../src/host/wan.js";
+import { classifyIp, localAddressFor } from "../src/host/wan.js";
 
 const v4 = (address: string, netmask: string): NetworkInterfaceInfo => ({
   address,
@@ -35,12 +35,5 @@ describe("localAddressFor", () => {
   it("acha o adaptador na rede do roteador; fora de todas as redes, null", () => {
     expect(localAddressFor("192.168.0.1", machine)).toBe("192.168.0.10");
     expect(localAddressFor("10.0.0.1", machine)).toBeNull();
-  });
-});
-
-describe("isWanAddress", () => {
-  it("aceita IP ou nome com ponto; recusa esquema, porta, nome sem ponto, IP impossível e espaço", () => {
-    for (const text of ["203.0.113.7", "escritorio.ddns.net"]) expect(isWanAddress(text)).toBe(true);
-    for (const text of ["https://x.y", "x.y:4600", "localhost", "999.1.1.1", "a b.c"]) expect(isWanAddress(text)).toBe(false);
   });
 });

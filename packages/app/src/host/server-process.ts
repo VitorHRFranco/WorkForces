@@ -12,6 +12,8 @@ export interface ServerLaunch {
   dataDir: string;
   /** O mapa do escritório (`WF_MAP`); null deixa o servidor usar o do repositório. */
   mapFile: string | null;
+  /** O nome do escritório (`WF_OFFICE_NAME`); null não leva a variável. */
+  officeName: string | null;
 }
 
 export type ServerStart =
@@ -60,6 +62,7 @@ export class EmbeddedServer {
       WF_TLS: "self-signed",
     });
     if (launch.mapFile) env.WF_MAP = launch.mapFile;
+    if (launch.officeName) env.WF_OFFICE_NAME = launch.officeName;
     const child = this.fork(launch.entry, [], { execPath: launch.node, execArgv: [], env, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true });
     this.child = child;
     for (const [stream, level] of [[child.stdout, "info"], [child.stderr, "error"]] as const) {

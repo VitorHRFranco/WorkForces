@@ -53,6 +53,7 @@ const launchFor = (entry: string, port: number): ServerLaunch => ({
   publicUrl: `https://127.0.0.1:${port}`,
   dataDir: dir,
   mapFile: null,
+  officeName: null,
 });
 
 /** `mode` em lista: um modo por filho, na ordem dos `start`. */
@@ -147,6 +148,16 @@ describe("EmbeddedServer com o dublê", () => {
     const env = envSeen[0]!;
     expect(env.WF_TLS_PIN_FILE).toBeUndefined();
     expect(env).toMatchObject({ WF_PORT: "4701", WF_HOST: "127.0.0.1", WF_PUBLIC_URL: "https://127.0.0.1:4701", WF_DATA_DIR: dir, WF_TLS: "self-signed" });
+  });
+
+  it("o nome do escritório vai como WF_OFFICE_NAME; null não leva a variável", async () => {
+    const envSeen: NodeJS.ProcessEnv[] = [];
+    const { server } = fakeServer("ready", { envSeen });
+    await server.start({ ...launchFor(fakeEntry, 4704), officeName: "Loja" });
+    await server.stop(300);
+    await server.start(launchFor(fakeEntry, 4705));
+    expect(envSeen[0]).toMatchObject({ WF_OFFICE_NAME: "Loja" });
+    expect(envSeen[1]!.WF_OFFICE_NAME).toBeUndefined();
   });
 
   it("mapFile vai como WF_MAP; null não leva WF_MAP (nem o herdado)", async () => {

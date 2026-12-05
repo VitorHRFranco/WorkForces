@@ -89,6 +89,8 @@ export interface AppBridge {
     /** Liga, se preciso, e abre o escritório como o anfitrião. */
     enter(): Promise<AppRoute>;
     stop(): Promise<HostStatus>;
+    /** A porta salva está ocupada: escolhe a seguinte livre, grava, liga e abre o escritório como o anfitrião. */
+    useAnotherPort(): Promise<AppRoute>;
     onStatus(listener: (status: HostStatus) => void): () => void;
   };
   socket: {

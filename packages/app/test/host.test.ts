@@ -21,8 +21,9 @@ const WIFI: HostAddressInfo = { address: "192.168.0.10", label: "Wi-Fi · 192.16
 const WIFI_NEW: HostAddressInfo = { address: "192.168.0.20", label: "Wi-Fi · 192.168.0.20", kind: "lan" };
 const HAMACHI: HostAddressInfo = { address: "25.1.2.3", label: "Hamachi · 25.1.2.3", kind: "vpn" };
 
-const LAN: HostSettingsInput = { mode: "lan", port: 4600, lanAddress: "192.168.0.10", wanAddress: null };
-const WAN: HostSettingsInput = { mode: "wan", port: 4600, lanAddress: "192.168.0.10", wanAddress: null };
+const LAN: HostSettingsInput = { name: "Loja", mode: "lan", lanAddress: "192.168.0.10" };
+const WAN: HostSettingsInput = { name: "Loja", mode: "wan", lanAddress: "192.168.0.10" };
+const PORT_BUSY = "a porta 4600 está ocupada por outro programa";
 
 /** O servidor embutido de mentira: registra o que o `Host` pede e responde o que o teste mandar. */
 class FakeServer {
@@ -89,7 +90,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; local?: boolean } = {}) {
+function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; local?: boolean; busy?: number[] } = {}) {
   const server = new FakeServer();
   const portMapper = new FakePortMapper(server.calls);
   const states: HostState[] = [];
@@ -106,6 +107,8 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
       confirmed.push([url, pin]);
       return options.local ?? true;
     },
+    isPortFree: async (port) => !(options.busy ?? []).includes(port),
+    firstPort: 4600,
     entry: ENTRY,
     mapFile: "/x/office.tmj",
     dataDir: join(dir, "office"),
@@ -127,16 +130,18 @@ describe("Host", () => {
     expect(host.localUrl()).toBeNull();
   });
 
-  it("configure recusa porta fora da faixa e endereço que não é deste computador; a entrada válida cria o host.json sem ligar", async () => {
+  it("configure recusa nome inválido e endereço que não é deste computador; a entrada válida cria o host.json sem ligar", async () => {
     const { host, server } = setup();
-    expect(await host.configure({ ...LAN, port: 80 })).toEqual({ ok: false, error: "a porta precisa ser um número de 1024 a 65535" });
+    const badName = "o nome do escritório precisa ter de 1 a 40 caracteres, numa linha só";
+    expect(await host.configure({ ...LAN, name: "   " })).toEqual({ ok: false, error: badName });
+    expect(await host.configure({ ...LAN, name: "a".repeat(41) })).toEqual({ ok: false, error: badName });
     expect(await host.configure({ ...LAN, lanAddress: "10.9.9.9" })).toEqual({
       ok: false,
       error: "esse endereço não é de nenhuma rede deste computador; escolha um da lista",
     });
     expect(existsSync(file)).toBe(false);
     const result = await host.configure(LAN);
-    expect(result).toEqual({ ok: true, status: expect.objectContaining({ created: true, state: "off", settings: LAN }) });
+    expect(result).toEqual({ ok: true, status: expect.objectContaining({ created: true, state: "off", settings: { name: "Loja", mode: "lan", port: 4600, lanAddress: "192.168.0.10" } }) });
     expect(existsSync(file)).toBe(true);
     expect(host.status().created).toBe(true);
     expect(host.localUrl()).toBe("https://127.0.0.1:4600");
@@ -154,19 +159,50 @@ describe("Host", () => {
     expect(host.status().state).toBe("off");
   });
 
-  it("porta ocupada: diz qual porta e onde trocar, e o escritório fica desligado", async () => {
+  it("porta ocupada: diz qual porta, marca portBusy e não troca de porta sozinho", async () => {
     const { host, server } = setup();
     await host.configure(LAN);
     server.results.push({ ok: false, error: "port-in-use" });
-    const error = 'a porta 4600 já está em uso por outro programa; escolha outra em "Porta"';
-    expect(await host.turnOn()).toEqual({ ok: false, error });
-    expect(host.status()).toMatchObject({ state: "off", error, inviteOrigin: null });
+    expect(await host.turnOn()).toEqual({ ok: false, error: PORT_BUSY });
+    expect(host.status()).toMatchObject({ state: "off", error: PORT_BUSY, portBusy: true, inviteOrigin: null });
+    expect(saved()).toMatchObject({ port: 4600 });
+  });
+
+  it("Usar outra porta: sai da porta salva para a seguinte livre, grava e liga", async () => {
+    const { host, server } = setup({ busy: [4601] });
+    await host.configure(LAN);
+    server.results.push({ ok: false, error: "port-in-use" });
+    await host.turnOn();
+    expect(await host.useAnotherPort()).toEqual({ ok: true, pin: PIN, anchor: "PEM", adminInvite: "convite-admin" });
+    expect(saved()).toMatchObject({ port: 4602 });
+    expect(server.launches[1]).toMatchObject({ port: 4602, publicUrl: "https://192.168.0.10:4602" });
+    expect(host.status()).toMatchObject({ state: "on", portBusy: false, error: null });
+  });
+
+  it("ao criar, a porta é escolhida pelo app: a primeira livre a partir da 4600", async () => {
+    const { host } = setup({ busy: [4600] });
+    await host.configure(LAN);
+    expect(host.status().settings).toEqual({ name: "Loja", mode: "lan", port: 4601, lanAddress: "192.168.0.10" });
+    expect(host.localUrl()).toBe("https://127.0.0.1:4601");
+  });
+
+  it("editar não troca a porta, mesmo que a 4600 tenha ficado livre", async () => {
+    const { host } = setup({ busy: [4600] });
+    await host.configure(LAN);
+    await host.configure({ ...LAN, mode: "wan" });
+    expect(saved()).toMatchObject({ port: 4601, mode: "wan" });
+  });
+
+  it("sem porta livre ao criar, diz a partir de qual porta procurou e não cria", async () => {
+    const { host } = setup({ busy: Array.from({ length: 100 }, (_, i) => 4600 + i) });
+    expect(await host.configure(LAN)).toEqual({ ok: false, error: "não achei uma porta livre a partir de 4600" });
+    expect(existsSync(file)).toBe(false);
   });
 
   it("outro programa só em 127.0.0.1 na porta (Windows deixa o bind em 0.0.0.0): o servidor para e a tela diz porta em uso", async () => {
     const { host, server, confirmed } = setup({ local: false });
     await host.configure(LAN);
-    const error = 'a porta 4600 já está em uso por outro programa; escolha outra em "Porta"';
+    const error = PORT_BUSY;
     expect(await host.turnOn()).toEqual({ ok: false, error });
     expect(confirmed).toEqual([["https://127.0.0.1:4600", PIN]]);
     expect(server.calls).toEqual(["start", "stop"]);
@@ -195,7 +231,7 @@ describe("Host", () => {
     release();
     expect(await turning).toEqual({ ok: true, pin: PIN, anchor: "PEM", adminInvite: "convite-admin" });
     expect(server.launches).toEqual([
-      { node: NODE, entry: ENTRY, host: "0.0.0.0", port: 4600, publicUrl: "https://192.168.0.10:4600", dataDir: join(dir, "office"), mapFile: "/x/office.tmj" },
+      { node: NODE, entry: ENTRY, host: "0.0.0.0", port: 4600, publicUrl: "https://192.168.0.10:4600", dataDir: join(dir, "office"), mapFile: "/x/office.tmj", officeName: "Loja" },
     ]);
     expect(saved()).toMatchObject({ pin: PIN, lastInviteHost: "192.168.0.10" });
     expect(host.hostedPin()).toBe(PIN);
@@ -254,11 +290,21 @@ describe("Host", () => {
     const { host, server } = setup();
     await host.configure(LAN);
     await host.turnOn();
-    const result = await host.configure({ ...LAN, port: 4700, lanAddress: "25.1.2.3" });
-    expect(result).toEqual({ ok: true, status: expect.objectContaining({ state: "on", inviteOrigin: "https://25.1.2.3:4700" }) });
+    const result = await host.configure({ ...LAN, lanAddress: "25.1.2.3" });
+    expect(result).toEqual({ ok: true, status: expect.objectContaining({ state: "on", inviteOrigin: "https://25.1.2.3:4600" }) });
     expect(server.calls).toEqual(["start", "stop", "start"]);
-    expect(server.launches[1]).toMatchObject({ port: 4700, publicUrl: "https://25.1.2.3:4700" });
-    expect(host.localUrl()).toBe("https://127.0.0.1:4700");
+    expect(server.launches[1]).toMatchObject({ port: 4600, publicUrl: "https://25.1.2.3:4600" });
+    expect(host.localUrl()).toBe("https://127.0.0.1:4600");
+  });
+
+  it("trocar o nome com o escritório ligado reinicia com o nome novo", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    await host.turnOn();
+    await host.configure({ ...LAN, name: "Estúdio da Ana" });
+    expect(server.calls).toEqual(["start", "stop", "start"]);
+    expect(server.launches[1]).toMatchObject({ officeName: "Estúdio da Ana" });
+    expect(host.status().settings?.name).toBe("Estúdio da Ana");
   });
 
   it("cada mudança de estado é emitida", async () => {
@@ -282,17 +328,8 @@ describe("Host em WAN", () => {
     expect(host.status()).toMatchObject({
       state: "on",
       inviteOrigin: "https://203.0.113.7:4600",
-      usingLanFallback: false,
-      wan: { mapping: "mapped", externalIp: "203.0.113.7", notPublic: false, localIp: "192.168.0.10" },
+      wan: { mapping: "mapped", externalIp: "203.0.113.7", notPublic: false },
     });
-  });
-
-  it("o endereço da internet digitado vence o IP do roteador", async () => {
-    const { host, server } = setup();
-    await host.configure({ ...WAN, wanAddress: "escritorio.ddns.net" });
-    await host.turnOn();
-    expect(server.launches[0]!.publicUrl).toBe("https://escritorio.ddns.net:4600");
-    expect(host.status()).toMatchObject({ inviteOrigin: "https://escritorio.ddns.net:4600", usingLanFallback: false });
   });
 
   it("o roteador informa 100.70.1.2 (CGNAT): avisa que não é público, o convite cai na LAN e o servidor sobe", async () => {
@@ -304,12 +341,11 @@ describe("Host em WAN", () => {
     expect(host.status()).toMatchObject({
       state: "on",
       inviteOrigin: "https://192.168.0.10:4600",
-      usingLanFallback: true,
       wan: { mapping: "mapped", externalIp: "100.70.1.2", notPublic: true },
     });
   });
 
-  it.each(["no-gateway", "refused"] as const)("sem a porta aberta (%s): sobe pela LAN e a tela tem o IP local para o passo a passo", async (reason) => {
+  it.each(["no-gateway", "refused"] as const)("sem a porta aberta (%s): sobe pela LAN e o convite leva o endereço da rede local", async (reason) => {
     const { host, server, portMapper } = setup();
     portMapper.result = { ok: false, reason };
     await host.configure(WAN);
@@ -318,12 +354,9 @@ describe("Host em WAN", () => {
     expect(host.status()).toMatchObject({
       state: "on",
       inviteOrigin: "https://192.168.0.10:4600",
-      usingLanFallback: true,
-      wan: { mapping: reason, externalIp: null, notPublic: false, localIp: "192.168.0.10" },
+      wan: { mapping: reason, externalIp: null, notPublic: false },
     });
-    // Com o endereço da internet digitado, o convite leva ele mesmo sem a porta aberta.
-    await host.configure({ ...WAN, wanAddress: "203.0.113.9" });
-    expect(host.status()).toMatchObject({ inviteOrigin: "https://203.0.113.9:4600", usingLanFallback: false, wan: { mapping: reason } });
+    expect(host.status()).not.toHaveProperty("usingLanFallback");
   });
 
   it("desligar fecha a porta no roteador depois de parar o servidor", async () => {
@@ -332,7 +365,7 @@ describe("Host em WAN", () => {
     await host.turnOn();
     await host.turnOff();
     expect(server.calls).toEqual(["open", "start", "stop", "close"]);
-    expect(host.status()).toMatchObject({ state: "off", wan: null, usingLanFallback: false });
+    expect(host.status()).toMatchObject({ state: "off", wan: null });
   });
 
   it("trocar de WAN para LAN com o escritório ligado fecha a porta no roteador", async () => {
@@ -341,14 +374,14 @@ describe("Host em WAN", () => {
     await host.turnOn();
     await host.configure(LAN);
     expect(server.calls).toEqual(["open", "start", "stop", "close", "start"]);
-    expect(host.status()).toMatchObject({ state: "on", inviteOrigin: "https://192.168.0.10:4600", wan: null, usingLanFallback: false });
+    expect(host.status()).toMatchObject({ state: "on", inviteOrigin: "https://192.168.0.10:4600", wan: null });
   });
 
   it("em LAN o roteador não é tocado", async () => {
     const { host, server, portMapper } = setup();
     await host.configure(LAN);
     await host.turnOn();
-    await host.configure({ ...LAN, port: 4700 });
+    await host.configure({ ...LAN, lanAddress: "25.1.2.3" });
     await host.turnOff();
     expect(server.calls).toEqual(["start", "stop", "start", "stop"]);
     expect(portMapper.ports).toEqual([]);
@@ -362,7 +395,6 @@ describe("Host em WAN", () => {
     expect(host.status()).toMatchObject({
       state: "on",
       inviteOrigin: "https://127.0.0.1:4600",
-      usingLanFallback: false,
       error: "este computador não está em nenhuma rede: só ele alcança o escritório",
     });
   });
@@ -373,7 +405,7 @@ describe("Host em WAN", () => {
     await host.configure(WAN);
     await host.turnOn();
     expect(server.launches[0]!.publicUrl).toBe("https://192.168.0.10:4600");
-    expect(host.status()).toMatchObject({ usingLanFallback: true, wan: { mapping: "mapped", externalIp: null, notPublic: false } });
+    expect(host.status()).toMatchObject({ wan: { mapping: "mapped", externalIp: null, notPublic: false } });
   });
 
   it.each(["port-in-use", "timeout"] as const)("o servidor não sobe (%s): a porta no roteador é desfeita", async (error) => {
@@ -382,16 +414,16 @@ describe("Host em WAN", () => {
     server.results.push({ ok: false, error });
     expect((await host.turnOn()).ok).toBe(false);
     expect(server.calls).toEqual(["open", "start", "close"]);
-    expect(host.status()).toMatchObject({ state: "off", wan: null, usingLanFallback: false });
+    expect(host.status()).toMatchObject({ state: "off", wan: null });
   });
 
   it("o loopback não confere: para o servidor, desfaz a porta no roteador e fica a porta em uso", async () => {
     const { host, server } = setup({ local: false });
     await host.configure(WAN);
-    const error = 'a porta 4600 já está em uso por outro programa; escolha outra em "Porta"';
+    const error = PORT_BUSY;
     expect(await host.turnOn()).toEqual({ ok: false, error });
     expect(server.calls).toEqual(["open", "start", "stop", "close"]);
-    expect(host.status()).toMatchObject({ state: "off", error, inviteOrigin: null, wan: null, usingLanFallback: false });
+    expect(host.status()).toMatchObject({ state: "off", error, inviteOrigin: null, wan: null });
   });
 
   it("o servidor saiu sozinho: a porta no roteador é desfeita", async () => {
@@ -401,13 +433,5 @@ describe("Host em WAN", () => {
     server.crash();
     await vi.waitFor(() => expect(server.calls).toEqual(["open", "start", "close"]));
     expect(host.status()).toMatchObject({ state: "off", wan: null });
-  });
-
-  it("configure recusa endereço da internet com esquema ou porta e diz como escrever", async () => {
-    const { host } = setup();
-    const error = "use um IP (como 203.0.113.7) ou um nome (como escritorio.ddns.net), sem https:// e sem porta";
-    expect(await host.configure({ ...WAN, wanAddress: "https://escritorio.ddns.net" })).toEqual({ ok: false, error });
-    expect(await host.configure({ ...WAN, wanAddress: "203.0.113.7:4600" })).toEqual({ ok: false, error });
-    expect(existsSync(file)).toBe(false);
   });
 });
