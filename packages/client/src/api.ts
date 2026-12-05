@@ -37,6 +37,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   me: () => request<Me>("GET", "/api/me"),
+  /** O nome do escritório aberto (texto de fora: a página só o mostra como texto). */
+  health: () => request<{ ok: boolean; name?: string | null }>("GET", "/api/health"),
   login: (name: string, password: string) => request<Me>("POST", "/api/login", { name, password }),
   logout: () => request<void>("POST", "/api/logout"),
   inviteStatus: (code: string) => request<InviteStatus>("GET", `/api/invites/${encodeURIComponent(code)}`),

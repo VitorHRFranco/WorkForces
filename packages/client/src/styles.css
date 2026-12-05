@@ -1643,3 +1643,100 @@ button.launcher-link:hover {
   font-size: 12.5px;
   color: var(--wf-text-3);
 }
+
+/* As telas de hospedar e entrar na moldura da tela inicial (#40): cabeçalho com o título à esquerda e o Voltar à direita,
+   um cartão com os campos e o post-it da ação embaixo. A coluna rola quando não cabe. */
+.host-vista {
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.host-vista .vista-head h2 {
+  font-size: 24px;
+  line-height: 1.15;
+}
+
+.host-form {
+  display: grid;
+  gap: 16px;
+}
+
+.host-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--wf-panel-2);
+}
+
+.host-card label {
+  display: grid;
+  gap: 6px;
+}
+
+.host-card .error {
+  margin: 0;
+  color: #ff8a8a;
+  font-size: 14px;
+}
+
+.host-modos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.wf-postit.host-modo {
+  width: 100%;
+  --dob: 15px;
+}
+
+.host-modo .wf-postit-face {
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  gap: 3px;
+  padding: 12px 14px calc(12px + var(--dob) / 3);
+  text-align: left;
+}
+
+.host-modo-titulo {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.host-modo-linha {
+  font-family: var(--wf-font-mao);
+  font-size: 15px;
+  opacity: 0.85;
+}
+
+/* O modo escolhido: verde com a borda clara por dentro. */
+.wf-postit.host-modo.is-escolhido::before {
+  box-shadow: inset 0 0 0 3px #fbfaf5;
+}
+
+.host-acoes {
+  display: flex;
+  gap: 12px;
+}
+
+.wf-postit.host-enviar .wf-postit-face {
+  padding: 10px 22px calc(10px + var(--dob) / 3);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 18px;
+}
+
+.aviso-azul {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--wf-azul, #6cc8f5);
+  border-radius: 6px;
+  background: rgba(108, 200, 245, 0.12);
+  color: var(--wf-text-2);
+  font-size: 14px;
+}

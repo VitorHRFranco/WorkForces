@@ -11,7 +11,6 @@ import { isTypingTarget, useTyping } from "../game/typing";
 import { OfficeConnection } from "../office/connection";
 import { IpcSocket } from "../office/ipc-socket";
 import { ChatBox } from "../office/chat-box";
-import { CreditsModal } from "../credits/credits-modal";
 import { AgentMenu } from "../office/agent-menu";
 import { ComputersModal } from "../office/computers-modal";
 import { CornerStack } from "../office/corner-stack";
@@ -42,7 +41,7 @@ export function OfficePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
-  const [modal, setModal] = useState<"computers" | "invite" | "customize" | "credits" | null>(null);
+  const [modal, setModal] = useState<"computers" | "invite" | "customize" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
@@ -296,7 +295,6 @@ export function OfficePage() {
               desk={myDesk ?? null}
               onInvite={() => setModal("invite")}
               onComputers={() => setModal("computers")}
-              onCredits={() => setModal("credits")}
               onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
               onLeave={() => navigate("/")}
               onKeyboardChoice={() => {
@@ -326,7 +324,6 @@ export function OfficePage() {
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
       {modal === "invite" && <InviteModal onClose={closeModal} />}
-      {modal === "credits" && <CreditsModal onClose={closeModal} />}
       {modal === "customize" && <CustomizeModal putOffice={(appearance) => api.setAppearance(appearance)} onClose={closeModal} />}
     </div>
   );

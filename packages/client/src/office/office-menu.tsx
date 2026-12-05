@@ -1,6 +1,6 @@
 import { Minis, StackButton, StackRow } from "./corner-stack";
 import { officeItems, type OfficeItem } from "./menu-state";
-import { chooseLanguage, lang, t } from "../i18n";
+import { t } from "../i18n";
 
 /**
  * "Escritório" na pilha do canto (spec 8): o post-it azul abre os minis escuros. Escolher um mini fecha o menu, menos a Mesa,
@@ -15,7 +15,6 @@ export function OfficeMenu(props: {
   onInvite: () => void;
   onComputers: () => void;
   onToggleDesk: () => void;
-  onCredits: () => void;
   onLeave: () => void;
   /** A escolha veio do teclado (Enter ou Espaço num mini): o foco volta ao "Escritório" quando o modal fechar. */
   onKeyboardChoice?: () => void;
@@ -47,20 +46,6 @@ export function OfficeMenu(props: {
             onClick={props.onToggleDesk}
           />
         );
-      case "idioma":
-        // Alterna entre os dois idiomas e deixa o menu aberto, como a Mesa: o rótulo já mostra o novo.
-        return (
-          <StackButton
-            key={item}
-            {...common}
-            icon="idioma"
-            label={t("office.language")}
-            hint={null}
-            onClick={() => chooseLanguage(lang() === "en" ? "pt-BR" : "en")}
-          />
-        );
-      case "creditos":
-        return <StackButton key={item} {...common} icon="creditos" label={t("office.credits")} onClick={choose(props.onCredits)} />;
       case "sair":
         return <StackButton key={item} {...common} icon="sair" label={t("office.leave")} onClick={choose(props.onLeave)} />;
     }
