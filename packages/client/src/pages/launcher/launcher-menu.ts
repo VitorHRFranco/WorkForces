@@ -1,4 +1,5 @@
 import type { HostStatus, OfficeSummary } from "@workforces/protocol";
+import { hostOf } from "../../address";
 import { t } from "../../i18n";
 
 /** O menu da tela inicial (spec 9): o normal ou o da primeira vez, e qual escritório o "Continuar" abre. */
@@ -52,4 +53,20 @@ export function mineNote(host: HostStatus | null, failed: boolean): MineNote | n
 export function stageName(offices: readonly OfficeSummary[], continueId: string | null): string | null {
   const office = offices.find((entry) => entry.lastUsed) ?? offices.find((entry) => entry.id === continueId);
   return office?.userName ?? null;
+}
+
+/**
+ * A faixa de informações de Meu escritório com ele ligado (#40): por onde os convidados entram e, na WAN, o que o roteador
+ * fez. Uma linha cada, sem ensinar nada de rede. Desligado, nenhuma.
+ */
+export function mineInfo(host: HostStatus): string[] {
+  if (host.state !== "on" || !host.settings || !host.inviteOrigin) return [];
+  const port = host.settings.port;
+  const wan = host.wan;
+  if (host.settings.mode === "lan" || !wan) return [t("host.guestsJoinAt", { address: hostOf(host.inviteOrigin) })];
+  const lines = [wan.externalIp === null || wan.notPublic ? t("host.wan.noIp", { port }) : t("host.guestsJoinAt", { address: hostOf(host.inviteOrigin) })];
+  if (wan.mapping === "port-taken") lines.push(t("host.wan.portTaken", { port }));
+  else if (wan.mapping !== "mapped") lines.push(t("host.wan.notMapped", { port }));
+  if (wan.notPublic && wan.externalIp !== null) lines.push(t("host.wan.notPublic", { ip: wan.externalIp }));
+  return lines;
 }

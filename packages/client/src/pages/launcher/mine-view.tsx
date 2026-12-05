@@ -3,6 +3,20 @@ import { Icon } from "../../theme/icon";
 import { PostIt } from "../../theme/postit";
 import { AddressChangedNotice, hostStateText } from "../host-page";
 import { t } from "../../i18n";
+import { mineInfo } from "./launcher-menu";
+
+/** A porta salva está ocupada (#40): o app não troca sozinho; "Usar outra porta" escolhe a seguinte livre, grava e liga. */
+export function PortBusy({ port, busy, onUseAnotherPort }: { port: number; busy: boolean; onUseAnotherPort: () => void }) {
+  return (
+    <div class="port-busy" role="alert">
+      <p>{t("host.portBusy", { port })}</p>
+      <PostIt paper="escuro-2" size="pequeno" label={t("host.useAnotherPort")} hint={null} disabled={busy} onClick={onUseAnotherPort}>
+        {t("host.useAnotherPort")}
+      </PostIt>
+      <p class="port-busy-note">{t("host.useAnotherPortNote")}</p>
+    </div>
+  );
+}
 
 /** A tela "Meu escritório" (spec 9): o escritório hospedado neste computador, com os mesmos comandos de antes. */
 export function MineView(props: {
@@ -14,6 +28,7 @@ export function MineView(props: {
   onEnter: () => void;
   onStop: () => void;
   onConfigure: () => void;
+  onUseAnotherPort: () => void;
 }) {
   const { host } = props;
   const changing = host?.state === "starting" || host?.state === "stopping";
@@ -32,14 +47,25 @@ export function MineView(props: {
               <Icon name="computadores" size={26} />
             </span>
             <div class="office-info">
-              <strong>{t("launcher.hosted")}</strong>
+              <strong>{host.settings?.name ?? t("launcher.hosted")}</strong>
               <span>
                 <span class={`office-reach ${host.state === "on" ? "up" : "checking"}`} aria-hidden="true" />
                 {hostStateText(host)}
+                {host.settings && ` · ${t(host.settings.mode === "lan" ? "launcher.mine.modeLan" : "launcher.mine.modeWan")}`}
               </span>
-              {host.error && host.error !== props.flash && <span class="error">{host.error}</span>}
+              {host.error && !host.portBusy && host.error !== props.flash && <span class="error">{host.error}</span>}
             </div>
           </div>
+          {mineInfo(host).length > 0 && (
+            <ul class="mine-info">
+              {mineInfo(host).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          {host.portBusy && host.settings && (
+            <PortBusy port={host.settings.port} busy={props.busy} onUseAnotherPort={props.onUseAnotherPort} />
+          )}
           <div class="mine-acoes">
             <PostIt paper="amarelo" size="pequeno" class="vista-acao" label={host.state === "on" ? t("launcher.enter") : t("launcher.turnOnAndEnter")} hint={null} disabled={props.busy || changing} onClick={props.onEnter}>
               {host.state === "on" ? t("launcher.enter") : t("launcher.turnOnAndEnter")}

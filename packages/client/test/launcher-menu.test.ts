@@ -1,7 +1,7 @@
 import type { OfficeSummary } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import type { HostStatus } from "@workforces/protocol";
-import { launcherMenu, mineNote, stageName } from "../src/pages/launcher/launcher-menu";
+import { launcherMenu, mineInfo, mineNote, stageName } from "../src/pages/launcher/launcher-menu";
 import { setLang } from "../src/i18n";
 
 // Os textos esperados aqui estão em português.
@@ -11,6 +11,7 @@ const office = (id: string, extra: Partial<OfficeSummary> = {}): OfficeSummary =
   id,
   url: `https://${id}.exemplo`,
   host: `${id}.exemplo`,
+  name: null,
   userName: "ana",
   loggedIn: true,
   hosted: false,
@@ -79,5 +80,36 @@ describe("avisos e nome da tela inicial", () => {
     expect(stageName([office("a", { userName: "ana" }), office("b", { userName: "bia", lastUsed: true })], "b")).toBe("bia");
     expect(stageName([office("a", { userName: "ana" })], "a")).toBe("ana");
     expect(stageName([], null)).toBeNull();
+  });
+});
+
+describe("as informações de Meu escritório", () => {
+  const lan = { name: "Loja", mode: "lan" as const, port: 4601, lanAddress: "192.168.0.10" };
+  const wan = { ...lan, mode: "wan" as const, port: 4600 };
+
+  it("LAN ligado: por onde os convidados entram", () => {
+    expect(mineInfo(host({ state: "on", settings: lan, inviteOrigin: "https://192.168.0.10:4601" }))).toEqual(["Os convidados entram por 192.168.0.10:4601"]);
+  });
+
+  it("WAN sem IP do roteador e sem a porta aberta: as duas linhas, sem ensinar nada", () => {
+    expect(
+      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://192.168.0.10:4600", wan: { mapping: "no-gateway", externalIp: null, notPublic: false } })),
+    ).toEqual(["O roteador não informou o IP público; os convidados entram com o seu IP e a porta 4600.", "O roteador não abriu a porta 4600 sozinho."]);
+  });
+
+  it("WAN com a porta aberta e IP público: só o endereço", () => {
+    expect(
+      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://187.42.10.7:4600", wan: { mapping: "mapped", externalIp: "187.42.10.7", notPublic: false } })),
+    ).toEqual(["Os convidados entram por 187.42.10.7:4600"]);
+  });
+
+  it("WAN com IP que não é público: sem IP e o aviso curto", () => {
+    expect(
+      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://192.168.0.10:4600", wan: { mapping: "mapped", externalIp: "100.70.1.2", notPublic: true } })),
+    ).toEqual(["O roteador não informou o IP público; os convidados entram com o seu IP e a porta 4600.", "O IP que o roteador informa (100.70.1.2) não é público."]);
+  });
+
+  it("desligado: nenhuma linha", () => {
+    expect(mineInfo(host({ state: "off", settings: lan }))).toEqual([]);
   });
 });

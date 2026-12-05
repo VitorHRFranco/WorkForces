@@ -2,13 +2,16 @@ import type { Appearance, AppRoute, OfficeSummary } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { CustomizeModal } from "../customize/customize-modal";
-import { takeFlash } from "../flash";
+import { takeFlash, takeNextView } from "../flash";
 import { navigate, routePath } from "../router";
 import { CreditsModal } from "../credits/credits-modal";
-import { chooseLanguage, lang, t } from "../i18n";
+import { DEFAULT_PORT, displayName, joinAddress } from "../address";
+import { t } from "../i18n";
 import { Logo } from "../theme/logo";
 import { useHostStatus } from "./host-page";
+import { AddressFields } from "./launcher/address-fields";
 import { HomeMenu } from "./launcher/home-menu";
+import { MenuExtras } from "./launcher/menu-extras";
 import { launcherMenu, mineNote, stageName, type Reach } from "./launcher/launcher-menu";
 import { randomAppearance } from "../customize/options";
 import { MineView } from "./launcher/mine-view";
@@ -29,11 +32,13 @@ export function LauncherPage() {
   const [customizing, setCustomizing] = useState(false);
   const [credits, setCredits] = useState(false);
   const [invite, setInvite] = useState("");
-  const [address, setAddress] = useState("");
+  const [ip, setIp] = useState("");
+  const [port, setPort] = useState(DEFAULT_PORT);
   const [busy, setBusy] = useState(false);
   const [changing, setChanging] = useState<string | null>(null);
-  const [newAddress, setNewAddress] = useState("");
-  const [view, setView] = useState<View>("inicio");
+  const [newIp, setNewIp] = useState("");
+  const [newPort, setNewPort] = useState(DEFAULT_PORT);
+  const [view, setView] = useState<View>(() => takeNextView() ?? "inicio");
   const [appearance, setAppearance] = useState<Appearance | null>(null);
   // Sem aparência salva, uma aleatória só, a mesma no palco e no Personalizar (antes cada um sorteava a sua).
   const [fallback] = useState(() => randomAppearance());
@@ -55,7 +60,11 @@ export function LauncherPage() {
         for (const office of list.filter((entry) => !entry.hosted)) {
           setReach((current) => ({ ...current, [office.id]: "checking" }));
           bridge.offices.reachable(office.id).then(
-            (up) => setReach((current) => ({ ...current, [office.id]: up ? "up" : "down" })),
+            (result) => {
+              setReach((current) => ({ ...current, [office.id]: result.up ? "up" : "down" }));
+              // O nome que ele informou agora vale para o que aparece, sem esperar a próxima leitura da lista.
+              if (result.up) setOffices((current) => current?.map((entry) => (entry.id === office.id ? { ...entry, name: result.name } : entry)) ?? null);
+            },
             () => setReach((current) => ({ ...current, [office.id]: "down" })),
           );
         }
@@ -118,7 +127,7 @@ export function LauncherPage() {
     event.preventDefault();
     setFlashText(null);
     try {
-      const result = await bridge.offices.changeAddress(office.id, newAddress);
+      const result = await bridge.offices.changeAddress(office.id, joinAddress(newIp, newPort));
       if (result.ok) {
         setChanging(null);
         await load();
@@ -135,7 +144,7 @@ export function LauncherPage() {
 
   const submitAddress = (event: Event) => {
     event.preventDefault();
-    void run(() => bridge.offices.add(address));
+    void run(() => bridge.offices.add(joinAddress(ip, port)));
   };
 
   // Sair de uma tela interna no meio de uma troca de endereço não deixa o formulário escondido para depois.
@@ -163,10 +172,7 @@ export function LauncherPage() {
   );
   const addressForm = (
     <form class="launcher-form" onSubmit={submitAddress}>
-      <label>
-        {t("launcher.address")}
-        <input value={address} onInput={(e) => setAddress(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
-      </label>
+      <AddressFields ip={ip} port={port} onIp={setIp} onPort={setPort} />
       <button type="submit" class="wf-primary" disabled={busy}>
         {t("launcher.continue")}
       </button>
@@ -194,7 +200,7 @@ export function LauncherPage() {
           {view === "inicio" && offices !== null && mine !== null && (
             <HomeMenu
               menu={menu}
-              continueHost={continueOffice?.host ?? null}
+              continueHost={continueOffice ? displayName(continueOffice) : null}
               mine={mine}
               busy={busy}
               onContinue={() => continueOffice && void run(() => bridge.offices.open(continueOffice.id))}
@@ -204,6 +210,7 @@ export function LauncherPage() {
               onCreate={() => navigate("/host")}
               inviteForm={inviteForm}
               addressForm={addressForm}
+              extras={<MenuExtras onCredits={() => setCredits(true)} />}
             />
           )}
           {view === "escritorios" && (
@@ -212,16 +219,16 @@ export function LauncherPage() {
               reach={reach}
               busy={busy}
               changing={changing}
-              newAddress={newAddress}
+              changeFields={<AddressFields ip={newIp} port={newPort} onIp={setNewIp} onPort={setNewPort} />}
               onBack={back}
               onEnter={(id) => void run(() => bridge.offices.open(id))}
               onForget={(office) => void forget(office)}
               onStartChange={(office) => {
-                setNewAddress("");
+                setNewIp("");
+                setNewPort(DEFAULT_PORT);
                 setChanging(office.id);
               }}
               onCancelChange={() => setChanging(null)}
-              onNewAddress={setNewAddress}
               onSubmitChange={(event, office) => void submitChange(event, office)}
               inviteForm={inviteForm}
               addressForm={addressForm}
@@ -236,6 +243,7 @@ export function LauncherPage() {
               onEnter={() => void run(() => bridge.host.enter())}
               onStop={() => void stopHost()}
               onConfigure={() => navigate("/host")}
+              onUseAnotherPort={() => void run(() => bridge.host.useAnotherPort())}
             />
           )}
         </div>
@@ -244,19 +252,6 @@ export function LauncherPage() {
         <button type="button" class="launcher-link" onClick={() => void bridge.diagnostic.export()}>
           {t("launcher.export")}
         </button>
-        <button type="button" class="launcher-link" onClick={() => setCredits(true)}>
-          {t("launcher.credits")}
-        </button>
-        {/* A troca de idioma (#39): vale para o app inteiro e fica salva. */}
-        <span class="launcher-idiomas" role="group" aria-label={t("launcher.language")}>
-          <button type="button" class="launcher-link" aria-pressed={lang() === "en"} onClick={() => chooseLanguage("en")}>
-            English
-          </button>
-          <span aria-hidden="true">|</span>
-          <button type="button" class="launcher-link" aria-pressed={lang() === "pt-BR"} onClick={() => chooseLanguage("pt-BR")}>
-            Português
-          </button>
-        </span>
         <span class="launcher-versao">v{__APP_VERSION__}</span>
       </footer>
       {credits && <CreditsModal onClose={() => setCredits(false)} />}

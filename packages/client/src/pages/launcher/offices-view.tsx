@@ -3,6 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../theme/icon";
 import { PostIt } from "../../theme/postit";
+import { displayName } from "../../address";
 import { reachLine, type Reach } from "./launcher-menu";
 import { t } from "../../i18n";
 
@@ -27,7 +28,7 @@ function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; 
   }, [open]);
   return (
     <div class="office-more" ref={root}>
-      <PostIt paper="escuro-2" size="pequeno" label={t("launcher.more", { host: office.host })} hint={null} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <PostIt paper="escuro-2" size="pequeno" label={t("launcher.more", { host: displayName(office) })} hint={null} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span class="office-more-dots" aria-hidden="true">
           •••
         </span>
@@ -38,7 +39,7 @@ function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; 
           {office.pinned && (
             <button
               type="button"
-              aria-label={t("launcher.changeAddressOf", { host: office.host })}
+              aria-label={t("launcher.changeAddressOf", { host: displayName(office) })}
               onClick={() => {
                 setOpen(false);
                 onStartChange();
@@ -49,7 +50,7 @@ function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; 
           )}
           <button
             type="button"
-            aria-label={t("launcher.forgetOf", { host: office.host })}
+            aria-label={t("launcher.forgetOf", { host: displayName(office) })}
             onClick={() => {
               setOpen(false);
               onForget();
@@ -69,13 +70,13 @@ export function OfficesView(props: {
   reach: Record<string, Reach>;
   busy: boolean;
   changing: string | null;
-  newAddress: string;
+  /** Os campos IP e Porta do "Trocar endereço" aberto. */
+  changeFields: ComponentChildren;
   onBack: () => void;
   onEnter: (id: string) => void;
   onForget: (office: OfficeSummary) => void;
   onStartChange: (office: OfficeSummary) => void;
   onCancelChange: () => void;
-  onNewAddress: (value: string) => void;
   onSubmitChange: (event: Event, office: OfficeSummary) => void;
   inviteForm: ComponentChildren;
   addressForm: ComponentChildren;
@@ -96,7 +97,8 @@ export function OfficesView(props: {
           return (
             <li key={office.id} class="office-item">
               <div class="office-info">
-                <strong title={office.host}>{office.host}</strong>
+                <strong title={displayName(office)}>{displayName(office)}</strong>
+                {office.name !== null && <span class="office-host">{office.host}</span>}
                 <span>
                   {office.userName ? t("launcher.as", { user: office.userName }) : t("launcher.noAccount")} · <span class={`office-reach ${reach}`} aria-hidden="true" />
                   {reachLine(reach, office.pinned)}
@@ -106,7 +108,7 @@ export function OfficesView(props: {
                 paper="amarelo"
                 size="pequeno"
                 class="office-enter"
-                label={t("launcher.enterAt", { host: office.host })}
+                label={t("launcher.enterAt", { host: displayName(office) })}
                 hint={null}
                 disabled={props.busy}
                 onClick={() => props.onEnter(office.id)}
@@ -116,10 +118,7 @@ export function OfficesView(props: {
               <MoreMenu office={office} onForget={() => props.onForget(office)} onStartChange={() => props.onStartChange(office)} />
               {office.pinned && props.changing === office.id && (
                 <form class="office-change" onSubmit={(event) => props.onSubmitChange(event, office)}>
-                  <label>
-                    {t("launcher.newAddress")}
-                    <input value={props.newAddress} onInput={(e) => props.onNewAddress(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
-                  </label>
+                  {props.changeFields}
                   <button type="submit" class="wf-primary">
                     {t("common.save")}
                   </button>
