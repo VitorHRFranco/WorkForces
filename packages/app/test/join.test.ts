@@ -31,7 +31,7 @@ describe("prepareInvite", () => {
     });
     expect(await prepareInvite(withPin, async () => ({ ok: false, error: "unreachable" }))).toEqual({
       ok: false,
-      notice: "não consegui falar com 192.168.0.10:4600; confira a rede (ou a VPN) e se o escritório está ligado",
+      notice: "O escritório 192.168.0.10:4600 não respondeu. Confira a conexão e tente de novo.",
     });
   });
 
