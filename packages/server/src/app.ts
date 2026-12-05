@@ -24,6 +24,6 @@ export function buildApp(ctx: AppContext, https?: { key: string; cert: string })
     if (status === 500) ctx.log(`internal error on ${request.method} ${request.routeOptions.url ?? "(no route)"}: ${error.message}`);
     return reply.code(status).send(apiError(ERROR_CODE[status] ?? (status === 500 ? "internal" : "bad-request")));
   });
-  app.get("/api/health", async () => ({ ok: true, name: ctx.config.officeName }));
+  app.get("/api/health", async () => ({ ok: true, name: ctx.config.officeName, passwordRequired: ctx.config.officePassword !== null }));
   return app;
 }

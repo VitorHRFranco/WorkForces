@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { Appearance } from "@workforces/protocol";
 import type { LightMyRequestResponse } from "fastify";
 import { createAccountServices, type AccountServices } from "../../src/accounts/index.js";
-import { ADMIN_INVITE_TTL_MS, INVITE_TTL_MS } from "../../src/accounts/invites.js";
+import { hashPassword } from "../../src/accounts/passwords.js";
 import type { User } from "../../src/accounts/users.js";
 import { buildApp } from "../../src/app.js";
 import type { ServerConfig } from "../../src/config.js";
@@ -31,6 +31,8 @@ export function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     tls: "off",
     pinFile: null,
     officeName: null,
+    officePassword: null,
+    admins: new Set(),
     ...overrides,
   };
 }
@@ -39,7 +41,7 @@ export async function setupApi(config: ServerConfig = testConfig(), pin: PinSour
   const clock = { now: 1_700_000_000_000 };
   const logs: string[] = [];
   const ctx: AppContext = { config, now: () => clock.now, log: (message) => logs.push(message), pin };
-  const accounts = createAccountServices(openDb(":memory:"), ctx.now);
+  const accounts = createAccountServices(openDb(":memory:"), ctx.now, config.admins);
   const revoked: number[] = [];
   const appearanceChanges: { userId: number; appearance: Appearance }[] = [];
   const app = buildApp(ctx);
@@ -50,15 +52,11 @@ export async function setupApi(config: ServerConfig = testConfig(), pin: PinSour
   return { app, ctx, accounts, clock, logs, revoked, appearanceChanges };
 }
 
-export async function createUser(accounts: AccountServices, name: string, options: { admin?: boolean; password?: string } = {}): Promise<User> {
-  const { code } = accounts.invites.create({
-    createdBy: null,
-    isAdmin: options.admin ?? false,
-    ttlMs: options.admin ? ADMIN_INVITE_TTL_MS : INVITE_TTL_MS,
-  });
-  const result = await accounts.invites.accept(code, name, options.password ?? "senha-forte-123");
-  if (!result.ok) throw new Error(`não criou ${name}: ${result.reason}`);
-  return result.user;
+/** Cria a conta direto no banco (o admin vem da configuração do servidor, `admins`, e não daqui). */
+export async function createUser(accounts: AccountServices, name: string, options: { password?: string } = {}): Promise<User> {
+  const user = accounts.users.create(name, await hashPassword(options.password ?? "senha-forte-123"));
+  if (!user) throw new Error(`não criou ${name}: o nome já existe`);
+  return user;
 }
 
 /** "wf_session=..." da resposta, para mandar de volta no cabeçalho cookie. */

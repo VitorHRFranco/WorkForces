@@ -68,29 +68,22 @@ describe("runEmbedded", () => {
     if (ready.type !== "ready") throw new Error("esperava ready");
     expect(ready.pin).toMatch(PIN_PATTERN);
     expect(ready.anchor).toContain("BEGIN CERTIFICATE");
-    expect(ready.adminInvite).toBeTruthy();
+    expect(ready).not.toHaveProperty("adminInvite");
     expect(logs.length).toBeGreaterThan(0);
-    expect(logs.join("\n")).not.toContain(ready.adminInvite!);
   });
 
-  it("na segunda execução, depois de criar a conta, não há convite e o pino é o mesmo", async () => {
+  it("na segunda execução o pino é o mesmo", async () => {
     const port = await freePort();
     const first = fakeChannel();
     const one = await runEmbedded(envFor(port), first.channel, () => {});
     const a = first.sent[0]!;
-    if (a.type !== "ready" || !a.adminInvite) throw new Error("esperava ready com convite");
+    if (a.type !== "ready") throw new Error("esperava ready");
     await one!.close();
-    const db = openDb(join(dir, "workforces.db"));
-    const accepted = await createAccountServices(db, Date.now).invites.accept(a.adminInvite, "ana", "senha-forte-123");
-    expect(accepted.ok).toBe(true);
-    db.close();
-
     const second = fakeChannel();
     const two = await runEmbedded(envFor(port), second.channel, () => {});
     handles.push(two!);
     const b = second.sent[0]!;
     if (b.type !== "ready") throw new Error("esperava ready");
-    expect(b.adminInvite).toBeNull();
     expect(b.pin).toBe(a.pin);
   });
 

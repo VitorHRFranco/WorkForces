@@ -17,6 +17,7 @@ export class SessionStore {
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
+    private readonly isAdmin: (name: string) => boolean = () => false,
   ) {}
 
   /** Devolve o id da sessão; só o hash vai para o banco. */
@@ -42,7 +43,7 @@ export class SessionStore {
     if ((options.renew ?? true) && row.expires_at - this.now() < RENEW_BELOW_MS) {
       this.db.prepare("update sessions set expires_at = ? where id_hash = ?").run(this.now() + SESSION_TTL_MS, hash);
     }
-    return { id: row.id, name: row.name, isAdmin: row.is_admin === 1 };
+    return { id: row.id, name: row.name, isAdmin: this.isAdmin(row.name) };
   }
 
   delete(sessionId: string): void {

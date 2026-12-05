@@ -1,14 +1,12 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
-import { inviteAppLink, type Appearance } from "@workforces/protocol";
+import type { Appearance } from "@workforces/protocol";
 import { createAccountServices, type AccountServices } from "./accounts/index.js";
-import { ADMIN_INVITE_TTL_MS } from "./accounts/invites.js";
 import { buildApp } from "./app.js";
 import { exposureWarning, type ServerConfig } from "./config.js";
 import type { AppContext } from "./context.js";
 import { openDb } from "./db.js";
-import { registerInvitePage } from "./http/invite-page.js";
 import { registerMapRoutes } from "./http/map-routes.js";
 import { registerApi } from "./http/routes.js";
 import { loadMap, type LoadedMap } from "./map/load-map.js";
@@ -24,8 +22,6 @@ export interface CreateServerOptions {
   log?: (message: string) => void;
   graceMs?: number;
   sockets?: SocketOptions;
-  /** Recebe o código do convite de admin (a única forma de ele sair do servidor sem passar pelo log). */
-  onAdminInvite?: (code: string) => void;
   /** Substitui o pino da configuração (os testes de rota usam um falso). */
   pin?: PinSource | null;
 }
@@ -63,7 +59,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
   }
   if (options.pin !== undefined) pin = options.pin;
   const ctx: AppContext = { config, now: options.now ?? Date.now, log: options.log ?? defaultLog, pin };
-  const accounts = createAccountServices(db, ctx.now);
+  const accounts = createAccountServices(db, ctx.now, config.admins);
   const world = new World(office.map, accounts.desks.owners(), accounts.desks.closedOwners());
   const hub = new Hub(
     options.graceMs,
@@ -80,12 +76,11 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
   registerApi(app, { ctx, accounts, onTokenRevoked, onAppearanceChanged });
   registerSockets(app, { ctx, accounts, hub, world }, options.sockets);
   registerMapRoutes(app, office);
-  registerInvitePage(app, ctx);
   app.addHook("onClose", async () => db.close());
   return { app, ctx, accounts, hub, office, world };
 }
 
-/** Sobe o servidor; sem nenhuma conta, imprime um convite de admin (única vez em que um código vai para o log). */
+/** Sobe o servidor e escreve no log onde ele está. O servidor não tem conta própria: quem é admin vem do WF_ADMINS (#42). */
 export async function startServer(config: ServerConfig, options: CreateServerOptions = {}): Promise<WorkforcesServer> {
   const server = createServer(config, options);
   try {
@@ -99,31 +94,5 @@ export async function startServer(config: ServerConfig, options: CreateServerOpt
   if (config.insecure) log("WF_INSECURE on: traffic may not use TLS");
   const exposure = exposureWarning(config);
   if (exposure) log(exposure);
-  if (server.accounts.users.count() === 0) {
-    const invite = server.accounts.invites.create({ createdBy: null, isAdmin: true, ttlMs: ADMIN_INVITE_TTL_MS });
-    if (options.onAdminInvite) {
-      options.onAdminInvite(invite.code);
-    } else {
-      const show = (pin: string | null) =>
-        log(`no accounts yet; admin invite valid for 24 h: ${pin ? inviteAppLink(config.publicUrl.origin, invite.code, pin) : `${config.publicUrl.origin}/invite/${invite.code}`}`);
-      const { pin } = server.ctx;
-      const first = pin?.current();
-      if (!pin || first) {
-        show(first?.pin ?? null);
-      } else if (config.pinFile) {
-        // O certificado da CA interna pode chegar depois do servidor: mostra o convite quando ele aparecer.
-        log(`waiting for the internal network certificate at ${config.pinFile} to show the admin invite`);
-        const timer = setInterval(() => {
-          const ready = pin.current();
-          if (!ready) return;
-          clearInterval(timer);
-          show(ready.pin);
-        }, 2_000);
-        timer.unref();
-        // O Fastify não aceita hook depois de ouvir; o servidor HTTP emite "close" quando o app fecha.
-        server.app.server.once("close", () => clearInterval(timer));
-      }
-    }
-  }
   return server;
 }

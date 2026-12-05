@@ -1,24 +1,24 @@
 import type { Db } from "../db.js";
 import { AppearanceStore } from "./appearances.js";
 import { DeskStore } from "./desks.js";
-import { InviteStore } from "./invites.js";
 import { SessionStore } from "./sessions.js";
 import { TokenStore } from "./tokens.js";
-import { UserStore } from "./users.js";
+import { nameKeyOf, UserStore } from "./users.js";
 
 export interface AccountServices {
   users: UserStore;
-  invites: InviteStore;
   sessions: SessionStore;
   tokens: TokenStore;
   desks: DeskStore;
   appearances: AppearanceStore;
 }
 
-export function createAccountServices(db: Db, now: () => number): AccountServices {
-  const users = new UserStore(db, now);
+/** `admins`: as chaves dos nomes de quem é administrador (WF_ADMINS); o servidor não tem conta própria (#42). */
+export function createAccountServices(db: Db, now: () => number, admins: ReadonlySet<string> = new Set()): AccountServices {
+  const isAdmin = (name: string) => admins.has(nameKeyOf(name));
+  const users = new UserStore(db, now, isAdmin);
   return {
-    users, invites: new InviteStore(db, users, now), sessions: new SessionStore(db, now), tokens: new TokenStore(db, now), desks: new DeskStore(db),
+    users, sessions: new SessionStore(db, now, isAdmin), tokens: new TokenStore(db, now, isAdmin), desks: new DeskStore(db),
     appearances: new AppearanceStore(db),
   };
 }

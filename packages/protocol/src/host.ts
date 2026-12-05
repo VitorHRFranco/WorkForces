@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** O que o servidor embutido (processo filho) conta ao app pelo canal IPC. */
 export type EmbeddedToHost =
-  | { type: "ready"; pin: string; anchor: string; adminInvite: string | null }
+  | { type: "ready"; pin: string; anchor: string }
   | { type: "failed"; reason: "port-in-use" | "error"; message: string };
 
 /** O que o app manda ao servidor embutido. */

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createAccountServices, disableUser, type AccountServices } from "../src/accounts/index.js";
-import { ADMIN_INVITE_TTL_MS } from "../src/accounts/invites.js";
+import { hashPassword } from "../src/accounts/passwords.js";
 import { SESSION_TTL_MS } from "../src/accounts/sessions.js";
 import type { User } from "../src/accounts/users.js";
 import { openDb } from "../src/db.js";
@@ -13,13 +13,7 @@ let ana: User;
 beforeEach(async () => {
   clock = { now: 1_700_000_000_000 };
   accounts = createAccountServices(openDb(":memory:"), () => clock.now);
-  const result = await accounts.invites.accept(
-    accounts.invites.create({ createdBy: null, isAdmin: true, ttlMs: ADMIN_INVITE_TTL_MS }).code,
-    "ana",
-    "senha-forte-123",
-  );
-  if (!result.ok) throw new Error("falhou");
-  ana = result.user;
+  ana = accounts.users.create("ana", await hashPassword("senha-forte-123"))!;
 });
 
 describe("SessionStore", () => {

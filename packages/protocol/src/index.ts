@@ -6,7 +6,7 @@ export * from "./http.js";
 export * from "./parse.js";
 export * from "./map.js";
 export * from "./folders.js";
-export * from "./invite.js";
+export * from "./pin.js";
 export * from "./app-bridge.js";
 export * from "./local.js";
 export * from "./host.js";
