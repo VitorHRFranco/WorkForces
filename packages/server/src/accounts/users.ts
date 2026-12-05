@@ -21,7 +21,6 @@ export function nameKeyOf(name: string): string {
   return name.normalize("NFKC").toLowerCase().toUpperCase().toLowerCase().normalize("NFKC");
 }
 
-const toUser = (row: UserRow): User => ({ id: row.id, name: row.name, isAdmin: row.is_admin === 1 });
 
 export class UserStore {
   private dummyHash: Promise<string> | null = null;
@@ -29,7 +28,13 @@ export class UserStore {
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
+    /** Quem é administrador vem da configuração do servidor (WF_ADMINS), não do banco (#42). */
+    private readonly isAdmin: (name: string) => boolean = () => false,
   ) {}
+
+  private toUser(row: UserRow): User {
+    return { id: row.id, name: row.name, isAdmin: this.isAdmin(row.name) };
+  }
 
   count(): number {
     return (this.db.prepare("select count(*) as n from users").get() as { n: number }).n;
@@ -37,25 +42,30 @@ export class UserStore {
 
   byId(id: number): User | null {
     const row = this.db.prepare("select * from users where id = ? and disabled_at is null").get(id) as UserRow | undefined;
-    return row ? toUser(row) : null;
+    return row ? this.toUser(row) : null;
   }
 
   byNameIncludingDisabled(name: string): (User & { disabled: boolean }) | null {
     const row = this.db.prepare("select * from users where name_key = ?").get(nameKeyOf(name)) as UserRow | undefined;
-    return row ? { ...toUser(row), disabled: row.disabled_at !== null } : null;
+    return row ? { ...this.toUser(row), disabled: row.disabled_at !== null } : null;
   }
 
   nameTaken(name: string): boolean {
     return this.db.prepare("select 1 from users where name_key = ?").get(nameKeyOf(name)) !== undefined;
   }
 
-  /** Use dentro de uma transação que já conferiu `nameTaken`. */
-  insert(name: string, passwordHash: string, isAdmin: boolean): User {
+  /** Use dentro de uma transação que já conferiu `nameTaken`. O `is_admin` do banco fica 0: o admin vem da configuração. */
+  insert(name: string, passwordHash: string): User {
     const normalized = name.normalize("NFC");
     const info = this.db
-      .prepare("insert into users (name, name_key, password_hash, is_admin, created_at) values (?, ?, ?, ?, ?)")
-      .run(normalized, nameKeyOf(normalized), passwordHash, isAdmin ? 1 : 0, this.now());
-    return { id: Number(info.lastInsertRowid), name: normalized, isAdmin };
+      .prepare("insert into users (name, name_key, password_hash, is_admin, created_at) values (?, ?, ?, 0, ?)")
+      .run(normalized, nameKeyOf(normalized), passwordHash, this.now());
+    return { id: Number(info.lastInsertRowid), name: normalized, isAdmin: this.isAdmin(normalized) };
+  }
+
+  /** Cria a conta se o nome estiver livre (conferido na mesma transação); null se o nome já existe. */
+  create(name: string, passwordHash: string): User | null {
+    return this.db.transaction(() => (this.nameTaken(name) ? null : this.insert(name, passwordHash)))();
   }
 
   async authenticate(name: string, password: string): Promise<User | null> {
@@ -68,7 +78,7 @@ export class UserStore {
       await verifyPassword(password, await this.dummyHash);
       return null;
     }
-    return (await verifyPassword(password, row.password_hash)) ? toUser(row) : null;
+    return (await verifyPassword(password, row.password_hash)) ? this.toUser(row) : null;
   }
 
   disable(id: number): void {

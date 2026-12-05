@@ -30,42 +30,12 @@ function output() {
 }
 
 describe("startServer", () => {
-  it("sem contas imprime o convite de admin; com contas, não", async () => {
-    const dataDir = tempDir("wf-data-");
+  it("sobe sem conta própria: o log diz onde está e não fala de convite (#42)", async () => {
     const logs: string[] = [];
-    const first = await startServer(testConfig({ dataDir }), { log: (m) => logs.push(m) });
-    expect(logs.join("\n")).toMatch(/admin invite valid for 24 h: http:\/\/localhost:4600\/invite\/[A-Za-z0-9_-]+/);
-    await createUser(first.accounts, "ana", { admin: true });
-    await first.app.close();
-    logs.length = 0;
-    const second = await startServer(testConfig({ dataDir }), { log: (m) => logs.push(m) });
-    expect(logs.join("\n")).not.toContain("invite");
-    await second.app.close();
-  });
-
-  it("com onAdminInvite o código vai só para o callback, nunca para o log", async () => {
-    const logs: string[] = [];
-    const codes: string[] = [];
-    const server = await startServer(testConfig({ dataDir: tempDir("wf-data-") }), { log: (m) => logs.push(m), onAdminInvite: (code) => codes.push(code) });
+    const server = await startServer(testConfig({ dataDir: tempDir("wf-data-") }), { log: (m) => logs.push(m) });
     try {
-      expect(codes).toHaveLength(1);
-      expect(logs.join("\n")).not.toContain(codes[0]!);
-    } finally {
-      await server.app.close();
-    }
-  });
-
-  it("com pinFile ainda sem certificado, espera e depois mostra o link com o pino", async () => {
-    const dir = tempDir("wf-data-");
-    const pinFile = join(dir, "root.crt");
-    const logs: string[] = [];
-    const config = testConfig({ dataDir: dir, pinFile, publicUrl: new URL("https://escritorio.interno") });
-    const server = await startServer(config, { log: (m) => logs.push(m) });
-    try {
-      expect(logs.join("\n")).toContain(`waiting for the internal network certificate at ${pinFile} to show the admin invite`);
-      expect(logs.join("\n")).not.toContain("workforces://");
-      writeFileSync(pinFile, loadOrCreateCertificate(join(dir, "ca")).cert);
-      await waitUntil(() => logs.some((m) => /workforces:\/\/invite\?.*&pin=[A-Za-z0-9_-]{43}/.test(m)), 5000, "o convite de admin com pino");
+      expect(logs.join("\n")).toContain("office online at http://localhost:4600");
+      expect(logs.join("\n")).not.toContain("invite");
     } finally {
       await server.app.close();
     }
@@ -74,7 +44,7 @@ describe("startServer", () => {
   it("a mesa fechada continua fechada depois de reiniciar o servidor", async () => {
     const dataDir = tempDir("wf-data-");
     const first = await startServer(testConfig({ dataDir }), { log: () => {} });
-    const ana = await createUser(first.accounts, "ana", { admin: true });
+    const ana = await createUser(first.accounts, "ana", {});
     const deskIds = first.office.map.desks.map((desk) => desk.id);
     const { deskId } = first.accounts.desks.ensure(ana.id, deskIds);
     expect(deskId).not.toBeNull();

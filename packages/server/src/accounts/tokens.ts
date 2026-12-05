@@ -25,6 +25,7 @@ export class TokenStore {
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
+    private readonly isAdmin: (name: string) => boolean = () => false,
   ) {}
 
   create(userId: number, name: string): TokenCreated {
@@ -62,7 +63,7 @@ export class TokenStore {
          where t.token_hash = ? and ${ACTIVE}`,
       )
       .get(sha256(token)) as VerifyRow | undefined;
-    return row ? { tokenId: row.token_id, user: { id: row.id, name: row.name, isAdmin: row.is_admin === 1 } } : null;
+    return row ? { tokenId: row.token_id, user: { id: row.id, name: row.name, isAdmin: this.isAdmin(row.name) } } : null;
   }
 
   touch(tokenId: number): void {

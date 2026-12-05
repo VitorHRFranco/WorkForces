@@ -1,21 +1,23 @@
-import { LEGACY, inviteAppLink } from "@workforces/protocol";
+import { LEGACY } from "@workforces/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { JSON_HEADERS, ORIGIN, cookieOf, createUser, sessionOf, setupApi, testConfig } from "./helpers/setup.js";
 
 describe("/api/health", () => {
-  it("responde o nome do escritório, ou null", async () => {
-    const named = await setupApi(testConfig({ officeName: "Loja" }));
-    expect((await named.app.inject({ method: "GET", url: "/api/health" })).json()).toEqual({ ok: true, name: "Loja" });
+  it("responde o nome do escritório, ou null, e se pede senha (nunca a senha)", async () => {
+    const named = await setupApi(testConfig({ officeName: "Loja", officePassword: "segredo-do-time" }));
+    const response = await named.app.inject({ method: "GET", url: "/api/health" });
+    expect(response.json()).toEqual({ ok: true, name: "Loja", passwordRequired: true });
+    expect(response.body).not.toContain("segredo");
     const plain = await setupApi();
-    expect((await plain.app.inject({ method: "GET", url: "/api/health" })).json()).toEqual({ ok: true, name: null });
+    expect((await plain.app.inject({ method: "GET", url: "/api/health" })).json()).toEqual({ ok: true, name: null, passwordRequired: false });
   });
 });
 
 describe("login e sessão", () => {
   it("login certo devolve o usuário e um cookie protegido", async () => {
-    const { app, accounts } = await setupApi();
-    await createUser(accounts, "ana", { admin: true });
+    const { app, accounts } = await setupApi(testConfig({ admins: new Set(["ana"]) }));
+    await createUser(accounts, "ana", {});
     const response = await app.inject({ method: "POST", url: "/api/login", headers: JSON_HEADERS, payload: { name: "ANA", password: "senha-forte-123" } });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ name: "ana", isAdmin: true });
@@ -102,7 +104,7 @@ describe("proteção contra requisição forjada", () => {
 describe("proteção contra requisição forjada (caminho codificado)", () => {
   it("caminho codificado não escapa da proteção", async () => {
     const { app, accounts } = await setupApi();
-    await createUser(accounts, "ana", { admin: true });
+    await createUser(accounts, "ana", {});
     const login = await app.inject({ method: "POST", url: "/api/login", headers: JSON_HEADERS, payload: { name: "ana", password: "senha-forte-123" } });
     const cookie = cookieOf(login);
     const plain = { cookie, "content-type": "text/plain" };
@@ -113,76 +115,81 @@ describe("proteção contra requisição forjada (caminho codificado)", () => {
   });
 });
 
-describe("convites", () => {
-  it("aceitar convite cria a conta e já entra; o código não vai para o log", async () => {
-    const { app, accounts, logs } = await setupApi();
-    const { code } = accounts.invites.create({ createdBy: null, isAdmin: true, ttlMs: 60_000 });
-    expect((await app.inject({ method: "GET", url: `/api/invites/${code}` })).json()).toEqual({ valid: true });
-    const accept = await app.inject({ method: "POST", url: `/api/invites/${code}/accept`, headers: JSON_HEADERS, payload: { name: "ana", password: "senha-forte-123" } });
-    expect(accept.statusCode).toBe(201);
-    expect(accept.json()).toMatchObject({ name: "ana", isAdmin: true });
-    expect(cookieOf(accept)).toMatch(/^wf_session=/);
-    expect((await app.inject({ method: "GET", url: `/api/invites/${code}` })).json()).toEqual({ valid: false });
-    const again = await app.inject({ method: "POST", url: `/api/invites/${code}/accept`, headers: JSON_HEADERS, payload: { name: "bia", password: "senha-forte-123" } });
-    expect(again.statusCode).toBe(410);
-    expect(logs.join("\n")).not.toContain(code);
+describe("entrar pelo /api/join (#42)", () => {
+  const join = (app: Awaited<ReturnType<typeof setupApi>>["app"], payload: Record<string, unknown>) =>
+    app.inject({ method: "POST", url: "/api/join", headers: JSON_HEADERS, payload });
+
+  it("nome novo, sem senha no escritório: cria a conta e já entra", async () => {
+    const { app, accounts } = await setupApi();
+    const response = await join(app, { name: "ana", password: "senha-forte-123" });
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ name: "ana", isAdmin: false });
+    expect(cookieOf(response)).toMatch(/^wf_session=/);
+    expect(accounts.users.count()).toBe(1);
   });
 
-  it("regras de cadastro e nome repetido", async () => {
+  it("nome novo com a senha do escritório errada ou faltando: 403 e nada é criado", async () => {
+    const { app, accounts } = await setupApi(testConfig({ officePassword: "segredo-do-time" }));
+    for (const officePassword of [undefined, "errada"]) {
+      const response = await join(app, { name: "ana", password: "senha-forte-123", ...(officePassword === undefined ? {} : { officePassword }) });
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toEqual({ error: "wrong or missing office password", code: "office-password" });
+    }
+    expect(accounts.users.count()).toBe(0);
+    expect((await join(app, { name: "ana", password: "senha-forte-123", officePassword: "segredo-do-time" })).statusCode).toBe(201);
+  });
+
+  it("nome que existe: entra com a senha certa, mesmo com a senha do escritório errada", async () => {
+    const { app, accounts } = await setupApi(testConfig({ officePassword: "segredo-do-time" }));
+    await createUser(accounts, "ana");
+    const response = await join(app, { name: "ana", password: "senha-forte-123", officePassword: "errada" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ name: "ana" });
+  });
+
+  it("nome que existe com a senha errada, em qualquer caixa ou forma: bad-login, sem criar nem trocar a senha", async () => {
     const { app, accounts } = await setupApi();
     await createUser(accounts, "ana");
-    const { code } = accounts.invites.create({ createdBy: null, isAdmin: false, ttlMs: 60_000 });
-    const weak = await app.inject({ method: "POST", url: `/api/invites/${code}/accept`, headers: JSON_HEADERS, payload: { name: "bia", password: "curta" } });
-    expect(weak.statusCode).toBe(400);
-    const taken = await app.inject({ method: "POST", url: `/api/invites/${code}/accept`, headers: JSON_HEADERS, payload: { name: "Ana", password: "senha-forte-123" } });
-    expect(taken.statusCode).toBe(409);
+    for (const name of ["ana", "ANA", "\uff21\uff4e\uff41"]) {
+      const response = await join(app, { name, password: "outra-senha-123" });
+      expect(response.statusCode).toBe(401);
+      expect(response.json().code).toBe("bad-login");
+    }
+    expect(accounts.users.count()).toBe(1);
+    expect(await accounts.users.authenticate("ana", "senha-forte-123")).not.toBeNull();
   });
 
-  it("só admin gera convite", async () => {
+  it("regras de cadastro valem para o nome novo", async () => {
+    const { app } = await setupApi();
+    expect((await join(app, { name: "bia", password: "curta" })).json().code).toBe("bad-signup");
+    expect((await join(app, { name: "nome com espaço", password: "senha-forte-123" })).json().code).toBe("bad-signup");
+  });
+
+  it("o 31º pedido do mesmo IP dá 429, para nomes novos e existentes", async () => {
     const { app, accounts } = await setupApi();
-    await createUser(accounts, "ana", { admin: true });
-    await createUser(accounts, "bia");
-    const login = async (name: string) =>
-      cookieOf(await app.inject({ method: "POST", url: "/api/login", headers: JSON_HEADERS, payload: { name, password: "senha-forte-123" } }));
-    const asAdmin = await app.inject({ method: "POST", url: "/api/invites", headers: { ...JSON_HEADERS, cookie: await login("ana") }, payload: {} });
-    expect(asAdmin.statusCode).toBe(201);
-    expect(asAdmin.json().url).toMatch(new RegExp(`^${ORIGIN}/invite/[A-Za-z0-9_-]+$`));
-    const asUser = await app.inject({ method: "POST", url: "/api/invites", headers: { ...JSON_HEADERS, cookie: await login("bia") }, payload: {} });
-    expect(asUser.statusCode).toBe(403);
-    expect((await app.inject({ method: "POST", url: "/api/invites", headers: JSON_HEADERS, payload: {} })).statusCode).toBe(401);
+    await createUser(accounts, "ana");
+    // 20 nomes novos recusados e 10 senhas erradas de um nome que existe (o limite por nome é 10): 30 contra o IP.
+    for (let i = 0; i < 20; i++) await join(app, { name: `x${i}`, password: "curta" });
+    for (let i = 0; i < 10; i++) await join(app, { name: "ana", password: "errada-errada" });
+    expect((await join(app, { name: "zed", password: "senha-forte-123" })).statusCode).toBe(429);
+  });
+
+  it("isAdmin segue o WF_ADMINS da configuração", async () => {
+    const { app } = await setupApi(testConfig({ admins: new Set(["ana"]) }));
+    expect((await join(app, { name: "Ana", password: "senha-forte-123" })).json()).toMatchObject({ isAdmin: true });
+    expect((await join(app, { name: "bia", password: "senha-forte-123" })).json()).toMatchObject({ isAdmin: false });
+  });
+
+  it("as rotas de convite não existem mais", async () => {
+    const { app } = await setupApi();
+    expect((await app.inject({ method: "POST", url: "/api/invites", headers: JSON_HEADERS, payload: {} })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: "/api/invites/abc" })).statusCode).toBe(404);
   });
 });
 
-describe("pino do certificado nos convites", () => {
+describe("pino do certificado", () => {
   const PIN = "A".repeat(43);
   const fakePin = (value: { pin: string; anchor: string } | null) => ({ current: () => value });
-  const adminCookie = async (setup: Awaited<ReturnType<typeof setupApi>>) => {
-    await createUser(setup.accounts, "ana", { admin: true });
-    return cookieOf(await setup.app.inject({ method: "POST", url: "/api/login", headers: JSON_HEADERS, payload: { name: "ana", password: "senha-forte-123" } }));
-  };
-  const invite = (setup: Awaited<ReturnType<typeof setupApi>>, cookie: string) =>
-    setup.app.inject({ method: "POST", url: "/api/invites", headers: { ...JSON_HEADERS, cookie }, payload: {} });
-
-  it("com pino, o convite é o link do app com &pin=", async () => {
-    const setup = await setupApi(testConfig(), fakePin({ pin: PIN, anchor: "PEM" }));
-    const response = await invite(setup, await adminCookie(setup));
-    expect(response.statusCode).toBe(201);
-    const url = response.json().url as string;
-    const code = decodeURIComponent(/code=([^&]+)/.exec(url)![1]!);
-    expect(url).toBe(inviteAppLink(ORIGIN, code, PIN));
-    expect(url.startsWith("workforces://invite?server=")).toBe(true);
-    expect(url.endsWith(`&pin=${PIN}`)).toBe(true);
-  });
-
-  it("sem certificado ainda, recusa com 503 e não cria convite", async () => {
-    const setup = await setupApi(testConfig(), fakePin(null));
-    const cookie = await adminCookie(setup);
-    const create = vi.spyOn(setup.accounts.invites, "create");
-    const response = await invite(setup, cookie);
-    expect(response.statusCode).toBe(503);
-    expect(response.json()).toEqual({ error: "the internal network certificate isn't available yet; try again in a moment", code: "pin-unavailable" });
-    expect(create).not.toHaveBeenCalled();
-  });
 
   it("GET /api/tls/anchor entrega a âncora sem sessão", async () => {
     const { app } = await setupApi(testConfig(), fakePin({ pin: PIN, anchor: "PEM" }));
@@ -269,12 +276,11 @@ describe("sessão por Bearer (o app)", () => {
 
   it("o app entra sem Origin e sem cookie, e a sessão vale como Bearer na API", async () => {
     const { app, accounts } = await setupApi();
-    await createUser(accounts, "ana", { admin: true });
+    await createUser(accounts, "ana", {});
     const login = await app.inject({ method: "POST", url: "/api/login", headers: APP_JSON, payload: { name: "ana", password: "senha-forte-123" } });
     expect(login.statusCode).toBe(200);
     const bearer = { authorization: `Bearer ${sessionOf(login)}` };
     expect((await app.inject({ method: "GET", url: "/api/me", headers: bearer })).json()).toMatchObject({ name: "ana" });
-    expect((await app.inject({ method: "POST", url: "/api/invites", headers: { ...APP_JSON, ...bearer }, payload: {} })).statusCode).toBe(201);
     expect((await app.inject({ method: "POST", url: "/api/tokens", headers: { ...APP_JSON, ...bearer }, payload: { name: "app" } })).statusCode).toBe(201);
     expect((await app.inject({ method: "POST", url: "/api/logout", headers: { ...APP_JSON, ...bearer }, payload: {} })).statusCode).toBe(204);
     expect((await app.inject({ method: "GET", url: "/api/me", headers: bearer })).statusCode).toBe(401);

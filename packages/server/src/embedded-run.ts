@@ -24,13 +24,11 @@ export async function runEmbedded(
     if (!(error instanceof ServerConfigError)) throw error;
     return fail("error", error.message);
   }
-  // Sem TLS próprio o pino do convite não existiria, e o app não conseguiria confiar no escritório.
+  // Sem TLS próprio não haveria pino, e o app não conseguiria confiar no escritório.
   if (config.tls !== "self-signed") return fail("error", "the embedded server requires WF_TLS=self-signed");
-  let adminInvite: string | null = null;
   let server;
   try {
-    // O código do convite vai só para esta variável, nunca para o log.
-    server = await startServer(config, { log, onAdminInvite: (code) => (adminInvite = code) });
+    server = await startServer(config, { log });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") return fail("port-in-use", `port ${config.port} is already in use`);
     return fail("error", error instanceof Error ? error.message : String(error));
@@ -40,7 +38,7 @@ export async function runEmbedded(
     await server.app.close().catch(() => {});
     return fail("error", "the server didn't generate the certificate");
   }
-  channel.send({ type: "ready", pin: current.pin, anchor: current.anchor, adminInvite });
+  channel.send({ type: "ready", pin: current.pin, anchor: current.anchor });
   channel.onStop(() => void server.app.close().catch(() => {}));
   return { close: () => server.app.close() };
 }

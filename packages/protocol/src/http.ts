@@ -16,6 +16,14 @@ export type Credentials = z.infer<typeof Credentials>;
 export const LoginRequest = z.object({ name: z.string().min(1).max(64), password: z.string().min(1).max(200) });
 export type LoginRequest = z.infer<typeof LoginRequest>;
 
+/** Entrar num escritório (#42): nome existente entra com a senha; nome novo cria a conta (com a senha do escritório, se houver). */
+export const JoinRequest = z.object({
+  name: z.string().min(1).max(64),
+  password: z.string().min(1).max(200),
+  officePassword: z.string().max(200).optional(),
+});
+export type JoinRequest = z.infer<typeof JoinRequest>;
+
 export const CreateTokenRequest = z.object({ name: z.string().trim().min(1).max(40) });
 export type CreateTokenRequest = z.infer<typeof CreateTokenRequest>;
 
@@ -31,15 +39,6 @@ export interface TokenCreated {
   name: string;
   /** Mostrado uma única vez. */
   token: string;
-}
-
-export interface InviteCreated {
-  url: string;
-  expiresAt: number;
-}
-
-export interface InviteStatus {
-  valid: boolean;
 }
 
 /** Resposta de `GET /api/tls/anchor`: o certificado (PEM) em que o app confia para falar com este servidor. */
@@ -66,8 +65,7 @@ export const API_ERROR_CODES = [
   "login-required",
   "bad-signup",
   "name-taken",
-  "invite-invalid",
-  "admin-only",
+  "office-password",
   "bad-appearance",
   "appearance-rate",
   "pin-unavailable",

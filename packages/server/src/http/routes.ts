@@ -1,7 +1,7 @@
-import { Appearance, appearanceKey, CreateTokenRequest, Credentials, LoginRequest, inviteAppLink, type Me, type TlsAnchor } from "@workforces/protocol";
+import { Appearance, appearanceKey, CreateTokenRequest, Credentials, JoinRequest, LoginRequest, type Me, type TlsAnchor } from "@workforces/protocol";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AccountServices } from "../accounts/index.js";
-import { INVITE_TTL_MS } from "../accounts/invites.js";
+import { hashPassword, verifyPassword } from "../accounts/passwords.js";
 import { nameKeyOf, type User } from "../accounts/users.js";
 import type { AppContext } from "../context.js";
 import { bearerToken, clearedSessionCookie, originAllowed, sessionCookie, sessionIdOf } from "./cookies.js";
@@ -62,6 +62,42 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     return reply.header("set-cookie", sessionCookie(accounts.sessions.create(user.id), secure)).send(toMe(user));
   });
 
+  // A senha do escritório vira hash uma vez; a comparação é sempre contra o hash (tempo constante do scrypt).
+  const officeHash = ctx.config.officePassword === null ? null : hashPassword(ctx.config.officePassword);
+
+  // Entrar num escritório (#42): nome que existe entra com a senha (como o login); nome novo cria a conta, com a senha do
+  // escritório se houver. Os mesmos limites do login, por IP e por nome.
+  app.post("/api/join", async (request, reply) => {
+    const body = JoinRequest.safeParse(request.body);
+    if (!body.success) return reply.code(400).send(apiError("credentials-required"));
+    const { name, password, officePassword } = body.data;
+    const ipKey = request.ip;
+    const nameKey = nameKeyOf(name);
+    if (!byIp.tryAcquire(ipKey)) return reply.code(429).send(apiError("rate-limited"));
+    if (!byName.tryAcquire(nameKey)) {
+      byIp.release(ipKey);
+      return reply.code(429).send(apiError("rate-limited"));
+    }
+    if (accounts.users.nameTaken(name)) {
+      const user = await accounts.users.authenticate(name, password);
+      if (!user) return reply.code(401).send(apiError("bad-login"));
+      byIp.release(ipKey);
+      byName.reset(nameKey);
+      return reply.header("set-cookie", sessionCookie(accounts.sessions.create(user.id), secure)).send(toMe(user));
+    }
+    if (officeHash !== null && !(await verifyPassword(officePassword ?? "", await officeHash))) {
+      return reply.code(403).send(apiError("office-password"));
+    }
+    const credentials = Credentials.safeParse({ name, password });
+    if (!credentials.success) return reply.code(400).send(apiError("bad-signup"));
+    const user = accounts.users.create(credentials.data.name, await hashPassword(credentials.data.password));
+    // Outra entrada criou o mesmo nome no meio do scrypt: para esta, o nome já tem dono.
+    if (!user) return reply.code(409).send(apiError("name-taken"));
+    byIp.release(ipKey);
+    byName.reset(nameKey);
+    return reply.code(201).header("set-cookie", sessionCookie(accounts.sessions.create(user.id), secure)).send(toMe(user));
+  });
+
   app.post("/api/logout", async (request, reply) => {
     const sessionId = sessionIdOf(request.headers);
     if (sessionId) accounts.sessions.delete(sessionId);
@@ -73,34 +109,6 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     const user = accounts.sessions.lookup(sessionId);
     if (!user || !sessionId) return reply.code(401).send(apiError("login-required"));
     return reply.header("set-cookie", sessionCookie(sessionId, secure)).send(toMe(user));
-  });
-
-  app.get<{ Params: { code: string } }>("/api/invites/:code", async (request) => ({ valid: accounts.invites.isValid(request.params.code) }));
-
-  app.post<{ Params: { code: string } }>("/api/invites/:code/accept", async (request, reply) => {
-    const body = Credentials.safeParse(request.body);
-    if (!body.success) {
-      return reply.code(400).send(apiError("bad-signup"));
-    }
-    const result = await accounts.invites.accept(request.params.code, body.data.name, body.data.password);
-    if (!result.ok) {
-      return result.reason === "name-taken"
-        ? reply.code(409).send(apiError("name-taken"))
-        : reply.code(410).send(apiError("invite-invalid"));
-    }
-    return reply.code(201).header("set-cookie", sessionCookie(accounts.sessions.create(result.user.id), secure)).send(toMe(result.user));
-  });
-
-  app.post("/api/invites", async (request, reply) => {
-    const user = currentUser(request);
-    if (!user) return reply.code(401).send(apiError("login-required"));
-    if (!user.isAdmin) return reply.code(403).send(apiError("admin-only"));
-    // Confere o pino antes de criar: sem certificado não há link que o app consiga usar, e o convite não deve ser gasto à toa.
-    const pin = ctx.pin ? ctx.pin.current() : undefined;
-    if (pin === null) return reply.code(503).send(apiError("pin-unavailable"));
-    const invite = accounts.invites.create({ createdBy: user.id, isAdmin: false, ttlMs: INVITE_TTL_MS });
-    const url = pin ? inviteAppLink(origin, invite.code, pin.pin) : `${origin}/invite/${invite.code}`;
-    return reply.code(201).send({ url, expiresAt: invite.expiresAt });
   });
 
   app.put("/api/me/appearance", async (request, reply) => {

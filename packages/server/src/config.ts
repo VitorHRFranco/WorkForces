@@ -1,4 +1,5 @@
 import { OfficeName } from "@workforces/protocol";
+import { nameKeyOf } from "./accounts/users.js";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,10 @@ export interface ServerConfig {
   pinFile: string | null;
   /** O nome do escritório (WF_OFFICE_NAME), entregue no /api/health; null sem nome. */
   officeName: string | null;
+  /** A senha do escritório (WF_OFFICE_PASSWORD): só para criar conta; null sem senha. Nunca vai para log nem resposta. */
+  officePassword: string | null;
+  /** Quem é administrador (WF_ADMINS, nomes separados por vírgula), pela chave do nome (`nameKeyOf`). */
+  admins: ReadonlySet<string>;
 }
 
 export class ServerConfigError extends Error {}
@@ -74,6 +79,9 @@ export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
     officeName = parsed.data;
   }
 
+  const officePassword = env.WF_OFFICE_PASSWORD && env.WF_OFFICE_PASSWORD.trim() !== "" ? env.WF_OFFICE_PASSWORD : null;
+  const admins = new Set((env.WF_ADMINS ?? "").split(",").map((name) => name.trim()).filter((name) => name !== "").map(nameKeyOf));
+
   return {
     port,
     host: env.WF_HOST ?? "127.0.0.1",
@@ -86,5 +94,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
     tls,
     pinFile: rawPinFile ? resolve(rawPinFile) : null,
     officeName,
+    officePassword,
+    admins,
   };
 }
