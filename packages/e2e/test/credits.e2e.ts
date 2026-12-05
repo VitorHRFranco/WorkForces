@@ -21,10 +21,11 @@ test("Créditos pela tela inicial", async () => {
   await office.closeApp(app);
 });
 
-test("Créditos pelo menu Escritório", async () => {
+// Créditos ficam só no menu inicial (#40).
+test("o menu Escritório não tem Créditos", async () => {
   const ana = await office.account("ana");
   const page = await office.login(ana);
   await page.getByRole("button", { name: "Escritório", exact: true }).click();
-  await page.getByRole("button", { name: "Créditos", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Créditos" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Créditos", exact: true })).toHaveCount(0);
 });

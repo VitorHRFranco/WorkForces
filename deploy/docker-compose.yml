@@ -11,6 +11,8 @@ services:
       WF_PUBLIC_URL: https://${WF_DOMAIN:?defina WF_DOMAIN, por exemplo escritorio.exemplo.com.br}
       # O Caddy manda o IP de quem acessa em X-Forwarded-For (limite de tentativas de login por IP).
       WF_TRUST_PROXY: "1"
+      # O nome que o app mostra para este escritório (opcional, até 40 caracteres): WF_OFFICE_NAME="Escritório da equipe".
+      WF_OFFICE_NAME: ${WF_OFFICE_NAME:-}
     volumes:
       - workforces-data:/data
 

@@ -84,6 +84,8 @@ export interface LaunchOptions {
    * segue a escolha salva no perfil ou, sem ela, o idioma do sistema (#39).
    */
   lang?: "en" | "pt-BR" | null;
+  /** A primeira porta que o app tenta ao criar o escritório (`WF_HOST_FIRST_PORT`); padrão: a 4600 do app. */
+  firstPort?: number;
 }
 
 export interface LaunchedApp {
@@ -189,7 +191,15 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
     args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", ...(options.link ? [options.link] : [])],
-    env: { ...env, WF_APP_DATA_DIR: dataDir, WF_APP_NO_PROTOCOL: "1", ...langEnv(options.lang) },
+    // O passo do Firewall da primeira abertura (#40) nunca roda nos testes: a pergunta do Windows travaria o runner.
+    env: {
+      ...env,
+      WF_APP_DATA_DIR: dataDir,
+      WF_APP_NO_PROTOCOL: "1",
+      WF_NO_FIREWALL_PROMPT: "1",
+      ...langEnv(options.lang),
+      ...(options.firstPort === undefined ? {} : { WF_HOST_FIRST_PORT: String(options.firstPort) }),
+    },
   });
   try {
     const page = await app.firstWindow();
