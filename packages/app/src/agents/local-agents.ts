@@ -24,6 +24,11 @@ export interface LocalAgentsDeps {
   records: Pick<AgentRecordStore, "list" | "add" | "remove">;
   emit(event: LocalAgentEvent): void;
   log(message: string): void;
+  /**
+   * Quem serve o canal (#18): no Windows, o app só conecta a um pipe servido por um processo do mesmo usuário. "busy": o
+   * pipe não aceitou mais um cliente agora (tenta de novo). Sem isto (Linux, macOS, testes), a pasta 0700 já garante o dono.
+   */
+  owner?(path: string): Promise<"mine" | "other" | "busy" | "missing">;
 }
 
 interface Entry {
@@ -100,10 +105,14 @@ export class LocalAgents {
         if (dir === "unsafe") return false;
         if (dir === "ok") {
           let client: AgentChannelClient | null = null;
-          try {
-            client = await AgentChannelClient.connect(this.pathOf(channelId), Math.max(1, Math.min(CONNECT_TRY_MS, left())));
-          } catch {
-            // O invólucro ainda não abriu o canal: tenta de novo.
+          // No Windows, o pipe tem que ser de um processo deste usuário (#18); ainda sem pipe, ou ocupado, tenta de novo.
+          const served = (await this.deps.owner?.(this.pathOf(channelId)).catch(() => "busy" as const)) ?? "mine";
+          if (served === "mine") {
+            try {
+              client = await AgentChannelClient.connect(this.pathOf(channelId), Math.max(1, Math.min(CONNECT_TRY_MS, left())));
+            } catch {
+              // O invólucro ainda não abriu o canal: tenta de novo.
+            }
           }
           if (client) {
             // O `start` vale uma vez no invólucro, e `sendStart` não o repete se o escritório já confere.
@@ -239,6 +248,14 @@ export class LocalAgents {
     if (this.entries.has(channelId) || this.connecting.has(channelId)) return;
     this.connecting.add(channelId);
     try {
+      const owner = (await this.deps.owner?.(this.pathOf(channelId))) ?? "mine";
+      if (owner === "busy" || owner === "missing") return; // o próximo scan tenta de novo
+      if (owner === "other") {
+        // Outro usuário do Windows serve um pipe com o nome do agente registrado: nunca é adotado, e o registro sai.
+        this.deps.records.remove([channelId]);
+        this.deps.log(`o canal ${channelId} é servido por outro usuário do Windows; ignorado`);
+        return;
+      }
       const client = await AgentChannelClient.connect(this.pathOf(channelId));
       if (this.closedAll || this.entries.has(channelId)) {
         client.close();
