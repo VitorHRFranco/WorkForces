@@ -31,7 +31,8 @@ export function useThumb(look: Appearance, kind: ThumbKind, value: string | null
   useEffect(() => {
     const hit = cache.get(key);
     if (hit !== undefined) {
-      setState({ key, url: hit });
+      // O mesmo estado quando nada mudou (o caso de montar já com a miniatura no cache): sem um desenho a mais.
+      setState((previous) => (previous.key === key && previous.url === hit ? previous : { key, url: hit }));
       return;
     }
     let alive = true;

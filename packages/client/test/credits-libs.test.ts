@@ -79,6 +79,20 @@ describe("as bibliotecas dos créditos, coletadas no build", () => {
     expect(headless.text).toBe("(texto da licença de @xterm/xterm)\n\ntexto do xterm");
   });
 
+  it("o texto emprestado não passa adiante: todos os sem arquivo citam o irmão que tinha o arquivo (#37)", () => {
+    const a = workspace(
+      "a",
+      { "@x/a": "1.0.0", "@x/b": "1.0.0", "@x/c": "1.0.0" },
+      {
+        "@x/a": { pkg: { version: "1.0.0", license: "MIT" } },
+        "@x/b": { pkg: { version: "1.0.0", license: "MIT" } },
+        "@x/c": { pkg: { version: "1.0.0", license: "MIT" }, license: ["LICENSE", "texto do c"] },
+      },
+    );
+    const texts = collectLibraries([a]).map((library) => library.text);
+    expect(texts).toEqual(["(texto da licença de @x/c)\n\ntexto do c", "(texto da licença de @x/c)\n\ntexto do c", "texto do c"]);
+  });
+
   it("o arquivo de licença aceita COPYING e LICENCE.txt", () => {
     const a = workspace("a", { x: "1.0.0" }, { x: { pkg: { version: "1.0.0", license: "GPL" }, license: ["COPYING", "gpl"] } });
     expect(collectLibraries([a])[0]!.text).toBe("gpl");

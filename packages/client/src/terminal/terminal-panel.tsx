@@ -78,15 +78,19 @@ export function TerminalPanel({
     let disposed = false;
     // Trocar a família faz o xterm medir de novo; com a fonte já em cache, a troca é imediata.
     // O negrito também: senão as células em negrito aparecem um instante na fonte do sistema.
-    void Promise.all([document.fonts?.load('14px "JetBrains Mono"'), document.fonts?.load('bold 14px "JetBrains Mono"')]).then(
-      () => {
-        if (disposed) return;
-        term.options.fontFamily = TERMINAL_FONT;
-        lineRatio = measureLineRatio(TERMINAL_FONT);
-        fit();
-      },
-      () => undefined,
-    );
+    // Sem `document.fonts` não há como esperar a fonte carregar: fica a do sistema, sem trocar no meio.
+    const fonts = typeof document.fonts === "undefined" ? null : document.fonts;
+    if (fonts) {
+      void Promise.all([fonts.load('14px "JetBrains Mono"'), fonts.load('bold 14px "JetBrains Mono"')]).then(
+        () => {
+          if (disposed) return;
+          term.options.fontFamily = TERMINAL_FONT;
+          lineRatio = measureLineRatio(TERMINAL_FONT);
+          fit();
+        },
+        () => undefined,
+      );
+    }
     const state: FrameState = { lastSeq: null, lastResyncAt: Date.now() };
     handle.current = {
       agentId,

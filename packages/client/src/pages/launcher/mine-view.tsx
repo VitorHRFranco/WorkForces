@@ -82,9 +82,8 @@ export function MineView(props: {
         </div>
       )}
       {host && <AddressChangedNotice status={host} />}
-      <p class="vista-nota">
-        {host?.state === "on" ? t("launcher.noteOn") : t("launcher.noteOff")}
-      </p>
+      {/* Ligando ou desligando, nenhuma das duas frases vale ainda. */}
+      {!changing && <p class="vista-nota">{host?.state === "on" ? t("launcher.noteOn") : t("launcher.noteOff")}</p>}
     </section>
   );
 }
