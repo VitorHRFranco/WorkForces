@@ -75,6 +75,8 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
   );
 
   const save = async () => {
+    // O aviso da tentativa anterior ("Não consegui salvar") sai enquanto este salvar acontece (#21).
+    setResult(null);
     setBusy(true);
     onBusyChange?.(true);
     const saved = await saveAppearance(look, { setProfile: (appearance) => bridge.appearance.set(appearance), putOffice });

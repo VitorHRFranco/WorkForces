@@ -195,6 +195,11 @@ export function layersOf(appearance: Appearance): Layer[] {
       case "hair":
         layers.push({ slot, file: fileOf(hair.style, body), family: "hair", to: hairRamp });
         break;
+      default: {
+        // Uma camada nova em LAYER_ORDER sem caso aqui não compila (#21).
+        const missing: never = slot;
+        throw new Error(`camada sem desenho: ${String(missing)}`);
+      }
     }
   }
   return layers;
