@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { PASSWORD, closeApp, freePort, launchApp } from "./support/office.js";
 import { serveUpdateFeed } from "./support/update-feed.js";
 
-/** O WorkForces.exe instalado pelo CI do instalador (package.yml). Sem ele, o teste não roda (o E2E do Linux continua igual). */
+/** O app instalado pelo CI do instalador (package.yml): o WorkForces.exe no Windows, o `workforces` do AppImage no Linux. Sem ele, o teste não roda. */
 const EXE = process.env.WF_PACKAGED_EXE;
 /** Ligar sobe o servidor no Node que o app traz, e ele tem até 20 s para dizer que subiu. */
 const START_MS = 30_000;
@@ -46,7 +46,8 @@ test.afterAll(() => {
 /** As pastas do PATH com e sem um node.exe; as sem ficam para o app (ele chama o powershell.exe, que mora no System32). */
 function splitPath(path: string): { withNode: string[]; rest: string[] } {
   const entries = path.split(delimiter).filter((entry) => entry !== "");
-  const hasNode = (entry: string): boolean => existsSync(join(entry.replace(/"/g, ""), "node.exe"));
+  const nodeFile = process.platform === "win32" ? "node.exe" : "node";
+  const hasNode = (entry: string): boolean => existsSync(join(entry.replace(/"/g, ""), nodeFile));
   return { withNode: entries.filter(hasNode), rest: entries.filter((entry) => !hasNode(entry)) };
 }
 
@@ -125,7 +126,8 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
   // 4. O Node do app ficou no runtime copiado, fora da pasta de instalação.
   const nodes = readdirSync(runtimeDir).filter((name) => /^node-[\d.]+$/.test(name));
   expect(nodes).toHaveLength(1);
-  expect(existsSync(join(runtimeDir, nodes[0]!, "node.exe"))).toBe(true);
+  // `node.exe` no Windows; no Linux (#16), o `node`.
+  expect(existsSync(join(runtimeDir, nodes[0]!, process.platform === "win32" ? "node.exe" : "node"))).toBe(true);
 
   // 5. O app instalado grava o log na pasta de dados dele, com a linha de abertura (#25).
   await expect
@@ -137,16 +139,18 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
       }
     })
     .toMatch(/info \[app\] WorkForces \S+ · Electron /);
-  // O koffi (módulo nativo do minimizar a janela do agente) carrega no app instalado.
-  await expect
-    .poll(() => {
-      try {
-        return readFileSync(join(dataDir, "logs", "app.log"), "utf8");
-      } catch {
-        return "";
-      }
-    })
-    .toContain("info [janela] koffi carregado");
+  // O koffi (módulo nativo do minimizar a janela do agente e do dono dos canais) carrega no app instalado do Windows.
+  if (process.platform === "win32") {
+    await expect
+      .poll(() => {
+        try {
+          return readFileSync(join(dataDir, "logs", "app.log"), "utf8");
+        } catch {
+          return "";
+        }
+      })
+      .toContain("info [janela] koffi carregado");
+  }
   // Quanto a primeira abertura esperou pela cópia do runtime (#28): vai para o log do CI, para medir o tempo de instalar.
   const runtimeLine = readFileSync(join(dataDir, "logs", "app.log"), "utf8").match(/runtime pronto em \d+ ms/);
   expect(runtimeLine).not.toBeNull();

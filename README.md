@@ -25,6 +25,8 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 3. The app opens in your Windows language (English or Portuguese); switch it with "Language" on the start screen. On first launch, Windows asks to let the app through the Firewall: allow it, so others can join an office you host.
 4. To call agents, the computer needs Claude Code (the `claude` command) and Windows Terminal, which ships with Windows 11 (on Windows 10: `winget install Microsoft.WindowsTerminal`). Node.js comes with the app.
 
+**Linux (x64):** download `WorkForces-<version>-x86_64.AppImage`, make it executable (`chmod +x`) and run it; it updates itself. On Linux you can host and join offices and watch other people's agents; calling agents from the app is Windows-only for now.
+
 ## Getting started
 
 - **Join an office:** on the start screen, "Join an office": type the IP and port of whoever hosts it, then your name and a password (and the office password, if it has one). With a new name, your account is created right there; the app remembers it.

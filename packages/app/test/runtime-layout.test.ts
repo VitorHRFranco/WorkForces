@@ -40,12 +40,17 @@ describe("packagedSource", () => {
 
   it("lê a versão do Node e o carimbo da montagem, e aponta para resources/runtime", () => {
     info({ node: "24.9.9", build: "0123456789ab" });
-    const source = packagedSource(dir);
+    const source = packagedSource(dir, "win32");
     expect(source.nodeVersion).toBe("24.9.9");
     expect(source.build).toBe("0123456789ab");
     expect(source.node).toBe(join(dir, "runtime", "node", "node.exe"));
     expect(source.serverDir).toBe(join(dir, "runtime", "server"));
     expect(source.bridgeDir).toBe(join(dir, "runtime", "bridge"));
+  });
+
+  it("no Linux o binário do Node é o `node` (#16)", () => {
+    info({ node: "24.9.9", build: "0123456789ab" });
+    expect(packagedSource(dir, "linux").node).toBe(join(dir, "runtime", "node", "node"));
   });
 
   it("sem a versão do Node: falha", () => {

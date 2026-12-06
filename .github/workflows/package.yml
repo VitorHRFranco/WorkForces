@@ -357,10 +357,71 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # O app para Linux (#16): AppImage x64, montado e testado no Ubuntu. O E2E abre o app empacotado, cria o escritório com o
+  # Node que ele traz (sem Node no PATH) e confere que sair solta a porta. "Chamar agente" segue só no Windows.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g pnpm@12.11.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: node packages/app/node_modules/electron/install.js
+      - name: Monta o app e o runtime de Linux (o Node conferido por SHA-256)
+        run: pnpm --filter @workforces/app run stage -- --target linux-x64
+      - name: Gera o AppImage
+        run: pnpm --filter @workforces/app exec electron-builder --config release/electron-builder.json --linux AppImage --x64 --publish never
+      - name: O AppImage leva o app, o runtime e o Node executável, e o latest-linux.yml aponta para ele
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./packages/app/package.json').version")
+          OUT=packages/app/release/out
+          IMAGE="$OUT/WorkForces-$VERSION-x86_64.AppImage"
+          ls -l "$OUT"
+          [ -x "$IMAGE" ] || chmod +x "$IMAGE"
+          tr -d '\r' < "$OUT/latest-linux.yml" > "$OUT/latest-linux.sem-cr.yml"
+          grep -qx "path: WorkForces-$VERSION-x86_64.AppImage" "$OUT/latest-linux.sem-cr.yml"
+          SHA=$(openssl dgst -sha512 -binary "$IMAGE" | base64 -w0)
+          grep -qxF "sha512: $SHA" "$OUT/latest-linux.sem-cr.yml"
+          rm "$OUT/latest-linux.sem-cr.yml"
+          WORK=$(mktemp -d)
+          ( cd "$WORK" && "$OLDPWD/$IMAGE" --appimage-extract > /dev/null )
+          test -x "$WORK/squashfs-root/workforces"
+          test -x "$WORK/squashfs-root/resources/runtime/node/node"
+          "$WORK/squashfs-root/resources/runtime/node/node" --version
+          echo "AppImage: $(du -h "$IMAGE" | cut -f1)"
+      - run: pnpm --filter @workforces/e2e exec playwright install-deps chromium
+      # O Ubuntu 24 bloqueia o namespace que o sandbox do Electron usa; no runner descartável, libera.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: O app empacotado cria o escritório com o Node que traz, sem Node no PATH, e sair solta a porta
+        env:
+          WF_PACKAGED_EXE: ${{ github.workspace }}/packages/app/release/out/linux-unpacked/workforces
+        run: xvfb-run -a pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep PATH
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador-linux
+          path: |
+            packages/app/release/out/*.AppImage
+            packages/app/release/out/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 7
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: instalador-linux-e2e-falhas
+          path: packages/e2e/test-results
+          retention-days: 7
+
   # Confere o que iria para o release: o latest.yml contra o instalador e, fora de tag, o ensaio do comando.
   release-check:
     runs-on: ubuntu-latest
-    needs: [windows, server]
+    needs: [windows, server, linux]
     timeout-minutes: 10
     # Só leitura: conferir não cria nada.
     permissions:
@@ -378,6 +439,10 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: servidor-linux
+          path: instalador
+      - uses: actions/download-artifact@v7
+        with:
+          name: instalador-linux
           path: instalador
       - name: Confere o latest.yml com o instalador
         run: |
@@ -399,7 +464,7 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: |
           set -euo pipefail
-          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml "WorkForces-Server-$VERSION-windows-x64.zip" "WorkForces-Server-$VERSION-linux-x64.tar.gz")
+          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml "WorkForces-Server-$VERSION-windows-x64.zip" "WorkForces-Server-$VERSION-linux-x64.tar.gz" "WorkForces-$VERSION-x86_64.AppImage" latest-linux.yml)
           for f in "${FILES[@]}"; do [ -f "instalador/$f" ] || { echo "::error::falta $f"; exit 1; }; done
           echo "Ensaio: $GITHUB_REF não é uma tag, nada será criado."
           echo "Arquivos: ${FILES[*]}"
@@ -431,6 +496,10 @@ jobs:
         with:
           name: servidor-linux
           path: instalador
+      - uses: actions/download-artifact@v7
+        with:
+          name: instalador-linux
+          path: instalador
       - name: Cria o rascunho do release
         run: |
           set -euo pipefail
@@ -440,5 +509,5 @@ jobs:
             exit 1
           fi
           cd instalador
-          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml "WorkForces-Server-$VERSION-windows-x64.zip" "WorkForces-Server-$VERSION-linux-x64.tar.gz")
+          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml "WorkForces-Server-$VERSION-windows-x64.zip" "WorkForces-Server-$VERSION-linux-x64.tar.gz" "WorkForces-$VERSION-x86_64.AppImage" latest-linux.yml)
           gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "WorkForces $VERSION" "${FILES[@]}"

@@ -27,6 +27,14 @@
     "target": [{ "target": "nsis", "arch": ["x64"] }],
     "icon": "release/icon.png"
   },
+  "linux": {
+    "target": [{ "target": "AppImage", "arch": ["x64"] }],
+    "icon": "release/icon.png",
+    "category": "Office",
+    "executableName": "workforces",
+    "synopsis": "2D virtual office for teams working with coding agents",
+    "artifactName": "WorkForces-${version}-x86_64.${ext}"
+  },
   "nsis": {
     "oneClick": false,
     "perMachine": false,

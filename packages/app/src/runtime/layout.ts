@@ -24,12 +24,15 @@ export interface RuntimeSource {
   bridgeDir: string;
 }
 
-export function packagedSource(resourcesPath: string): RuntimeSource {
+/** O nome do binário do Node no runtime: `node.exe` no Windows, `node` nos outros (#16). */
+export const nodeFileName = (platform: NodeJS.Platform): string => (platform === "win32" ? "node.exe" : "node");
+
+export function packagedSource(resourcesPath: string, platform: NodeJS.Platform = process.platform): RuntimeSource {
   const dir = join(resourcesPath, "runtime");
   const info = JSON.parse(readFileSync(join(dir, "runtime.json"), "utf8")) as { node?: unknown; build?: unknown };
   if (typeof info.node !== "string" || !info.node) throw new Error("runtime.json sem a versão do Node");
   if (typeof info.build !== "string" || !/^[0-9a-f]{12}$/.test(info.build)) throw new Error("runtime.json sem o carimbo da montagem");
-  return { node: join(dir, "node", "node.exe"), nodeVersion: info.node, build: info.build, serverDir: join(dir, "server"), bridgeDir: join(dir, "bridge") };
+  return { node: join(dir, "node", nodeFileName(platform)), nodeVersion: info.node, build: info.build, serverDir: join(dir, "server"), bridgeDir: join(dir, "bridge") };
 }
 
 /** Os caminhos que o app usa para subir o servidor e o invólucro (já na cópia, nunca na instalação). */
