@@ -413,6 +413,16 @@ describe("Host em WAN", () => {
     expect(host.status()).toMatchObject({ state: "off", wan: null });
   });
 
+  it("salvar na WAN (a tela manda null) guarda a rede escolhida antes, e ela vale de reserva sem IP público (#17)", async () => {
+    const { host, portMapper } = setup({ addresses: [WIFI, HAMACHI] });
+    portMapper.result = { ok: false, reason: "no-gateway" };
+    await host.configure({ ...LAN, lanAddress: HAMACHI.address });
+    await host.configure({ ...WAN, lanAddress: null });
+    expect(saved()).toMatchObject({ mode: "wan", lanAddress: HAMACHI.address });
+    expect((await host.turnOn()).ok).toBe(true);
+    expect(host.status().inviteOrigin).toBe("https://25.1.2.3:4600");
+  });
+
   it("trocar de WAN para LAN com o escritório ligado fecha a porta no roteador", async () => {
     const { host, server } = setup();
     await host.configure(WAN);
