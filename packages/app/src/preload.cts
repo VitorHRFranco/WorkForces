@@ -21,7 +21,6 @@ const bridge: AppBridge = {
     changeAddress: (id, address) => ipcRenderer.invoke("offices:changeAddress", id, address),
     current: () => ipcRenderer.invoke("offices:current"),
   },
-  invites: { open: (link) => ipcRenderer.invoke("invites:open", link) },
   host: {
     status: () => ipcRenderer.invoke("host:status"),
     configure: (input) => ipcRenderer.invoke("host:configure", input),

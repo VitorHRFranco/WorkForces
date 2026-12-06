@@ -40,8 +40,8 @@ describe("configuração do electron-builder", () => {
     expect(config.nsis?.language).toBeUndefined();
   });
 
-  it("registra o link workforces://", () => {
-    expect(config.protocols?.[0]?.schemes).toContain("workforces");
+  it("não registra mais o link workforces:// (os convites saíram no #42)", () => {
+    expect(config.protocols).toBeUndefined();
   });
 
   it("publica como rascunho nos releases do repositório", () => {

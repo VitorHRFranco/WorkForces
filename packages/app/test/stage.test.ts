@@ -148,6 +148,8 @@ describe("arquivos únicos", () => {
         node: process.execPath,
         entry: join(out, "embedded.js"),
         officeName: null,
+        officePassword: null,
+        admins: null,
         host: "127.0.0.1",
         port: await freePort(),
         publicUrl: "https://127.0.0.1",

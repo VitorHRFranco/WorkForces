@@ -13,6 +13,10 @@ export interface HostSettings {
   /** Escolhida pelo app ao criar; só muda pelo "Usar outra porta". */
   port: number;
   lanAddress: string | null;
+  /** A senha do escritório (#42), em texto como a de um Wi-Fi: vai ao servidor embutido como WF_OFFICE_PASSWORD. */
+  officePassword: string | null;
+  /** A conta com que o anfitrião entra no próprio escritório: o admin do servidor embutido (WF_ADMINS). */
+  hostAccount: string | null;
   /** O pino do certificado do escritório hospedado. */
   pin: string | null;
   /** O endereço usado no último convite (para refazer o link se o endereço mudar). */
@@ -26,6 +30,8 @@ const HostFile = z.object({
   mode: z.enum(["lan", "wan"]),
   port: z.number().int().min(1024).max(65535),
   lanAddress: z.string().min(1).max(64).nullable(),
+  officePassword: z.string().max(200).nullable().default(null),
+  hostAccount: z.string().max(64).nullable().default(null),
   pin: z.string().nullable(),
   lastInviteHost: z.string().nullable(),
 });

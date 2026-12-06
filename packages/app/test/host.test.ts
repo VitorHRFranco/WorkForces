@@ -13,7 +13,7 @@ import { setAppLanguage } from "../src/i18n.js";
 setAppLanguage("pt-BR");
 
 const PIN = "P".repeat(43);
-const READY: ServerStart = { ok: true, pin: PIN, anchor: "PEM", adminInvite: "convite-admin" };
+const READY: ServerStart = { ok: true, pin: PIN, anchor: "PEM" };
 const NODE = "C:\\node\\node.exe";
 const ENTRY = "C:\\app\\server\\dist\\embedded.js";
 
@@ -21,8 +21,8 @@ const WIFI: HostAddressInfo = { address: "192.168.0.10", label: "Wi-Fi · 192.16
 const WIFI_NEW: HostAddressInfo = { address: "192.168.0.20", label: "Wi-Fi · 192.168.0.20", kind: "lan" };
 const HAMACHI: HostAddressInfo = { address: "25.1.2.3", label: "Hamachi · 25.1.2.3", kind: "vpn" };
 
-const LAN: HostSettingsInput = { name: "Loja", mode: "lan", lanAddress: "192.168.0.10" };
-const WAN: HostSettingsInput = { name: "Loja", mode: "wan", lanAddress: "192.168.0.10" };
+const LAN: HostSettingsInput = { name: "Loja", mode: "lan", lanAddress: "192.168.0.10", officePassword: null };
+const WAN: HostSettingsInput = { name: "Loja", mode: "wan", lanAddress: "192.168.0.10", officePassword: null };
 const PORT_BUSY = "a porta 4600 está ocupada por outro programa";
 
 /** O servidor embutido de mentira: registra o que o `Host` pede e responde o que o teste mandar. */
@@ -141,7 +141,7 @@ describe("Host", () => {
     });
     expect(existsSync(file)).toBe(false);
     const result = await host.configure(LAN);
-    expect(result).toEqual({ ok: true, status: expect.objectContaining({ created: true, state: "off", settings: { name: "Loja", mode: "lan", port: 4600, lanAddress: "192.168.0.10" } }) });
+    expect(result).toEqual({ ok: true, status: expect.objectContaining({ created: true, state: "off", settings: { name: "Loja", mode: "lan", port: 4600, lanAddress: "192.168.0.10", hasOfficePassword: false } }) });
     expect(existsSync(file)).toBe(true);
     expect(host.status().created).toBe(true);
     expect(host.localUrl()).toBe("https://127.0.0.1:4600");
@@ -173,7 +173,7 @@ describe("Host", () => {
     await host.configure(LAN);
     server.results.push({ ok: false, error: "port-in-use" });
     await host.turnOn();
-    expect(await host.useAnotherPort()).toEqual({ ok: true, pin: PIN, anchor: "PEM", adminInvite: "convite-admin" });
+    expect(await host.useAnotherPort()).toEqual({ ok: true, pin: PIN, anchor: "PEM" });
     expect(saved()).toMatchObject({ port: 4602 });
     expect(server.launches[1]).toMatchObject({ port: 4602, publicUrl: "https://192.168.0.10:4602" });
     expect(host.status()).toMatchObject({ state: "on", portBusy: false, error: null });
@@ -182,7 +182,7 @@ describe("Host", () => {
   it("ao criar, a porta é escolhida pelo app: a primeira livre a partir da 4600", async () => {
     const { host } = setup({ busy: [4600] });
     await host.configure(LAN);
-    expect(host.status().settings).toEqual({ name: "Loja", mode: "lan", port: 4601, lanAddress: "192.168.0.10" });
+    expect(host.status().settings).toEqual({ name: "Loja", mode: "lan", port: 4601, lanAddress: "192.168.0.10", hasOfficePassword: false });
     expect(host.localUrl()).toBe("https://127.0.0.1:4601");
   });
 
@@ -214,7 +214,7 @@ describe("Host", () => {
   it("o loopback confere com o pino: liga como sempre", async () => {
     const { host, server, confirmed } = setup();
     await host.configure(LAN);
-    expect(await host.turnOn()).toEqual({ ok: true, pin: PIN, anchor: "PEM", adminInvite: "convite-admin" });
+    expect(await host.turnOn()).toEqual({ ok: true, pin: PIN, anchor: "PEM" });
     expect(confirmed).toEqual([["https://127.0.0.1:4600", PIN]]);
     expect(server.calls).toEqual(["start"]);
     expect(host.status()).toMatchObject({ state: "on", inviteOrigin: "https://192.168.0.10:4600", error: null });
@@ -229,9 +229,9 @@ describe("Host", () => {
     expect(host.status().state).toBe("starting");
     expect(saved()).toMatchObject({ pin: null, lastInviteHost: null });
     release();
-    expect(await turning).toEqual({ ok: true, pin: PIN, anchor: "PEM", adminInvite: "convite-admin" });
+    expect(await turning).toEqual({ ok: true, pin: PIN, anchor: "PEM" });
     expect(server.launches).toEqual([
-      { node: NODE, entry: ENTRY, host: "0.0.0.0", port: 4600, publicUrl: "https://192.168.0.10:4600", dataDir: join(dir, "office"), mapFile: "/x/office.tmj", officeName: "Loja" },
+      { node: NODE, entry: ENTRY, host: "0.0.0.0", port: 4600, publicUrl: "https://192.168.0.10:4600", dataDir: join(dir, "office"), mapFile: "/x/office.tmj", officeName: "Loja", officePassword: null, admins: null },
     ]);
     expect(saved()).toMatchObject({ pin: PIN, lastInviteHost: "192.168.0.10" });
     expect(host.hostedPin()).toBe(PIN);
@@ -295,6 +295,36 @@ describe("Host", () => {
     expect(server.calls).toEqual(["start", "stop", "start"]);
     expect(server.launches[1]).toMatchObject({ port: 4600, publicUrl: "https://25.1.2.3:4600" });
     expect(host.localUrl()).toBe("https://127.0.0.1:4600");
+  });
+
+  it("a senha do escritório vai ao servidor e nunca ao status; trocar reinicia, null mantém e vazio tira (#42)", async () => {
+    const { host, server } = setup();
+    await host.configure({ ...LAN, officePassword: "segredo-do-time" });
+    expect(JSON.stringify(host.status())).not.toContain("segredo");
+    expect(host.status().settings?.hasOfficePassword).toBe(true);
+    await host.turnOn();
+    expect(server.launches[0]).toMatchObject({ officePassword: "segredo-do-time" });
+    await host.configure({ ...LAN, officePassword: null });
+    expect(server.calls).toEqual(["start"]);
+    expect(saved()).toMatchObject({ officePassword: "segredo-do-time" });
+    await host.configure({ ...LAN, officePassword: "outro-segredo" });
+    expect(server.calls).toEqual(["start", "stop", "start"]);
+    expect(server.launches[1]).toMatchObject({ officePassword: "outro-segredo" });
+    await host.configure({ ...LAN, officePassword: "" });
+    expect(saved()).toMatchObject({ officePassword: null });
+    expect(host.status().settings?.hasOfficePassword).toBe(false);
+  });
+
+  it("a conta do anfitrião vira o admin do servidor embutido (WF_ADMINS) a partir do próximo ligar (#42)", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    await host.turnOn();
+    expect(server.launches[0]).toMatchObject({ admins: null });
+    host.setHostAccount("ana");
+    expect(saved()).toMatchObject({ hostAccount: "ana" });
+    await host.turnOff();
+    await host.turnOn();
+    expect(server.launches[1]).toMatchObject({ admins: "ana" });
   });
 
   it("trocar o nome com o escritório ligado reinicia com o nome novo", async () => {

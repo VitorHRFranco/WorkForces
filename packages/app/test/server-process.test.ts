@@ -54,6 +54,8 @@ const launchFor = (entry: string, port: number): ServerLaunch => ({
   dataDir: dir,
   mapFile: null,
   officeName: null,
+  officePassword: null,
+  admins: null,
 });
 
 /** `mode` em lista: um modo por filho, na ordem dos `start`. */
@@ -83,7 +85,8 @@ describe("EmbeddedServer com o dublê", () => {
   it("ready dá ok e running()", async () => {
     const { server } = fakeServer("ready");
     const result = await server.start(launchFor(fakeEntry, 4700));
-    expect(result).toMatchObject({ ok: true, anchor: "ANCHOR", adminInvite: null });
+    expect(result).toMatchObject({ ok: true, anchor: "ANCHOR" });
+    expect(result).not.toHaveProperty("adminInvite");
     expect(server.running()).toBe(true);
     expect(await server.start(launchFor(fakeEntry, 4700))).toEqual({ ok: false, error: "failed" });
     await server.stop();
@@ -148,6 +151,17 @@ describe("EmbeddedServer com o dublê", () => {
     const env = envSeen[0]!;
     expect(env.WF_TLS_PIN_FILE).toBeUndefined();
     expect(env).toMatchObject({ WF_PORT: "4701", WF_HOST: "127.0.0.1", WF_PUBLIC_URL: "https://127.0.0.1:4701", WF_DATA_DIR: dir, WF_TLS: "self-signed" });
+  });
+
+  it("a senha do escritório e os admins vão como WF_OFFICE_PASSWORD e WF_ADMINS; null não leva as variáveis", async () => {
+    const envSeen: NodeJS.ProcessEnv[] = [];
+    const { server } = fakeServer("ready", { envSeen });
+    await server.start({ ...launchFor(fakeEntry, 4706), officePassword: "segredo", admins: "ana" });
+    await server.stop(300);
+    await server.start(launchFor(fakeEntry, 4707));
+    expect(envSeen[0]).toMatchObject({ WF_OFFICE_PASSWORD: "segredo", WF_ADMINS: "ana" });
+    expect(envSeen[1]!.WF_OFFICE_PASSWORD).toBeUndefined();
+    expect(envSeen[1]!.WF_ADMINS).toBeUndefined();
   });
 
   it("o nome do escritório vai como WF_OFFICE_NAME; null não leva a variável", async () => {

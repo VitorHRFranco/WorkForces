@@ -14,10 +14,14 @@ export interface ServerLaunch {
   mapFile: string | null;
   /** O nome do escritório (`WF_OFFICE_NAME`); null não leva a variável. */
   officeName: string | null;
+  /** A senha do escritório (`WF_OFFICE_PASSWORD`); null não leva a variável. */
+  officePassword: string | null;
+  /** Quem é admin (`WF_ADMINS`); null não leva a variável. */
+  admins: string | null;
 }
 
 export type ServerStart =
-  | { ok: true; pin: string; anchor: string; adminInvite: string | null }
+  | { ok: true; pin: string; anchor: string }
   | { ok: false; error: "port-in-use" | "failed" | "timeout" };
 
 /** O nível de cada linha do log do servidor embutido: o `stdout` é rotina; o `stderr` e as falhas da subida são erro. */
@@ -63,6 +67,8 @@ export class EmbeddedServer {
     });
     if (launch.mapFile) env.WF_MAP = launch.mapFile;
     if (launch.officeName) env.WF_OFFICE_NAME = launch.officeName;
+    if (launch.officePassword) env.WF_OFFICE_PASSWORD = launch.officePassword;
+    if (launch.admins) env.WF_ADMINS = launch.admins;
     const child = this.fork(launch.entry, [], { execPath: launch.node, execArgv: [], env, stdio: ["ignore", "pipe", "pipe", "ipc"], windowsHide: true });
     this.child = child;
     for (const [stream, level] of [[child.stdout, "info"], [child.stderr, "error"]] as const) {
@@ -91,7 +97,7 @@ export class EmbeddedServer {
         if (settled) return;
         if (message?.type === "ready") {
           ready = true;
-          settle({ ok: true, pin: message.pin, anchor: message.anchor, adminInvite: message.adminInvite });
+          settle({ ok: true, pin: message.pin, anchor: message.anchor });
         } else if (message?.type === "failed") {
           this.log(`[escritório] o servidor não ligou: ${message.message}`, "error");
           settle({ ok: false, error: message.reason === "port-in-use" ? "port-in-use" : "failed" });

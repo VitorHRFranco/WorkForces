@@ -17,6 +17,8 @@ export const HostSettingsInput = z.object({
   name: z.string().max(200),
   mode: z.enum(["lan", "wan"]),
   lanAddress: z.string().min(1).max(64).nullable(),
+  /** A senha do escritório (#42): null mantém a atual, "" tira, outro texto troca. Só vale para criar conta. */
+  officePassword: z.string().max(200).nullable(),
 });
 export type HostSettingsInput = z.infer<typeof HostSettingsInput>;
 
@@ -26,6 +28,8 @@ export interface HostSettingsView {
   mode: "lan" | "wan";
   port: number;
   lanAddress: string | null;
+  /** O escritório pede senha para criar conta (a senha em si nunca vai para a página). */
+  hasOfficePassword: boolean;
 }
 
 /** O escritório deste computador: desligado, ligando, ligado ou desligando. */

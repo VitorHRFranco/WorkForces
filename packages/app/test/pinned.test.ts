@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket, WebSocketServer, type ClientOptions } from "ws";
-import { fetchAnchor, officeFetch, pinOfCertificate, socketTls } from "../src/net/pinned.js";
+import { fetchAnchor, officeFetch, pinOfCertificate, socketTls, trustOnFirstUse } from "../src/net/pinned.js";
 
 const fixture = (name: string): string => readFileSync(fileURLToPath(new URL(`./fixtures/tls/${name}`, import.meta.url)), "utf8");
 const [A, B] = [fixture("a.crt"), fixture("b.crt")];
@@ -122,5 +122,26 @@ describe("fetchAnchor com âncora adulterada", () => {
     // E a âncora guardada não confia em um servidor com outro certificado.
     const bUrl = await bOffice();
     await expect(officeFetch(anchor)(`${bUrl}/api/health`)).rejects.toThrow();
+  });
+});
+
+describe("trustOnFirstUse (#42)", () => {
+  it("certificado próprio: confia na primeira conexão e devolve o pino e a âncora dele", async () => {
+    const { url } = await office();
+    const result = await trustOnFirstUse(url);
+    expect(result).toEqual({ ok: true, pin: pinOfCertificate(A), anchor: new X509Certificate(A).toString() });
+  });
+
+  it("a âncora entregue não é o certificado que o TLS apresenta: recusa", async () => {
+    const { url } = await office(JSON.stringify({ anchor: B }));
+    expect(await trustOnFirstUse(url)).toEqual({ ok: false, error: "unreachable" });
+  });
+
+  it("http (só localhost) não tem certificado: pino e âncora nulos", async () => {
+    expect(await trustOnFirstUse("http://localhost:1")).toEqual({ ok: true, pin: null, anchor: null });
+  });
+
+  it("fora do ar: unreachable", async () => {
+    expect(await trustOnFirstUse("https://127.0.0.1:1")).toEqual({ ok: false, error: "unreachable" });
   });
 });
