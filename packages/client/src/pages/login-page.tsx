@@ -13,7 +13,10 @@ const usableName = (name: unknown): string | null => {
   return parsed.success ? parsed.data : null;
 };
 
-/** Entrar num escritório (#40), na moldura da tela inicial: "Entrar em <nome>" (ou o endereço, sem nome), nome e senha. */
+/**
+ * Entrar num escritório (#40, #42), na moldura da tela inicial: "Entrar em <nome>" (ou o endereço, sem nome), nome, senha e,
+ * se o escritório pedir, a senha do escritório. Nome que existe entra; nome novo cria a conta.
+ */
 export function LoginPage() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -21,6 +24,9 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [office, setOffice] = useState<CurrentOffice | null>(null);
   const [officeName, setOfficeName] = useState<string | null>(null);
+  const [officePassword, setOfficePassword] = useState("");
+  /** O escritório pede a senha do escritório para criar conta (o `/api/health` diz). */
+  const [passwordRequired, setPasswordRequired] = useState(false);
 
   useEffect(() => {
     bridge.offices.current().then(
@@ -30,8 +36,14 @@ export function LoginPage() {
           return;
         }
         setOffice(current);
-        // Escritório ainda sem nome salvo (o "Já tenho conta" de agora): pergunta a ele; sem resposta, fica o endereço.
-        if (current.name === null) api.health().then((health) => setOfficeName(usableName(health.name)), () => {});
+        // O nome (se ainda não está salvo) e se o escritório pede senha para criar conta; sem resposta, fica o endereço.
+        api.health().then(
+          (health) => {
+            if (current.name === null) setOfficeName(usableName(health.name));
+            setPasswordRequired(health.passwordRequired === true);
+          },
+          () => {},
+        );
       },
       () => navigate("/", { replace: true }),
     );
@@ -42,7 +54,7 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await api.login(name, password);
+      await api.join(name, password, passwordRequired ? officePassword : undefined);
       navigate("/office", { replace: true });
     } catch (failure) {
       setError(errorText(failure));
@@ -65,6 +77,11 @@ export function LoginPage() {
         {office && (
           <form class="host-form" onSubmit={submit}>
             <div class="host-card">
+              {office.certificateChanged && (
+                <p class="aviso-laranja" role="alert">
+                  {t("login.certificateChanged")}
+                </p>
+              )}
               {office.sessionExpired && (
                 <p class="aviso-azul" role="status">
                   {t("login.expired")}
@@ -72,12 +89,20 @@ export function LoginPage() {
               )}
               <label>
                 {t("common.name")}
+                <small class="campo-regra">{t("join.nameRule")}</small>
                 <input value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="username" autocapitalize="none" spellcheck={false} required />
               </label>
               <label>
                 {t("common.password")}
                 <input type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="current-password" required />
               </label>
+              {passwordRequired && (
+                <label>
+                  {t("join.officePassword")}
+                  <input type="password" value={officePassword} onInput={(e) => setOfficePassword(e.currentTarget.value)} autocomplete="off" />
+                </label>
+              )}
+              <p class="vista-nota">{t("join.newAccountNote")}</p>
               {error && (
                 <p class="error" role="alert">
                   {error}

@@ -21,7 +21,7 @@ type View = "inicio" | "escritorios" | "meu";
 
 /**
  * A tela inicial (spec 9): o logo, o palco com a personagem e, à direita, o menu de post-its ou uma das telas internas
- * (Escritórios, Meu escritório). O que acontece por trás (convite, host, diagnóstico) é o de sempre.
+ * (Escritórios, Meu escritório). O que acontece por trás (host, diagnóstico) é o de sempre.
  */
 export function LauncherPage() {
   const [offices, setOffices] = useState<OfficeSummary[] | null>(null);
@@ -29,7 +29,6 @@ export function LauncherPage() {
   const [flash, setFlashText] = useState<string | null>(() => takeFlash());
   const [customizing, setCustomizing] = useState(false);
   const [credits, setCredits] = useState(false);
-  const [invite, setInvite] = useState("");
   const [ip, setIp] = useState("");
   const [port, setPort] = useState(DEFAULT_PORT);
   const [busy, setBusy] = useState(false);
@@ -135,11 +134,6 @@ export function LauncherPage() {
     }
   };
 
-  const submitInvite = (event: Event) => {
-    event.preventDefault();
-    void run(() => bridge.invites.open(invite));
-  };
-
   const submitAddress = (event: Event) => {
     event.preventDefault();
     void run(() => bridge.offices.add(joinAddress(ip, port)));
@@ -156,18 +150,6 @@ export function LauncherPage() {
   // O menu só aparece com a lista e o status do host lidos: antes, quem volta veria o menu da primeira vez por um instante.
   const mine = mineNote(host, hostFailed);
 
-  const inviteForm = (
-    <form class="launcher-form" onSubmit={submitInvite}>
-      <label>
-        {t("launcher.inviteLink")}
-        <input value={invite} onInput={(e) => setInvite(e.currentTarget.value)} autocapitalize="none" spellcheck={false} required />
-      </label>
-      {/* "Entrar com o convite" como nome: na tela Escritórios há também os "Entrar em <endereço>". */}
-      <button type="submit" class="wf-primary" aria-label={t("launcher.enterWithInvite")} disabled={busy}>
-        {t("launcher.enter")}
-      </button>
-    </form>
-  );
   const addressForm = (
     <form class="launcher-form" onSubmit={submitAddress}>
       <AddressFields ip={ip} port={port} onIp={setIp} onPort={setPort} />
@@ -208,7 +190,6 @@ export function LauncherPage() {
           onMine={() => setView("meu")}
           onCustomize={() => setCustomizing(true)}
           onCreate={() => navigate("/host")}
-          inviteForm={inviteForm}
           addressForm={addressForm}
           extras={<MenuExtras onCredits={() => setCredits(true)} />}
         />
@@ -230,7 +211,6 @@ export function LauncherPage() {
           }}
           onCancelChange={() => setChanging(null)}
           onSubmitChange={(event, office) => void submitChange(event, office)}
-          inviteForm={inviteForm}
           addressForm={addressForm}
         />
       )}

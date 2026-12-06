@@ -78,10 +78,9 @@ export function OfficesView(props: {
   onStartChange: (office: OfficeSummary) => void;
   onCancelChange: () => void;
   onSubmitChange: (event: Event, office: OfficeSummary) => void;
-  inviteForm: ComponentChildren;
   addressForm: ComponentChildren;
 }) {
-  const [form, setForm] = useState<"convite" | "conta" | null>(null);
+  const [form, setForm] = useState(false);
   return (
     <section class="launcher-vista" aria-label={t("launcher.offices")}>
       <header class="vista-head">
@@ -132,15 +131,11 @@ export function OfficesView(props: {
         })}
       </ul>
       <div class="vista-acoes">
-        <PostIt paper="azul" size="pequeno" class="vista-acao" label={t("launcher.joinInvite")} hint={null} chosen={form === "convite"} onClick={() => setForm(form === "convite" ? null : "convite")}>
-          <Icon name="convite" size={18} /> {t("launcher.joinInvite")}
-        </PostIt>
-        <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label={t("launcher.haveAccount")} hint={null} chosen={form === "conta"} onClick={() => setForm(form === "conta" ? null : "conta")}>
-          <Icon name="conta" size={18} /> {t("launcher.haveAccount")}
+        <PostIt paper="azul" size="pequeno" class="vista-acao" label={t("launcher.joinOffice")} hint={null} chosen={form} onClick={() => setForm(!form)}>
+          <Icon name="conta" size={18} /> {t("launcher.joinOffice")}
         </PostIt>
       </div>
-      {form === "convite" && <div class="menu-form">{props.inviteForm}</div>}
-      {form === "conta" && <div class="menu-form">{props.addressForm}</div>}
+      {form && <div class="menu-form">{props.addressForm}</div>}
     </section>
   );
 }

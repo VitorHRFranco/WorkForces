@@ -1,4 +1,4 @@
-import { API_ERROR_CODES, type ApiErrorBody, type ApiErrorCode, type Appearance, type InviteCreated, type InviteStatus, type Me, type TokenCreated, type TokenInfo } from "@workforces/protocol";
+import { API_ERROR_CODES, type ApiErrorBody, type ApiErrorCode, type Appearance, type Me, type TokenCreated, type TokenInfo } from "@workforces/protocol";
 import { t } from "./i18n";
 
 export class ApiError extends Error {
@@ -38,13 +38,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   me: () => request<Me>("GET", "/api/me"),
   /** O nome do escritório aberto (texto de fora: a página só o mostra como texto). */
-  health: () => request<{ ok: boolean; name?: string | null }>("GET", "/api/health"),
+  health: () => request<{ ok: boolean; name?: string | null; passwordRequired?: boolean }>("GET", "/api/health"),
   login: (name: string, password: string) => request<Me>("POST", "/api/login", { name, password }),
   logout: () => request<void>("POST", "/api/logout"),
-  inviteStatus: (code: string) => request<InviteStatus>("GET", `/api/invites/${encodeURIComponent(code)}`),
-  acceptInvite: (code: string, name: string, password: string) =>
-    request<Me>("POST", `/api/invites/${encodeURIComponent(code)}/accept`, { name, password }),
-  createInvite: () => request<InviteCreated>("POST", "/api/invites"),
+  /** Entrar num escritório (#42): nome que existe entra; nome novo cria a conta (com a senha do escritório, se pedida). */
+  join: (name: string, password: string, officePassword?: string) =>
+    request<Me>("POST", "/api/join", officePassword === undefined ? { name, password } : { name, password, officePassword }),
   listTokens: () => request<TokenInfo[]>("GET", "/api/tokens"),
   createToken: (name: string) => request<TokenCreated>("POST", "/api/tokens", { name }),
   revokeToken: (id: number) => request<void>("DELETE", `/api/tokens/${id}`),

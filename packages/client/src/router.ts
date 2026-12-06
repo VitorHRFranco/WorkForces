@@ -31,8 +31,6 @@ export function routePath(route: AppRoute): string {
   switch (route.page) {
     case "login":
       return "/login";
-    case "invite":
-      return `/invite/${encodeURIComponent(route.code)}`;
     case "office":
       return "/office";
     default:

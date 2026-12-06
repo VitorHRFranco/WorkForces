@@ -60,7 +60,7 @@ const TILTS = [-1.5, 1, -0.5, 1.5];
 
 /**
  * O menu de post-its da tela inicial (spec 9). Normal: Continuar (se houver para onde), Escritórios, Meu escritório (ou Criar
- * escritório) e Personalizar. Primeira vez: Entrar com convite, Já tenho conta, Criar escritório e Personalizar; os dois primeiros
+ * escritório) e Personalizar. Primeira vez: Entrar num escritório (abre IP e Porta ali mesmo), Criar escritório e Personalizar
  * abrem o formulário ali mesmo.
  */
 export function HomeMenu(props: {
@@ -74,13 +74,11 @@ export function HomeMenu(props: {
   onMine: () => void;
   onCustomize: () => void;
   onCreate: () => void;
-  inviteForm: ComponentChildren;
   addressForm: ComponentChildren;
   /** Idioma e Créditos, no pé do menu nos dois estados. */
   extras: ComponentChildren;
 }) {
-  const [form, setForm] = useState<"convite" | "conta" | null>(null);
-  const toggle = (which: "convite" | "conta") => setForm((current) => (current === which ? null : which));
+  const [form, setForm] = useState(false);
   const mineOrCreate = (tilt: number) =>
     props.mine.kind === "criar" ? (
       <MenuNote paper="verde" icon="mais" title={t("launcher.create")} line={t("launcher.createLine")} tilt={tilt} onClick={props.onCreate} />
@@ -94,21 +92,19 @@ export function HomeMenu(props: {
       <nav class="menu-inicial" aria-label={t("launcher.menu")}>
         <MenuNote
           paper="amarelo"
-          icon="convite"
-          title={t("launcher.joinInvite")}
-          line={t("launcher.joinInviteLine")}
+          icon="conta"
+          title={t("launcher.joinOffice")}
+          line={t("launcher.joinOfficeLine")}
           wide
           tilt={TILTS[0]!}
-          chosen={form === "convite"}
-          onClick={() => toggle("convite")}
+          chosen={form}
+          onClick={() => setForm(!form)}
         />
-        <div class="menu-grade">
-          <MenuNote paper="azul" icon="conta" title={t("launcher.haveAccount")} tilt={TILTS[1]!} chosen={form === "conta"} onClick={() => toggle("conta")} />
+        {form && <div class="menu-form">{props.addressForm}</div>}
+        <div class="menu-grade menu-grade-2">
           {mineOrCreate(TILTS[2]!)}
           {customize}
         </div>
-        {form === "convite" && <div class="menu-form">{props.inviteForm}</div>}
-        {form === "conta" && <div class="menu-form">{props.addressForm}</div>}
         {props.extras}
       </nav>
     );

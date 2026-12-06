@@ -67,6 +67,10 @@ export function HostPage() {
   const [name, setName] = useState("");
   const [mode, setMode] = useState<HostSettingsInput["mode"]>("lan");
   const [address, setAddress] = useState("");
+  /** O campo da senha do escritório: vazio ao editar mantém a atual (`officePassword: null`); "Tirar a senha" envia "". */
+  const [officePassword, setOfficePassword] = useState("");
+  const [removePassword, setRemovePassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** Decidido na primeira leitura: quem chegou para criar continua criando, mesmo depois de a gravação criar o escritório. */
@@ -111,7 +115,9 @@ export function HostPage() {
   const save = async (): Promise<boolean> => {
     // Na WAN o seletor de rede fica escondido: null deixa o app usar a sugestão do momento.
     const lan = mode === "wan" || address === "" ? null : address;
-    const result = await bridge.host.configure({ name, mode, lanAddress: lan });
+    // Vazio mantém a senha atual (ao criar, não há senha); "Tirar a senha" manda "" (#42).
+    const password = removePassword ? "" : officePassword === "" ? null : officePassword;
+    const result = await bridge.host.configure({ name, mode, lanAddress: lan, officePassword: password });
     if (!result.ok) {
       setError(result.error);
       return false;
@@ -133,6 +139,16 @@ export function HostPage() {
   };
 
   const useAnotherPort = () => void act(async () => follow(await bridge.host.useAnotherPort()), t("host.err.start"));
+
+  const passwordField = {
+    value: officePassword,
+    onInput: (e: { currentTarget: HTMLInputElement }) => {
+      setOfficePassword(e.currentTarget.value);
+      setRemovePassword(false);
+    },
+    maxLength: 200,
+    autocomplete: "new-password",
+  };
 
   const title = creating === false ? t("host.editTitle", { name: status?.settings?.name ?? name }) : t("host.createTitle");
   // A porta ocupada tem o quadro dela; o texto do erro não aparece duas vezes.
@@ -161,6 +177,26 @@ export function HostPage() {
                 {t("host.officeName")}
                 <input value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={OFFICE_NAME_MAX} required />
               </label>
+              <label>
+                {t("host.officePassword")}
+                <span class="senha-campo">
+                  {showPassword ? <input type="text" {...passwordField} /> : <input type="password" {...passwordField} />}
+                  <PostIt paper="escuro-2" size="pequeno" class="senha-mostrar" label={showPassword ? t("host.hidePassword") : t("host.showPassword")} hint={null} onClick={() => setShowPassword(!showPassword)}>
+                    {showPassword ? t("host.hidePassword") : t("host.showPassword")}
+                  </PostIt>
+                </span>
+              </label>
+              <p class="vista-nota">
+                {removePassword ? t("host.passwordRemoved") : status.settings?.hasOfficePassword ? t("host.officePasswordKeep") : t("host.officePasswordNote")}
+              </p>
+              {status.settings?.hasOfficePassword && !removePassword && (
+                <PostIt paper="escuro-2" size="pequeno" class="senha-tirar" label={t("host.removePassword")} hint={null} onClick={() => {
+                  setOfficePassword("");
+                  setRemovePassword(true);
+                }}>
+                  {t("host.removePassword")}
+                </PostIt>
+              )}
               <div class="host-modos" role="radiogroup" aria-label={t("host.mode")}>
                 {MODES.map((item) => (
                   <PostIt
