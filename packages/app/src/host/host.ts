@@ -107,8 +107,9 @@ export class Host {
     const previous = this.deps.settings.get();
     const port = previous?.port ?? (await pickFreePort(this.deps.firstPort, this.deps.isPortFree));
     if (port === null) return { ok: false, error: noFreePort(this.deps.firstPort) };
-    // null mantém a senha atual; "" (ou só espaços) tira; outro texto troca.
-    const officePassword = input.officePassword === null ? (previous?.officePassword ?? null) : input.officePassword.trim() === "" ? null : input.officePassword;
+    // null mantém a senha atual; "" (ou só espaços) tira; outro texto troca, sem os espaços das pontas (quem entra digita
+    // sem eles, e a tela de entrar também os tira).
+    const officePassword = input.officePassword === null ? (previous?.officePassword ?? null) : input.officePassword.trim() === "" ? null : input.officePassword.trim();
     try {
       this.deps.settings.save({
         name: name.data,
@@ -171,10 +172,13 @@ export class Host {
     });
   }
 
-  /** A conta com que o anfitrião entrou no próprio escritório: vira o admin (WF_ADMINS) a partir do próximo ligar (#42). */
+  /**
+   * A primeira conta com que o anfitrião entra no próprio escritório vira o admin (WF_ADMINS) a partir do próximo ligar
+   * (#42). Depois não muda sozinha (#46): uma conta de teste entrando por este computador não vira admin.
+   */
   setHostAccount(name: string): void {
     const saved = this.deps.settings.get();
-    if (!saved || saved.hostAccount === name) return;
+    if (!saved || saved.hostAccount !== null) return;
     try {
       this.deps.settings.save({ ...saved, hostAccount: name });
     } catch (error) {
@@ -189,6 +193,11 @@ export class Host {
     });
     this.turningOff = pending;
     return pending;
+  }
+
+  /** A senha do escritório deste computador (null: sem senha ou sem escritório); o app a manda sozinho ao entrar nele. */
+  officePassword(): string | null {
+    return this.deps.settings.get()?.officePassword ?? null;
   }
 
   /** O pino do certificado do escritório deste computador: é por ele que a entrada salva é reconhecida. */

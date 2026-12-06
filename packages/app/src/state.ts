@@ -10,6 +10,8 @@ export interface ForwardTarget {
   session: string | null;
   /** A âncora do escritório (certificado confiável); null: vale a confiança do sistema. */
   anchor: string | null;
+  /** Só no escritório deste computador: a senha dele, que vai no `/api/join` quando a página não a manda (#46). */
+  officePassword?: string | null;
 }
 
 /** O que uma resposta do escritório mudou na sessão: `session` null = logout. */
@@ -157,7 +159,14 @@ export class AppState {
       loggedIn: open.session !== null,
       sessionExpired: open.sessionExpired,
       certificateChanged: open.certificateChanged ?? false,
+      hosted: this.openIsHosted(),
     };
+  }
+
+  /** O escritório aberto (salvo ou ainda na tela de entrar) é o deste computador: tem o pino do anfitrião. */
+  openIsHosted(): boolean {
+    const hostedPin = this.hostedPin();
+    return this.open_ !== null && hostedPin !== null && this.open_.pin === hostedPin;
   }
 
   /** Para onde as requisições da página vão, e com qual sessão. */

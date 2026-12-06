@@ -37,6 +37,8 @@ export interface CurrentOffice {
   sessionExpired: boolean;
   /** Este endereço já está salvo com outro certificado: é outro escritório (ou o certificado mudou); a tela avisa antes da senha. */
   certificateChanged: boolean;
+  /** É o escritório deste computador: o app manda a senha do escritório sozinho, e a tela de entrar não a pede. */
+  hosted: boolean;
 }
 
 /** Para onde a página vai. */

@@ -82,7 +82,12 @@ export async function trustOnFirstUse(
   } finally {
     await agent.close().catch(() => {});
   }
-  if ((await health(anchor)) !== "ok") return { ok: false, error: "unreachable" };
+  // A conferência cria o agente dessa âncora; se ela não vale (ou não responde), o agente não fica guardado à toa (#46).
+  const hadAgent = agents.has(anchor);
+  if ((await health(anchor)) !== "ok") {
+    if (!hadAgent) dropAgent(anchor);
+    return { ok: false, error: "unreachable" };
+  }
   return { ok: true, pin: pinOfCertificate(anchor), anchor };
 }
 
@@ -107,6 +112,19 @@ const TLS_TRUST_CODES = new Set([
 
 /** Um agente por âncora (a chave vazia é o do sistema): reaproveita as conexões abertas. */
 const agents = new Map<string, Agent>();
+
+/** Fecha e esquece o agente de uma âncora (o próximo uso cria outro). */
+function dropAgent(anchor: string): void {
+  const agent = agents.get(anchor);
+  if (!agent) return;
+  agents.delete(anchor);
+  void agent.close().catch(() => {});
+}
+
+/** Quantos agentes estão guardados (para os testes). */
+export function cachedAgentCount(): number {
+  return agents.size;
+}
 
 function agentFor(anchor: string | null): Agent {
   const key = anchor ?? "";

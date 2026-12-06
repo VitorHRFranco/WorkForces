@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket, WebSocketServer, type ClientOptions } from "ws";
-import { fetchAnchor, officeFetch, pinOfCertificate, socketTls, trustOnFirstUse } from "../src/net/pinned.js";
+import { cachedAgentCount, fetchAnchor, officeFetch, pinOfCertificate, socketTls, trustOnFirstUse } from "../src/net/pinned.js";
 
 const fixture = (name: string): string => readFileSync(fileURLToPath(new URL(`./fixtures/tls/${name}`, import.meta.url)), "utf8");
 const [A, B] = [fixture("a.crt"), fixture("b.crt")];
@@ -134,7 +134,10 @@ describe("trustOnFirstUse (#42)", () => {
 
   it("a âncora entregue não é o certificado que o TLS apresenta: recusa", async () => {
     const { url } = await office(JSON.stringify({ anchor: B }));
+    const before = cachedAgentCount();
     expect(await trustOnFirstUse(url)).toEqual({ ok: false, error: "unreachable" });
+    // A tentativa que falhou não deixa o agente da âncora recusada guardado (#46).
+    expect(cachedAgentCount()).toBe(before);
   });
 
   it("http (só localhost) não tem certificado: pino e âncora nulos", async () => {
