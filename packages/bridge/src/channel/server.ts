@@ -96,7 +96,7 @@ export class LocalChannel {
     socket.on("data", (chunk: Buffer) => {
       pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
       for (let end = pending.indexOf(0x0a); end !== -1; end = pending.indexOf(0x0a)) {
-        if (end > MAX_LINE_BYTES) return this.drop(socket, "linha grande demais");
+        if (end > MAX_LINE_BYTES) return this.drop(socket, "line too long");
         const message = parseJson(AppToAgent, pending.subarray(0, end).toString("utf8"));
         pending = pending.subarray(end + 1);
         if (!message) return this.drop(socket, "invalid message");
@@ -119,7 +119,7 @@ export class LocalChannel {
         }
         if (socket.destroyed) return;
       }
-      if (pending.length > MAX_LINE_BYTES) this.drop(socket, "linha grande demais");
+      if (pending.length > MAX_LINE_BYTES) this.drop(socket, "line too long");
     });
 
     socket.on("close", () => {

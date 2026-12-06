@@ -2,7 +2,7 @@ import type { HostStatus } from "@workforces/protocol";
 import { Icon } from "../../theme/icon";
 import { PostIt } from "../../theme/postit";
 import { AddressChangedNotice, hostStateText } from "../host-page";
-import { t } from "../../i18n";
+import { localize, t } from "../../i18n";
 import { mineInfo } from "./launcher-menu";
 
 /** A porta salva está ocupada (#40): o app não troca sozinho; "Usar outra porta" escolhe a seguinte livre, grava e liga. */
@@ -53,7 +53,7 @@ export function MineView(props: {
                 {hostStateText(host)}
                 {host.settings && ` · ${t(host.settings.mode === "lan" ? "launcher.mine.modeLan" : "launcher.mine.modeWan")}`}
               </span>
-              {host.error && !host.portBusy && host.error !== props.flash && <span class="error">{host.error}</span>}
+              {host.error && !host.portBusy && host.error !== props.flash && <span class="error">{localize(host.error)}</span>}
             </div>
           </div>
           {mineInfo(host).length > 0 && (

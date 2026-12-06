@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../../bridge";
 import { randomAppearance } from "../../customize/options";
-import { t } from "../../i18n";
+import { localize, t } from "../../i18n";
 import { Logo } from "../../theme/logo";
 import { UpdateNotice } from "../update-notice";
 import { Stage } from "./stage";
@@ -41,7 +41,7 @@ export function LauncherFrame(props: {
         <UpdateNotice />
         {props.flash && (
           <p class="launcher-aviso" role="alert">
-            {props.flash}
+            {localize(props.flash)}
           </p>
         )}
       </div>

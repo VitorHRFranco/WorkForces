@@ -13,3 +13,4 @@ export * from "./host.js";
 export * from "./people-catalog.js";
 export * from "./appearance.js";
 export * from "./i18n/index.js";
+export * from "./i18n/retranslate.js";

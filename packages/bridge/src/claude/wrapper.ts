@@ -98,7 +98,7 @@ export function startPty(options: PtyRunOptions): PtySession {
       mirror.resize(newCols, newRows);
       link?.updateSize(newCols, newRows);
     } catch (error) {
-      options.log?.(`erro ao redimensionar: ${errorMessage(error)}`);
+      options.log?.(`error resizing the terminal: ${errorMessage(error)}`);
     }
   };
   io.stdout.on("resize", onResize);
@@ -136,7 +136,7 @@ export function startPty(options: PtyRunOptions): PtySession {
         mirror.stop();
         link?.close();
       } catch (error) {
-        options.log?.(`erro ao encerrar: ${errorMessage(error)}`);
+        options.log?.(`error shutting down: ${errorMessage(error)}`);
       } finally {
         resolve(exitCode);
       }

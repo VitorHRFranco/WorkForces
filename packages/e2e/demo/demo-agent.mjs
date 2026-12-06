@@ -4,22 +4,22 @@ const ESC = String.fromCharCode(27);
 const NEWLINE = String.fromCharCode(13, 10);
 const CLEAR = `${ESC}[2J${ESC}[H`;
 const paint = (code, text) => `${ESC}[${code}m${text}${ESC}[0m`;
-const token = "ghp_" + "demonstracaodebrinquedo".padEnd(36, "0");
+const token = "ghp_" + "toydemonstration".padEnd(36, "0");
 
 const SESSION = [
-  paint("1;36", "● agente de brinquedo") + paint("90", " · projeto loja"),
+  paint("1;36", "● toy agent") + paint("90", " · shop project"),
   "",
-  paint("1", "> ") + "adicionar o carrinho de compras",
+  paint("1", "> ") + "add the shopping cart",
   "",
-  paint("90", "  lendo ") + "src/loja.ts",
-  paint("90", "  lendo ") + "src/carrinho.ts",
-  paint("33", "  editando ") + "src/carrinho.ts " + paint("32", "+24") + " " + paint("31", "-3"),
-  paint("90", "  lendo ") + ".env",
+  paint("90", "  reading ") + "src/shop.ts",
+  paint("90", "  reading ") + "src/cart.ts",
+  paint("33", "  editing ") + "src/cart.ts " + paint("32", "+24") + " " + paint("31", "-3"),
+  paint("90", "  reading ") + ".env",
   `  GITHUB_TOKEN=${token}`,
-  paint("90", "  rodando ") + "pnpm test",
-  paint("32", "  ✓ 12 testes passaram"),
+  paint("90", "  running ") + "pnpm test",
+  paint("32", "  ✓ 12 tests passed"),
   "",
-  paint("1;32", "✓ pronto: carrinho com total e frete"),
+  paint("1;32", "✓ done: cart with total and shipping"),
 ];
 const LINE_MS = 700;
 // A tela pronta fica um bom tempo antes de recomeçar: a gravação termina com a sessão inteira, não com a tela limpa.

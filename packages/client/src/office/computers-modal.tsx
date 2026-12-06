@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, errorText } from "../api";
 import { formatDate } from "../format";
 import { Modal } from "./modal";
-import { t } from "../i18n";
+import { localize, t } from "../i18n";
 
 export function ComputersModal({ onClose }: { onClose: () => void }) {
   const [tokens, setTokens] = useState<TokenInfo[]>([]);
@@ -33,7 +33,7 @@ export function ComputersModal({ onClose }: { onClose: () => void }) {
       </p>
       {error && (
         <p class="error" role="alert">
-          {error}
+          {localize(error)}
         </p>
       )}
       <ul class="tokens">
