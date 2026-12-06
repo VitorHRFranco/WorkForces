@@ -35,7 +35,7 @@ describe("AppState", () => {
   it("entrar por endereço abre a tela de entrar naquele escritório", () => {
     const state = fresh();
     expect(state.add(LOCAL_HTTP)).toEqual({ page: "login" });
-    expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", name: null, userName: null, loggedIn: false, sessionExpired: false, certificateChanged: false });
+    expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", name: null, userName: null, loggedIn: false, sessionExpired: false, certificateChanged: false, hosted: false });
   });
 
   it("endereço salvo com certificado comum que agora apresenta um certificado próprio: também avisa (#42)", () => {
@@ -331,6 +331,8 @@ describe("AppState", () => {
       const state = new AppState(OfficeStore.load(file, box), () => HOSTED_PIN);
       expect(state.openPending(LOCAL, HOSTED_PIN, "PEM")).toEqual({ page: "login" });
       expect(state.target()).toEqual({ url: LOCAL, session: null, anchor: "PEM" });
+      expect(state.current()).toMatchObject({ hosted: true });
+      expect(state.openIsHosted()).toBe(true);
       state.applyAuth({ session: "s1", userName: "ana" });
       expect(OfficeStore.load(file, box).list()).toEqual([expect.objectContaining({ url: LOCAL, pin: HOSTED_PIN, anchor: "PEM" })]);
       expect(state.findHosted()).toBe(state.current()!.id);

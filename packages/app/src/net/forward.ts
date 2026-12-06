@@ -74,12 +74,34 @@ function isCertificateError(error: unknown): boolean {
   );
 }
 
+async function bodyFor(target: ForwardTarget, url: URL, request: Request): Promise<ArrayBuffer> {
+  const body = await request.arrayBuffer();
+  const joining = request.method === "POST" && url.pathname === "/api/join";
+  return joining && target.officePassword ? withOfficePassword(body, target.officePassword) : body;
+}
+
 function userNameFrom(body: ArrayBuffer): string | null {
   try {
     const name = (JSON.parse(new TextDecoder().decode(body)) as { name?: unknown }).name;
     return typeof name === "string" ? name : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * No escritório deste computador, o anfitrião não digita a senha que ele mesmo definiu (#46): o `/api/join` sem
+ * `officePassword` leva a senha guardada. Corpo que não é um objeto JSON vai como veio.
+ */
+export function withOfficePassword(body: ArrayBuffer, officePassword: string): ArrayBuffer {
+  try {
+    const data: unknown = JSON.parse(new TextDecoder().decode(body));
+    if (typeof data !== "object" || data === null || Array.isArray(data)) return body;
+    const given = (data as Record<string, unknown>).officePassword;
+    if (typeof given === "string" && given !== "") return body;
+    return new TextEncoder().encode(JSON.stringify({ ...data, officePassword })).buffer as ArrayBuffer;
+  } catch {
+    return body;
   }
 }
 
@@ -103,7 +125,7 @@ export async function forwardToOffice(target: ForwardTarget, request: Request, f
     upstream = await fetchImpl(url, {
       method: request.method,
       headers,
-      body: hasBody ? await request.arrayBuffer() : undefined,
+      body: hasBody ? await bodyFor(target, url, request) : undefined,
       redirect: "manual",
       signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
     });

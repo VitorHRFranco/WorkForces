@@ -86,6 +86,20 @@ describe("forwardToOffice", () => {
     expect(seen[0].headers["content-type"]).toBe("application/json");
   });
 
+  it("no escritório deste computador, o /api/join sem senha do escritório leva a guardada (#46)", async () => {
+    const { base, seen } = await fakeOffice();
+    const target = { url: base, session: null, anchor: null, officePassword: "segredo" };
+    const join = (body: string, path = "/api/join") => forwardToOffice(target, new Request(`app://workforces${path}`, { method: "POST", headers: { "content-type": "application/json" }, body }));
+    await join('{"name":"ana","password":"senha-forte-123"}');
+    expect(JSON.parse(seen[0].body)).toEqual({ name: "ana", password: "senha-forte-123", officePassword: "segredo" });
+    await join('{"name":"ana","password":"senha-forte-123","officePassword":"outra"}');
+    expect(JSON.parse(seen[1].body)).toMatchObject({ officePassword: "outra" });
+    await join('{"name":"ana","password":"senha-forte-123"}', "/api/login");
+    expect(JSON.parse(seen[2].body)).not.toHaveProperty("officePassword");
+    await join("não é json");
+    expect(seen[3].body).toBe("não é json");
+  });
+
   it("cookie apagado vira logout", async () => {
     const { base } = await fakeOffice({ headers: { "set-cookie": "wf_session=; Path=/; Max-Age=0" } });
     const out = await forwardToOffice({ url: base, session: "s1", anchor: null }, new Request("app://workforces/api/logout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }));

@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, errorText } from "../api";
 import { bridge } from "../bridge";
 import { navigate } from "../router";
-import { t } from "../i18n";
+import { localize, t } from "../i18n";
 import { PostIt } from "../theme/postit";
 import { LauncherFrame } from "./launcher/frame";
 
@@ -54,7 +54,8 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await api.join(name, password, passwordRequired ? officePassword : undefined);
+      // No escritório deste computador o app manda a senha do escritório sozinho (#46). A senha não leva os espaços das pontas.
+      await api.join(name, password, passwordRequired && !office?.hosted ? officePassword.trim() : undefined);
       navigate("/office", { replace: true });
     } catch (failure) {
       setError(errorText(failure));
@@ -96,7 +97,7 @@ export function LoginPage() {
                 {t("common.password")}
                 <input type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="current-password" required />
               </label>
-              {passwordRequired && (
+              {passwordRequired && !office?.hosted && (
                 <label>
                   {t("join.officePassword")}
                   <input type="password" value={officePassword} onInput={(e) => setOfficePassword(e.currentTarget.value)} autocomplete="off" />
@@ -105,7 +106,7 @@ export function LoginPage() {
               <p class="vista-nota">{t("join.newAccountNote")}</p>
               {error && (
                 <p class="error" role="alert">
-                  {error}
+                  {localize(error)}
                 </p>
               )}
             </div>

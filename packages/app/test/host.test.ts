@@ -132,7 +132,7 @@ describe("Host", () => {
 
   it("configure recusa nome inválido e endereço que não é deste computador; a entrada válida cria o host.json sem ligar", async () => {
     const { host, server } = setup();
-    const badName = "o nome do escritório precisa ter de 1 a 40 caracteres, numa linha só";
+    const badName = "o nome do escritório precisa ter de 1 a 40 caracteres, numa linha só, sem caracteres de controle";
     expect(await host.configure({ ...LAN, name: "   " })).toEqual({ ok: false, error: badName });
     expect(await host.configure({ ...LAN, name: "a".repeat(41) })).toEqual({ ok: false, error: badName });
     expect(await host.configure({ ...LAN, lanAddress: "10.9.9.9" })).toEqual({
@@ -325,6 +325,21 @@ describe("Host", () => {
     await host.turnOff();
     await host.turnOn();
     expect(server.launches[1]).toMatchObject({ admins: "ana" });
+  });
+
+  it("depois da primeira, outra conta entrando por este computador não vira admin (#46)", async () => {
+    const { host } = setup();
+    await host.configure(LAN);
+    host.setHostAccount("ana");
+    host.setHostAccount("conta-de-teste");
+    expect(saved()).toMatchObject({ hostAccount: "ana" });
+  });
+
+  it("officePassword dá a senha guardada do escritório deste computador, sem os espaços das pontas", async () => {
+    const { host } = setup();
+    expect(host.officePassword()).toBeNull();
+    await host.configure({ ...LAN, officePassword: "  segredo do time " });
+    expect(host.officePassword()).toBe("segredo do time");
   });
 
   it("trocar o nome com o escritório ligado reinicia com o nome novo", async () => {

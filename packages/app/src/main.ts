@@ -304,10 +304,13 @@ async function start(): Promise<void> {
     "app",
     createPageHandler({
       clientDir,
-      target: () => appState.target(),
+      target: () => {
+        const target = appState.target();
+        return target !== null && appState.openIsHosted() ? { ...target, officePassword: officeHost.officePassword() } : target;
+      },
       onAuth: (change) => {
         appState.applyAuth(change);
-        // A conta com que o anfitrião entra no próprio escritório é o admin dele (#42).
+        // A primeira conta com que o anfitrião entra no próprio escritório é o admin dele (#42, #46).
         const current = appState.current();
         const hostedPin = officeHost.hostedPin();
         if (change.session !== null && current?.userName && current.id !== null && hostedPin !== null && appState.isHosted(current.id)) officeHost.setHostAccount(current.userName);
@@ -401,8 +404,8 @@ async function start(): Promise<void> {
       const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
       const options = {
         title: tr("app.main.exportTitle"),
-        defaultPath: join(app.getPath("downloads"), `workforces-diagnostico-${stamp}.txt`),
-        filters: [{ name: "Texto", extensions: ["txt"] }],
+        defaultPath: join(app.getPath("downloads"), `${tr("app.main.exportFile")}-${stamp}.txt`),
+        filters: [{ name: tr("app.main.exportFilter"), extensions: ["txt"] }],
       };
       const result = window && !window.isDestroyed() ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
       if (result.canceled || !result.filePath) return;

@@ -147,6 +147,16 @@ describe("entrar pelo /api/join (#42)", () => {
     expect(response.json()).toMatchObject({ name: "ana" });
   });
 
+  it("duas entradas ao mesmo tempo com o mesmo nome novo: uma cria a conta, a outra não vira dona dela (#46)", async () => {
+    const { app, accounts } = await setupApi();
+    const responses = await Promise.all([join(app, { name: "ana", password: "senha-forte-123" }), join(app, { name: "ana", password: "outra-senha-456" })]);
+    const statuses = responses.map((response) => response.statusCode).sort();
+    expect(statuses[0]).toBe(201);
+    // A segunda chega no meio do scrypt (409, nome com dono) ou depois (401, senha errada da conta que já existe).
+    expect([401, 409]).toContain(statuses[1]);
+    expect(accounts.users.count()).toBe(1);
+  });
+
   it("nome que existe com a senha errada, em qualquer caixa ou forma: bad-login, sem criar nem trocar a senha", async () => {
     const { app, accounts } = await setupApi();
     await createUser(accounts, "ana");
