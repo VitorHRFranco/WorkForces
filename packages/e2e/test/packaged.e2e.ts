@@ -96,7 +96,7 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
   expect(path.withNode).not.toHaveLength(0);
   const env = { PATH: path.rest.join(delimiter), WF_RUNTIME_DIR: runtimeDir, WF_NO_UPDATE: "1" };
   const port = await freePort();
-  const { app, page, dataDir } = await withEnv(env, () => launchApp(root, { executablePath: EXE!, firstPort: port }));
+  const { app, page, dataDir } = await withEnv(env, () => launchApp(root, { executablePath: EXE!, firstPort: port, name: "ana" }));
   const log: string[] = [];
   app.on("console", (message) => {
     log.push(message.text());
@@ -118,7 +118,7 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
   await expect(page.getByRole("heading", { name: "Entrar em Loja" })).toBeVisible({ timeout: START_MS });
 
   // 3. A primeira conta, e o escritório abre com ela.
-  await page.getByRole("textbox", { name: /^Nome/ }).fill("ana");
+  await expect(page.getByText("Entrar como ana")).toBeVisible();
   await page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.locator(".office-status .who")).toHaveText("ana", { timeout: PAGE_MS });

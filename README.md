@@ -29,7 +29,8 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 
 ## Getting started
 
-- **Join an office:** on the start screen, "Join an office": type the IP and port of whoever hosts it, then your name and a password (and the office password, if it has one). With a new name, your account is created right there; the app remembers it.
+- **Your name:** you pick it in "Customize", with your character, and it is the same in every office. Change it there and it changes in each office the next time you join.
+- **Join an office:** on the start screen, "Join an office": type the IP and port of whoever hosts it, then a password (and the office password, if it has one). The first time, your account is created right there with your name and that password; the app remembers it.
 - **Create your own:** on the start screen, "Create office". Give it a name and choose "Host LAN" (local networks) or "Host WAN" (internet); the app picks the port and runs the office on your computer. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, send them your IP and port (shown in "My office"), and the office password if you set one in "Configure".
 
 ## In the office
