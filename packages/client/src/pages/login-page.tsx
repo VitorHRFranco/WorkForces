@@ -91,11 +91,11 @@ export function LoginPage() {
               <label>
                 {t("common.name")}
                 <small class="campo-regra">{t("join.nameRule")}</small>
-                <input value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="username" autocapitalize="none" spellcheck={false} required />
+                <input value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="username" autocapitalize="none" spellcheck={false} />
               </label>
               <label>
                 {t("common.password")}
-                <input type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="current-password" required />
+                <input type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="current-password" />
               </label>
               {passwordRequired && !office?.hosted && (
                 <label>

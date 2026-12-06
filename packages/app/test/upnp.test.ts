@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { NetworkInterfaceInfo } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { nodeUpnpTransport, parseSsdpResponse, type SsdpAnswer, type UpnpTransport } from "../src/host/upnp.js";
+import { findIgd, nodeUpnpTransport, parseSsdpResponse, type SsdpAnswer, type UpnpTransport } from "../src/host/upnp.js";
 import { upnpPortMapper } from "../src/host/wan.js";
 
 const IP1 = "urn:schemas-upnp-org:service:WANIPConnection:1";
@@ -300,5 +300,39 @@ describe("upnpPortMapper sobre o cliente IGD", () => {
     expect(router.answered.lastIndexOf("AddPortMapping")).toBeLessThan(router.answered.lastIndexOf("DeletePortMapping"));
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     expect(router.soapCalls("AddPortMapping")).toHaveLength(2);
+  });
+});
+
+describe("findIgd lê as descrições ao mesmo tempo (#17)", () => {
+  it("uma descrição que nunca termina não segura o roteador que respondeu depois", async () => {
+    const answers: SsdpAnswer[] = [
+      { location: "http://192.168.0.2:5000/lento.xml", from: "192.168.0.2" },
+      { location: "http://192.168.0.1:5000/igd.xml", from: "192.168.0.1" },
+    ];
+    let slowAborted = false;
+    const transport: UpnpTransport = {
+      async *search(signal) {
+        for (const answer of answers) yield answer;
+        // A busca continua aberta até o prazo, como a de verdade.
+        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+      },
+      request(url, init) {
+        if (url.includes("lento")) {
+          return new Promise((_resolve, reject) =>
+            init.signal.addEventListener("abort", () => {
+              slowAborted = true;
+              reject(new Error("abortado"));
+            }),
+          );
+        }
+        return Promise.resolve({ status: 200, text: description([{ type: IP1, control: "http://192.168.0.1:5000/ctl" }]) });
+      },
+    };
+    const started = Date.now();
+    const found = await findIgd(transport, { searchMs: 5_000, isLocal: () => true, log: () => {} });
+    expect(found).toEqual({ serviceType: IP1, controlUrl: "http://192.168.0.1:5000/ctl", host: "192.168.0.1" });
+    expect(Date.now() - started).toBeLessThan(1_000);
+    // A leitura que sobrou é encerrada junto.
+    expect(slowAborted).toBe(true);
   });
 });

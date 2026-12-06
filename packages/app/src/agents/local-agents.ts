@@ -87,7 +87,7 @@ export class LocalAgents {
   }
 
   /** Manda o `start` a um agente recém-aberto; true quando ele confirma o escritório. Confirmado, o agente fica registrado em nome de `owner`. */
-  async deliver(channelId: string, start: LocalStart, owner: { user: string; folder?: string }, timeoutMs = DELIVER_TIMEOUT_MS): Promise<boolean> {
+  async deliver(channelId: string, start: LocalStart, owner: { user: string; folder?: string; pin?: string | null }, timeoutMs = DELIVER_TIMEOUT_MS): Promise<boolean> {
     if (!isChannelId(channelId)) return false;
     const deadline = Date.now() + timeoutMs;
     const left = () => deadline - Date.now();
@@ -110,6 +110,7 @@ export class LocalAgents {
               // Registra mesmo se o app estiver saindo: o agente segue rodando, e o próximo início o acha pelo registro.
               const record: AgentRecord = { channelId, agentId: client.info.agentId, office: start.server, user: owner.user, at: Date.now() };
               if (owner.folder !== undefined) record.folder = owner.folder;
+              if (owner.pin !== undefined) record.pin = owner.pin;
               this.deps.records.add(record);
               if (this.closedAll) {
                 client.close();
@@ -131,12 +132,18 @@ export class LocalAgents {
   }
 
   /** Os agentes que este app abriu para a conta `user` do escritório `office`. */
-  list(office: string, user: string): LocalAgentInfo[] {
+  /**
+   * Os agentes da conta num escritório. `office` é o endereço de agora ou a lista com os de antes de um "Trocar endereço"
+   * (#17); com `pin`, um agente registrado com outro pino é de outro escritório no mesmo endereço e fica de fora.
+   */
+  list(office: string | readonly string[], user: string, pin?: string | null): LocalAgentInfo[] {
+    const urls = typeof office === "string" ? [office] : office;
     const agents: LocalAgentInfo[] = [];
     for (const { client, record, state } of this.entries.values()) {
       const { info } = client;
-      if (record.office !== office || record.user !== user || info.office !== office) continue;
-      agents.push({ agentId: info.agentId, label: info.label ?? "", office, state, cols: info.cols, rows: info.rows });
+      if (!urls.includes(record.office) || record.user !== user || info.office !== record.office) continue;
+      if (pin !== undefined && record.pin !== undefined && record.pin !== pin) continue;
+      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows });
     }
     return agents;
   }

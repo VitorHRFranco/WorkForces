@@ -58,6 +58,8 @@ import { appLanguage, setAppLanguage, tr } from "./i18n.js";
 
 const PAGE_PREFIX = `app://${PAGE_HOST}/`;
 const MAX_TEXT = 2048;
+/** Quanto a saída espera o escritório deste computador desligar antes de sair assim mesmo (#17). */
+const QUIT_DEADLINE_MS = 30_000;
 const MAX_SOCKET_TEXT = 64 * 1024;
 
 const isText = (value: unknown, max: number): value is string => typeof value === "string" && value.length <= max;
@@ -183,10 +185,19 @@ async function start(): Promise<void> {
       event.preventDefault();
       if (hostStopping) return;
       hostStopping = true;
-      void host
-        .turnOff()
+      // Teto da saída (#17): um ligar na fila soma a busca do Node, o UPnP, o ready e a conferência antes do desligar. Passado
+      // o prazo, o app sai assim mesmo; o servidor filho cai quando o canal com o app fecha.
+      let quitTimer: NodeJS.Timeout | undefined;
+      const deadline = new Promise<void>((resolve) => {
+        quitTimer = setTimeout(() => {
+          logger.warn("escritório", `o desligar passou de ${QUIT_DEADLINE_MS / 1000} s; saindo assim mesmo`);
+          resolve();
+        }, QUIT_DEADLINE_MS);
+      });
+      void Promise.race([host.turnOff(), deadline])
         .catch((error: unknown) => logger.warn("escritório", withReason("não consegui desligar o escritório ao sair", error)))
         .finally(() => {
+          clearTimeout(quitTimer);
           hostOff = true;
           app.quit();
         });
@@ -463,7 +474,10 @@ async function start(): Promise<void> {
     const parsed = parseOfficeAddress(value);
     if ("error" in parsed) return { page: "launcher", notice: parsed.error } satisfies AppRoute;
     const trusted = await trustOnFirstUse(parsed.url);
-    if (!trusted.ok) return { page: "launcher", notice: tr("app.join.unreachable", { host: new URL(parsed.url).host }) } satisfies AppRoute;
+    if (!trusted.ok) {
+      const host = new URL(parsed.url).host;
+      return { page: "launcher", notice: tr(trusted.error === "bad-anchor" ? "app.join.badAnchor" : "app.join.unreachable", { host }) } satisfies AppRoute;
+    }
     return switching(value, (wanted) => appState.add(wanted, { pin: trusted.pin, anchor: trusted.anchor }));
   });
   handle("offices:forget", (id) => {
@@ -475,9 +489,14 @@ async function start(): Promise<void> {
   handle("offices:changeAddress", (id, address) => {
     const wantedId = text(id);
     const wantedAddress = text(address);
-    socketRelay.closeAll();
-    stopWatching();
-    return appState.changeAddress(wantedId, wantedAddress);
+    const wasOpen = appState.current()?.id === wantedId;
+    const result = appState.changeAddress(wantedId, wantedAddress);
+    // Só uma troca aceita do escritório aberto fecha a conexão dele; uma recusada não mexe em nada (#17).
+    if (result.ok && wasOpen) {
+      socketRelay.closeAll();
+      stopWatching();
+    }
+    return result;
   });
 
   // O escritório deste computador: a página escolhe, liga, entra e desliga. O status não leva o pino nem a senha do escritório.
@@ -553,7 +572,7 @@ async function start(): Promise<void> {
   // Agentes: só os que este app abriu para a conta aberta (escritório salvo e nome), que ele já achou pelo canal local.
   const myAgents = (): LocalAgentInfo[] => {
     const office = appState.agentOffice();
-    return office === null ? [] : agents.list(office.url, office.userName);
+    return office === null ? [] : agents.list(office.urls, office.userName, office.pin);
   };
   const knownAgent = (agentId: unknown): agentId is string => isAgentId(agentId) && myAgents().some((agent) => agent.agentId === agentId);
   handle("agents:spawn", (alias) => {

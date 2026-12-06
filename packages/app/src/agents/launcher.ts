@@ -21,6 +21,8 @@ export interface SpawnOffice {
   bridgeToken: string | null;
   /** A âncora do escritório (vai no `start`, para a ponte confiar só nela). */
   anchor: string | null;
+  /** O pino do escritório: fica no registro do agente, para separar dois escritórios no mesmo endereço (#17). */
+  pin?: string | null;
 }
 
 export interface AgentLauncherDeps {
@@ -50,7 +52,7 @@ export interface AgentLauncherDeps {
    * Windows Terminal mantém aberta. O app a traz de volta à tela. Melhor esforço: nunca rejeita.
    */
   onNoAnswer(title: string): Promise<void>;
-  deliver(channelId: string, start: LocalStart, owner: { user: string; folder: string }): Promise<boolean>;
+  deliver(channelId: string, start: LocalStart, owner: { user: string; folder: string; pin?: string | null }): Promise<boolean>;
   now(): number;
   log(message: string): void;
 }
@@ -126,7 +128,7 @@ export class AgentLauncher {
     const answered = await deps.deliver(
       channelId,
       { type: "start", server: office.url, token: token.token, label: choice.label, secretPatterns: deps.folders.secretPatterns(), anchor: office.anchor },
-      { user: office.userName, folder: folder.path },
+      { user: office.userName, folder: folder.path, ...(office.pin !== undefined ? { pin: office.pin } : {}) },
     );
     if (answered) {
       // Só o agente que abriu de verdade é lembrado: chamar a pasta de novo com ele fechado volta a ele.

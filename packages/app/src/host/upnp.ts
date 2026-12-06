@@ -200,22 +200,44 @@ async function readService(transport: UpnpTransport, answer: SsdpAnswer, search:
   }
 }
 
-/** O primeiro roteador desta rede que abre porta, dentro do prazo de busca. */
+/**
+ * O primeiro roteador desta rede que abre porta, dentro do prazo de busca. As descrições são lidas ao mesmo tempo: uma que
+ * demora (ou nunca termina) não segura as outras respostas até o fim do prazo (#17).
+ */
 export async function findIgd(
   transport: UpnpTransport,
   options: { searchMs: number; isLocal(host: string): boolean; log(m: string): void },
 ): Promise<IgdService | null> {
-  const signal = AbortSignal.timeout(options.searchMs);
+  const done = new AbortController();
+  const signal = AbortSignal.any([AbortSignal.timeout(options.searchMs), done.signal]);
   let found: IgdService | null = null;
-  try {
-    for await (const answer of transport.search(signal)) {
-      found = await readService(transport, answer, signal, options.isLocal, options.log);
-      if (found) break;
+  let announce: () => void = () => {};
+  const first = new Promise<void>((resolve) => (announce = resolve));
+  const reads: Promise<void>[] = [];
+  const searching = (async () => {
+    try {
+      for await (const answer of transport.search(signal)) {
+        if (found) break;
+        reads.push(
+          readService(transport, answer, signal, options.isLocal, options.log).then((service) => {
+            if (service && !found) {
+              found = service;
+              announce();
+            }
+          }),
+        );
+      }
+    } catch (error) {
+      // Um erro ao encerrar a busca não desfaz o roteador já achado.
+      if (!found) options.log(`não consegui procurar o roteador por UPnP (${errorText(error)})`);
     }
-  } catch (error) {
-    // Um erro ao encerrar a busca não desfaz o roteador já achado.
-    options.log(`não consegui procurar o roteador por UPnP (${errorText(error)})`);
-  }
+    // A busca acabou: espera as descrições que ainda estão chegando (cada uma tem o seu prazo).
+    await Promise.all(reads);
+  })();
+  await Promise.race([first, searching]);
+  // Achou (ou acabou): encerra a busca e as leituras que sobraram.
+  done.abort();
+  await searching.catch(() => {});
   return found;
 }
 

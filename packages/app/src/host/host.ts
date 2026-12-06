@@ -69,8 +69,10 @@ export class Host {
   private live: { pin: string; anchor: string } | null = null;
   /** Ligar, desligar e reiniciar rodam um de cada vez, na ordem dos pedidos. */
   private queue: Promise<unknown> = Promise.resolve();
-  private turningOn: Promise<HostTurnOn> | null = null;
-  private turningOff: Promise<void> | null = null;
+  /** Quantos trabalhos já entraram na fila: um ligar (ou desligar) em andamento só é reaproveitado se nada entrou depois dele. */
+  private queued = 0;
+  private turningOn: { promise: Promise<HostTurnOn>; at: number } | null = null;
+  private turningOff: { promise: Promise<void>; at: number } | null = null;
 
   constructor(private readonly deps: HostDeps) {
     deps.server.onExit(() => {
@@ -147,14 +149,19 @@ export class Host {
     return { ok: true, status: this.status() };
   }
 
-  /** Liga o escritório; já ligado (ou ligando), devolve o mesmo resultado sem subir outro servidor. */
+  /**
+   * Liga o escritório; já ligado (ou ligando), devolve o mesmo resultado sem subir outro servidor. Um ligar com outro trabalho
+   * na fila depois dele (ligar → desligar → ligar) não é reaproveitado: o pedido novo entra na fila (#17).
+   */
   turnOn(): Promise<HostTurnOn> {
-    if (this.turningOn) return this.turningOn;
-    const pending: Promise<HostTurnOn> = this.serial(() => this.startNow()).finally(() => {
-      if (this.turningOn === pending) this.turningOn = null;
+    if (this.turningOn && this.turningOn.at === this.queued) return this.turningOn.promise;
+    const entry = { promise: null as unknown as Promise<HostTurnOn>, at: 0 };
+    entry.promise = this.serial(() => this.startNow()).finally(() => {
+      if (this.turningOn === entry) this.turningOn = null;
     });
-    this.turningOn = pending;
-    return pending;
+    entry.at = this.queued;
+    this.turningOn = entry;
+    return entry.promise;
   }
 
   /** A porta salva está ocupada: escolhe a seguinte livre, grava e liga (desligando antes, se estiver no ar). */
@@ -189,13 +196,16 @@ export class Host {
     }
   }
 
+  /** Desliga; um desligar já na fila é reaproveitado só se nada entrou depois dele (um ligar no meio pede outro desligar, #17). */
   turnOff(): Promise<void> {
-    if (this.turningOff) return this.turningOff;
-    const pending: Promise<void> = this.serial(() => this.stopNow()).finally(() => {
-      if (this.turningOff === pending) this.turningOff = null;
+    if (this.turningOff && this.turningOff.at === this.queued) return this.turningOff.promise;
+    const entry = { promise: null as unknown as Promise<void>, at: 0 };
+    entry.promise = this.serial(() => this.stopNow()).finally(() => {
+      if (this.turningOff === entry) this.turningOff = null;
     });
-    this.turningOff = pending;
-    return pending;
+    entry.at = this.queued;
+    this.turningOff = entry;
+    return entry.promise;
   }
 
   /** A senha do escritório deste computador (null: sem senha ou sem escritório); o app a manda sozinho ao entrar nele. */
@@ -215,6 +225,7 @@ export class Host {
   }
 
   private serial<T>(job: () => Promise<T>): Promise<T> {
+    this.queued++;
     const run = this.queue.then(job);
     this.queue = run.catch(() => {});
     return run;
@@ -305,20 +316,26 @@ export class Host {
       // No Windows, o bind em 0.0.0.0 dá certo mesmo com outro programa só em 127.0.0.1 na porta, e o anfitrião cairia
       // nele: quem responde no loopback precisa ter o pino deste servidor.
       const local = await this.deps.confirmLocal(`https://${LOOPBACK}:${settings.port}`, pin).catch(() => false);
+      // O servidor caiu durante a conferência: o onExit já disse "parou sozinho" e desligou; não volta a "ligado" (#17).
+      if (this.state !== "starting") return { ok: false, error: this.error ?? STOPPED_ALONE() };
       if (!local) {
         await this.deps.server.stop();
         return await this.failed(portInUse(settings.port), true);
       }
       const before = settings.lastInviteHost;
+      // O endereço com a porta: trocar só a porta ("Usar outra porta") também muda o que os convidados digitam (#17).
+      const now = `${invite.host}:${settings.port}`;
       // Sem rede, o 127.0.0.1 não é o endereço de ninguém: o último endereço de verdade continua valendo para comparar.
-      const lastInviteHost = invite.loopback ? before : invite.host;
+      const lastInviteHost = invite.loopback ? before : now;
       // Grava só depois do ready: o pino existe quando o certificado existe, e o endereço vale porque o servidor subiu com ele.
       try {
         this.deps.settings.save({ ...(this.deps.settings.get() ?? settings), pin, lastInviteHost });
       } catch (error) {
         this.deps.log(`não consegui gravar o pino no host.json (${errorText(error)})`);
       }
-      this.addressChanged = !invite.loopback && before !== null && before !== invite.host ? { from: before, to: invite.host } : null;
+      // Um host.json de antes guarda só o IP: compara só o IP, uma vez, e daí em diante vale o endereço com a porta.
+      const changed = before !== null && (before.includes(":") ? before !== now : before !== invite.host);
+      this.addressChanged = !invite.loopback && changed ? { from: before, to: before.includes(":") ? now : invite.host } : null;
       this.live = { pin, anchor };
       this.inviteOrigin = publicUrl;
       this.wan = mapped ? this.wanStatus(mapped) : null;
