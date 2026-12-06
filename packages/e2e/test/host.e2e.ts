@@ -102,7 +102,7 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
   await host.page.getByRole("textbox", { name: "Nome do escritório" }).fill(OFFICE_NAME);
   await host.page.locator("input[type=password]").fill(OFFICE_PASSWORD);
   await expect(host.page.getByRole("radio", { name: /Hospedar LAN/ })).toBeChecked();
-  const suggested = host.page.getByRole("combobox", { name: "Endereço no convite" });
+  const suggested = host.page.getByRole("combobox", { name: "Endereço na rede" });
   // Vazio só sem rede nenhuma; no runner, é o IPv4 dele.
   await expect(suggested).not.toHaveValue("");
   const lanAddress = await suggested.inputValue();

@@ -102,13 +102,22 @@ describe("OfficeStore", () => {
     expect(existsSync(file)).toBe(false);
   });
 
-  it("pin e anchor são gravados em claro (a âncora é pública), voltam ao recarregar e são atualizados na entrada existente", () => {
+  it("pin e anchor são gravados em claro (a âncora é pública) e voltam ao recarregar", () => {
     const pin = "C".repeat(43);
     const store = OfficeStore.load(file, box());
-    store.saveLogin("https://e.exemplo", "ana", "s1", NO_TLS);
     store.saveLogin("https://e.exemplo", "ana", "s1", { pin, anchor: "PEM" });
     expect(readFileSync(file, "utf8")).toContain('"anchor":"PEM"');
     expect(OfficeStore.load(file, box()).list()).toEqual([expect.objectContaining({ pin, anchor: "PEM" })]);
+  });
+
+  it("entrada sem pino (certificado comum) não ganha o pino de um certificado próprio: é outra entrada, sem a sessão nem o token dela (#42)", () => {
+    const store = OfficeStore.load(file, box());
+    const plain = store.saveLogin("https://e.exemplo", "ana", "s1", NO_TLS);
+    store.setBridgeToken(plain.id, "token-do-verdadeiro");
+    const pinned = store.saveLogin("https://e.exemplo", "ana", "s2", { pin: "C".repeat(43), anchor: "PEM" });
+    expect(pinned.id).not.toBe(plain.id);
+    expect(pinned).toMatchObject({ session: "s2", bridgeToken: null });
+    expect(store.get(plain.id)).toMatchObject({ session: "s1", bridgeToken: "token-do-verdadeiro", pin: null });
   });
 
   describe("saveLogin com pino", () => {

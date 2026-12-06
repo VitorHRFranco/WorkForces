@@ -38,6 +38,14 @@ describe("AppState", () => {
     expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", name: null, userName: null, loggedIn: false, sessionExpired: false, certificateChanged: false });
   });
 
+  it("endereço salvo com certificado comum que agora apresenta um certificado próprio: também avisa (#42)", () => {
+    const state = fresh();
+    state.add("https://escritorio.exemplo");
+    state.applyAuth({ session: "s1", userName: "ana" });
+    state.add("https://escritorio.exemplo", { pin: "C".repeat(43), anchor: "PEM" });
+    expect(state.current()).toMatchObject({ id: null, loggedIn: false, certificateChanged: true });
+  });
+
   it("endereço salvo que agora apresenta outro certificado: é outro escritório, com o aviso, sem a sessão do antigo (#42)", () => {
     const state = fresh();
     const url = "https://192.168.0.10:4600";
@@ -230,12 +238,12 @@ describe("AppState", () => {
       expect(state.current()).not.toBeNull();
     });
 
-    it("escritório sem pino não troca de endereço: pede um convite novo, e o endereço fica", () => {
+    it("escritório sem pino não troca de endereço: manda entrar de novo, e o endereço fica", () => {
       const state = fresh();
       const id = saved(state, "https://escritorio.exemplo", "ana", null);
       expect(state.changeAddress(id, "https://golpe.exemplo")).toEqual({
         ok: false,
-        error: "esse escritório não tem pino: para mudar o endereço, peça um convite novo a quem cuida dele",
+        error: "esse escritório usa um certificado comum: para mudar o endereço, entre de novo por \"Entrar num escritório\" com o endereço novo",
       });
       expect(state.list()[0]!.url).toBe("https://escritorio.exemplo");
       expect(state.current()).not.toBeNull();

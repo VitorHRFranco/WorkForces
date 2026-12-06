@@ -138,14 +138,11 @@ export class OfficeStore {
     // Com pino, o mesmo IP de rede local se repete entre escritórios: o pino é que diz se é o mesmo. Juntar dois
     // levaria a sessão e o token da ponte de um para o outro.
     const same = this.offices.filter((e) => e.url === url && e.userName === userName);
-    let entry = same.find((e) => e.pin === tls.pin) ?? (tls.pin !== null ? same.find((e) => e.pin === null) : undefined);
+    // Só o mesmo pino é a mesma entrada. Uma entrada sem pino (certificado comum) que agora aparece com um certificado
+    // próprio é outro escritório (ou alguém no meio da rede): nunca herda a sessão nem o token da ponte dela (#42).
+    let entry = same.find((e) => e.pin === tls.pin);
     if (entry) {
       entry.session = session;
-      // Sem pino para com pino: o mesmo endereço passou a ser conferido pelo certificado do convite.
-      if (entry.pin === null) {
-        entry.pin = tls.pin;
-        entry.anchor = tls.anchor;
-      }
     } else {
       entry = { id: randomUUID(), url, userName, session, bridgeToken: null, pin: tls.pin, anchor: tls.anchor, name: null };
       this.offices.push(entry);

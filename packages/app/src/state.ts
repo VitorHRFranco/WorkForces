@@ -72,7 +72,8 @@ export class AppState {
   add(address: string, tls: { pin: string | null; anchor: string | null } = { pin: null, anchor: null }): AppRoute {
     const parsed = parseOfficeAddress(address);
     if ("error" in parsed) return { page: "launcher", notice: parsed.error };
-    const certificateChanged = this.store.list().some((entry) => entry.url === parsed.url && entry.pin !== null && entry.pin !== tls.pin);
+    // Qualquer pino diferente do salvo conta, inclusive um certificado próprio onde antes valia um certificado comum.
+    const certificateChanged = this.store.list().some((entry) => entry.url === parsed.url && entry.pin !== tls.pin);
     this.open_ = { url: parsed.url, officeId: null, userName: null, session: null, bridgeToken: null, pin: tls.pin, anchor: tls.anchor, sessionExpired: false, certificateChanged };
     return { page: "login" };
   }

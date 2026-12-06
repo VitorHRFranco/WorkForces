@@ -93,7 +93,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     const user = accounts.users.create(credentials.data.name, await hashPassword(credentials.data.password));
     // Outra entrada criou o mesmo nome no meio do scrypt: para esta, o nome já tem dono.
     if (!user) return reply.code(409).send(apiError("name-taken"));
-    byIp.release(ipKey);
+    // Criar conta continua contando contra o IP (cada pessoa cria uma): sem isso, um IP criaria contas sem limite.
     byName.reset(nameKey);
     return reply.code(201).header("set-cookie", sessionCookie(accounts.sessions.create(user.id), secure)).send(toMe(user));
   });
