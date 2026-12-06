@@ -68,6 +68,21 @@ export class UserStore {
     return this.db.transaction(() => (this.nameTaken(name) ? null : this.insert(name, passwordHash)))();
   }
 
+  /**
+   * Troca o nome da conta (a conta é a mesma: sessões, tokens, mesa e agentes seguem o id). Um nome com a mesma chave da
+   * própria conta (só a caixa muda) vale; o de outra conta dá "taken". Conferido na mesma transação.
+   */
+  rename(id: number, name: string): User | "taken" {
+    const normalized = name.normalize("NFC");
+    const key = nameKeyOf(normalized);
+    return this.db.transaction((): User | "taken" => {
+      const owner = this.db.prepare("select id from users where name_key = ?").get(key) as { id: number } | undefined;
+      if (owner && owner.id !== id) return "taken";
+      this.db.prepare("update users set name = ?, name_key = ? where id = ?").run(normalized, key, id);
+      return { id, name: normalized, isAdmin: this.isAdmin(normalized) };
+    })();
+  }
+
   async authenticate(name: string, password: string): Promise<User | null> {
     const row = this.db.prepare("select * from users where name_key = ? and disabled_at is null").get(nameKeyOf(name)) as
       | UserRow

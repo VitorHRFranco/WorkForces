@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline";
-import { configFromServerJson, loadServerJson, updateServerJson } from "./dedicated-config.js";
+import { configFromServerJson, loadServerJson, renameAdmin, updateServerJson } from "./dedicated-config.js";
 import { runConsoleCommand } from "./dedicated-console.js";
 import { startServer } from "./server.js";
 
@@ -24,7 +24,20 @@ export async function main(dir: string = process.cwd()): Promise<void> {
   const config = configFromServerJson(dir, json);
   let server;
   try {
-    server = await startServer(config, { log: (message) => console.log(message) });
+    server = await startServer(config, {
+      log: (message) => console.log(message),
+      // O admin que troca de nome continua admin depois de reiniciar: o nome novo vai para o server.json.
+      onAdminRenamed: (from, to) => {
+        const admins = renameAdmin(json, from, to);
+        if (admins === null) return;
+        json.admins = admins;
+        try {
+          updateServerJson(dir, { admins });
+        } catch (error) {
+          console.error(`could not save server.json: ${(error as Error).message}`);
+        }
+      },
+    });
   } catch (error) {
     return exitAfter(1, (error as NodeJS.ErrnoException).code === "EADDRINUSE" ? `port ${config.port} is already in use` : (error as Error).message);
   }

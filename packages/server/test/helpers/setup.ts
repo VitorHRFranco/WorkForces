@@ -44,12 +44,14 @@ export async function setupApi(config: ServerConfig = testConfig(), pin: PinSour
   const accounts = createAccountServices(openDb(":memory:"), ctx.now, ctx.office.admins);
   const revoked: number[] = [];
   const appearanceChanges: { userId: number; appearance: Appearance }[] = [];
+  const renames: { userId: number; from: string; to: string }[] = [];
   const app = buildApp(ctx);
   registerApi(app, { ctx, accounts, onTokenRevoked: (id) => revoked.push(id),
     onAppearanceChanged: (userId, appearance) => appearanceChanges.push({ userId, appearance }),
+    onRenamed: (user, from) => renames.push({ userId: user.id, from, to: user.name }),
   });
   await app.ready();
-  return { app, ctx, accounts, clock, logs, revoked, appearanceChanges };
+  return { app, ctx, accounts, clock, logs, revoked, appearanceChanges, renames };
 }
 
 /** Cria a conta direto no banco (o admin vem da configuração do servidor, `admins`, e não daqui). */

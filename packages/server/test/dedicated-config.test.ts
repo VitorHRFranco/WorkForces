@@ -63,3 +63,12 @@ describe("server.json do servidor dedicado (#45)", () => {
     expect(readFileSync(file(), "utf8")).toBe(`${JSON.stringify({ ...DEFAULT_SERVER_JSON, admins: ["ana"] }, null, 2)}\n`);
   });
 });
+
+describe("renameAdmin", () => {
+  it("troca o admin renomeado na mesma posição; quem não é admin não muda nada", async () => {
+    const { renameAdmin } = await import("../src/dedicated-config.js");
+    const json = { ...DEFAULT_SERVER_JSON, admins: ["bia", "Ana", "carla"] };
+    expect(renameAdmin(json, "ana", "chefe")).toEqual(["bia", "chefe", "carla"]);
+    expect(renameAdmin(json, "duda", "eva")).toBeNull();
+  });
+});

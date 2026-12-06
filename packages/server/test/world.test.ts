@@ -76,3 +76,16 @@ describe("World: chat", () => {
     expect(world.chat()).toHaveLength(200);
   });
 });
+
+describe("renamePlayer", () => {
+  it("troca o nome do jogador e da mesa, e o chat que vem depois usa o nome novo (o socket guarda o usuário de quando conectou)", () => {
+    const world = new World(officeMap(), new Map());
+    world.join(ana, null);
+    const deskId = world.map.desks[0]!.id;
+    world.setDesk(ana, deskId);
+    world.renamePlayer(ana.id, "Chefe");
+    expect(world.online().find((p) => p.id === ana.id)).toMatchObject({ name: "Chefe" });
+    expect(world.desks().find((d) => d.id === deskId)).toMatchObject({ ownerName: "Chefe" });
+    expect(world.addChat(ana, "oi", 1)).toMatchObject({ name: "Chefe" });
+  });
+});

@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { Appearance } from "@workforces/protocol";
+import type { User } from "./accounts/users.js";
 import { createAccountServices, type AccountServices } from "./accounts/index.js";
 import { buildApp } from "./app.js";
 import { exposureWarning, type ServerConfig } from "./config.js";
@@ -24,6 +25,8 @@ export interface CreateServerOptions {
   sockets?: SocketOptions;
   /** Substitui o pino da configuração (os testes de rota usam um falso). */
   pin?: PinSource | null;
+  /** Um admin trocou de nome (o servidor dedicado grava o nome novo no `server.json`). */
+  onAdminRenamed?: (from: string, to: string) => void;
 }
 
 export interface WorkforcesServer {
@@ -75,7 +78,13 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     // A própria pessoa também recebe o aviso: é por ele que ela atualiza o boneco.
     if (world.setAppearance(userId, appearance)) hub.broadcast({ type: "playerAppearance", playerId: userId, appearance });
   };
-  registerApi(app, { ctx, accounts, onTokenRevoked, onAppearanceChanged });
+  const onRenamed = (user: User, from: string) => {
+    if (user.isAdmin) options.onAdminRenamed?.(from, user.name);
+    world.renamePlayer(user.id, user.name);
+    hub.renameOwner(user.id, user.name);
+    hub.broadcast({ type: "playerRenamed", playerId: user.id, name: user.name });
+  };
+  registerApi(app, { ctx, accounts, onTokenRevoked, onAppearanceChanged, onRenamed });
   const { kickUser } = registerSockets(app, { ctx, accounts, hub, world }, options.sockets);
   registerMapRoutes(app, office);
   app.addHook("onClose", async () => db.close());

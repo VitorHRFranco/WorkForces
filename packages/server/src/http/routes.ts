@@ -1,4 +1,4 @@
-import { Appearance, appearanceKey, CreateTokenRequest, Credentials, JoinRequest, LoginRequest, type Me, type TlsAnchor } from "@workforces/protocol";
+import { Appearance, appearanceKey, CreateTokenRequest, Credentials, JoinRequest, LoginRequest, RenameRequest, type Me, type TlsAnchor } from "@workforces/protocol";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AccountServices } from "../accounts/index.js";
 import { hashPassword, verifyPassword } from "../accounts/passwords.js";
@@ -15,6 +15,8 @@ export interface ApiDeps {
   onTokenRevoked(tokenId: number): void;
   /** Chamado depois de gravar uma aparência nova, para avisar quem está online. */
   onAppearanceChanged(userId: number, appearance: Appearance): void;
+  /** A conta trocou de nome (`user` já com o nome novo e o admin certo); `from` é o nome de antes. */
+  onRenamed(user: User, from: string): void;
 }
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -32,6 +34,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   const byIp = new AttemptLimiter(30, LOGIN_WINDOW_MS, ctx.now);
   const byName = new AttemptLimiter(10, LOGIN_WINDOW_MS, ctx.now);
   const appearanceChanges = new AttemptLimiter(30, 60_000, ctx.now);
+  const nameChanges = new AttemptLimiter(10, 60_000, ctx.now);
   const currentUser = (request: FastifyRequest) => accounts.sessions.lookup(sessionIdOf(request.headers));
 
   // Contra requisição forjada: origem exata quando o pedido diz de onde vem ou leva cookie (`originAllowed`), e JSON sempre
@@ -130,6 +133,24 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     accounts.appearances.set(user.id, body.data);
     deps.onAppearanceChanged(user.id, body.data);
     return reply.code(204).send();
+  });
+
+  // Trocar o nome (o nome do perfil do app vale para todos os escritórios): a conta é a mesma, só o nome muda. Admin segue a
+  // conta: a chave do nome antigo troca pela do novo no conjunto de admins que vale no ar.
+  app.put("/api/me/name", async (request, reply) => {
+    const user = currentUser(request);
+    if (!user) return reply.code(401).send(apiError("login-required"));
+    const body = RenameRequest.safeParse(request.body);
+    if (!body.success) return reply.code(400).send(apiError("bad-name"));
+    if (!nameChanges.tryAcquire(String(user.id))) return reply.code(429).send(apiError("name-rate"));
+    if (body.data.name === user.name) return reply.send(toMe(user));
+    const result = accounts.users.rename(user.id, body.data.name);
+    if (result === "taken") return reply.code(409).send(apiError("name-taken"));
+    const admins = ctx.office.admins;
+    if (admins.delete(nameKeyOf(user.name))) admins.add(nameKeyOf(result.name));
+    const renamed: User = { ...result, isAdmin: admins.has(nameKeyOf(result.name)) };
+    deps.onRenamed(renamed, user.name);
+    return reply.send(toMe(renamed));
   });
 
   // O app busca a âncora aqui (sem sessão) para confiar neste servidor; o pino do convite garante que é o certificado certo.

@@ -72,6 +72,13 @@ export class Hub {
     private readonly isDeskClosed: (ownerId: number) => boolean = () => false,
   ) {}
 
+  /** O dono trocou de nome: os agentes dele passam a levar o nome novo (o aviso aos navegadores é o `playerRenamed`). */
+  renameOwner(ownerId: number, name: string): void {
+    for (const entry of this.agents.values()) {
+      if (entry.info.ownerId === ownerId) entry.info = { ...entry.info, ownerName: name };
+    }
+  }
+
   registerAgent(owner: Owner, hello: AgentHello, link: BridgeLink): RegisterResult {
     const existing = this.agents.get(hello.agentId);
     if (existing && existing.info.ownerId !== owner.id) return { ok: false, reason: "agent-id-taken" };
