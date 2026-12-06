@@ -96,10 +96,12 @@ export function collectLibraries(packageDirs: string[], extras: { from: string; 
   }
   for (const extra of extras) visit(extra.name, extra.from, false);
   // Sem arquivo de licença, o texto de um irmão do mesmo escopo e da mesma licença (o @xterm/headless usa o do @xterm/xterm).
+  // Só vale irmão que tinha o arquivo de início: um que recebeu o texto de outro não passa adiante (o nome sairia errado).
+  const withOwnText = [...found.values()].filter((library) => library.text !== null);
   for (const library of found.values()) {
     if (library.text !== null || !library.name.startsWith("@")) continue;
     const scope = library.name.split("/")[0]!;
-    const sibling = [...found.values()].find((other) => other.text !== null && other.license === library.license && other.name.split("/")[0] === scope);
+    const sibling = withOwnText.find((other) => other.license === library.license && other.name.split("/")[0] === scope);
     if (sibling) library.text = `(texto da licença de ${sibling.name})\n\n${sibling.text}`;
   }
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -111,11 +113,12 @@ export function creditsPlugin(repoRoot: string): Plugin {
   return {
     name: "workforces-creditos",
     resolveId: (id) => (id === VIRTUAL_ID ? RESOLVED_ID : null),
-    // No dev, a lista se refaz quando um package.json do monorepo muda.
-    buildStart() {
+    load(id) {
+      if (id !== RESOLVED_ID) return null;
+      // No dev, a lista se refaz quando um package.json do monorepo muda: chamado aqui, o Vite liga os arquivos a este módulo.
       for (const dir of dirs) this.addWatchFile(join(dir, "package.json"));
+      // O Electron é devDependency do app, mas é o runtime que vai no instalador.
+      return `export default ${JSON.stringify(collectLibraries(dirs, [{ from: join(repoRoot, "packages", "app"), name: "electron" }]))};`;
     },
-    // O Electron é devDependency do app, mas é o runtime que vai no instalador.
-    load: (id) => (id === RESOLVED_ID ? `export default ${JSON.stringify(collectLibraries(dirs, [{ from: join(repoRoot, "packages", "app"), name: "electron" }]))};` : null),
   };
 }

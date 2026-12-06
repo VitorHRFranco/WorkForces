@@ -37,7 +37,7 @@ const pickedCount = (app: ElectronApplication) => app.evaluate(() => (globalThis
 const platformOf = (app: ElectronApplication) => app.evaluate(() => process.platform);
 const UNSUPPORTED = "chamar agente só funciona no Windows por enquanto";
 
-test("Chamar agente: cancelar o seletor não faz nada", async () => {
+test("Chamar agente: cancelar o seletor não faz nada (fora do Windows, como no CI, só a recusa antes do seletor)", async () => {
   const ana = await office.account("ana");
   const page = await office.login(ana);
   const app = office.appFor(page);
@@ -68,7 +68,7 @@ test("Chamar agente: cancelar o seletor não faz nada", async () => {
   await expect(dialog).toBeHidden();
 });
 
-test("Chamar agente: a pasta escolhida vira apelido", async () => {
+test("Chamar agente: a pasta escolhida vira apelido (fora do Windows, como no CI, só a recusa antes do seletor)", async () => {
   const bia = await office.account("bia");
   const page = await office.login(bia);
   const app = office.appFor(page);
