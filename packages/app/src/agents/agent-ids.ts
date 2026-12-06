@@ -44,6 +44,13 @@ export class AgentIdStore {
     this.save(all.slice(Math.max(0, all.length - MAX_AGENT_IDS)));
   }
 
+  /** A conta trocou de nome (#49): as identidades dela naqueles endereços passam para o nome novo. */
+  renameUser(offices: readonly string[], from: string, to: string): void {
+    const ids = this.list();
+    if (!ids.some((entry) => entry.user === from && offices.includes(entry.office))) return;
+    this.save(ids.map((entry) => (entry.user === from && offices.includes(entry.office) ? { ...entry, user: to } : entry)));
+  }
+
   private list(): StoredId[] {
     let raw: string;
     try {

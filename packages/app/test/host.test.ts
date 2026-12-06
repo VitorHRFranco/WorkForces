@@ -405,6 +405,16 @@ describe("Host", () => {
     expect(saved()).toMatchObject({ hostAccount: "ana" });
   });
 
+  it("a conta do anfitrião que troca de nome continua admin: o host.json guarda o nome novo; outra conta não mexe", async () => {
+    const { host } = setup();
+    await host.configure(LAN);
+    host.setHostAccount("ana");
+    host.renameHostAccount("bia", "Outra");
+    expect(saved()).toMatchObject({ hostAccount: "ana" });
+    host.renameHostAccount("ana", "Chefe");
+    expect(saved()).toMatchObject({ hostAccount: "Chefe" });
+  });
+
   it("officePassword dá a senha guardada do escritório deste computador, sem os espaços das pontas", async () => {
     const { host } = setup();
     expect(host.officePassword()).toBeNull();

@@ -157,6 +157,14 @@ export class OfficeStore {
     return { ...entry };
   }
 
+  /** A conta deste escritório trocou de nome (#49): a entrada passa a lembrar o nome novo. */
+  rename(id: string, userName: string): void {
+    const entry = this.offices.find((e) => e.id === id);
+    if (!entry || entry.userName === userName) return;
+    entry.userName = userName;
+    this.persist();
+  }
+
   setSession(id: string, session: string | null): void {
     const entry = this.offices.find((e) => e.id === id);
     if (!entry) return;

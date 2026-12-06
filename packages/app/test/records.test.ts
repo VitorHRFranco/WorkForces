@@ -107,3 +107,16 @@ describe("AgentRecordStore", () => {
     expect(logs.some((message) => message.startsWith("não consegui gravar o local-agents.json"))).toBe(true);
   });
 });
+
+describe("AgentRecordStore.renameUser", () => {
+  it("os agentes daquela conta passam para o nome novo; os de outro escritório ficam", () => {
+    const store = new AgentRecordStore(file);
+    const mine = record();
+    const elsewhere = record({ office: "https://outro.exemplo" });
+    store.add(mine);
+    store.add(elsewhere);
+    store.renameUser(["https://escritorio.exemplo"], "ana", "Chefe");
+    const users = Object.fromEntries(store.list().map((entry) => [entry.channelId, entry.user]));
+    expect(users).toEqual({ [mine.channelId]: "Chefe", [elsewhere.channelId]: "ana" });
+  });
+});

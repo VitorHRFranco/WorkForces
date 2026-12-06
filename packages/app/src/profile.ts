@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import { isLang, parseAppearance, type Appearance, type Lang } from "@workforces/protocol";
+import { isLang, parseAppearance, USER_NAME_PATTERN, type Appearance, type Lang } from "@workforces/protocol";
 import { writeFileAtomic } from "./atomic-write.js";
 
-/** O perfil local do app: uma aparência só, que vale para todos os escritórios, e o idioma escolhido (#39). */
+/** O perfil local do app: uma aparência e um nome, que valem para todos os escritórios, e o idioma escolhido (#39). */
 export class ProfileStore {
   constructor(private readonly file: string) {}
 
@@ -17,7 +17,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "language" | "firewallAskedFor", value: unknown): void {
+  private write(field: "appearance" | "name" | "language" | "firewallAskedFor", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -28,6 +28,16 @@ export class ProfileStore {
 
   setAppearance(appearance: Appearance): void {
     this.write("appearance", appearance);
+  }
+
+  /** O nome guardado (o da conta em todo escritório); ausente ou fora da regra do nome (editado à mão) dá null. */
+  name(): string | null {
+    const value = this.read().name;
+    return typeof value === "string" && USER_NAME_PATTERN.test(value) ? value : null;
+  }
+
+  setName(name: string): void {
+    this.write("name", name);
   }
 
   /** O idioma escolhido; sem escolha (ou um valor que não é idioma), null: o app segue o Windows. */

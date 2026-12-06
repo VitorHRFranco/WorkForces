@@ -376,3 +376,20 @@ describe("AppState", () => {
     });
   });
 });
+
+describe("AppState.renameCurrent", () => {
+  it("o escritório aberto passa a lembrar o nome novo, e devolve o nome de antes e os endereços para os agentes", () => {
+    const state = fresh();
+    state.add("https://escritorio.exemplo");
+    state.applyAuth({ session: "s1", userName: "ana" });
+    const id = state.current()!.id!;
+    expect(state.renameCurrent("Chefe")).toEqual({ officeId: id, from: "ana", urls: ["https://escritorio.exemplo"] });
+    expect(state.current()).toMatchObject({ userName: "Chefe", loggedIn: true });
+    expect(OfficeStore.load(file, box).get(id)).toMatchObject({ userName: "Chefe", session: "s1" });
+  });
+
+  it("sem escritório salvo aberto, null", () => {
+    expect(fresh().renameCurrent("Chefe")).toBeNull();
+  });
+});
+

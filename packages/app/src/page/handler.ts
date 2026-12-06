@@ -12,6 +12,8 @@ export interface PageHandlerDeps {
   target(): ForwardTarget | null;
   onAuth(change: AuthChange): void;
   onUnauthorized(): void;
+  /** A conta do escritório aberto trocou de nome (#49). */
+  onRenamed?(name: string): void;
   fetchImpl?: typeof fetch;
 }
 
@@ -35,6 +37,7 @@ export function createPageHandler(deps: PageHandlerDeps): (request: Request) => 
         try {
           if (forwarded.auth !== null) deps.onAuth(forwarded.auth);
           if (forwarded.unauthorized) deps.onUnauthorized();
+          if (forwarded.renamed !== null) deps.onRenamed?.(forwarded.renamed);
         } catch (error) {
           // Gravar o perfil falhou (antivírus segurando o arquivo): a sessão já vale na memória, e a resposta do escritório chega à página.
           mainLog.warn("página", withReason("não consegui guardar a sessão do escritório", error));
