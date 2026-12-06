@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { OfficeScene, type OfficeSceneDeps } from "./office-scene";
 
 /** Monta o jogo uma vez (as dependências são estáveis durante a vida da página). */
@@ -33,7 +33,8 @@ export function GameView({ deps, keyboardEnabled, panelOpen }: { deps: OfficeSce
     };
   }, []);
 
-  useEffect(() => scene.current?.setKeyboardEnabled(keyboardEnabled), [keyboardEnabled]);
+  // Logo depois do desenho, e não no quadro seguinte: a primeira seta depois do Esc no chat não se perde (#19).
+  useLayoutEffect(() => scene.current?.setKeyboardEnabled(keyboardEnabled), [keyboardEnabled]);
   useEffect(() => scene.current?.setPanelOpen(panelOpen), [panelOpen]);
 
   return <div class="game" ref={host} />;

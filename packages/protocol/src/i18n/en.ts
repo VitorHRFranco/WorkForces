@@ -25,6 +25,8 @@ export const en = {
   "app.forward.notFound": "path not found",
   "app.forward.certChanged": "the certificate of {host} changed since you joined; if you trust it, join again with \"Join an office\"",
   "app.forward.certUntrusted": "the certificate of {host} isn't trusted on this computer; join again with \"Join an office\"",
+  "app.forward.certExpired": "the certificate of {host} has expired; whoever runs the office needs to renew it",
+  "app.forward.certWrongName": "the certificate of {host} is for another address; check the address or join with the one the office uses",
   "app.forward.unreachable": "{host} didn't respond. Check your connection and try again.",
   "app.forward.tooLarge": "the office sent a response that is too large; try again and, if it keeps happening, tell whoever runs the office",
   "app.forward.redirect": "the office answered with a redirect; check the address",

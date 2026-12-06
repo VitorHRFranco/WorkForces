@@ -138,7 +138,7 @@ describe("forwardToOffice", () => {
   });
 
   it("certificado não confiável dá 502 dizendo que é o certificado, não a VPN", async () => {
-    for (const code of ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "SELF_SIGNED_CERT_IN_CHAIN", "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_NOT_YET_VALID"]) {
+    for (const code of ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "SELF_SIGNED_CERT_IN_CHAIN", "CERT_NOT_YET_VALID"]) {
       const rejecting = (async () => {
         throw new TypeError("fetch failed", { cause: Object.assign(new Error("certificado"), { code }) });
       }) as typeof fetch;
@@ -148,6 +148,17 @@ describe("forwardToOffice", () => {
       expect(body.error, code).toContain("o certificado de escritorio.exemplo não é confiável");
       expect(body.error, code).not.toContain("VPN");
     }
+  });
+
+  it("certificado vencido ou de outro endereço diz isso, e não manda confiar de novo (#19)", async () => {
+    const rejectWith = (code: string) =>
+      (async () => {
+        throw new TypeError("fetch failed", { cause: { code } });
+      }) as typeof fetch;
+    const errorFor = async (code: string) =>
+      ((await (await forwardToOffice({ url: "https://escritorio.exemplo", session: "s1", anchor: null }, new Request("app://workforces/api/me"), rejectWith(code))).response.json()) as { error: string }).error;
+    expect(await errorFor("CERT_HAS_EXPIRED")).toBe("o certificado de escritorio.exemplo venceu; quem cuida do escritório precisa renová-lo");
+    expect(await errorFor("ERR_TLS_CERT_ALTNAME_INVALID")).toBe("o certificado de escritorio.exemplo é de outro endereço; confira o endereço ou entre pelo que o escritório usa");
   });
 
   it("com âncora, erro de certificado diz que o certificado mudou; sem âncora, que não é confiável; os dois mandam entrar de novo", async () => {
