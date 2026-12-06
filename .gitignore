@@ -18,3 +18,5 @@ docs/superpowers/
 packages/app/release/stage/
 packages/app/release/out/
 __pycache__/
+packages/app/release/stage-server/
+packages/app/release/out-server/

@@ -7,7 +7,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "electron .",
-    "stage": "node release/stage.ts"
+    "stage": "node release/stage.ts",
+    "stage-server": "node release/stage-server.ts"
   },
   "dependencies": {
     "@workforces/bridge": "workspace:*",
