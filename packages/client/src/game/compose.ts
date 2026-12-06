@@ -267,3 +267,13 @@ export function composeFrame(appearance: Appearance, part: (file: string) => Rgb
   }
   return { image: { width: FRAME, height: FRAME, data }, layers };
 }
+
+/** Um resumo (FNV-1a de 32 bits, em hex) dos pixels de uma folha: o E2E compara a montagem no navegador com a de referência (#21). */
+export function sheetDigest(sheet: Rgba): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < sheet.data.length; i++) {
+    hash ^= sheet.data[i]!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `${sheet.width}x${sheet.height}:${hash.toString(16).padStart(8, "0")}`;
+}

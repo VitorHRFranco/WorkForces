@@ -250,7 +250,10 @@ async function start(): Promise<void> {
     const root = runtimeRootDir(process.env, process.platform, userData);
     try {
       const source = packagedSource(process.resourcesPath);
+      const startedAt = performance.now();
       runtime = await ensureRuntime(source, root, app.getVersion());
+      // Quanto a abertura esperou pelo runtime (a cópia na primeira vez, ou só a conferência): é parte do tempo de instalar (#28).
+      logger.info("runtime", `runtime pronto em ${Math.round(performance.now() - startedAt)} ms`);
       void cleanupRuntimes(root, runtime.keep).catch((error: unknown) => logger.warn("runtime", withReason("não consegui limpar o runtime antigo", error)));
       // A pergunta do Firewall já na primeira abertura, e não só na hora de hospedar (#40). O app não espera a resposta.
       const node = runtime.node;
