@@ -39,7 +39,7 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
   const biaPage = await office.login(bia);
   await expect.poll(() => keyOf(biaPage, "ana")).toBeTruthy();
 
-  // Corpo Masculino, penteado Topete, camisa em cor livre e gravata.
+  // Corpo Masculino, penteado Topete, camisa em cor livre e gravata-borboleta.
   await anaPage.getByRole("button", { name: "Personalizar" }).click();
   const dialog = anaPage.getByRole("dialog", { name: "Personalizar" });
   const tab = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
@@ -49,7 +49,7 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
   await tab("Roupa"); // a sub-parte "Em cima" é a padrão
   await dialog.getByLabel("Outra cor: Camisa").fill("#3a7d44");
   await tab("Extras");
-  await tab("Gravata");
+  await tab("Gravata-borboleta");
   await tab("Com");
   await dialog.getByRole("button", { name: "Pronto" }).click();
   await expect(dialog).toBeHidden();

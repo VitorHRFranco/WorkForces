@@ -1,4 +1,4 @@
-import { translate, type AppBridge, type Lang, type MessageKey } from "@workforces/protocol";
+import { retranslate, translate, type AppBridge, type Lang, type MessageKey } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** O idioma da página (#39), lido do app ao abrir e trocado quando a pessoa escolhe outro (em qualquer janela). */
@@ -33,6 +33,14 @@ export function onLangChange(listener: () => void): () => void {
 /** O texto da chave no idioma de agora. Componentes chamam direto: o `App` redesenha a árvore quando o idioma muda. */
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {
   return translate(current, key, vars);
+}
+
+/**
+ * Um texto guardado (erro, aviso; do app ou desta página) no idioma de agora (#41): quem guardou o texto num idioma e o
+ * mostra depois de uma troca ao vivo vê a mesma mensagem no idioma novo.
+ */
+export function localize(text: string): string {
+  return retranslate(text, current);
 }
 
 /** O idioma de agora; o componente que usa redesenha quando ele muda. */

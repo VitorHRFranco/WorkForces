@@ -1,5 +1,6 @@
 import { RAMPS } from "@workforces/protocol";
 import type { Family } from "../game/compose";
+import { colorName } from "./color-names";
 import { sortedSwatches } from "./options";
 import { t } from "../i18n";
 
@@ -20,7 +21,7 @@ export function SwatchRow({
   value,
   onChange,
   free = true,
-  nameOf = (name) => `${label}: ${name}`,
+  nameOf = (name) => `${label}: ${colorName(name)}`,
 }: {
   label: string;
   family: Family;
@@ -37,7 +38,7 @@ export function SwatchRow({
           key={name}
           type="button"
           class="cz-amostra"
-          title={name}
+          title={family === "skin" ? nameOf(name, index) : colorName(name)}
           aria-label={nameOf(name, index)}
           aria-pressed={value === name}
           style={{ background: hex }}

@@ -35,22 +35,24 @@ test("grava a demonstração do README", async () => {
   // A bia não abre o app: só a conexão. Um app a menos desenhando o jogo deixa a gravação fluida.
   const biaOnline = await office.connect(bia);
   biaOnline.move(deskSeat(office.map, "mesa-2")); // sentada na mesa dela
-  // Pasta "loja" (o rótulo do robô) e um terminal estreito, para a letra caber maior no painel.
-  await office.startAgent(bia, DEMO_AGENT, { project: "loja", cols: 64, rows: 20 });
+  // Pasta "shop" (o rótulo do robô) e um terminal estreito, para a letra caber maior no painel.
+  await office.startAgent(bia, DEMO_AGENT, { project: "shop", cols: 64, rows: 20 });
+  // O README principal é em inglês (#41): o login do teste é em português, e o app troca de idioma ao vivo antes de gravar.
+  await anaPage.evaluate(() => (window as unknown as { workforces: { language: { set(lang: "en"): Promise<unknown> } } }).workforces.language.set("en"));
   await anaPage.waitForTimeout(2_500); // o robô da bia aparece e começa a trabalhar
 
   // Esperas curtas: o GIF também toca acelerado (WF_GIF_SPEED no workflow).
   const recorder = await record(anaPage);
   await anaPage.waitForTimeout(300);
   await walkTo(anaPage, deskSpot(office.map, "mesa-2"));
-  await expect(anaPage.getByRole("region", { name: "Terminal da mesa" })).toBeVisible();
+  await expect(anaPage.getByRole("region", { name: "Desk terminal" })).toBeVisible();
   await anaPage.waitForTimeout(3_500);
   // Enter abre o chat (o painel cobre parte da caixa: clicar nela não daria).
   await anaPage.keyboard.press("Enter");
-  await anaPage.keyboard.type("que legal, bia!", { delay: 30 });
+  await anaPage.keyboard.type("nice one, bia!", { delay: 30 });
   await anaPage.keyboard.press("Enter");
   await anaPage.waitForTimeout(400);
-  biaOnline.chat("valeu! já já sobe o frete");
+  biaOnline.chat("thanks! shipping costs are next");
   await anaPage.waitForTimeout(1_200);
   const count = await recorder.stop();
   expect(count).toBeGreaterThan(0);

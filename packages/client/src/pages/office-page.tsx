@@ -26,7 +26,7 @@ import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
 import { navigate } from "../router";
 import { UpdateNotice } from "./update-notice";
-import { t } from "../i18n";
+import { localize, t } from "../i18n";
 
 interface LoadedMap {
   map: OfficeMap;
@@ -233,7 +233,7 @@ export function OfficePage() {
     return (
       <div class="card">
         <p class="error" role="alert">
-          {loadError}
+          {localize(loadError)}
         </p>
         <button type="button" onClick={() => setAttempt((n) => n + 1)}>
           {t("common.tryAgain")}
@@ -247,7 +247,7 @@ export function OfficePage() {
   if (!me || !sceneDeps || !state.me) {
     return (
       <p class={notice ? "notice" : "loading"} role="status">
-        {notice ?? t("common.loading")}
+        {notice ? localize(notice) : t("common.loading")}
       </p>
     );
   }
@@ -264,7 +264,7 @@ export function OfficePage() {
           <UpdateNotice />
           {notice && (
             <p class="notice" role="status">
-              {notice}
+              {localize(notice)}
             </p>
           )}
           {state.me.deskId === null && (
