@@ -38,14 +38,16 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 - **"Escritório" → "Mesa: aberta"** alterna para "fechada" e esconde o terminal dos seus agentes de quem passa.
 - Fechar o app não fecha os agentes. Outras IAs (Codex, Gemini) aparecem como "em breve".
 
-## Servidor para um time
+## Hospedar com o WorkForces Server
 
-Para um escritório sempre ligado, sem depender do computador de ninguém, há um exemplo com Docker e Caddy em [`deploy/`](deploy/). Com o repositório clonado no servidor, um nome no DNS apontando para ele e as portas 80 e 443 abertas, rode na pasta `deploy/`:
+Para um escritório sempre ligado, sem depender do computador de ninguém, rode o **WorkForces Server** em qualquer máquina Windows ou Linux (um servidor em casa, uma VPS):
 
-```bash
-WF_DOMAIN=escritorio.exemplo.com docker compose up -d --build
-docker compose logs workforces   # o log do servidor (os admins vêm do WF_ADMINS)
-```
+1. Baixe o `WorkForces-Server-<versão>-windows-x64.zip` ou o `WorkForces-Server-<versão>-linux-x64.tar.gz` em [Releases](../../releases) e extraia.
+2. Rode o `start.cmd` (Windows) ou o `./start.sh` (Linux). O Node.js vem junto. A primeira execução cria o `server.json`.
+3. Abra a porta (padrão 4600, TCP) no firewall e, para gente de fora da sua rede, redirecione-a no roteador.
+4. Edite o `server.json` para definir o nome do escritório, a porta, a senha do escritório e os administradores, e reinicie. Na janela do servidor dá para digitar `op`, `deop`, `kick`, `password` e `stop` (`help` lista todos). O `README.txt` que vem junto explica cada campo.
+
+As pessoas entram pelo app em "Entrar num escritório", com o IP e a porta do servidor. O servidor usa um certificado próprio; o app confia nele na primeira conexão.
 
 ## Desenvolvimento
 
