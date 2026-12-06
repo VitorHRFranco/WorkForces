@@ -65,9 +65,11 @@ export function mineInfo(host: HostStatus): string[] {
   const wan = host.wan;
   const password = host.settings.hasOfficePassword ? [t("host.passwordOn")] : [];
   if (host.settings.mode === "lan" || !wan) return [t("host.guestsJoinAt", { address: hostOf(host.inviteOrigin) }), ...password];
-  const lines = [wan.externalIp === null || wan.notPublic ? t("host.wan.noIp", { port }) : t("host.guestsJoinAt", { address: hostOf(host.inviteOrigin) })];
+  // Atrás de CGNAT o roteador informa um IP, só que não público: a linha diz isso, e não que ele não informou (#43).
+  const first =
+    wan.externalIp === null ? t("host.wan.noIp", { port }) : wan.notPublic ? t("host.wan.notPublic", { ip: wan.externalIp, port }) : t("host.guestsJoinAt", { address: hostOf(host.inviteOrigin) });
+  const lines = [first];
   if (wan.mapping === "port-taken") lines.push(t("host.wan.portTaken", { port }));
   else if (wan.mapping !== "mapped") lines.push(t("host.wan.notMapped", { port }));
-  if (wan.notPublic && wan.externalIp !== null) lines.push(t("host.wan.notPublic", { ip: wan.externalIp }));
   return [...lines, ...password];
 }

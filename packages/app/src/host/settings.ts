@@ -26,7 +26,8 @@ export interface HostSettings {
 // Um host.json de antes do nome não tem `name` e pode ter `wanAddress` (descartado): os dois carregam com o pino.
 const HostFile = z.object({
   version: z.literal(1),
-  name: OfficeName.nullable().default(null),
+  // Um nome salvo antes de a regra apertar não torna o host.json ilegível: fica sem nome, e a pessoa digita outro.
+  name: OfficeName.nullable().catch(null).default(null),
   mode: z.enum(["lan", "wan"]),
   port: z.number().int().min(1024).max(65535),
   lanAddress: z.string().min(1).max(64).nullable(),
