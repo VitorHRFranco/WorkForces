@@ -136,17 +136,17 @@ describe("forwardToOffice", () => {
     }
   });
 
-  it("com âncora, erro de certificado diz que o certificado mudou e pede convite novo; sem âncora, pede o convite com o link workforces://", async () => {
+  it("com âncora, erro de certificado diz que o certificado mudou; sem âncora, que não é confiável; os dois mandam entrar de novo", async () => {
     const rejecting = (async () => {
       throw new TypeError("fetch failed", { cause: { code: "DEPTH_ZERO_SELF_SIGNED_CERT" } });
     }) as typeof fetch;
     const request = () => new Request("app://workforces/api/me");
     const pinned = await forwardToOffice({ url: "https://escritorio.exemplo", session: "s1", anchor: "PEM" }, request(), rejecting);
     expect(pinned.response.status).toBe(502);
-    expect(await pinned.response.json()).toEqual({ error: "o certificado de escritorio.exemplo mudou desde que você entrou; peça um convite novo a quem administra o escritório" });
+    expect(await pinned.response.json()).toEqual({ error: "o certificado de escritorio.exemplo mudou desde que você entrou; se confiar nele, entre de novo por \"Entrar num escritório\"" });
     const plain = await forwardToOffice({ url: "https://escritorio.exemplo", session: "s1", anchor: null }, request(), rejecting);
     expect(await plain.response.json()).toEqual({
-      error: "o certificado de escritorio.exemplo não é confiável neste computador; peça um convite novo (o link workforces://) a quem administra o escritório",
+      error: "o certificado de escritorio.exemplo não é confiável neste computador; entre de novo por \"Entrar num escritório\"",
     });
   });
 

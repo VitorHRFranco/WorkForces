@@ -174,6 +174,20 @@ describe("entrar pelo /api/join (#42)", () => {
     expect((await join(app, { name: "zed", password: "senha-forte-123" })).statusCode).toBe(429);
   });
 
+  it("criar conta conta contra o IP: a 31ª criação do mesmo IP dá 429", async () => {
+    const { app, accounts } = await setupApi();
+    for (let i = 0; i < 30; i++) expect((await join(app, { name: `p${i}`, password: "senha-forte-123" })).statusCode).toBe(201);
+    expect((await join(app, { name: "p30", password: "senha-forte-123" })).statusCode).toBe(429);
+    expect(accounts.users.count()).toBe(30);
+  });
+
+  it("rota desconhecida responde 404 no formato da API", async () => {
+    const { app } = await setupApi();
+    const response = await app.inject({ method: "GET", url: "/nao-existe" });
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toEqual({ error: "not found", code: "not-found" });
+  });
+
   it("isAdmin segue o WF_ADMINS da configuração", async () => {
     const { app } = await setupApi(testConfig({ admins: new Set(["ana"]) }));
     expect((await join(app, { name: "Ana", password: "senha-forte-123" })).json()).toMatchObject({ isAdmin: true });

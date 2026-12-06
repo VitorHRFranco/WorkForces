@@ -115,7 +115,7 @@ jobs:
         run: |
           WF_DOMAIN=escritorio.exemplo docker compose -f deploy/docker-compose.yml config --quiet
           WF_DOMAIN=escritorio.interno docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.internal.yml config --quiet
-      - name: A variante de rede interna entrega o pino da CA do Caddy e o põe no convite de admin
+      - name: A variante de rede interna entrega a CA do Caddy como âncora (o app confia nela na primeira conexão)
         working-directory: deploy
         env:
           WF_DOMAIN: escritorio.interno
@@ -131,8 +131,6 @@ jobs:
           $compose cp caddy:/data/caddy/pki/authorities/local/root.crt root.crt
           pin=$(openssl x509 -in root.crt -outform der | openssl dgst -sha256 -binary | basenc --base64url | tr -d '=')
           test "$(openssl x509 -in anchor.pem -outform der | openssl dgst -sha256 -binary | basenc --base64url | tr -d '=')" = "$pin"
-          for i in $(seq 1 15); do $compose logs workforces | grep -q "pin=$pin" && break; sleep 2; done
-          $compose logs workforces | grep -q "pin=$pin"
       - name: Desliga a variante de rede interna
         if: always()
         working-directory: deploy
