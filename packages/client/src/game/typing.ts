@@ -11,13 +11,18 @@ export function isTypingTarget(element: { tagName?: string; isContentEditable?: 
 export function useTyping(): boolean {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
-    // focusout acontece antes de o foco chegar ao próximo elemento: confere depois.
     const update = () => queueMicrotask(() => setTyping(isTypingTarget(document.activeElement as HTMLElement | null)));
+    // focusout acontece antes de o foco chegar ao próximo elemento. Quando ele diz para onde vai (`relatedTarget`), decide
+    // na hora: o jogo recebe o teclado sem esperar (a primeira seta depois do Esc no chat não se perde, #19).
+    const leave = (event: FocusEvent) => {
+      if (event.relatedTarget === null) setTyping(false);
+      else update();
+    };
     document.addEventListener("focusin", update);
-    document.addEventListener("focusout", update);
+    document.addEventListener("focusout", leave);
     return () => {
       document.removeEventListener("focusin", update);
-      document.removeEventListener("focusout", update);
+      document.removeEventListener("focusout", leave);
     };
   }, []);
   return typing;

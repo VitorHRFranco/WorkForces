@@ -68,10 +68,19 @@ function failed(response: Response): Forwarded {
 const fieldOf = (value: unknown, field: "code" | "cause"): unknown => (typeof value === "object" && value !== null ? (value as Record<string, unknown>)[field] : undefined);
 
 /** O `fetch` do Node embrulha o erro do TLS em `cause`; o código diz se o problema é o certificado, e não a rede. */
-function isCertificateError(error: unknown): boolean {
-  return [fieldOf(error, "code"), fieldOf(fieldOf(error, "cause"), "code")].some(
-    (code) => typeof code === "string" && (CERTIFICATE_ERRORS.has(code) || code.startsWith("CERT_")),
+function certificateErrorCode(error: unknown): string | null {
+  const code = [fieldOf(error, "code"), fieldOf(fieldOf(error, "cause"), "code")].find(
+    (value): value is string => typeof value === "string" && (CERTIFICATE_ERRORS.has(value) || value.startsWith("CERT_")),
   );
+  return code ?? null;
+}
+
+/** O texto do erro de certificado: vencido e de outro endereço têm remédio próprio (#19); o resto, confiar de novo. */
+function certificateMessage(code: string, host: string, anchored: boolean): string {
+  if (code === "CERT_HAS_EXPIRED") return tr("app.forward.certExpired", { host });
+  if (code === "ERR_TLS_CERT_ALTNAME_INVALID") return tr("app.forward.certWrongName", { host });
+  // Com âncora, o certificado só pode ter mudado depois de você entrar.
+  return tr(anchored ? "app.forward.certChanged" : "app.forward.certUntrusted", { host });
 }
 
 async function bodyFor(target: ForwardTarget, url: URL, request: Request): Promise<ArrayBuffer> {
@@ -131,13 +140,8 @@ export async function forwardToOffice(target: ForwardTarget, request: Request, f
     });
     body = await readCapped(upstream, MAX_FORWARD_BYTES);
   } catch (error) {
-    if (isCertificateError(error)) {
-      // Com âncora, o certificado só pode ter mudado depois do convite: o remédio é um convite novo.
-      if (target.anchor !== null) {
-        return failed(jsonError(BAD_GATEWAY, tr("app.forward.certChanged", { host: url.host })));
-      }
-      return failed(jsonError(BAD_GATEWAY, tr("app.forward.certUntrusted", { host: url.host })));
-    }
+    const certificate = certificateErrorCode(error);
+    if (certificate !== null) return failed(jsonError(BAD_GATEWAY, certificateMessage(certificate, url.host, target.anchor !== null)));
     return failed(jsonError(BAD_GATEWAY, tr("app.forward.unreachable", { host: url.host })));
   }
   if (body === null) {

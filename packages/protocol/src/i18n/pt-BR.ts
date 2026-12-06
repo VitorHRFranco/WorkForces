@@ -27,6 +27,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "app.forward.notFound": "caminho não encontrado",
   "app.forward.certChanged": "o certificado de {host} mudou desde que você entrou; se confiar nele, entre de novo por \"Entrar num escritório\"",
   "app.forward.certUntrusted": "o certificado de {host} não é confiável neste computador; entre de novo por \"Entrar num escritório\"",
+  "app.forward.certExpired": "o certificado de {host} venceu; quem cuida do escritório precisa renová-lo",
+  "app.forward.certWrongName": "o certificado de {host} é de outro endereço; confira o endereço ou entre pelo que o escritório usa",
   "app.forward.unreachable": "O escritório {host} não respondeu. Confira a conexão e tente de novo.",
   "app.forward.tooLarge": "o escritório mandou uma resposta grande demais; tente de novo e, se repetir, avise quem cuida do escritório",
   "app.forward.redirect": "o escritório respondeu com um redirecionamento; confira o endereço",
