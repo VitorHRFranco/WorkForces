@@ -128,6 +128,11 @@ export interface AppBridge {
     get(): Promise<Appearance | null>;
     set(appearance: Appearance): Promise<{ ok: true } | { ok: false; error: string }>;
   };
+  /** O nome do perfil local, o mesmo em todos os escritórios: é o nome da conta em cada um. O `set` só grava. */
+  name: {
+    get(): Promise<string | null>;
+    set(name: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  };
   /** O idioma do app (#39): a escolha vale para o app inteiro (a página, a bandeja, as mensagens do processo principal). */
   language: {
     get(): Promise<Lang>;

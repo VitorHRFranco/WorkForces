@@ -22,6 +22,8 @@ const TEXT: Record<ApiErrorCode, string> = {
   "bad-token-name": "give the token a name of 1 to 40 characters",
   "token-not-found": "token not found",
   "bad-token": "invalid token",
+  "bad-name": "invalid name: 2 to 32 letters, numbers, dot, _ or -",
+  "name-rate": "too many name changes in a row; wait a little",
 };
 
 /** O corpo de uma resposta de erro: o código e o texto em inglês. */
