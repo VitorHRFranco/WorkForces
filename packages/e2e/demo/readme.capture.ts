@@ -46,14 +46,14 @@ test("grava a demonstração do README", async () => {
   await anaPage.waitForTimeout(300);
   await walkTo(anaPage, deskSpot(office.map, "mesa-2"));
   await expect(anaPage.getByRole("region", { name: "Desk terminal" })).toBeVisible();
-  await anaPage.waitForTimeout(3_500);
+  await anaPage.waitForTimeout(2_500);
   // Enter abre o chat (o painel cobre parte da caixa: clicar nela não daria).
   await anaPage.keyboard.press("Enter");
-  await anaPage.keyboard.type("nice one, bia!", { delay: 30 });
+  await anaPage.keyboard.type("nice one, bia!", { delay: 20 });
   await anaPage.keyboard.press("Enter");
   await anaPage.waitForTimeout(400);
   biaOnline.chat("thanks! shipping costs are next");
-  await anaPage.waitForTimeout(1_200);
+  await anaPage.waitForTimeout(900);
   const count = await recorder.stop();
   expect(count).toBeGreaterThan(0);
   console.log(`${count} quadros em ${FRAMES}`);

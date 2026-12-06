@@ -21,7 +21,7 @@ const SESSION = [
   "",
   paint("1;32", "✓ done: cart with total and shipping"),
 ];
-const LINE_MS = 700;
+const LINE_MS = 450;
 // A tela pronta fica um bom tempo antes de recomeçar: a gravação termina com a sessão inteira, não com a tela limpa.
 const PAUSE_MS = 15000;
 
