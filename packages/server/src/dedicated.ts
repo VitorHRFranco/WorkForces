@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline";
-import { configFromServerJson, loadServerJson, saveServerJson } from "./dedicated-config.js";
+import { configFromServerJson, loadServerJson, updateServerJson } from "./dedicated-config.js";
 import { runConsoleCommand } from "./dedicated-console.js";
 import { startServer } from "./server.js";
 
@@ -34,7 +34,7 @@ export async function main(dir: string = process.cwd()): Promise<void> {
     await running.app.close().catch(() => {});
   };
   input.on("line", (line) => {
-    void runConsoleCommand(line, { server: running, json, save: (next) => saveServerJson(dir, next), stop }).then((result) => {
+    void runConsoleCommand(line, { server: running, json, save: (patch) => updateServerJson(dir, patch), stop }).then((result) => {
       if (result.reply) console.log(result.reply);
       if (result.exit !== undefined) process.exit(result.exit);
     });

@@ -33,6 +33,21 @@ export function saveServerJson(dir: string, json: ServerJson): void {
 }
 
 /**
+ * Grava só os campos que o console mudou: relê o arquivo, troca esses campos e escreve de volta. Assim, uma edição feita
+ * depois de o servidor subir e campos extras (um "_comment") ficam. Arquivo que não se lê mais: recusa, sem sobrescrever.
+ */
+export function updateServerJson(dir: string, patch: Partial<ServerJson>): void {
+  let current: unknown;
+  try {
+    current = JSON.parse(readFileSync(join(dir, FILE), "utf8"));
+  } catch (error) {
+    throw new Error(`server.json no longer parses (${(error as Error).message}); fix it and the change will be saved next time`);
+  }
+  if (typeof current !== "object" || current === null || Array.isArray(current)) throw new Error("server.json no longer parses (not an object)");
+  writeFileSync(join(dir, FILE), `${JSON.stringify({ ...current, ...patch }, null, 2)}\n`);
+}
+
+/**
  * Lê o `server.json` da pasta do servidor; sem arquivo, cria o padrão. Arquivo inválido nunca é sobrescrito: o erro diz o
  * campo, e o servidor não sobe.
  */

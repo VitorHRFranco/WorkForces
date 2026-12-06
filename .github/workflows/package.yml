@@ -277,6 +277,12 @@ jobs:
           if (-not (Test-Path -LiteralPath "$env:APPDATA\@workforces\app\marca-ci")) { throw "a desinstalação para todos apagou a pasta de dados" }
       - uses: actions/upload-artifact@v7
         with:
+          name: servidor-windows
+          path: packages/app/release/out-server/*.zip
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
           name: instalador
           path: |
             packages/app/release/out/*.exe
@@ -306,15 +312,14 @@ jobs:
       - run: npm install -g pnpm@12.11.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - name: Monta o WorkForces Server para Windows e Linux
-        run: pnpm --filter @workforces/app run stage-server
+      - name: Monta o WorkForces Server para Linux (o de Windows sai do job windows, que o testa)
+        run: pnpm --filter @workforces/app run stage-server -- --target linux-x64
       - name: O pacote de Linux sobe sem Node no PATH, fala https, cria conta, obedece ao console e para
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./packages/app/package.json').version")
           OUT=packages/app/release/out-server
           ls -l "$OUT"
-          [ -f "$OUT/WorkForces-Server-$VERSION-windows-x64.zip" ]
           WORK=$(mktemp -d)
           tar -xzf "$OUT/WorkForces-Server-$VERSION-linux-x64.tar.gz" -C "$WORK"
           ROOT="$WORK/WorkForces-Server"
@@ -337,8 +342,8 @@ jobs:
           grep -q "ana is now an admin" "$WORK/server.log"
       - uses: actions/upload-artifact@v7
         with:
-          name: servidor
-          path: packages/app/release/out-server/*
+          name: servidor-linux
+          path: packages/app/release/out-server/*.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -358,7 +363,11 @@ jobs:
           path: instalador
       - uses: actions/download-artifact@v7
         with:
-          name: servidor
+          name: servidor-windows
+          path: instalador
+      - uses: actions/download-artifact@v7
+        with:
+          name: servidor-linux
           path: instalador
       - name: Confere o latest.yml com o instalador
         run: |
@@ -406,7 +415,11 @@ jobs:
           path: instalador
       - uses: actions/download-artifact@v7
         with:
-          name: servidor
+          name: servidor-windows
+          path: instalador
+      - uses: actions/download-artifact@v7
+        with:
+          name: servidor-linux
           path: instalador
       - name: Cria o rascunho do release
         run: |

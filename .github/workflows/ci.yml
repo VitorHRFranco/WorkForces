@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    # plano-*: o branch de cada plano passa pela esteira (E2E e Docker) antes do merge no main.
+    # plano-*: o branch de cada plano passa pela esteira (E2E) antes do merge no main.
     branches: [main, "plano-*"]
   pull_request:
 

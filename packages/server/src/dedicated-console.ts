@@ -4,9 +4,9 @@ import type { WorkforcesServer } from "./server.js";
 
 export interface ConsoleDeps {
   server: WorkforcesServer;
-  /** O `server.json` em memória: o console muda e manda gravar. */
+  /** O `server.json` em memória: o console muda e manda gravar só os campos que mudou. */
   json: ServerJson;
-  save(json: ServerJson): void;
+  save(patch: Partial<ServerJson>): void;
   stop(): Promise<void>;
 }
 
@@ -28,9 +28,9 @@ export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promis
   const { server, json } = deps;
   const office = server.ctx.office;
   /** Grava o `server.json`; se falhar, a mudança vale mesmo assim e a resposta avisa. */
-  const persist = (reply: string): { reply: string } => {
+  const persist = (reply: string, patch: Partial<ServerJson>): { reply: string } => {
     try {
-      deps.save(json);
+      deps.save(patch);
       return { reply };
     } catch (error) {
       return { reply: `${reply} (couldn't save server.json: ${(error as Error).message})` };
@@ -45,13 +45,13 @@ export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promis
       if (!arg) return { reply: "usage: op <name>" };
       office.admins.add(nameKeyOf(arg));
       if (!json.admins.some((name) => nameKeyOf(name) === nameKeyOf(arg))) json.admins.push(arg);
-      return persist(`${arg} is now an admin`);
+      return persist(`${arg} is now an admin`, { admins: json.admins });
     }
     case "deop": {
       if (!arg) return { reply: "usage: deop <name>" };
       office.admins.delete(nameKeyOf(arg));
       json.admins = json.admins.filter((name) => nameKeyOf(name) !== nameKeyOf(arg));
-      return persist(`${arg} is no longer an admin`);
+      return persist(`${arg} is no longer an admin`, { admins: json.admins });
     }
     case "kick": {
       if (!arg) return { reply: "usage: kick <name>" };
@@ -66,12 +66,12 @@ export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promis
       if (arg.toLowerCase() === "off") {
         office.officePassword = null;
         json.officePassword = null;
-        return persist("office password removed");
+        return persist("office password removed", { officePassword: null });
       }
       if (arg.length > 200) return { reply: "the office password must have up to 200 characters" };
       office.officePassword = arg;
       json.officePassword = arg;
-      return persist("office password changed");
+      return persist("office password changed", { officePassword: arg });
     }
     case "stop":
       await deps.stop();
