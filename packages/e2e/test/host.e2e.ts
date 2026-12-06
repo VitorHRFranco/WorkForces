@@ -58,11 +58,15 @@ async function quitApp(app: ElectronApplication): Promise<void> {
   await closeApp(app);
 }
 
-/** Entra pela tela de entrar (#42): com um nome novo a conta nasce ali, com a senha do escritório. Espera o escritório abrir. */
-async function createAccount(page: Page, name: string): Promise<void> {
+/**
+ * Entra pela tela de entrar (#42): com um nome novo a conta nasce ali, com a senha do escritório. No próprio escritório, o
+ * anfitrião não a digita: o app a manda sozinho (#46). Espera o escritório abrir.
+ */
+async function createAccount(page: Page, name: string, { ownOffice = false } = {}): Promise<void> {
   await page.getByRole("textbox", { name: /^Nome/ }).fill(name);
   await page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
-  await page.getByRole("textbox", { name: "Senha do escritório" }).fill(OFFICE_PASSWORD);
+  if (ownOffice) await expect(page.getByRole("textbox", { name: "Senha do escritório" })).toHaveCount(0);
+  else await page.getByRole("textbox", { name: "Senha do escritório" }).fill(OFFICE_PASSWORD);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.locator(".office-status .who")).toHaveText(name, { timeout: PAGE_MS });
   await page.waitForFunction(() => "__workforces" in window, undefined, { timeout: PAGE_MS });
@@ -109,7 +113,7 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
   await host.page.getByRole("button", { name: "Criar e entrar" }).click();
   // O escritório acabou de nascer: o anfitrião entra pela tela de entrar no próprio escritório e cria a conta dele.
   await expect(host.page.getByRole("heading", { name: `Entrar em ${OFFICE_NAME}` })).toBeVisible({ timeout: START_MS });
-  await createAccount(host.page, "ana");
+  await createAccount(host.page, "ana", { ownOffice: true });
   const hostPin = (JSON.parse(readFileSync(join(host.dataDir, "host.json"), "utf8")) as { pin: string }).pin;
 
   // 2. Entrar: o convidado digita o IP e a porta do anfitrião. O app confia no certificado na primeira conexão e guarda o pino;
