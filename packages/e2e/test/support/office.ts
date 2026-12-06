@@ -161,11 +161,6 @@ export async function startOffice(): Promise<Office> {
   return new Office(dir, url, port, server, map);
 }
 
-/**
- * Abre o app do build (ou o instalado, com `options.executablePath`) numa pasta de dados própria (uma nova dentro de `dir`,
- * se `options.dataDir` não vier), sem registrar o `workforces://` no sistema e sem depender de servidor nenhum. No Linux
- * sem chaveiro, `--password-store=basic` deixa o `safeStorage` no modo de texto do Chromium, e a sessão sobrevive ao reabrir.
- */
 /** O `WF_LANG` do app: pt-BR por padrão; com `null`, nenhum (e um WF_LANG de fora não vaza para o app). */
 function langEnv(lang: LaunchOptions["lang"]): Record<string, string> {
   return lang === null ? {} : { WF_LANG: lang ?? "pt-BR" };
@@ -174,6 +169,11 @@ function langEnv(lang: LaunchOptions["lang"]): Record<string, string> {
 /** Quantos apps este processo já abriu: o perfil semeado vai variando entre as 12 aparências de hoje. */
 let launched = 0;
 
+/**
+ * Abre o app do build (ou o instalado, com `options.executablePath`) numa pasta de dados própria (uma nova dentro de `dir`,
+ * se `options.dataDir` não vier), sem depender de servidor nenhum. No Linux
+ * sem chaveiro, `--password-store=basic` deixa o `safeStorage` no modo de texto do Chromium, e a sessão sobrevive ao reabrir.
+ */
 export async function launchApp(dir: string, options: LaunchOptions = {}): Promise<LaunchedApp> {
   const dataDir = options.dataDir ?? mkdtempSync(join(dir, "app-"));
   if (options.dataDir === undefined) {

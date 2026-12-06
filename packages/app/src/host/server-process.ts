@@ -57,7 +57,8 @@ export class EmbeddedServer {
     if (this.child) return Promise.resolve({ ok: false, error: "failed" });
     // O filho não herda nenhuma WF_* do app: a configuração dele é só a que o app monta aqui.
     const env: NodeJS.ProcessEnv = {};
-    for (const [key, value] of Object.entries(process.env)) if (!key.startsWith("WF_")) env[key] = value;
+    // Sem diferenciar maiúsculas: no Windows, `wf_port` é a mesma variável que `WF_PORT` (#22).
+    for (const [key, value] of Object.entries(process.env)) if (!key.toUpperCase().startsWith("WF_")) env[key] = value;
     Object.assign(env, {
       WF_PORT: String(launch.port),
       WF_HOST: launch.host,

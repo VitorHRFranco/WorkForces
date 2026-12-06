@@ -50,6 +50,20 @@ describe("fetchAnchor", () => {
     expect(pinOfCertificate((result as { anchor: string }).anchor)).toBe(pinOfCertificate(A));
   });
 
+  it("resposta acima de 64 KiB não é lida: unreachable (#22)", async () => {
+    const { url } = await office(JSON.stringify({ anchor: A, sobra: "x".repeat(70 * 1024) }));
+    expect(await fetchAnchor(url, pinOfCertificate(A))).toEqual({ ok: false, error: "unreachable" });
+  });
+
+  it("redirecionamento não é seguido: unreachable (#22)", async () => {
+    const target = await office();
+    const server = createHttpsServer({ key: KEY_A, cert: A }, (_req, res) => res.writeHead(302, { location: `${target.url}/api/tls/anchor` }).end());
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const url = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    expect(await fetchAnchor(url, pinOfCertificate(A))).toEqual({ ok: false, error: "unreachable" });
+  });
+
   it("com outro pino dá mismatch", async () => {
     const { url } = await office();
     expect(await fetchAnchor(url, pinOfCertificate(B))).toEqual({ ok: false, error: "mismatch" });

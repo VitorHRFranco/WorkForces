@@ -219,7 +219,8 @@ export class OfficeStore {
       // Sem cofre, a sessão e o token da ponte não vão para o disco: fica só na memória.
       offices: this.offices.map((e) => ({ ...e, session: canSeal && e.session !== null ? this.box.seal(e.session) : null, bridgeToken: canSeal && e.bridgeToken !== null ? this.box.seal(e.bridgeToken) : null })),
     };
-    writeFileAtomic(this.file, JSON.stringify(data));
+    // Só o dono lê (#22): sem chaveiro no Linux, a sessão vai cifrada só com a chave fixa do Chromium.
+    writeFileAtomic(this.file, JSON.stringify(data), 0o600);
     this.written = snapshot;
   }
 }
