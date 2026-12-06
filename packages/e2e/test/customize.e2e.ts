@@ -32,6 +32,29 @@ test("primeira vez: o Personalizar abre antes da tela inicial e grava o personag
   await office.closeApp(app);
 });
 
+test("Outra cor: o que o seletor escolhe fica no campo enquanto arrasta, e a última cor é a que vale", async () => {
+  const { app, page } = await office.launchApp({ profile: null });
+  await page.getByRole("button", { name: "Cabelo", exact: true }).click();
+  const input = page.getByLabel("Outra cor: Cabelo");
+  // O seletor do Chromium escreve a cor no campo e dispara "input" a cada movimento; a tela não pode desfazer essa escrita.
+  const seen = await input.evaluate(async (element: HTMLInputElement) => {
+    const values: string[] = [];
+    for (const color of ["#112233", "#224466", "#336699", "#4488cc"]) {
+      element.value = color;
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      values.push(element.value);
+    }
+    element.dispatchEvent(new Event("change", { bubbles: true }));
+    return values;
+  });
+  expect(seen).toEqual(["#112233", "#224466", "#336699", "#4488cc"]);
+  await page.getByRole("button", { name: "Pronto" }).click();
+  await expect(page.getByRole("heading", { name: "WorkForces" })).toBeVisible();
+  expect((await profileOf(page))?.hair.color).toBe("#4488cc");
+  await office.closeApp(app);
+});
+
 test("no escritório: Personalizar troca o personagem para todos, e Cancelar não muda nada", async () => {
   const ana = await office.account("ana");
   const bia = await office.account("bia");

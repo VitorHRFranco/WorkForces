@@ -1,5 +1,5 @@
 import { RAMPS } from "@workforces/protocol";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { Family } from "../game/compose";
 import { colorName } from "./color-names";
 import { sortedSwatches } from "./options";
@@ -36,13 +36,20 @@ export function SwatchRow({
   nameOf?: (name: string, index: number) => string;
 }) {
   const isFree = value.startsWith("#");
-  // O seletor nativo dispara a cada movimento do mouse: o quadradinho segue o mouse (`draft`), e o personagem muda no
-  // máximo a cada FREE_COLOR_MS; ao fechar o seletor, a última cor vai na hora.
-  const [draft, setDraft] = useState<string | null>(null);
+  // O seletor do Chromium escreve a cor no campo e dispara "input" a cada movimento do mouse; o personagem muda no máximo a
+  // cada FREE_COLOR_MS, e ao fechar o seletor a última cor vai na hora. O campo não é controlado (`value`): o Preact
+  // reescreveria nele, a cada desenho, a cor que ainda não chegou ao personagem, e desfaria a escolha do seletor no meio do
+  // arrasto. Fora do arrasto, o campo segue a cor escolhida.
+  const inputRef = useRef<HTMLInputElement>(null);
+  const picking = useRef(false);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const pace = useMemo(() => throttle<string>((color) => onChangeRef.current(color), FREE_COLOR_MS), []);
   useEffect(() => () => pace.flush(), []);
+  const shown = hexOf(family, value);
+  useEffect(() => {
+    if (!picking.current && inputRef.current) inputRef.current.value = shown;
+  }, [shown]);
   return (
     <div class="cz-amostras">
       {sortedSwatches(family).map(({ name, hex }, index) => (
@@ -56,7 +63,7 @@ export function SwatchRow({
           style={{ background: hex }}
           onClick={() => {
             pace.cancel();
-            setDraft(null);
+            picking.current = false;
             onChange(name);
           }}
         />
@@ -66,15 +73,16 @@ export function SwatchRow({
           <input
             type="color"
             aria-label={t("cz.otherColorOf", { label })}
-            value={draft ?? hexOf(family, value)}
+            ref={inputRef}
+            defaultValue={shown}
             onInput={(event) => {
-              const color = (event.target as HTMLInputElement).value.toLowerCase();
-              setDraft(color);
-              pace.push(color);
+              picking.current = true;
+              pace.push(event.currentTarget.value.toLowerCase());
             }}
-            onChange={() => {
+            onChange={(event) => {
+              picking.current = false;
+              pace.push(event.currentTarget.value.toLowerCase());
               pace.flush();
-              setDraft(null);
             }}
           />
         </label>
