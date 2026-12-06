@@ -168,8 +168,7 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
   // 6. Porta ocupada: com o escritório desligado, outro programa pega a porta. Ligar falha, o app não troca de porta sozinho,
   // e "Usar outra porta" escolhe a seguinte livre, grava e entra.
   await host.page.getByRole("button", { name: "Desligar" }).click();
-  // Desligar fecha o escritório que estava aberto (o do anfitrião) e a página volta à tela inicial.
-  await host.page.getByRole("button", { name: "Meu escritório" }).click({ timeout: START_MS });
+  // Desligar fecha o escritório que estava aberto (o do anfitrião), e a página continua em Meu escritório (#43).
   await expect(host.page.getByRole("button", { name: "Ligar e entrar" })).toBeVisible({ timeout: START_MS });
   // Quem conectar (o convidado tenta reconectar nessa porta) cai na hora: senão o close esperaria essas conexões para sempre.
   const blocker = createServer((socket) => socket.destroy());
@@ -185,7 +184,7 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
   const newPort = (JSON.parse(readFileSync(join(host.dataDir, "host.json"), "utf8")) as { port: number }).port;
   expect(newPort).toBeGreaterThan(port);
 
-  // 7. Fechar: com o convidado ainda no escritório, sair do app do anfitrião desliga o servidor, e nenhum processo
+  // 7. Fechar: sair do app do anfitrião desliga o servidor (o convidado já caiu no desligar do passo 6), e nenhum processo
   // dele fica segurando a porta. Antes, a porta atende: a recusa depois não é por engano da sonda.
   expect(await answers(newPort)).toBe(true);
   await quitApp(host.app);

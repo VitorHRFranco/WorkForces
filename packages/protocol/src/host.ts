@@ -10,7 +10,16 @@ export type HostToEmbedded = { type: "stop" };
 
 /** O nome do escritório: uma linha, de 1 a 40 caracteres sem os espaços das pontas. */
 export const OFFICE_NAME_MAX = 40;
-export const OfficeName = z.string().trim().min(1).max(OFFICE_NAME_MAX).regex(/^[^\r\n]*$/);
+/**
+ * Uma linha, sem caracteres de controle nem os que mudam a direção do texto (ex.: U+202E): o nome só vira texto na tela,
+ * mas com eles poderia aparecer diferente do que é.
+ */
+export const OfficeName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(OFFICE_NAME_MAX)
+  .regex(/^[^\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]*$/u);
 
 /** As escolhas da pessoa ao criar o escritório. */
 export const HostSettingsInput = z.object({

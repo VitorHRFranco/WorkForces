@@ -2,7 +2,7 @@ import type { Appearance, AppRoute, OfficeSummary } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { CustomizeModal } from "../customize/customize-modal";
-import { takeFlash, takeNextView } from "../flash";
+import { setNextView, takeFlash, takeNextView } from "../flash";
 import { navigate, routePath } from "../router";
 import { CreditsModal } from "../credits/credits-modal";
 import { DEFAULT_PORT, displayName, joinAddress } from "../address";
@@ -103,10 +103,14 @@ export function LauncherPage() {
 
   const stopHost = async () => {
     setFlashText(null);
+    // Com o escritório deste computador aberto, desligar manda o app à tela inicial e ela renasce: volta em Meu escritório.
+    setNextView("meu");
     try {
       setHost(await bridge.host.stop());
     } catch {
       setFlashText(t("launcher.err.stop"));
+    } finally {
+      takeNextView(); // não renasceu: a próxima abertura da tela inicial começa no início
     }
   };
 
@@ -162,7 +166,8 @@ export function LauncherPage() {
   return (
     <LauncherFrame
       stage={{ appearance: appearance ?? fallback, name: stageName(offices ?? [], menu.continueId) }}
-      flash={flash}
+      // Porta ocupada em Meu escritório: o quadro "Usar outra porta" já diz isso; o aviso do topo repetiria a frase.
+      flash={view === "meu" && host?.portBusy && flash === host.error ? null : flash}
       after={
         <>
           {credits && <CreditsModal onClose={() => setCredits(false)} />}

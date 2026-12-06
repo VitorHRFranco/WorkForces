@@ -2,7 +2,7 @@ import { OFFICE_NAME_MAX, type AppRoute, type HostAddressInfo, type HostSettings
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { setNextView } from "../flash";
-import { t } from "../i18n";
+import { localize, t } from "../i18n";
 import { PostIt } from "../theme/postit";
 import { LauncherFrame } from "./launcher/frame";
 import { PortBusy } from "./launcher/mine-view";
@@ -150,7 +150,9 @@ export function HostPage() {
     autocomplete: "new-password",
   };
 
-  const title = creating === false ? t("host.editTitle", { name: status?.settings?.name ?? name }) : t("host.createTitle");
+  // Escritório antigo, salvo sem nome: até a pessoa digitar um, o título é só "Configurar".
+  const shownName = status?.settings?.name ?? (name.trim() || null);
+  const title = creating === false ? (shownName ? t("host.editTitle", { name: shownName }) : t("launcher.configure")) : t("host.createTitle");
   // A porta ocupada tem o quadro dela; o texto do erro não aparece duas vezes.
   const portBusy = creating === true && status?.portBusy === true && status.settings !== null;
   const errors = [...new Set([error])].filter((text): text is string => text !== null && !(portBusy && text === status?.error));
@@ -166,7 +168,7 @@ export function HostPage() {
         </header>
         {errors.map((text) => (
           <p key={text} class="error" role="alert">
-            {text}
+            {localize(text)}
           </p>
         ))}
         {portBusy && status?.settings && <PortBusy port={status.settings.port} busy={busy} onUseAnotherPort={useAnotherPort} />}

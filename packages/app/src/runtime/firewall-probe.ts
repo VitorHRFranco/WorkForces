@@ -12,8 +12,14 @@ export function shouldProbeFirewall(o: { platform: NodeJS.Platform; packaged: bo
 /** Ouve em todas as redes por um instante (é isso que faz o Windows perguntar) e sai. */
 const PROBE_SCRIPT = "const s=require('net').createServer();s.on('error',()=>process.exit(2));s.listen(0,'0.0.0.0',()=>setTimeout(()=>s.close(()=>process.exit(0)),1500));";
 
+/**
+ * Quanto esperar pelo Node. Folgado: na primeira abertura o antivírus examina o node.exe recém-copiado antes de ele rodar, e
+ * passar do prazo faria o app pedir de novo na próxima abertura (#43). A espera não segura nada: roda em segundo plano.
+ */
+const PROBE_TIMEOUT_MS = 30_000;
+
 /** Roda o Node do app com o script; `true` se ele saiu bem. Nunca rejeita: erro, saída ruim ou prazo vencido dão `false`. */
-export function probeFirewall(node: string, spawnImpl: typeof spawn = spawn, timeoutMs = 5000): Promise<boolean> {
+export function probeFirewall(node: string, spawnImpl: typeof spawn = spawn, timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
   return new Promise((resolve) => {
     let done = false;
     const finish = (ok: boolean): void => {

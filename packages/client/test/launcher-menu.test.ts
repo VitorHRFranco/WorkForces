@@ -103,10 +103,10 @@ describe("as informações de Meu escritório", () => {
     ).toEqual(["Os convidados entram por 187.42.10.7:4600"]);
   });
 
-  it("WAN com IP que não é público: sem IP e o aviso curto", () => {
+  it("WAN com IP que não é público (CGNAT): uma linha diz que o IP informado não é público, e como entrar (#43)", () => {
     expect(
       mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://192.168.0.10:4600", wan: { mapping: "mapped", externalIp: "100.70.1.2", notPublic: true } })),
-    ).toEqual(["O roteador não informou o IP público; os convidados entram com o seu IP e a porta 4600.", "O IP que o roteador informa (100.70.1.2) não é público."]);
+    ).toEqual(["O IP que o roteador informa (100.70.1.2) não é público; os convidados entram com o seu IP e a porta 4600."]);
   });
 
   it("com senha do escritório, avisa que ela é pedida para criar conta (#42)", () => {
