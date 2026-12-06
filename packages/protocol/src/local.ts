@@ -34,8 +34,15 @@ export type LocalWatch = z.infer<typeof LocalWatch>;
 export const LocalUnwatch = z.object({ type: z.literal("unwatch") });
 export type LocalUnwatch = z.infer<typeof LocalUnwatch>;
 
-/** Digitação do dono no painel do app; é o único caminho, além do stdin local, até o PTY. */
-export const LocalInput = z.object({ type: z.literal("input"), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
+/** Que parte de uma colagem a mensagem leva: a ponte põe as marcas do bracketed paste em volta, se o programa as pediu (#19). */
+export const PastePart = z.enum(["whole", "start", "middle", "end"]);
+export type PastePart = z.infer<typeof PastePart>;
+
+/**
+ * Digitação do dono no painel do app; é o único caminho, além do stdin local, até o PTY. `paste` é opcional: uma ponte de
+ * antes dele ignora o campo e escreve o texto como digitação.
+ */
+export const LocalInput = z.object({ type: z.literal("input"), data: z.string().min(1).max(LOCAL_INPUT_MAX), paste: PastePart.optional() });
 export type LocalInput = z.infer<typeof LocalInput>;
 
 export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput]);

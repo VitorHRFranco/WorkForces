@@ -3,6 +3,7 @@ import type { Appearance } from "./appearance.js";
 import type { AgentState } from "./bridge.js";
 import type { FrameBody } from "./frame.js";
 import type { HostConfigResult, HostSettingsInput, HostStatus } from "./host.js";
+import type { PastePart } from "./local.js";
 
 /** Um escritório salvo no app. */
 export interface OfficeSummary {
@@ -61,6 +62,7 @@ export type SpawnError =
   | "no-node"
   | "spawn-failed"
   | "no-answer"
+  | "channel-unsafe"
   | "unsupported";
 
 export type SpawnOutcome = { ok: true } | { ok: false; error: SpawnError };
@@ -139,7 +141,8 @@ export interface AppBridge {
     list(): Promise<LocalAgentInfo[]>;
     watch(agentId: string): void;
     unwatch(agentId: string): void;
-    input(agentId: string, data: string): void;
+    /** `paste`: esta mensagem é (parte de) uma colagem, para a ponte pôr as marcas do bracketed paste (#19). */
+    input(agentId: string, data: string, paste?: PastePart): void;
     onEvent(listener: (event: LocalAgentEvent) => void): () => void;
   };
   /** Junta os logs do app e da ponte num arquivo que o usuário escolhe onde salvar (cancelar não faz nada). */

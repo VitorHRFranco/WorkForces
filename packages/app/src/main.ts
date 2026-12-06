@@ -20,7 +20,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, HostSettingsInput, LOCAL_INPUT_MAX, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
+import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
@@ -391,6 +391,7 @@ async function start(): Promise<void> {
         .catch((error: unknown) => logger.warn("janela", withReason("não consegui restaurar a janela do agente", error)));
     },
     deliver: (channelId, start, owner) => agents.deliver(channelId, start, owner),
+    deliveryBlocker: () => agents.deliveryBlocker(),
     now: () => Date.now(),
     log: logTo("agentes"),
   });
@@ -609,8 +610,11 @@ async function start(): Promise<void> {
     agents.unwatch(agentId);
     watched.delete(agentId);
   });
-  on("agents:input", (agentId, data) => {
-    if (knownAgent(agentId) && isInput(data)) agents.input(agentId, data);
+  on("agents:input", (agentId, data, paste) => {
+    if (!knownAgent(agentId) || !isInput(data)) return;
+    // Parte de uma colagem (#19): só os quatro valores conhecidos; outro valor é digitação comum.
+    const part = PastePart.safeParse(paste);
+    agents.input(agentId, data, part.success ? part.data : undefined);
   });
 
   // A janela mostra a caneca do logo; a bandeja continua com o robô.
@@ -627,7 +631,11 @@ async function start(): Promise<void> {
     webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   window = win;
-  win.loadURL(PAGE_PREFIX).catch(fail);
+  // ERR_ABORTED é a carga interrompida por outra (um F5 no meio, em desenvolvimento): a nova continua, e o app fica (#19).
+  win.loadURL(PAGE_PREFIX).catch((error: unknown) => {
+    if ((error as { code?: unknown }).code === "ERR_ABORTED") return;
+    fail(error);
+  });
   win.once("ready-to-show", () => win.show());
   win.on("close", (event) => {
     if (quitting) return;

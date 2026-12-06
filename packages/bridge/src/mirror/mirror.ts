@@ -60,6 +60,11 @@ export class Mirror {
   }
 
   /** Saída do PTY. */
+  /** O programa no PTY pediu o bracketed paste (pelo que já passou pela tela espelhada). */
+  bracketedPaste(): boolean {
+    return this.headless.bracketedPaste();
+  }
+
   write(data: string): void {
     const now = this.now();
     this.headless.write(data);

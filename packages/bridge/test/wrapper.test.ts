@@ -9,7 +9,7 @@ import type { AgentFrame, AgentToServer } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import { resolveClaude, type ResolvedCommand } from "../src/claude/resolve.js";
-import { runDirect, shouldUsePty, startPty, type Connector } from "../src/claude/wrapper.js";
+import { pasteBytes, runDirect, shouldUsePty, startPty, type Connector } from "../src/claude/wrapper.js";
 import { BUILTIN_PATTERNS } from "../src/masking/patterns.js";
 import { AgentConnection, type AgentLink } from "../src/net/agent-connection.js";
 import { stripAnsi } from "./helpers/ansi.js";
@@ -188,5 +188,22 @@ describe("runDirect e shouldUsePty", () => {
     expect(shouldUsePty({ stdin: { isTTY: true }, stdout: { isTTY: true } })).toBe(true);
     expect(shouldUsePty({ stdin: { isTTY: true }, stdout: {} })).toBe(false);
     expect(shouldUsePty({ stdin: {}, stdout: { isTTY: true } })).toBe(false);
+  });
+});
+
+describe("colagem do painel (#19)", () => {
+  const ESC = String.fromCharCode(27);
+  it("com o bracketed paste ligado, a colagem inteira vai entre as marcas, com as quebras como Enter", () => {
+    expect(pasteBytes("um\ndois\r\ntrês", "whole", true)).toBe(`${ESC}[200~um\rdois\rtrês${ESC}[201~`);
+  });
+
+  it("em pedaços, a marca abre no primeiro e fecha no último", () => {
+    expect(pasteBytes("a\n", "start", true)).toBe(`${ESC}[200~a\r`);
+    expect(pasteBytes("b", "middle", true)).toBe("b");
+    expect(pasteBytes("c", "end", true)).toBe(`c${ESC}[201~`);
+  });
+
+  it("sem o modo ligado, vai só o texto, como digitação", () => {
+    expect(pasteBytes("um\ndois", "whole", false)).toBe("um\rdois");
   });
 });

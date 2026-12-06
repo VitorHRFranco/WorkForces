@@ -11,6 +11,7 @@ const HEALTH_TIMEOUT_MS = 3_000;
 const HEALTH_MAX_BYTES = 4096;
 const BAD_GATEWAY = 502;
 const NOT_FOUND = 404;
+const BAD_REQUEST = 400;
 /** A resposta repassada tem a origem da página: sem isto, um HTML vindo do escritório rodaria com os poderes dela. */
 const ISOLATION_HEADERS = { "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; sandbox" } as const;
 /** Valores de sessão aceitos: ASCII visível, para nunca quebrar o cabeçalho `Authorization` (no HTTP e no WebSocket). */
@@ -127,14 +128,22 @@ export async function forwardToOffice(target: ForwardTarget, request: Request, f
   if (contentType !== null) headers.set("content-type", contentType);
   if (target.session !== null) headers.set("authorization", `Bearer ${target.session}`);
 
+  // O corpo da página é lido antes de falar com o escritório: um erro aqui é da página, e não "o escritório não respondeu" (#19).
+  let outgoing: ArrayBuffer | undefined;
+  try {
+    const hasBody = request.method !== "GET" && request.method !== "HEAD";
+    outgoing = hasBody ? await bodyFor(target, url, request) : undefined;
+  } catch {
+    return failed(jsonError(BAD_REQUEST, tr("app.forward.badRequest")));
+  }
+
   let upstream: Response;
   let body: ArrayBuffer | null;
   try {
-    const hasBody = request.method !== "GET" && request.method !== "HEAD";
     upstream = await fetchImpl(url, {
       method: request.method,
       headers,
-      body: hasBody ? await bodyFor(target, url, request) : undefined,
+      body: outgoing,
       redirect: "manual",
       signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
     });

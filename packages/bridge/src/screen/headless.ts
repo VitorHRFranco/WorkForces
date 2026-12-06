@@ -12,6 +12,8 @@ export const SCROLLBACK_LINES = 100;
 export interface Headless {
   readonly term: Terminal;
   isCursorVisible(): boolean;
+  /** O programa ligou o bracketed paste (CSI ?2004h): colagens vão entre as marcas dele. */
+  bracketedPaste(): boolean;
   write(data: string): void;
   /** Resolve quando tudo o que foi escrito até agora já foi interpretado. */
   flush(): Promise<void>;
@@ -37,6 +39,7 @@ export function createHeadless(cols: number, rows: number): Headless {
   return {
     term,
     isCursorVisible: () => cursorVisible,
+    bracketedPaste: () => term.modes.bracketedPasteMode,
     write: (data) => term.write(data),
     flush: () => new Promise<void>((resolve) => term.write("", resolve)),
     resize: (newCols, newRows) => term.resize(newCols, newRows),

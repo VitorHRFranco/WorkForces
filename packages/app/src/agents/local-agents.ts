@@ -10,6 +10,7 @@ import {
   type LocalAgentEvent,
   type LocalAgentInfo,
   type LocalStart,
+  type PastePart,
 } from "@workforces/protocol";
 import { AgentChannelClient, ProtocolRefused } from "./channel-client.js";
 import type { AgentRecord, AgentRecordStore } from "./records.js";
@@ -131,7 +132,6 @@ export class LocalAgents {
     }
   }
 
-  /** Os agentes que este app abriu para a conta `user` do escritório `office`. */
   /**
    * Os agentes da conta num escritório. `office` é o endereço de agora ou a lista com os de antes de um "Trocar endereço"
    * (#17); com `pin`, um agente registrado com outro pino é de outro escritório no mesmo endereço e fica de fora.
@@ -168,10 +168,10 @@ export class LocalAgents {
   }
 
   /** Digitação do painel do dono; só vai se o agente existe e a mensagem cabe no limite do canal. */
-  input(agentId: string, data: string): boolean {
+  input(agentId: string, data: string, paste?: PastePart): boolean {
     const entry = this.find(agentId);
     if (!entry || data.length === 0 || data.length > LOCAL_INPUT_MAX) return false;
-    return entry.client.send({ type: "input", data });
+    return entry.client.send(paste === undefined ? { type: "input", data } : { type: "input", data, paste });
   }
 
   closeAll(): void {
@@ -194,6 +194,15 @@ export class LocalAgents {
   }
 
   /** Fora do Windows, só vale a pasta que é deste usuário e que ninguém mais escreve (o /proc é legível por todos). */
+  /**
+   * Por que uma entrega pode ter falhado sem ser culpa do agente (#19): o app está saindo, ou a pasta dos canais não é segura.
+   * null: nada disso, e o motivo está na janela do agente.
+   */
+  async deliveryBlocker(): Promise<"closing" | "unsafe" | null> {
+    if (this.closedAll) return "closing";
+    return (await this.dirState()) === "unsafe" ? "unsafe" : null;
+  }
+
   private async dirState(): Promise<"ok" | "missing" | "unsafe"> {
     if (isWindows()) return "ok";
     try {

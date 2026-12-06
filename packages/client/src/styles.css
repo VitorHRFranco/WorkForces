@@ -418,8 +418,17 @@ code {
   align-items: center;
 }
 
-.tokens li button {
+.tokens li > button {
   grid-row: span 2;
+}
+
+/* A confirmação de revogar, no lugar do botão: a pergunta e os dois botões numa linha inteira. */
+.tokens-confirm {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .stage {
