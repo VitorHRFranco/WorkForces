@@ -4,8 +4,8 @@ import type { OfficeState } from "../office/office-state";
 import { cameraFrame, panelInset } from "./camera";
 import { layoutDesks, robotLook } from "./desk-layout";
 import type { MoveState } from "./move-sender";
-import { composeSheet, type Rgba } from "./compose";
-import { FEET, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
+import { composeSheet, sheetDigest, type Rgba } from "./compose";
+import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
@@ -80,6 +80,8 @@ export interface WorkforcesHook {
   deskScreenPoint(deskId: string): Point | null;
   /** A zona da mesa em coordenadas da página (cantos de cima à esquerda e de baixo à direita); null se a mesa não existe. */
   deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null;
+  /** O resumo da folha que a página monta para a aparência, com as peças lidas pelo navegador (#21). */
+  sheetDigest(appearance: Appearance): string;
 }
 type WindowWithHook = Window & { __workforces?: WorkforcesHook };
 
@@ -99,6 +101,8 @@ export class OfficeScene extends Phaser.Scene {
   private people!: PeopleTextures<HTMLCanvasElement>;
   /** Os pixels de cada peça carregada, lidos uma vez. */
   private readonly partPixels = new Map<string, Rgba>();
+  /** As imagens das peças, guardadas fora do Phaser: elas só são lidas para montar as folhas, nunca desenhadas (#21). */
+  private readonly partImages = new Map<string, HTMLImageElement>();
   private readonly remotes = new Map<number, Remote>();
   private dir: Direction = "down";
   private zone: string | null = null;
@@ -130,6 +134,14 @@ export class OfficeScene extends Phaser.Scene {
 
   create(): void {
     const { map: office, state } = this.deps;
+    // O carregador do Phaser sobe cada peça como textura na GPU (81 folhas, ~61 MiB), mas elas só são lidas uma vez para
+    // montar as pessoas: fica a imagem, sai a textura (#21).
+    for (const file of PART_FILES) {
+      const key = PART_PREFIX + file;
+      if (!this.textures.exists(key)) continue;
+      this.partImages.set(file, this.textures.get(key).getSourceImage() as HTMLImageElement);
+      this.textures.remove(key);
+    }
     this.people = new PeopleTextures({
       compose: (appearance) => this.composePerson(appearance),
       register: (key, sheet) => this.registerPerson(key, sheet),
@@ -149,7 +161,7 @@ export class OfficeScene extends Phaser.Scene {
     this.textureKey = this.people.acquire(appearanceOf({ id: me.id, appearance: this.appearanceSource }));
     this.player = this.physics.add.sprite(start.x, start.y, this.textureKey, 0);
     this.player.setDisplayOrigin(PERSON_FRAME / 2, FOOT_Y);
-    this.player.body.setSize(FEET.width, FEET.height).setOffset((PERSON_FRAME - FEET.width) / 2, FOOT_Y - FEET.height);
+    this.player.body.setSize(FOOTPRINT.width, FOOTPRINT.height).setOffset((PERSON_FRAME - FOOTPRINT.width) / 2, FOOT_Y - FOOTPRINT.height);
     this.player.setCollideWorldBounds(true);
     this.physics.world.setBounds(0, 0, office.widthPx, office.heightPx);
     for (const layer of walls) this.physics.add.collider(this.player, layer);
@@ -188,6 +200,7 @@ export class OfficeScene extends Phaser.Scene {
       myDeskId: () => state.me?.deskId ?? null,
       deskScreenPoint: (deskId) => this.deskScreenPoint(deskId),
       deskScreenZone: (deskId) => this.deskScreenZone(deskId),
+      sheetDigest: (appearance) => sheetDigest(composeSheet(appearance, (file) => this.partRgba(file))),
     };
     (window as WindowWithHook).__workforces = hook;
     const cleanup = () => {
@@ -335,7 +348,8 @@ export class OfficeScene extends Phaser.Scene {
   private partRgba(file: string): Rgba {
     let rgba = this.partPixels.get(file);
     if (!rgba) {
-      const source = this.textures.get(PART_PREFIX + file).getSourceImage() as HTMLImageElement;
+      // Uma peça que não carregou cai na textura "faltando" do Phaser, como antes.
+      const source = this.partImages.get(file) ?? (this.textures.get(PART_PREFIX + file).getSourceImage() as HTMLImageElement);
       const canvas = document.createElement("canvas");
       canvas.width = source.width;
       canvas.height = source.height;

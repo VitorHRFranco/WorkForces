@@ -6,11 +6,11 @@ export const PERSON_FRAME = 64;
 export const FOOT_Y = 62;
 
 /** Caixa de colisão nos pés, em px do mapa: a cabeça passa na frente da parede e dos móveis, como numa vista de cima. */
-export const FEET = { width: 16, height: 8 };
+export const FOOTPRINT = { width: 16, height: 8 };
 
 /** A caixa dos pés de quem está em `at` (com a base nos pés). */
 export function feetBox(at: Point): Rect {
-  return { x: at.x - FEET.width / 2, y: at.y - FEET.height, width: FEET.width, height: FEET.height };
+  return { x: at.x - FOOTPRINT.width / 2, y: at.y - FOOTPRINT.height, width: FOOTPRINT.width, height: FOOTPRINT.height };
 }
 
 const COLUMNS = 12;

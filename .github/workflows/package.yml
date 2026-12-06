@@ -89,8 +89,14 @@ jobs:
           $install = "C:\Programas de Teste\Produção\WorkForces"
           "WF_SETUP=$($setup[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "WF_INSTALL=$install" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # O tempo da instalação, e o tamanho e a quantidade de arquivos que ela deixa (#28).
+          $clock = [System.Diagnostics.Stopwatch]::StartNew()
           $process = Start-Process $setup[0].FullName -ArgumentList "/S /D=$install" -Wait -PassThru
+          $clock.Stop()
           if ($process.ExitCode -ne 0) { throw "o instalador saiu com $($process.ExitCode)" }
+          $files = @(Get-ChildItem -LiteralPath $install -Recurse -File)
+          $mb = [math]::Round(($files | Measure-Object -Property Length -Sum).Sum / 1MB, 1)
+          Write-Host "instalação: $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s; $($files.Count) arquivos; $mb MB; instalador: $([math]::Round($setup[0].Length / 1MB, 1)) MB"
       - name: O app fica na pasta escolhida, com o endereço das atualizações
         run: |
           $exe = "$env:WF_INSTALL\WorkForces.exe"

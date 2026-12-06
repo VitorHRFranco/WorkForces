@@ -21,6 +21,7 @@ import json
 import os
 import shutil
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -43,9 +44,12 @@ class VendorError(Exception):
     pass
 
 
+ATTEMPTS = 4
+
+
 def fetch(path, missing_ok=False):
-    """Baixa um arquivo do LPC; None se não existir e missing_ok."""
-    for attempt in range(4):
+    """Baixa um arquivo do LPC; None se não existir e missing_ok. Falha de rede tenta de novo, com uma pausa crescente."""
+    for attempt in range(ATTEMPTS):
         try:
             with urllib.request.urlopen(RAW + urllib.parse.quote(path), timeout=60) as response:
                 return response.read()
@@ -54,11 +58,13 @@ def fetch(path, missing_ok=False):
                 if missing_ok:
                     return None
                 raise VendorError(f"o LPC não tem {path}") from error
-            if attempt == 3:
-                raise
-        except urllib.error.URLError:
-            if attempt == 3:
-                raise
+            reason = f"HTTP {error.code}"
+        # O read() também estoura o prazo (TimeoutError), e a conexão pode cair no meio (OSError).
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            reason = str(getattr(error, "reason", error))
+        if attempt == ATTEMPTS - 1:
+            raise VendorError(f"não consegui baixar {path} depois de {ATTEMPTS} tentativas ({reason})")
+        time.sleep(2 ** attempt)
 
 
 def fetch_all(paths, missing_ok=False):
@@ -122,14 +128,18 @@ def derive_ramps(name, family):
     return {"reference": ramp, "named": named}
 
 
-def witness_color(family):
-    return next(color for color in sorted(family["colors"]) if color != family["reference"])
+def witness_color(family, ramp):
+    """A segunda cor da conferência: a primeira sem nenhum tom igual ao da referência na mesma posição. Uma cor que repete
+    um tom (a Bronze tem os tons 6 e 7 da Peach) não distingue o tom fixo da peça do tom da rampa naquela posição."""
+    others = [color for color in sorted(family["colors"]) if color != family["reference"]]
+    distinct = [color for color in others if all(a != b for a, b in zip(ramp["reference"], ramp["named"][color]))]
+    return (distinct or others)[0]
 
 
 def check_piece(path_ref, path_witness, ramps, family_name, family, data):
     """A peça na cor de referência e numa segunda cor seguem as rampas: tom da rampa troca como manda a rampa, o resto fica."""
     ramp = ramps[family_name]
-    target = dict(zip(ramp["reference"], ramp["named"][witness_color(family)]))
+    target = dict(zip(ramp["reference"], ramp["named"][witness_color(family, ramp)]))
     found = mapping(image(data[path_ref]), image(data[path_witness]), path_ref)
     for tone, goes in found.items():
         expected = target.get(tone, tone)
@@ -192,7 +202,7 @@ def main():
         for files in catalog.piece_files(piece).values():
             piece_paths += files
             for sample in files:
-                witness = sample.replace(f"/{family['reference']}/", f"/{witness_color(family)}/")
+                witness = sample.replace(f"/{family['reference']}/", f"/{witness_color(family, ramps[piece['family']])}/")
                 checks.append((sample, witness, piece["family"], family))
     copied_paths = piece_paths + catalog.STATIC_FILES + [catalog.PALETTE_FILE]
 

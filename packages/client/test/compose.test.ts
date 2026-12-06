@@ -1,9 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import { CATALOG_VERSION, LEGACY, RAMPS, type Appearance } from "@workforces/protocol";
-import { composeFrame, composeSheet, freeRamp, rampFor, recolor, type Family, type Rgba } from "../src/game/compose";
+import { composeFrame, composeSheet, freeRamp, rampFor, recolor, sheetDigest, type Family, type Rgba } from "../src/game/compose";
 
 function readPng(url: URL): Rgba {
   const png = PNG.sync.read(readFileSync(fileURLToPath(url)));
@@ -115,6 +115,15 @@ describe("composeSheet", () => {
       const differing = sheet.data.findIndex((value, j) => value !== expected[j]);
       expect(differing, `pessoa ${i + 1}: primeiro byte diferente`).toBe(-1);
     });
+  });
+
+  it("os resumos que o E2E confere na página são os das 12 pessoas da referência (#21)", () => {
+    const legacy = readPng(new URL("./fixtures/people-legacy.png", import.meta.url));
+    const band = 768 * 256 * 4;
+    const digests = LEGACY.map((_, i) => sheetDigest({ width: 768, height: 256, data: legacy.data.subarray(i * band, (i + 1) * band) }));
+    const file = fileURLToPath(new URL("./fixtures/people-legacy-digests.json", import.meta.url));
+    if (process.env.WF_WRITE_DIGESTS === "1") writeFileSync(file, `${JSON.stringify(digests, null, 2)}\n`);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(digests);
   });
 });
 

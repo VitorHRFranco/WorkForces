@@ -147,6 +147,10 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
       }
     })
     .toContain("info [janela] koffi carregado");
+  // Quanto a primeira abertura esperou pela cópia do runtime (#28): vai para o log do CI, para medir o tempo de instalar.
+  const runtimeLine = readFileSync(join(dataDir, "logs", "app.log"), "utf8").match(/runtime pronto em \d+ ms/);
+  expect(runtimeLine).not.toBeNull();
+  console.log(`primeira abertura: ${runtimeLine![0]}`);
 
   // 6. Sair desliga o escritório, e nenhum processo dele fica segurando a porta.
   expect(await answers(port)).toBe(true);

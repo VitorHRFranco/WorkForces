@@ -12,11 +12,11 @@ demo-frames/
 # Specs e planos do processo de construção ficam só locais
 docs/superpowers/
 
-# Peças do LPC Revised baixadas pelo gerador de arte (tools/art/build_art.py)
-
-# Montagem do instalador (packages/app/release/stage.ts)
+# Montagem do instalador (packages/app/release/stage.ts) e do WorkForces Server (stage-server.ts)
 packages/app/release/stage/
 packages/app/release/out/
-__pycache__/
 packages/app/release/stage-server/
 packages/app/release/out-server/
+
+# Python (tools/art, tools/demo)
+__pycache__/
