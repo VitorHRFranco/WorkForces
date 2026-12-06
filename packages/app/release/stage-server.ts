@@ -26,7 +26,8 @@ export function nodeDownload(node: { version: string; sha256: string; linuxX64Sh
 /** O script de início, na pasta do servidor: roda o Node que vem junto com o `dedicated.js`. */
 export function startScript(target: ServerTarget): { file: string; text: string } {
   return target === "win32-x64"
-    ? { file: "start.cmd", text: '@echo off\r\ncd /d "%~dp0"\r\nnode\\node.exe server\\dedicated.js\r\n' }
+    ? // Com dois cliques, a janela fecharia no erro (server.json inválido, porta em uso) antes de dar para ler: pausa.
+      { file: "start.cmd", text: '@echo off\r\ncd /d "%~dp0"\r\nnode\\node.exe server\\dedicated.js\r\nif errorlevel 1 pause\r\n' }
     : { file: "start.sh", text: '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./node/node server/dedicated.js\n' };
 }
 

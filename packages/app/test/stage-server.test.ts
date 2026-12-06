@@ -14,7 +14,7 @@ describe("montagem do WorkForces Server (#45)", () => {
   });
 
   it("os scripts de início entram na pasta do servidor e rodam o Node que vem junto", () => {
-    expect(startScript("win32-x64")).toEqual({ file: "start.cmd", text: '@echo off\r\ncd /d "%~dp0"\r\nnode\\node.exe server\\dedicated.js\r\n' });
+    expect(startScript("win32-x64")).toEqual({ file: "start.cmd", text: '@echo off\r\ncd /d "%~dp0"\r\nnode\\node.exe server\\dedicated.js\r\nif errorlevel 1 pause\r\n' });
     expect(startScript("linux-x64")).toEqual({ file: "start.sh", text: '#!/bin/sh\ncd "$(dirname "$0")"\nexec ./node/node server/dedicated.js\n' });
   });
 });

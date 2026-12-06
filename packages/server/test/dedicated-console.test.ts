@@ -13,9 +13,9 @@ async function setup() {
   const server = await startLiveServer();
   servers.push(server);
   const json: ServerJson = { name: null, port: 4600, officePassword: null, admins: [], dataDir: "data" };
-  const saved: ServerJson[] = [];
+  const saved: Partial<ServerJson>[] = [];
   const stop = vi.fn(async () => {});
-  const run = (line: string) => runConsoleCommand(line, { server, json, save: (next) => saved.push(structuredClone(next)), stop });
+  const run = (line: string) => runConsoleCommand(line, { server, json, save: (patch) => saved.push(structuredClone(patch)), stop });
   return { server, json, saved, stop, run };
 }
 
@@ -30,7 +30,7 @@ describe("console do servidor dedicado (#45)", () => {
     await createUser(server.accounts, "ana");
     expect(await run("op ana")).toEqual({ reply: "ana is now an admin" });
     expect(json.admins).toEqual(["ana"]);
-    expect(saved.at(-1)).toMatchObject({ admins: ["ana"], port: 4600, dataDir: "data" });
+    expect(saved.at(-1)).toEqual({ admins: ["ana"] });
     expect((await me(server, "ana")).isAdmin).toBe(true);
     expect(await run("deop ana")).toEqual({ reply: "ana is no longer an admin" });
     expect(saved.at(-1)!.admins).toEqual([]);
