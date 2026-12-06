@@ -10,9 +10,7 @@ export function OfficeMenu(props: {
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
-  isAdmin: boolean;
   desk: { closed: boolean } | null;
-  onInvite: () => void;
   onComputers: () => void;
   onToggleDesk: () => void;
   onLeave: () => void;
@@ -30,8 +28,6 @@ export function OfficeMenu(props: {
   const mini = (item: OfficeItem, index: number) => {
     const common = { mini: true, paper: "escuro" as const, class: `wf-d${index}` };
     switch (item) {
-      case "convite":
-        return <StackButton key={item} {...common} icon="convite" label={t("office.invite")} onClick={choose(props.onInvite)} />;
       case "computadores":
         return <StackButton key={item} {...common} icon="computadores" label={t("office.computers")} onClick={choose(props.onComputers)} />;
       case "mesa":
@@ -53,7 +49,7 @@ export function OfficeMenu(props: {
 
   return (
     <StackRow>
-      {props.open && <Minis label={t("office.menu")}>{officeItems({ isAdmin: props.isAdmin, desk }).map(mini)}</Minis>}
+      {props.open && <Minis label={t("office.menu")}>{officeItems({ desk }).map(mini)}</Minis>}
       <StackButton paper="azul" icon="escritorio" label={t("office.menu")} open={props.open} onClick={props.onToggle} />
     </StackRow>
   );

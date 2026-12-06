@@ -1740,3 +1740,41 @@ button.launcher-link:hover {
   color: var(--wf-text-2);
   font-size: 14px;
 }
+
+/* #42: menu da primeira vez com dois post-its na grade, a senha com "Mostrar" ao lado e o aviso de certificado novo. */
+.menu-grade.menu-grade-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.senha-campo {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.wf-postit.senha-mostrar,
+.wf-postit.senha-tirar {
+  flex: none;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.wf-postit.senha-tirar {
+  justify-self: start;
+}
+
+.campo-regra {
+  font-size: 13px;
+  color: var(--wf-text-3);
+}
+
+.aviso-laranja {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--wf-laranja, #ffb36b);
+  border-radius: 6px;
+  background: rgba(255, 179, 107, 0.12);
+  color: var(--wf-text-2);
+  font-size: 14px;
+}

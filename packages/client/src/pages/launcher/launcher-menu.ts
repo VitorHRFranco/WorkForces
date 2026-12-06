@@ -63,10 +63,11 @@ export function mineInfo(host: HostStatus): string[] {
   if (host.state !== "on" || !host.settings || !host.inviteOrigin) return [];
   const port = host.settings.port;
   const wan = host.wan;
-  if (host.settings.mode === "lan" || !wan) return [t("host.guestsJoinAt", { address: hostOf(host.inviteOrigin) })];
+  const password = host.settings.hasOfficePassword ? [t("host.passwordOn")] : [];
+  if (host.settings.mode === "lan" || !wan) return [t("host.guestsJoinAt", { address: hostOf(host.inviteOrigin) }), ...password];
   const lines = [wan.externalIp === null || wan.notPublic ? t("host.wan.noIp", { port }) : t("host.guestsJoinAt", { address: hostOf(host.inviteOrigin) })];
   if (wan.mapping === "port-taken") lines.push(t("host.wan.portTaken", { port }));
   else if (wan.mapping !== "mapped") lines.push(t("host.wan.notMapped", { port }));
   if (wan.notPublic && wan.externalIp !== null) lines.push(t("host.wan.notPublic", { ip: wan.externalIp }));
-  return lines;
+  return [...lines, ...password];
 }

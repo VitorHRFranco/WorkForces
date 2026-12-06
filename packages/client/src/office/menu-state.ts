@@ -19,12 +19,11 @@ export function menuAfterStackClick(current: OpenMenu, clicked: "own" | "customi
   return clicked === "own" || clicked === "customize" ? null : toggleMenu(current, clicked);
 }
 
-export type OfficeItem = "convite" | "computadores" | "mesa" | "sair";
+export type OfficeItem = "computadores" | "mesa" | "sair";
 
-/** Os minis do menu Escritório, na ordem: o convite só para quem administra, a mesa só para quem tem mesa; Sair para todos. Idioma e Créditos ficam só no menu inicial (#40). */
-export function officeItems({ isAdmin, desk }: { isAdmin: boolean; desk: { closed: boolean } | null }): OfficeItem[] {
+/** Os minis do menu Escritório, na ordem: a mesa só para quem tem mesa; Sair para todos. Idioma e Créditos ficam no menu inicial (#40); convites não existem mais (#42). */
+export function officeItems({ desk }: { desk: { closed: boolean } | null }): OfficeItem[] {
   const items: OfficeItem[] = [];
-  if (isAdmin) items.push("convite");
   items.push("computadores");
   if (desk) items.push("mesa");
   items.push("sair");

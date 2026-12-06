@@ -16,7 +16,6 @@ import { ComputersModal } from "../office/computers-modal";
 import { CornerStack } from "../office/corner-stack";
 import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
-import { InviteModal } from "../office/invite-modal";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
 import { OfficeMenu } from "../office/office-menu";
@@ -41,7 +40,7 @@ export function OfficePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
-  const [modal, setModal] = useState<"computers" | "invite" | "customize" | null>(null);
+  const [modal, setModal] = useState<"computers" | "customize" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
@@ -291,9 +290,7 @@ export function OfficePage() {
               open={menu === "office"}
               onToggle={() => setMenu(toggleMenu(menu, "office"))}
               onClose={() => setMenu(null)}
-              isAdmin={me.isAdmin}
               desk={myDesk ?? null}
-              onInvite={() => setModal("invite")}
               onComputers={() => setModal("computers")}
               onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
               onLeave={() => navigate("/")}
@@ -323,7 +320,6 @@ export function OfficePage() {
         <ChatBox messages={state.chat} onSend={(text) => connection.current?.chat(text) ?? false} onOpen={() => setMenu(null)} />
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
-      {modal === "invite" && <InviteModal onClose={closeModal} />}
       {modal === "customize" && <CustomizeModal putOffice={(appearance) => api.setAppearance(appearance)} onClose={closeModal} />}
     </div>
   );

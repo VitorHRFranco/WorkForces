@@ -84,7 +84,7 @@ describe("avisos e nome da tela inicial", () => {
 });
 
 describe("as informações de Meu escritório", () => {
-  const lan = { name: "Loja", mode: "lan" as const, port: 4601, lanAddress: "192.168.0.10" };
+  const lan = { name: "Loja", mode: "lan" as const, port: 4601, lanAddress: "192.168.0.10", hasOfficePassword: false };
   const wan = { ...lan, mode: "wan" as const, port: 4600 };
 
   it("LAN ligado: por onde os convidados entram", () => {
@@ -107,6 +107,13 @@ describe("as informações de Meu escritório", () => {
     expect(
       mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://192.168.0.10:4600", wan: { mapping: "mapped", externalIp: "100.70.1.2", notPublic: true } })),
     ).toEqual(["O roteador não informou o IP público; os convidados entram com o seu IP e a porta 4600.", "O IP que o roteador informa (100.70.1.2) não é público."]);
+  });
+
+  it("com senha do escritório, avisa que ela é pedida para criar conta (#42)", () => {
+    expect(mineInfo(host({ state: "on", settings: { ...lan, hasOfficePassword: true }, inviteOrigin: "https://192.168.0.10:4601" }))).toEqual([
+      "Os convidados entram por 192.168.0.10:4601",
+      "Pede senha para criar conta",
+    ]);
   });
 
   it("desligado: nenhuma linha", () => {
