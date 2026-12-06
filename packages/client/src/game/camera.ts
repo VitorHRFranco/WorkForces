@@ -1,13 +1,23 @@
-/** Medidas do .desk-panel em styles.css: `right: 12px` e `width: min(760px, calc(100% - 24px))`. */
+/**
+ * Medidas do .desk-panel em styles.css: `right: 12px` e
+ * `width: min(760px, max(480px, calc(100% - 264px)), calc(100% - 24px))` (264 = as duas margens + MIN_VISIBLE).
+ */
 const PANEL_MAX_WIDTH = 760;
+/** Abaixo disso o terminal fica apertado demais: o painel para de encolher e passa a cobrir o mapa. */
+const PANEL_MIN_WIDTH = 480;
 const PANEL_MARGIN = 12;
 /** Com menos mapa que isso à vista, não vale a pena desviar a câmera. */
 const MIN_VISIBLE = 240;
 
+/** A largura do painel aberto: encolhe para deixar MIN_VISIBLE de mapa à vista (#10), até PANEL_MIN_WIDTH. */
+function panelWidth(canvasWidth: number): number {
+  return Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, canvasWidth - 2 * PANEL_MARGIN - MIN_VISIBLE), canvasWidth - 2 * PANEL_MARGIN);
+}
+
 /** Quantos px de tela, a partir da direita do canvas, o painel do terminal cobre (0 se fechado ou se a janela for estreita demais). */
 export function panelInset(canvasWidth: number, open: boolean): number {
   if (!open) return 0;
-  const inset = Math.min(PANEL_MAX_WIDTH, canvasWidth - 2 * PANEL_MARGIN) + PANEL_MARGIN;
+  const inset = panelWidth(canvasWidth) + PANEL_MARGIN;
   return canvasWidth - inset >= MIN_VISIBLE ? inset : 0;
 }
 
@@ -42,6 +52,6 @@ export function topWidth(stageWidth: number, panelOpen: boolean): number {
   if (stageWidth <= 0) return TOP_MAX_WIDTH; // antes da primeira medida do palco
   if (!panelOpen) return Math.min(TOP_MAX_WIDTH, stageWidth - 2 * PANEL_MARGIN);
   // A borda real do painel (mesmo quando panelInset dá 0 para a câmera, o painel ainda começa antes da direita).
-  const panelLeft = stageWidth - (Math.min(PANEL_MAX_WIDTH, stageWidth - 2 * PANEL_MARGIN) + PANEL_MARGIN);
+  const panelLeft = stageWidth - (panelWidth(stageWidth) + PANEL_MARGIN);
   return Math.min(TOP_MAX_WIDTH, Math.max(TOP_MIN_WIDTH, panelLeft - 2 * PANEL_MARGIN));
 }

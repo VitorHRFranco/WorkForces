@@ -444,7 +444,8 @@ code {
   top: 12px;
   right: 12px;
   bottom: 12px;
-  width: min(760px, calc(100% - 24px));
+  /* Encolhe para deixar 240 px de mapa à vista (o avatar fica fora do painel, #10), até 480 px. */
+  width: min(760px, max(480px, calc(100% - 264px)), calc(100% - 24px));
   display: flex;
   flex-direction: column;
   background: var(--wf-panel);
