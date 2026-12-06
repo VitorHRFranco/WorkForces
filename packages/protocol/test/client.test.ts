@@ -97,6 +97,11 @@ describe("Credentials e CreateTokenRequest", () => {
     expect(Credentials.safeParse({ name: "ana", password: "curta" }).success).toBe(false);
   });
 
+  it("a senha tem pelo menos 8 caracteres", () => {
+    expect(Credentials.safeParse({ name: "ana", password: "12345678" }).success).toBe(true);
+    expect(Credentials.safeParse({ name: "ana", password: "1234567" }).success).toBe(false);
+  });
+
   it("nome de token tem 1 a 40 caracteres", () => {
     expect(CreateTokenRequest.parse({ name: "  notebook  " })).toEqual({ name: "notebook" });
     expect(CreateTokenRequest.safeParse({ name: "   " }).success).toBe(false);

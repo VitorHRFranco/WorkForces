@@ -337,7 +337,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "server.rate-limited": "muitas tentativas; espere alguns minutos",
   "server.bad-login": "nome ou senha inválidos",
   "server.login-required": "faça login",
-  "server.bad-signup": "nome com 2 a 32 letras, números, ponto, _ ou -; senha com pelo menos 10 caracteres",
+  "server.bad-signup": "nome com 2 a 32 letras, números, ponto, _ ou -; senha com pelo menos 8 caracteres",
   "server.name-taken": "esse nome já está em uso",
   "server.office-password": "senha do escritório errada ou faltando",
   "server.bad-appearance": "aparência inválida",
