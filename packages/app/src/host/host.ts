@@ -110,12 +110,15 @@ export class Host {
     // null mantém a senha atual; "" (ou só espaços) tira; outro texto troca, sem os espaços das pontas (quem entra digita
     // sem eles, e a tela de entrar também os tira).
     const officePassword = input.officePassword === null ? (previous?.officePassword ?? null) : input.officePassword.trim() === "" ? null : input.officePassword.trim();
+    // Na WAN a tela não mostra o seletor de rede e manda null: a rede escolhida antes (o Hamachi, por exemplo) fica guardada
+    // para quando voltar à LAN, e serve de reserva quando o roteador não dá o IP público (#17).
+    const lanAddress = input.mode === "wan" && input.lanAddress === null ? (previous?.lanAddress ?? null) : input.lanAddress;
     try {
       this.deps.settings.save({
         name: name.data,
         mode: input.mode,
         port,
-        lanAddress: input.lanAddress,
+        lanAddress,
         officePassword,
         hostAccount: previous?.hostAccount ?? null,
         pin: previous?.pin ?? null,
@@ -133,7 +136,7 @@ export class Host {
     this.deps.emit(this.status());
     const changed =
       previous !== null &&
-      (previous.name !== name.data || previous.mode !== input.mode || previous.lanAddress !== input.lanAddress || previous.officePassword !== officePassword);
+      (previous.name !== name.data || previous.mode !== input.mode || previous.lanAddress !== lanAddress || previous.officePassword !== officePassword);
     if (changed) {
       await this.serial(async () => {
         if (this.state !== "on") return;
