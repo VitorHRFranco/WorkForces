@@ -1,6 +1,6 @@
 import { appearanceKey, type Appearance } from "@workforces/protocol";
 import { useEffect, useRef } from "preact/hooks";
-import { composeSheet, layersOf, type Rgba } from "../game/compose";
+import { composeFrame, composeSheet, layersOf, type Rgba } from "../game/compose";
 import { partLoader as loader } from "../game/part-loader";
 import { PERSON_FRAME } from "../game/people";
 import { t } from "../i18n";
@@ -9,24 +9,32 @@ const SCALE = 2;
 const DIRECTIONS = 4;
 const WALK_FRAMES = 8;
 const FPS = 12;
-/** No palco: o quadro parado de frente (coluna 0, linha 2 da folha), em escala 4 (256×256). */
+/** No palco: só o quadro parado de frente (coluna 0, linha 2 da folha), em escala 4 (256×256). */
 const STAGE_SCALE = 4;
 const FRONT_ROW = 2;
 
-/** Monta a folha da aparência, lendo antes as peças que ela usa. */
-async function sheetOf(appearance: Appearance): Promise<HTMLCanvasElement> {
+/** Desenha a imagem num canvas do tamanho dela. */
+function toCanvas(image: Rgba): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d")!;
+  const data = context.createImageData(image.width, image.height);
+  data.data.set(image.data);
+  context.putImageData(data, 0, 0);
+  return canvas;
+}
+
+/**
+ * Monta a aparência, lendo antes as peças que ela usa: a folha inteira para andar, ou, no palco, só o quadro parado de frente
+ * (uns 20 vezes mais barato; o Personalizar remonta a cada troca de cor).
+ */
+async function imageOf(appearance: Appearance, stage: boolean): Promise<HTMLCanvasElement> {
   const files = [...new Set(layersOf(appearance).map((layer) => layer.file))];
   const images = new Map<string, Rgba>();
   await Promise.all(files.map(async (file) => images.set(file, await loader.load(file))));
-  const sheet = composeSheet(appearance, (file) => images.get(file)!);
-  const canvas = document.createElement("canvas");
-  canvas.width = sheet.width;
-  canvas.height = sheet.height;
-  const context = canvas.getContext("2d")!;
-  const data = context.createImageData(sheet.width, sheet.height);
-  data.data.set(sheet.data);
-  context.putImageData(data, 0, 0);
-  return canvas;
+  const part = (file: string) => images.get(file)!;
+  return toCanvas(stage ? composeFrame(appearance, part, 0, FRONT_ROW).image : composeSheet(appearance, part));
 }
 
 /**
@@ -42,7 +50,7 @@ export function CharacterPreview({ appearance, pose = "quatro" }: { appearance: 
   // Remonta só quando a aparência muda; enquanto monta, a imagem anterior continua.
   useEffect(() => {
     let alive = true;
-    sheetOf(appearance).then(
+    imageOf(appearance, stage).then(
       (sheet) => {
         if (!alive) return;
         sheetRef.current = sheet;
@@ -53,7 +61,7 @@ export function CharacterPreview({ appearance, pose = "quatro" }: { appearance: 
     return () => {
       alive = false;
     };
-  }, [key]);
+  }, [key, stage]);
 
   const drawStage = () => {
     const canvas = canvasRef.current;
@@ -62,7 +70,7 @@ export function CharacterPreview({ appearance, pose = "quatro" }: { appearance: 
     const context = canvas.getContext("2d")!;
     context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(sheet, 0, FRONT_ROW * PERSON_FRAME, PERSON_FRAME, PERSON_FRAME, 0, 0, canvas.width, canvas.height);
+    context.drawImage(sheet, 0, 0, PERSON_FRAME, PERSON_FRAME, 0, 0, canvas.width, canvas.height);
   };
 
   useEffect(() => {
