@@ -73,8 +73,6 @@ export interface LaunchOptions {
    * pasta no lugar do `profile.json`: a leitura dá vazio (primeira vez) e toda gravação do perfil falha, como um disco que recusa.
    */
   profile?: Appearance | null | "broken";
-  /** Link `workforces://` passado ao app ao abrir, como o sistema faz ao clicar num convite. */
-  link?: string;
   /** Tamanho da área da página (padrão: 960 × 640). */
   size?: Size;
   /** O executável de um app instalado (o WorkForces.exe), no lugar do Electron do repositório abrindo o app do build. */
@@ -111,7 +109,7 @@ export interface Presence {
   chat(text: string): void;
 }
 
-/** Sobe o servidor do build numa pasta e porta temporárias; o convite de admin sai do log da primeira execução. */
+/** Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. */
 export async function startOffice(): Promise<Office> {
   const dir = mkdtempSync(join(tmpdir(), "wf-e2e-"));
   const port = await freePort();
@@ -128,15 +126,14 @@ export async function startOffice(): Promise<Office> {
       // A pasta temporária que sobrar não importa; o erro do servidor importa.
     }
   };
-  const adminCode = await new Promise<string>((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     let output = "";
     const timer = setTimeout(() => reject(new Error(`o servidor não subiu:${EOL}${output}`)), 20_000);
     const onData = (chunk: Buffer) => {
       output += chunk.toString("utf8");
-      const match = /\/invite\/([A-Za-z0-9_-]+)/.exec(output);
-      if (match) {
+      if (output.includes("office online")) {
         clearTimeout(timer);
-        resolve(match[1]!);
+        resolve();
       }
     };
     server.stdout!.on("data", onData);
@@ -161,7 +158,7 @@ export async function startOffice(): Promise<Office> {
     abort();
     throw error;
   }
-  return new Office(dir, url, port, server, adminCode, map);
+  return new Office(dir, url, port, server, map);
 }
 
 /**
@@ -190,12 +187,11 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
-    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", ...(options.link ? [options.link] : [])],
+    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic"],
     // O passo do Firewall da primeira abertura (#40) nunca roda nos testes: a pergunta do Windows travaria o runner.
     env: {
       ...env,
       WF_APP_DATA_DIR: dataDir,
-      WF_APP_NO_PROTOCOL: "1",
       WF_NO_FIREWALL_PROMPT: "1",
       ...langEnv(options.lang),
       ...(options.firstPort === undefined ? {} : { WF_HOST_FIRST_PORT: String(options.firstPort) }),
@@ -243,7 +239,6 @@ export class Office {
   private readonly appData = new Map<string, string>();
   /** O app e a pasta de dados de cada página aberta por `login` (para trocar o seletor de pastas e ler o agents.json). */
   private readonly launched = new Map<Page, { app: ElectronApplication; dataDir: string }>();
-  private admin: Account | null = null;
   /** `localhost:<porta>`, como o app mostra o escritório. */
   readonly host: string;
 
@@ -252,20 +247,16 @@ export class Office {
     readonly url: string,
     private readonly port: number,
     private readonly server: ChildProcess,
-    private readonly adminCode: string,
     readonly map: OfficeMap,
   ) {
     this.host = new URL(url).host;
   }
 
-  /** A primeira conta usa o convite de admin; as outras, convites gerados por ela. */
+  /** Cria a conta pelo `/api/join` (#42): nome novo, a conta nasce ali e já volta logada. */
   async account(name: string): Promise<Account> {
-    const code = this.admin ? await this.invite(this.admin) : this.adminCode;
-    const response = await this.post(`/api/invites/${code}/accept`, { name, password: PASSWORD });
+    const response = await this.post("/api/join", { name, password: PASSWORD });
     expect(response.status).toBe(201);
-    const account = { name, cookie: response.headers.get("set-cookie")!.split(";")[0]! };
-    this.admin ??= account;
-    return account;
+    return { name, cookie: response.headers.get("set-cookie")!.split(";")[0]! };
   }
 
   /** Abre o app do build (`launchApp`) numa pasta de dados dentro da pasta do escritório; o `stop` fecha o que sobrar. */
@@ -282,11 +273,11 @@ export class Office {
     await closeApp(app);
   }
 
-  /** Abre o app e entra por "Já tenho conta" (endereço do escritório e depois login), e espera o mapa carregar. */
+  /** Abre o app e entra por "Entrar num escritório" (IP e Porta, e depois nome e senha), e espera o mapa carregar. */
   async login(account: Account, size?: Size): Promise<Page> {
     const { app, page, dataDir } = await this.launchApp({ size });
     this.launched.set(page, { app, dataDir });
-    const haveAccount = page.getByRole("button", { name: "Já tenho conta" });
+    const haveAccount = page.getByRole("button", { name: "Entrar num escritório" });
     // A tela inicial na janela é a página do app já carregada: o gravador fica nela até o fim do teste.
     await haveAccount.waitFor();
     await page.evaluate(() => {
@@ -329,17 +320,6 @@ export class Office {
   /** O que a página recebeu do escritório pelo socket do app (cada mensagem como texto), desde o login. */
   messagesFor(page: Page): Promise<string[]> {
     return page.evaluate(() => (window as unknown as RecordingWindow).__e2eMessages ?? []);
-  }
-
-  /** Gera um convite pela API e devolve o link do app que a página do convite (`/invite/<código>`) abre. */
-  async inviteAppLink(admin: Account): Promise<string> {
-    const code = await this.invite(admin);
-    const response = await fetch(`http://127.0.0.1:${this.port}/invite/${code}`);
-    expect(response.status).toBe(200);
-    const html = await response.text();
-    const match = /href="(workforces:[^"]+)"/.exec(html);
-    if (!match) throw new Error(`a página do convite não tem o link do app:${EOL}${html}`);
-    return match[1]!.replace(/&amp;/g, "&");
   }
 
   /**
@@ -423,13 +403,6 @@ export class Office {
       await waitExit(this.server, 5_000);
     }
     rmSync(this.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
-
-  private async invite(account: Account): Promise<string> {
-    const response = await this.post("/api/invites", {}, account);
-    expect(response.status).toBe(201);
-    const { url } = (await response.json()) as { url: string };
-    return url.slice(url.lastIndexOf("/") + 1);
   }
 
   private post(path: string, body: unknown, account?: Account): Promise<Response> {

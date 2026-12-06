@@ -32,16 +32,6 @@ test("primeira vez: o Personalizar abre antes da tela inicial e grava o personag
   await office.closeApp(app);
 });
 
-test("primeira vez pelo convite: depois do Pronto, a página do convite", async () => {
-  const admin = await office.account("admin-convite");
-  const link = await office.inviteAppLink(admin);
-  const { app, page } = await office.launchApp({ profile: null, link });
-  await expect(page.getByRole("heading", { name: "Seu personagem" })).toBeVisible();
-  await page.getByRole("button", { name: "Pronto" }).click();
-  await expect(page.getByRole("heading", { name: /^Criar sua conta em / })).toBeVisible({ timeout: 30_000 });
-  await office.closeApp(app);
-});
-
 test("no escritório: Personalizar troca o personagem para todos, e Cancelar não muda nada", async () => {
   const ana = await office.account("ana");
   const bia = await office.account("bia");
