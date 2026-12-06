@@ -13,7 +13,7 @@ const TEXT: Record<ApiErrorCode, string> = {
   "rate-limited": "too many attempts; wait a few minutes",
   "bad-login": "invalid name or password",
   "login-required": "log in",
-  "bad-signup": "name with 2 to 32 letters, numbers, dot, _ or -; password with at least 10 characters",
+  "bad-signup": "name with 2 to 32 letters, numbers, dot, _ or -; password with at least 8 characters",
   "name-taken": "that name is already taken",
   "office-password": "wrong or missing office password",
   "bad-appearance": "invalid appearance",

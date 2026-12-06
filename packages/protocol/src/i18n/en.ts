@@ -335,7 +335,7 @@ export const en = {
   "server.rate-limited": "too many attempts; wait a few minutes",
   "server.bad-login": "invalid name or password",
   "server.login-required": "please sign in",
-  "server.bad-signup": "name with 2 to 32 letters, numbers, dot, _ or -; password with at least 10 characters",
+  "server.bad-signup": "name with 2 to 32 letters, numbers, dot, _ or -; password with at least 8 characters",
   "server.name-taken": "that name is already taken",
   "server.office-password": "wrong or missing office password",
   "server.bad-appearance": "invalid appearance",

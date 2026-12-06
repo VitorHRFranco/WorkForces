@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** 2 a 32 letras, números, ponto, sublinhado ou hífen. */
 export const USER_NAME_PATTERN = /^[\p{L}\p{N}._-]{2,32}$/u;
-export const MIN_PASSWORD_LENGTH = 10;
+export const MIN_PASSWORD_LENGTH = 8;
 
 /** Cadastro (aceitar convite). */
 export const Credentials = z.object({
