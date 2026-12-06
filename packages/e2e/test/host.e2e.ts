@@ -59,11 +59,11 @@ async function quitApp(app: ElectronApplication): Promise<void> {
 }
 
 /**
- * Entra pela tela de entrar (#42): com um nome novo a conta nasce ali, com a senha do escritório. No próprio escritório, o
- * anfitrião não a digita: o app a manda sozinho (#46). Espera o escritório abrir.
+ * Entra pela tela de entrar (#42): com um nome novo (o do perfil, #49) a conta nasce ali, com a senha do escritório. No próprio
+ * escritório, o anfitrião não a digita: o app a manda sozinho (#46). Espera o escritório abrir.
  */
 async function createAccount(page: Page, name: string, { ownOffice = false } = {}): Promise<void> {
-  await page.getByRole("textbox", { name: /^Nome/ }).fill(name);
+  await expect(page.getByText(`Entrar como ${name}`)).toBeVisible();
   await page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
   if (ownOffice) await expect(page.getByRole("textbox", { name: "Senha do escritório" })).toHaveCount(0);
   else await page.getByRole("textbox", { name: "Senha do escritório" }).fill(OFFICE_PASSWORD);
@@ -100,7 +100,7 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
   const port = await freePort();
 
   // 1. Criar: com nome, Hospedar LAN e o endereço sugerido. A porta é do app: a sondada, pelo WF_HOST_FIRST_PORT.
-  const host = await openApp("anfitrião", { firstPort: port });
+  const host = await openApp("anfitrião", { firstPort: port, name: "ana" });
   await host.page.getByRole("button", { name: "Criar escritório" }).click();
   await expect(host.page.getByRole("heading", { name: "Criar escritório" })).toBeVisible();
   await host.page.getByRole("textbox", { name: "Nome do escritório" }).fill(OFFICE_NAME);
@@ -118,14 +118,13 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
 
   // 2. Entrar: o convidado digita o IP e a porta do anfitrião. O app confia no certificado na primeira conexão e guarda o pino;
   // com um nome novo e a senha do escritório, a conta nasce ali.
-  const guest = await openApp("convidado");
+  const guest = await openApp("convidado", { name: "bruno" });
   await guest.page.getByRole("button", { name: "Entrar num escritório" }).click();
   await guest.page.getByRole("textbox", { name: "IP" }).fill(lanAddress);
   await guest.page.getByRole("textbox", { name: "Porta" }).fill(String(port));
   await guest.page.getByRole("button", { name: "Continuar" }).click();
   await expect(guest.page.getByRole("heading", { name: `Entrar em ${OFFICE_NAME}` })).toBeVisible({ timeout: PAGE_MS });
   await expect(guest.page.getByRole("textbox", { name: "Senha do escritório" })).toBeVisible();
-  await guest.page.getByRole("textbox", { name: /^Nome/ }).fill("bruno");
   await guest.page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
   await guest.page.getByRole("textbox", { name: "Senha do escritório" }).fill("errada");
   await guest.page.getByRole("button", { name: "Entrar", exact: true }).click();

@@ -73,6 +73,11 @@ export interface LaunchOptions {
    * pasta no lugar do `profile.json`: a leitura dá vazio (primeira vez) e toda gravação do perfil falha, como um disco que recusa.
    */
   profile?: Appearance | null | "broken";
+  /**
+   * O nome gravado no perfil junto com o personagem (#49: é o nome da conta em todo escritório). Padrão: "teste". Só vale
+   * com um personagem gravado (`profile` não nulo nem "broken").
+   */
+  name?: string;
   /** Tamanho da área da página (padrão: 960 × 640). */
   size?: Size;
   /** O executável de um app instalado (o WorkForces.exe), no lugar do Electron do repositório abrindo o app do build. */
@@ -179,7 +184,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   if (options.dataDir === undefined) {
     const profile = options.profile === undefined ? LEGACY[launched % LEGACY.length]! : options.profile;
     if (profile === "broken") mkdirSync(join(dataDir, "profile.json"));
-    else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile }));
+    else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste" }));
   }
   launched++;
   const env: Record<string, string> = {};
@@ -273,9 +278,9 @@ export class Office {
     await closeApp(app);
   }
 
-  /** Abre o app e entra por "Entrar num escritório" (IP e Porta, e depois nome e senha), e espera o mapa carregar. */
+  /** Abre o app (com o nome da conta no perfil) e entra por "Entrar num escritório" (IP e Porta, e depois a senha), e espera o mapa carregar. */
   async login(account: Account, size?: Size): Promise<Page> {
-    const { app, page, dataDir } = await this.launchApp({ size });
+    const { app, page, dataDir } = await this.launchApp({ size, name: account.name });
     this.launched.set(page, { app, dataDir });
     const haveAccount = page.getByRole("button", { name: "Entrar num escritório" });
     // A tela inicial na janela é a página do app já carregada: o gravador fica nela até o fim do teste.
@@ -295,7 +300,6 @@ export class Office {
     await page.getByRole("textbox", { name: "IP" }).fill(address.protocol === "http:" ? `http://${address.hostname}` : address.hostname);
     await page.getByRole("textbox", { name: "Porta" }).fill(address.port);
     await page.getByRole("button", { name: "Continuar" }).click();
-    await page.getByRole("textbox", { name: "Nome" }).fill(account.name);
     await page.getByRole("textbox", { name: "Senha" }).fill(PASSWORD);
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await page.waitForFunction(() => "__workforces" in window);

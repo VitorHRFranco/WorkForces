@@ -29,7 +29,8 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 
 ## Começar
 
-- **Entrar num escritório:** na tela inicial, "Entrar num escritório": digite o IP e a porta de quem hospeda e, depois, seu nome e uma senha (e a senha do escritório, se ele tiver). Com um nome novo, a conta nasce ali; o app lembra dela.
+- **Seu nome:** você escolhe no "Personalizar", junto com o personagem, e ele é o mesmo em todo escritório. Trocou ali, ele muda em cada escritório na próxima vez que você entrar.
+- **Entrar num escritório:** na tela inicial, "Entrar num escritório": digite o IP e a porta de quem hospeda e, depois, uma senha (e a senha do escritório, se ele tiver). Na primeira vez, a conta nasce ali com o seu nome e essa senha; o app lembra dela.
 - **Criar o seu:** na tela inicial, "Criar escritório". Dê um nome e escolha "Hospedar LAN" (redes locais) ou "Hospedar WAN" (internet); o app escolhe a porta e roda o escritório no seu computador. O escritório fica no ar enquanto o app estiver aberto, mesmo com a janela fechada (na bandeja). Para chamar os colegas, mande o seu IP e a porta (aparecem em "Meu escritório") e a senha do escritório, se você definiu uma em "Configurar".
 
 ## No escritório

@@ -23,12 +23,18 @@ function profileOf(page: Page): Promise<Appearance | null> {
   return page.evaluate(() => (window as unknown as BridgeWindow).workforces.appearance.get());
 }
 
-test("primeira vez: o Personalizar abre antes da tela inicial e grava o personagem", async () => {
+test("primeira vez: o Personalizar abre antes da tela inicial, pede um nome válido e grava o personagem e o nome", async () => {
   const { app, page } = await office.launchApp({ profile: null });
   await expect(page.getByRole("heading", { name: "Seu personagem" })).toBeVisible();
-  await page.getByRole("button", { name: "Pronto" }).click();
+  const done = page.getByRole("button", { name: "Pronto" });
+  await expect(done).toBeDisabled();
+  await page.getByLabel(/Seu nome/).fill("Ana Silva");
+  await expect(done).toBeDisabled();
+  await page.getByLabel(/Seu nome/).fill("ana");
+  await done.click();
   await expect(page.getByRole("heading", { name: "WorkForces" })).toBeVisible();
   expect(Appearance.safeParse(await profileOf(page)).success).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as BridgeWindow).workforces.name.get())).toBe("ana");
   await office.closeApp(app);
 });
 
@@ -49,6 +55,7 @@ test("Outra cor: o que o seletor escolhe fica no campo enquanto arrasta, e a úl
     return values;
   });
   expect(seen).toEqual(["#112233", "#224466", "#336699", "#4488cc"]);
+  await page.getByLabel(/Seu nome/).fill("ana");
   await page.getByRole("button", { name: "Pronto" }).click();
   await expect(page.getByRole("heading", { name: "WorkForces" })).toBeVisible();
   expect((await profileOf(page))?.hair.color).toBe("#4488cc");
@@ -111,6 +118,7 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
 test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ainda cancela", async () => {
   const { app, page } = await office.launchApp({ profile: "broken" });
   await expect(page.getByRole("heading", { name: "Seu personagem" })).toBeVisible();
+  await page.getByLabel(/Seu nome/).fill("ana");
   await page.getByRole("button", { name: "Pronto" }).click();
   await expect(page.getByRole("status")).toContainText("Não consegui salvar o personagem.");
   await page.getByRole("button", { name: "Continuar assim mesmo" }).click();
@@ -118,6 +126,7 @@ test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ai
 
   await page.getByRole("button", { name: "Personalizar", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Personalizar" });
+  await dialog.getByLabel(/Seu nome/).fill("ana");
   await dialog.getByRole("button", { name: "Pronto" }).click();
   await expect(dialog.getByRole("status")).toContainText("Não consegui salvar o personagem.");
   await expect(dialog.getByRole("button", { name: "Pronto" })).toBeEnabled();
@@ -125,3 +134,34 @@ test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ai
   await expect(dialog).toBeHidden();
   await office.closeApp(app);
 });
+
+test("nome único: trocar no Personalizar vale para todos, entrar de novo é só com a senha, e o nome de outra pessoa dá senha errada", async () => {
+  const ana = await office.account("ana");
+  const bia = await office.account("bia");
+  const anaPage = await office.login(ana);
+  const biaPage = await office.login(bia);
+  await expect.poll(() => keyOf(biaPage, "ana")).toBeTruthy();
+
+  await anaPage.getByRole("button", { name: "Personalizar" }).click();
+  const dialog = anaPage.getByRole("dialog", { name: "Personalizar" });
+  await dialog.getByLabel(/Seu nome/).fill("Chefe");
+  await dialog.getByRole("button", { name: "Pronto" }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => keyOf(biaPage, "Chefe")).toBeTruthy();
+  expect(await keyOf(biaPage, "ana")).toBeNull();
+  await expect(anaPage.locator(".office-status .who")).toHaveText("Chefe");
+
+  // Outra pessoa com "Chefe" no perfil: a conta é da ana, então a senha dela não serve.
+  const { app, page } = await office.launchApp({ name: "Chefe" });
+  await page.getByRole("button", { name: "Entrar num escritório" }).click();
+  const address = new URL(office.url);
+  await page.getByRole("textbox", { name: "IP" }).fill(`http://${address.hostname}`);
+  await page.getByRole("textbox", { name: "Porta" }).fill(address.port);
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByText("Entrar como Chefe")).toBeVisible();
+  await page.getByRole("textbox", { name: "Senha", exact: true }).fill("outra-senha-123");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Senha errada.");
+  await office.closeApp(app);
+});
+
