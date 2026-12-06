@@ -98,3 +98,28 @@ describe("OfficeState", () => {
     expect(state.agentsAtDesk("mesa-9")).toEqual([]);
   });
 });
+
+describe("OfficeState — playerRenamed", () => {
+  it("troca o nome do jogador, do próprio me, das mesas e dos agentes dele; o chat antigo fica", async () => {
+    const { OfficeState } = await import("../src/office/office-state");
+    const state = new OfficeState();
+    const agentId = "6f1c6f5e-8d33-4a8a-9b55-7d0c1d4d2b11";
+    state.apply({
+      type: "welcome",
+      protocol: 2,
+      me: { id: 1, name: "ana", isAdmin: false, deskId: "mesa-1" },
+      players: [{ id: 1, name: "ana", x: 0, y: 0, dir: "down", moving: false }, { id: 2, name: "bia", x: 0, y: 0, dir: "down", moving: false }],
+      agents: [{ id: agentId, ownerId: 1, ownerName: "ana", label: "teste", status: "idle", connected: true, ownerAway: false }],
+      desks: [{ id: "mesa-1", ownerId: 1, ownerName: "ana", closed: false }, { id: "mesa-2", ownerId: 2, ownerName: "bia", closed: false }],
+      chat: [{ id: 1, fromId: 1, name: "ana", text: "oi", at: 1 }],
+    });
+    state.apply({ type: "playerRenamed", playerId: 1, name: "Chefe" });
+    expect(state.me?.name).toBe("Chefe");
+    expect(state.players.get(1)?.name).toBe("Chefe");
+    expect(state.players.get(2)?.name).toBe("bia");
+    expect(state.desks.get("mesa-1")?.ownerName).toBe("Chefe");
+    expect(state.desks.get("mesa-2")?.ownerName).toBe("bia");
+    expect(state.agents.get(agentId)?.ownerName).toBe("Chefe");
+    expect(state.chat[0]?.name).toBe("ana");
+  });
+});

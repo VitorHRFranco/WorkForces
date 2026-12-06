@@ -513,6 +513,8 @@ export class OfficeScene extends Phaser.Scene {
   /** O servidor ecoa a sua aparência (playerAppearance) como a de qualquer um: o seu sprite troca também. */
   private syncMe(): void {
     const { state } = this.deps;
+    // O nome também pode mudar com a pessoa no escritório (playerRenamed, #49).
+    if (state.me && this.nameTag.text !== state.me.name) this.nameTag.setText(state.me.name);
     const mine = state.me ? state.players.get(state.me.id) : undefined;
     if (!mine || mine.appearance === this.appearanceSource) return;
     this.appearanceSource = mine.appearance;
@@ -540,6 +542,7 @@ export class OfficeScene extends Phaser.Scene {
         remote.appearanceSource = player.appearance;
         remote.textureKey = this.swapTexture(remote.sprite, remote.textureKey, appearanceOf(player));
       }
+      if (remote.name.text !== player.name) remote.name.setText(player.name);
       const last = remote.track.last();
       if (!last || last.x !== player.x || last.y !== player.y) remote.track.push(now, player.x, player.y);
     }

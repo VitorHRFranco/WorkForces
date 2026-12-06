@@ -22,6 +22,7 @@ import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
 import { sendProfileAppearance } from "../office/send-appearance";
+import { sendProfileName } from "../office/send-name";
 import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
 import { navigate } from "../router";
@@ -40,6 +41,8 @@ export function OfficePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  /** O nome do perfil é de outra pessoa neste escritório: aqui a conta continua com o nome de antes (#49). */
+  const [nameNotice, setNameNotice] = useState<string | null>(null);
   const [modal, setModal] = useState<"computers" | "customize" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
@@ -115,13 +118,18 @@ export function OfficePage() {
     connection.current = conn;
     let cancelled = false;
     // A aparência do perfil vai antes do socket, para o welcome já trazê-la; falha ou demora não seguram a entrada.
+    // O nome do perfil também (#49): é o nome da conta em todo escritório; ocupado aqui por outra pessoa, fica o de antes.
     void sendProfileAppearance({
       get: () => bridge.appearance.get(),
       put: (appearance) => api.setAppearance(appearance),
       log: (message) => console.warn(message),
-    }).then(() => {
-      if (!cancelled) conn.start();
-    });
+    })
+      .then(() => sendProfileName({ get: () => bridge.name.get(), current: me.name, put: (name) => api.setName(name), log: (message) => console.warn(message) }))
+      .then(({ result, name }) => {
+        if (cancelled) return;
+        setNameNotice(result === "taken" ? t("office.nameTaken", { old: name }) : null);
+        conn.start();
+      });
     return () => {
       cancelled = true;
       conn.stop();
@@ -269,8 +277,13 @@ export function OfficePage() {
       <main class="stage" ref={stageRef}>
         <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !endedRef.current} panelOpen={panelOpen} />
         <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
-          <OfficeStatus name={me.name} online={state.players.size} />
+          <OfficeStatus name={state.me.name} online={state.players.size} />
           <UpdateNotice />
+          {nameNotice && (
+            <p class="notice" role="status">
+              {nameNotice}
+            </p>
+          )}
           {notice && (
             <p class="notice" role="status">
               {localize(notice)}
@@ -329,7 +342,16 @@ export function OfficePage() {
         <ChatBox messages={state.chat} onSend={(text) => connection.current?.chat(text) ?? false} onOpen={() => setMenu(null)} />
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
-      {modal === "customize" && <CustomizeModal putOffice={(appearance) => api.setAppearance(appearance)} onClose={closeModal} />}
+      {modal === "customize" && (
+        <CustomizeModal
+          officeName={state.me.name}
+          putOffice={async ({ appearance, name }) => {
+            await api.setAppearance(appearance);
+            if (name !== state.me?.name) await api.setName(name);
+          }}
+          onClose={closeModal}
+        />
+      )}
     </div>
   );
 }

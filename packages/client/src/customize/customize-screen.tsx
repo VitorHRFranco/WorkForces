@@ -1,4 +1,4 @@
-import { type MessageKey, appearanceKey, BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, TOPS, type Appearance } from "@workforces/protocol";
+import { type MessageKey, appearanceKey, BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, RenameRequest, TOPS, type Appearance } from "@workforces/protocol";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { Icon } from "../theme/icon";
@@ -8,15 +8,19 @@ import { t } from "../i18n";
 import { bodyLabel, pieceLabel, randomAppearance, withBody } from "./options";
 import { settle } from "./pace";
 import { PieceGrid } from "./piece-grid";
-import { saveAppearance, saveMessage, type SaveResult } from "./save";
+import { saveMessage, saveProfile, type ProfileInput, type SaveResult } from "./save";
 import { SwatchRow } from "./swatch-row";
 import { Tabs } from "./tabs";
 
 export interface CustomizeScreenProps {
   mode: "first" | "edit";
   initial: Appearance;
-  /** Manda ao escritório aberto; null fora de um escritório. */
-  putOffice: ((appearance: Appearance) => Promise<void>) | null;
+  /** O nome do perfil ("" se ainda não há). */
+  initialName: string;
+  /** O nome da conta no escritório aberto: o que continua valendo ali se o novo for de outra pessoa. */
+  officeName?: string;
+  /** Manda ao escritório aberto (a aparência e o nome); null fora de um escritório. */
+  putOffice: ((input: ProfileInput) => Promise<void>) | null;
   onDone(): void;
   /** Avisa quando um salvar começa (true) e termina (false): o modal não fecha no meio. */
   onBusyChange?(busy: boolean): void;
@@ -62,13 +66,19 @@ const nameOf =
  * Se o perfil não grava, a tela continua editável para tentar de novo (e, na primeira vez, deixa continuar assim mesmo).
  * Se o escritório recusou ou não respondeu, o personagem já está no perfil: a tela trava com o aviso, e a saída é o "Fechar" do modal.
  */
-export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange }: CustomizeScreenProps) {
+export function CustomizeScreen({ mode, initial, initialName, officeName, putOffice, onDone, onBusyChange }: CustomizeScreenProps) {
   const [look, setLook] = useState<Appearance>(initial);
+  const [name, setName] = useState(initialName);
+  /** O nome como vai ser salvo (NFC), ou null se não segue a regra: o "Pronto" espera um nome válido. */
+  const validName = (() => {
+    const parsed = RenameRequest.safeParse({ name: name.trim() });
+    return parsed.success ? parsed.data.name : null;
+  })();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Exclude<SaveResult, "saved"> | null>(null);
   const set = (patch: Partial<Appearance>) => setLook((current) => ({ ...current, ...patch }));
-  /** O escritório recusou ou não respondeu: o salvar já aconteceu no perfil, não há mais o que editar. */
-  const settled = result === "office-refused" || result === "office-unreachable";
+  /** O escritório recusou, não respondeu ou tem o nome com outra pessoa: o salvar já aconteceu no perfil, não há mais o que editar. */
+  const settled = result === "office-refused" || result === "office-unreachable" || result === "name-taken";
   // Um salvar que termina depois de a tela sair de cena não faz nada: o `onDone` dele fecharia o modal que estiver aberto agora.
   const mounted = useRef(true);
   useEffect(
@@ -83,7 +93,11 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
     setResult(null);
     setBusy(true);
     onBusyChange?.(true);
-    const saved = await saveAppearance(look, { setProfile: (appearance) => bridge.appearance.set(appearance), putOffice });
+    if (validName === null) return;
+    const saved = await saveProfile(
+      { appearance: look, name: validName },
+      { setProfile: (appearance) => bridge.appearance.set(appearance), setName: (value) => bridge.name.set(value), putOffice },
+    );
     if (!mounted.current) return;
     setBusy(false);
     onBusyChange?.(false);
@@ -234,6 +248,20 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
         ) : (
           <p class="cz-frase">{t("cz.editLine")}</p>
         )}
+        <label class="cz-nome">
+          {t("cz.name")}
+          <small class="campo-regra">{t("join.nameRule")}</small>
+          <input
+            value={name}
+            onInput={(event) => setName(event.currentTarget.value)}
+            disabled={busy || settled}
+            maxLength={32}
+            autocomplete="nickname"
+            autocapitalize="none"
+            spellcheck={false}
+            aria-invalid={name !== "" && validName === null}
+          />
+        </label>
         <div class="cz-palco">
           <CharacterPreview appearance={look} pose="palco" />
         </div>
@@ -250,7 +278,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
         </fieldset>
         {result && (
           <p class="customize-status" role="status">
-            {saveMessage(result)}
+            {saveMessage(result, { old: officeName ?? "" })}
             {mode === "first" && result === "invalid" && t("cz.firstInvalid")}
           </p>
         )}
@@ -266,7 +294,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
                 {t("cz.continueAnyway")}
               </PostIt>
             )}
-            <PostIt paper="amarelo" size="grande" class="cz-acao" label={t("cz.done")} hint={null} disabled={busy} onClick={() => void save()}>
+            <PostIt paper="amarelo" size="grande" class="cz-acao" label={t("cz.done")} hint={null} disabled={busy || validName === null} onClick={() => void save()}>
               <Icon name="check" size={22} />
               {t("cz.done")}
             </PostIt>
