@@ -40,8 +40,8 @@ export function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
 export async function setupApi(config: ServerConfig = testConfig(), pin: PinSource | null = null) {
   const clock = { now: 1_700_000_000_000 };
   const logs: string[] = [];
-  const ctx: AppContext = { config, now: () => clock.now, log: (message) => logs.push(message), pin };
-  const accounts = createAccountServices(openDb(":memory:"), ctx.now, config.admins);
+  const ctx: AppContext = { config, office: { officePassword: config.officePassword, admins: new Set(config.admins) }, now: () => clock.now, log: (message) => logs.push(message), pin };
+  const accounts = createAccountServices(openDb(":memory:"), ctx.now, ctx.office.admins);
   const revoked: number[] = [];
   const appearanceChanges: { userId: number; appearance: Appearance }[] = [];
   const app = buildApp(ctx);

@@ -1,0 +1,82 @@
+import { nameKeyOf } from "./accounts/users.js";
+import type { ServerJson } from "./dedicated-config.js";
+import type { WorkforcesServer } from "./server.js";
+
+export interface ConsoleDeps {
+  server: WorkforcesServer;
+  /** O `server.json` em memória: o console muda e manda gravar. */
+  json: ServerJson;
+  save(json: ServerJson): void;
+  stop(): Promise<void>;
+}
+
+export const CONSOLE_HELP = [
+  "commands:",
+  "  op <name>          make an account an admin",
+  "  deop <name>        remove admin",
+  "  kick <name>        drop the person's connections and sessions (the account stays)",
+  "  password <new>     set the office password (asked only to create an account)",
+  "  password off       remove the office password",
+  "  stop               shut the server down",
+  "  help               this list",
+].join("\n");
+
+/** Uma linha digitada no console do servidor dedicado (#45). `exit`: o processo sai com esse código depois da resposta. */
+export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promise<{ reply: string; exit?: number }> {
+  const [command = "", ...rest] = line.trim().split(/\s+/);
+  const arg = rest.join(" ");
+  const { server, json } = deps;
+  const office = server.ctx.office;
+  /** Grava o `server.json`; se falhar, a mudança vale mesmo assim e a resposta avisa. */
+  const persist = (reply: string): { reply: string } => {
+    try {
+      deps.save(json);
+      return { reply };
+    } catch (error) {
+      return { reply: `${reply} (couldn't save server.json: ${(error as Error).message})` };
+    }
+  };
+  switch (command.toLowerCase()) {
+    case "":
+      return { reply: "" };
+    case "help":
+      return { reply: CONSOLE_HELP };
+    case "op": {
+      if (!arg) return { reply: "usage: op <name>" };
+      office.admins.add(nameKeyOf(arg));
+      if (!json.admins.some((name) => nameKeyOf(name) === nameKeyOf(arg))) json.admins.push(arg);
+      return persist(`${arg} is now an admin`);
+    }
+    case "deop": {
+      if (!arg) return { reply: "usage: deop <name>" };
+      office.admins.delete(nameKeyOf(arg));
+      json.admins = json.admins.filter((name) => nameKeyOf(name) !== nameKeyOf(arg));
+      return persist(`${arg} is no longer an admin`);
+    }
+    case "kick": {
+      if (!arg) return { reply: "usage: kick <name>" };
+      const user = server.accounts.users.byNameIncludingDisabled(arg);
+      if (!user) return { reply: `no account named ${arg}` };
+      server.accounts.sessions.deleteForUser(user.id);
+      server.kickUser(user.id);
+      return { reply: `kicked ${user.name}` };
+    }
+    case "password": {
+      if (!arg) return { reply: "usage: password <new> | password off" };
+      if (arg.toLowerCase() === "off") {
+        office.officePassword = null;
+        json.officePassword = null;
+        return persist("office password removed");
+      }
+      if (arg.length > 200) return { reply: "the office password must have up to 200 characters" };
+      office.officePassword = arg;
+      json.officePassword = arg;
+      return persist("office password changed");
+    }
+    case "stop":
+      await deps.stop();
+      return { reply: "stopping", exit: 0 };
+    default:
+      return { reply: "unknown command; type help" };
+  }
+}
