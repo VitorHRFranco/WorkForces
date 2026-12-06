@@ -1,11 +1,12 @@
-import { type MessageKey, BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, TOPS, type Appearance } from "@workforces/protocol";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { type MessageKey, appearanceKey, BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, TOPS, type Appearance } from "@workforces/protocol";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { CharacterPreview } from "./character-preview";
 import { t } from "../i18n";
 import { bodyLabel, pieceLabel, randomAppearance, withBody } from "./options";
+import { settle } from "./pace";
 import { PieceGrid } from "./piece-grid";
 import { saveAppearance, saveMessage, type SaveResult } from "./save";
 import { SwatchRow } from "./swatch-row";
@@ -44,6 +45,9 @@ const EXTRAS: { id: Extra; label: MessageKey; paper: "laranja" }[] = [
   { id: "gravata", label: "cz.extra.gravata", paper: "laranja" },
 ];
 const OPTIONAL = { cardiga: ["cardigan", "cz.extra.cardiga"], suspensorio: ["suspenders", "cz.extra.suspensorio"], gravata: ["bowtie", "cz.extra.gravata"] } as const;
+
+/** As miniaturas seguem o personagem só depois de tanto tempo parado: arrastar a "Outra cor" remontaria todas a cada passo. */
+const THUMBS_SETTLE_MS = 250;
 
 /** Os itens das abas com o nome no idioma de agora. */
 const translated = <T extends { label: MessageKey }>(items: T[]): (Omit<T, "label"> & { label: string })[] => items.map((item) => ({ ...item, label: t(item.label) }));
@@ -87,6 +91,12 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
     else setResult(saved);
   };
 
+  // Uma troca isolada (clicar numa amostra, "Aleatório") chega às miniaturas na hora; numa rajada, só a última, quando para.
+  const [thumbLook, setThumbLook] = useState<Appearance>(initial);
+  const thumbPace = useMemo(() => settle<Appearance>(setThumbLook, THUMBS_SETTLE_MS), []);
+  useEffect(() => thumbPace.push(look), [appearanceKey(look)]);
+  useEffect(() => () => thumbPace.cancel(), []);
+
   const [aba, setAba] = useState<Aba>("corpo");
   const [roupa, setRoupa] = useState<Roupa>("cima");
   const [extra, setExtra] = useState<Extra>("oculos");
@@ -122,7 +132,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
         return (
           <>
             <h3 class="cz-titulo">{t("cz.h.hairstyle")}</h3>
-            <PieceGrid look={look} kind="hair" options={HAIR_STYLES} value={look.hair.style} paper={paper} labelOf={nameOf("")} onChange={(style) => style && set({ hair: { ...look.hair, style: style as Appearance["hair"]["style"] } })} />
+            <PieceGrid look={thumbLook} kind="hair" options={HAIR_STYLES} value={look.hair.style} paper={paper} labelOf={nameOf("")} onChange={(style) => style && set({ hair: { ...look.hair, style: style as Appearance["hair"]["style"] } })} />
             <h3 class="cz-titulo">{t("cz.h.color")}</h3>
             <SwatchRow label={t("cz.hairColor")} family="hair" value={look.hair.color} onChange={(color) => set({ hair: { ...look.hair, color } })} />
           </>
@@ -131,10 +141,10 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
         return (
           <>
             <h3 class="cz-titulo">{t("cz.h.brows")}</h3>
-            <PieceGrid look={look} kind="brows" options={[null, ...BROWS]} value={look.brows} paper={paper} labelOf={nameOf(t("cz.noneF"))} onChange={(brows) => set({ brows: brows as Appearance["brows"] })} />
+            <PieceGrid look={thumbLook} kind="brows" options={[null, ...BROWS]} value={look.brows} paper={paper} labelOf={nameOf(t("cz.noneF"))} onChange={(brows) => set({ brows: brows as Appearance["brows"] })} />
             <h3 class="cz-titulo">{t("cz.h.beard")}</h3>
             {look.body === "masculine" ? (
-              <PieceGrid look={look} kind="beard" options={[null, ...BEARDS]} value={look.beard} paper={paper} labelOf={nameOf(t("cz.noneM"))} onChange={(beard) => set({ beard: beard as Appearance["beard"] })} />
+              <PieceGrid look={thumbLook} kind="beard" options={[null, ...BEARDS]} value={look.beard} paper={paper} labelOf={nameOf(t("cz.noneM"))} onChange={(beard) => set({ beard: beard as Appearance["beard"] })} />
             ) : (
               <p class="cz-nota">{t("cz.onlyMasculine")}</p>
             )}
@@ -149,7 +159,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
             <Tabs label={t("cz.outfitPart")} items={translated(ROUPAS)} active={roupa} onChange={setRoupa} size="sub" />
             <h3 class="cz-titulo">{t("cz.h.model")}</h3>
             <PieceGrid
-              look={look}
+              look={thumbLook}
               kind={slot}
               options={options}
               value={look[slot].style}
@@ -169,7 +179,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
               <Tabs label={t("cz.extraPiece")} items={translated(EXTRAS)} active={extra} onChange={setExtra} size="sub" />
               <h3 class="cz-titulo">{t("cz.h.model")}</h3>
               <PieceGrid
-                look={look}
+                look={thumbLook}
                 kind="glasses"
                 options={[null, ...GLASSES]}
                 value={look.glasses?.style ?? null}
@@ -193,7 +203,7 @@ export function CustomizeScreen({ mode, initial, putOffice, onDone, onBusyChange
             <Tabs label={t("cz.extraPiece")} items={translated(EXTRAS)} active={extra} onChange={setExtra} size="sub" />
             <h3 class="cz-titulo">{t("cz.h.model")}</h3>
             <PieceGrid
-              look={look}
+              look={thumbLook}
               kind={slot}
               options={[null, "com"]}
               value={color === null ? null : "com"}
