@@ -188,6 +188,18 @@ export class AppState {
     return { id: open.officeId, url: open.url, userName: open.userName, session: open.session, bridgeToken: open.bridgeToken, anchor: open.anchor, pin: open.pin, urls };
   }
 
+  /**
+   * A conta do escritório aberto trocou de nome (#49): a memória e a entrada salva passam a lembrar o novo. Devolve o nome de
+   * antes e os endereços do escritório (para as chaves dos agentes); null sem escritório salvo aberto ou sem nome antes.
+   */
+  renameCurrent(userName: string): { officeId: string; from: string; urls: string[] } | null {
+    const office = this.agentOffice();
+    if (!office || !this.open_) return null;
+    this.open_ = { ...this.open_, userName };
+    this.store.rename(office.id, userName);
+    return { officeId: office.id, from: office.userName, urls: office.urls };
+  }
+
   /** Para o teste de rede de um escritório da lista: o endereço e a âncora que ele exige. */
   reachTarget(id: string): { url: string; anchor: string | null } | null {
     const entry = this.store.get(id);

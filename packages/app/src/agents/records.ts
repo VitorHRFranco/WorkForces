@@ -77,6 +77,13 @@ export class AgentRecordStore {
     this.save(all.filter((entry) => !oldest.has(entry)));
   }
 
+  /** A conta trocou de nome (#49): os agentes dela naqueles endereços passam para o nome novo (e continuam em Meus agentes). */
+  renameUser(offices: readonly string[], from: string, to: string): void {
+    const records = this.list();
+    if (!records.some((entry) => entry.user === from && offices.includes(entry.office))) return;
+    this.save(records.map((entry) => (entry.user === from && offices.includes(entry.office) ? { ...entry, user: to } : entry)));
+  }
+
   remove(channelIds: readonly string[]): void {
     const before = this.list();
     const kept = before.filter((entry) => !channelIds.includes(entry.channelId));

@@ -196,6 +196,17 @@ export class Host {
     }
   }
 
+  /** A conta do anfitrião trocou de nome (#49): continua admin no próximo ligar. Outra conta não mexe. */
+  renameHostAccount(from: string, to: string): void {
+    const saved = this.deps.settings.get();
+    if (!saved || saved.hostAccount !== from) return;
+    try {
+      this.deps.settings.save({ ...saved, hostAccount: to });
+    } catch (error) {
+      this.deps.log(`não consegui gravar a conta do anfitrião no host.json (${errorText(error)})`);
+    }
+  }
+
   /** Desliga; um desligar já na fila é reaproveitado só se nada entrou depois dele (um ligar no meio pede outro desligar, #17). */
   turnOff(): Promise<void> {
     if (this.turningOff && this.turningOff.at === this.queued) return this.turningOff.promise;

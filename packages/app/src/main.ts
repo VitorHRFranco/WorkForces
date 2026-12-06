@@ -20,7 +20,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
+import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
@@ -52,6 +52,7 @@ import { OfficeStore, type SecretBox } from "./offices/store.js";
 import { createPageHandler, PAGE_HOST } from "./page/handler.js";
 import { AppState } from "./state.js";
 import { ProfileStore } from "./profile.js";
+import { initialProfileName } from "./profile-name.js";
 import { wantsQuit } from "./quit-arg.js";
 import { restartToUpdate, startUpdates, takeResumeMark, updateFeed, writeResumeMark, type Updater } from "./update.js";
 import { appLanguage, setAppLanguage, tr } from "./i18n.js";
@@ -296,7 +297,19 @@ async function start(): Promise<void> {
     void officeHost.turnOn().catch((error: unknown) => logger.warn("escritório", withReason("não consegui religar o escritório depois da atualização", error)));
   }
 
-  const appState = new AppState(OfficeStore.load(join(userData, "offices.json"), box, logTo("app")), () => officeHost.hostedPin());
+  const officeStore = OfficeStore.load(join(userData, "offices.json"), box, logTo("app"));
+  // Antes do #49 o nome era o de cada conta: quem atualiza o app já com contas recebe o do último escritório usado.
+  if (profile.name() === null) {
+    const name = initialProfileName(officeStore.list(), officeStore.lastUsed()?.id ?? null);
+    if (name !== null) {
+      try {
+        profile.setName(name);
+      } catch (error) {
+        mainLog.error("app", "não consegui salvar o nome no perfil", error);
+      }
+    }
+  }
+  const appState = new AppState(officeStore, () => officeHost.hostedPin());
   state = appState;
 
   const { clientDir, preload } = pageFiles(app.isPackaged, import.meta.url);
@@ -330,6 +343,14 @@ async function start(): Promise<void> {
         if (change.session !== null && current?.userName && current.id !== null && hostedPin !== null && appState.isHosted(current.id)) officeHost.setHostAccount(current.userName);
       },
       onUnauthorized: () => appState.unauthorized(),
+      // A conta trocou de nome (#49): o escritório salvo, os agentes abertos e, no escritório deste computador, o admin.
+      onRenamed: (name) => {
+        const change = appState.renameCurrent(name);
+        if (!change) return;
+        agentIds.renameUser(change.urls, change.from, name);
+        records.renameUser(change.urls, change.from, name);
+        if (appState.isHosted(change.officeId)) officeHost.renameHostAccount(change.from, name);
+      },
     }),
   );
 
@@ -713,6 +734,13 @@ async function start(): Promise<void> {
     const parsed = Appearance.safeParse(value);
     if (!parsed.success) return { ok: false, error: tr("app.main.invalidAppearance") };
     profile.setAppearance(parsed.data);
+    return { ok: true };
+  });
+  handle("app:nameGet", () => profile.name());
+  handle("app:nameSet", (value) => {
+    const parsed = typeof value === "string" ? RenameRequest.safeParse({ name: value }) : null;
+    if (!parsed?.success) return { ok: false, error: tr("server.bad-name") };
+    profile.setName(parsed.data.name);
     return { ok: true };
   });
   handle("app:updateCurrent", () => updates.downloaded());

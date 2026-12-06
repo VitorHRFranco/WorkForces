@@ -134,3 +134,13 @@ describe("createPageHandler", () => {
     expect(expired.onAuth).not.toHaveBeenCalled();
   });
 });
+
+describe("createPageHandler — troca de nome", () => {
+  it("o PUT /api/me/name que deu certo avisa o nome novo", async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"id":1,"name":"Chefe","isAdmin":false}', { headers: { "content-type": "application/json" } }));
+    const onRenamed = vi.fn();
+    const handler = createPageHandler({ clientDir, target: () => target, onAuth: vi.fn(), onUnauthorized: vi.fn(), onRenamed, fetchImpl: fetchImpl as unknown as typeof fetch });
+    await handler(new Request("app://workforces/api/me/name", { method: "PUT", headers: { "content-type": "application/json" }, body: '{"name":"Chefe"}' }));
+    expect(onRenamed).toHaveBeenCalledWith("Chefe");
+  });
+});

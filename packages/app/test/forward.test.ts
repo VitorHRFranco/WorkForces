@@ -248,3 +248,21 @@ describe("checkReachable", () => {
     expect(await checkReachable(base)).toEqual({ up: false, name: null });
   });
 });
+
+describe("forwardToOffice — troca de nome", () => {
+  const rename = (base: string) =>
+    forwardToOffice({ url: base, session: "s1", anchor: null }, new Request("app://workforces/api/me/name", { method: "PUT", headers: { "content-type": "application/json" }, body: '{"name":"Chefe"}' }));
+
+  it("o 200 do PUT /api/me/name traz o nome novo", async () => {
+    const { base } = await fakeOffice({ headers: { "content-type": "application/json" }, body: '{"id":1,"name":"Chefe","isAdmin":false}' });
+    expect((await rename(base)).renamed).toBe("Chefe");
+  });
+
+  it("um 409 não troca nada, nem o 200 de outro caminho", async () => {
+    const taken = await fakeOffice({ status: 409, headers: { "content-type": "application/json" }, body: '{"error":"x","code":"name-taken"}' });
+    expect((await rename(taken.base)).renamed).toBeNull();
+    const other = await fakeOffice({ headers: { "content-type": "application/json" }, body: '{"id":1,"name":"Chefe","isAdmin":false}' });
+    const me = await forwardToOffice({ url: other.base, session: "s1", anchor: null }, new Request("app://workforces/api/me"));
+    expect(me.renamed).toBeNull();
+  });
+});

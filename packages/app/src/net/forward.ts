@@ -56,6 +56,8 @@ export interface Forwarded {
   auth: AuthChange | null;
   /** O escritório recusou a sessão que mandamos: ela acabou. */
   unauthorized: boolean;
+  /** O nome novo da conta, quando um `PUT /api/me/name` deu certo (#49); null em qualquer outro caso. */
+  renamed: string | null;
 }
 
 export function jsonError(status: number, error: string): Response {
@@ -63,7 +65,7 @@ export function jsonError(status: number, error: string): Response {
 }
 
 function failed(response: Response): Forwarded {
-  return { response, auth: null, unauthorized: false };
+  return { response, auth: null, unauthorized: false, renamed: null };
 }
 
 const fieldOf = (value: unknown, field: "code" | "cause"): unknown => (typeof value === "object" && value !== null ? (value as Record<string, unknown>)[field] : undefined);
@@ -182,6 +184,8 @@ export async function forwardToOffice(target: ForwardTarget, request: Request, f
     response: new Response(upstream.status === 204 ? null : body, { status: upstream.status, headers: pageHeaders }),
     auth,
     unauthorized: upstream.status === 401 && target.session !== null,
+    // A troca de nome deu certo (#49): o app passa a lembrar o nome novo para esta conta.
+    renamed: request.method === "PUT" && url.pathname === "/api/me/name" && upstream.ok ? userNameFrom(body) : null,
   };
 }
 

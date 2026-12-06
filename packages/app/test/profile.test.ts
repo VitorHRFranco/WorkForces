@@ -33,3 +33,24 @@ describe("ProfileStore", () => {
     expect(readdirSync(dir)).toEqual(["profile.json"]);
   });
 });
+
+describe("ProfileStore — nome", () => {
+  it("o nome gravado volta sem apagar a aparência nem o idioma", () => {
+    const store = new ProfileStore(file);
+    store.setAppearance(LEGACY[2]!);
+    store.setLanguage("en");
+    store.setName("Ana");
+    const again = new ProfileStore(file);
+    expect(again.name()).toBe("Ana");
+    expect(again.appearance()).toEqual(LEGACY[2]);
+    expect(again.language()).toBe("en");
+  });
+
+  it("nome editado à mão fora da regra conta como sem nome", () => {
+    for (const name of ["Ana Silva", "", 42, "a"]) {
+      writeFileSync(file, JSON.stringify({ name }));
+      expect(new ProfileStore(file).name()).toBeNull();
+    }
+    expect(new ProfileStore(join(dir, "nao-existe.json")).name()).toBeNull();
+  });
+});

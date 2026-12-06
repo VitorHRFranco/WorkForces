@@ -56,3 +56,17 @@ describe("AgentIdStore", () => {
     expect(store.get({ ...KEY, label: `teste ${MAX_AGENT_IDS}` })).not.toBeNull();
   });
 });
+
+describe("AgentIdStore.renameUser", () => {
+  it("as identidades daquela conta passam para o nome novo; as de outro escritório ficam", () => {
+    const store = new AgentIdStore(file);
+    const id = randomUUID();
+    const other = randomUUID();
+    store.set(KEY, id);
+    store.set({ ...KEY, office: "https://outro.exemplo" }, other);
+    store.renameUser([KEY.office], "ana", "Chefe");
+    expect(store.get({ ...KEY, user: "Chefe" })).toBe(id);
+    expect(store.get(KEY)).toBeNull();
+    expect(store.get({ ...KEY, office: "https://outro.exemplo" })).toBe(other);
+  });
+});
