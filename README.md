@@ -38,14 +38,16 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 - **"Office" → "Desk: open"** toggles to "closed" and hides your agents' terminal from passers-by.
 - Closing the app does not close the agents. Other AIs (Codex, Gemini) show up as "coming soon".
 
-## Server for a team
+## Host with the WorkForces Server
 
-For an office that is always on, without depending on anyone's computer, there is a Docker and Caddy example in [`deploy/`](deploy/). With the repository cloned on the server, a DNS name pointing at it and ports 80 and 443 open, run in the `deploy/` folder:
+To keep an office always on without depending on anyone's computer, run the **WorkForces Server** on any Windows or Linux machine (a home server, a VPS):
 
-```bash
-WF_DOMAIN=office.example.com docker compose up -d --build
-docker compose logs workforces   # the server log (admins come from WF_ADMINS)
-```
+1. Download `WorkForces-Server-<version>-windows-x64.zip` or `WorkForces-Server-<version>-linux-x64.tar.gz` from [Releases](../../releases) and extract it.
+2. Run `start.cmd` (Windows) or `./start.sh` (Linux). Node.js comes inside. The first run creates `server.json`.
+3. Open the port (default 4600, TCP) on the firewall and, for people outside your network, forward it on the router.
+4. Edit `server.json` to set the office name, the port, the office password and the admins, and restart. In the server window you can type `op`, `deop`, `kick`, `password` and `stop` (`help` lists them). The `README.txt` inside explains each field.
+
+People join from the app with "Join an office", the server's IP and port. The server uses its own certificate; the app trusts it on the first connection.
 
 ## Development
 

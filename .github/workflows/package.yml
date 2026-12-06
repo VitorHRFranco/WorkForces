@@ -28,6 +28,35 @@ jobs:
       # Com "run": no pnpm 12, "pnpm stage" é um comando do próprio pnpm, não o script.
       - name: Monta o app e o runtime (com o node.exe conferido por SHA-256)
         run: pnpm --filter @workforces/app run stage
+      - name: O WorkForces Server de Windows sobe pelo start.cmd sem Node no PATH e para pelo console
+        run: |
+          pnpm --filter @workforces/app run stage-server -- --target win32-x64
+          $version = node -p "require('./packages/app/package.json').version"
+          $zip = "packages/app/release/out-server/WorkForces-Server-$version-windows-x64.zip"
+          $work = Join-Path $env:RUNNER_TEMP "wf-server"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $work
+          $root = Join-Path $work "WorkForces-Server"
+          Set-Content -LiteralPath (Join-Path $root "server.json") -Value '{ "name": "CI", "port": 4611, "officePassword": null, "admins": [], "dataDir": "data" }'
+          $info = New-Object System.Diagnostics.ProcessStartInfo
+          $info.FileName = "cmd.exe"
+          $info.Arguments = "/c start.cmd"
+          $info.WorkingDirectory = $root
+          $info.UseShellExecute = $false
+          $info.RedirectStandardInput = $true
+          $info.RedirectStandardOutput = $true
+          $info.EnvironmentVariables["PATH"] = "$env:SystemRoot\System32;$env:SystemRoot"
+          $proc = [System.Diagnostics.Process]::Start($info)
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            try { $r = Invoke-WebRequest -Uri "https://127.0.0.1:4611/api/health" -SkipCertificateCheck -UseBasicParsing; $ok = $r.Content -match '"ok":true' } catch { }
+          }
+          if (-not $ok) { throw "o servidor de Windows não respondeu em https" }
+          $proc.StandardInput.WriteLine("stop")
+          if (-not $proc.WaitForExit(20000)) { $proc.Kill(); throw "o servidor de Windows não parou com stop" }
+          if ($proc.ExitCode -ne 0) { throw "o servidor de Windows saiu com $($proc.ExitCode)" }
+          Write-Host $proc.StandardOutput.ReadToEnd()
       - name: Gera o instalador
         run: pnpm --filter @workforces/app exec electron-builder --config release/electron-builder.json --win nsis --x64 --publish never
       # A versão seguinte (patch + 1, com -ci), só para o E2E de atualização: o package.json volta logo depois, e ela não
@@ -262,10 +291,61 @@ jobs:
           path: packages/e2e/test-results
           retention-days: 7
 
+  # O WorkForces Server dedicado (#45): monta os dois pacotes (o Node de cada sistema conferido por SHA-256), sobe o de
+  # Linux só com o que vem nele e confere https, criar conta, o console e o stop. Os dois pacotes vão para o release.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g pnpm@12.11.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Monta o WorkForces Server para Windows e Linux
+        run: pnpm --filter @workforces/app run stage-server
+      - name: O pacote de Linux sobe sem Node no PATH, fala https, cria conta, obedece ao console e para
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./packages/app/package.json').version")
+          OUT=packages/app/release/out-server
+          ls -l "$OUT"
+          [ -f "$OUT/WorkForces-Server-$VERSION-windows-x64.zip" ]
+          WORK=$(mktemp -d)
+          tar -xzf "$OUT/WorkForces-Server-$VERSION-linux-x64.tar.gz" -C "$WORK"
+          ROOT="$WORK/WorkForces-Server"
+          printf '{ "name": "CI", "port": 4610, "officePassword": "segredo", "admins": [], "dataDir": "data" }\n' > "$ROOT/server.json"
+          mkfifo "$WORK/console"
+          # Sem Node no PATH: só o binário que vem no pacote.
+          ( env -i HOME="$HOME" PATH=/usr/bin:/bin "$ROOT/start.sh" < "$WORK/console" > "$WORK/server.log" 2>&1; echo $? > "$WORK/exit" ) &
+          exec 3> "$WORK/console"
+          for i in $(seq 1 60); do curl -ksf -o /dev/null https://127.0.0.1:4610/api/health && break; sleep 1; done
+          curl -ksf https://127.0.0.1:4610/api/health | grep -q '"passwordRequired":true'
+          test "$(curl -ks -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"name":"ana","password":"senha-forte-123"}' https://127.0.0.1:4610/api/join)" = 403
+          test "$(curl -ks -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"name":"ana","password":"senha-forte-123","officePassword":"segredo"}' https://127.0.0.1:4610/api/join)" = 201
+          echo "op ana" >&3
+          sleep 1
+          grep -q '"ana"' "$ROOT/server.json"
+          echo "stop" >&3
+          for i in $(seq 1 20); do [ -f "$WORK/exit" ] && break; sleep 1; done
+          cat "$WORK/server.log"
+          test "$(cat "$WORK/exit")" = 0
+          grep -q "ana is now an admin" "$WORK/server.log"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: servidor
+          path: packages/app/release/out-server/*
+          if-no-files-found: error
+          retention-days: 7
+
   # Confere o que iria para o release: o latest.yml contra o instalador e, fora de tag, o ensaio do comando.
   release-check:
     runs-on: ubuntu-latest
-    needs: windows
+    needs: [windows, server]
     timeout-minutes: 10
     # Só leitura: conferir não cria nada.
     permissions:
@@ -275,6 +355,10 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: instalador
+          path: instalador
+      - uses: actions/download-artifact@v7
+        with:
+          name: servidor
           path: instalador
       - name: Confere o latest.yml com o instalador
         run: |
@@ -296,7 +380,8 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: |
           set -euo pipefail
-          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml)
+          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml "WorkForces-Server-$VERSION-windows-x64.zip" "WorkForces-Server-$VERSION-linux-x64.tar.gz")
+          for f in "${FILES[@]}"; do [ -f "instalador/$f" ] || { echo "::error::falta $f"; exit 1; }; done
           echo "Ensaio: $GITHUB_REF não é uma tag, nada será criado."
           echo "Arquivos: ${FILES[*]}"
           # Na tag v$VERSION, o $GITHUB_REF_NAME é a própria tag.
@@ -319,6 +404,10 @@ jobs:
         with:
           name: instalador
           path: instalador
+      - uses: actions/download-artifact@v7
+        with:
+          name: servidor
+          path: instalador
       - name: Cria o rascunho do release
         run: |
           set -euo pipefail
@@ -328,5 +417,5 @@ jobs:
             exit 1
           fi
           cd instalador
-          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml)
+          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml "WorkForces-Server-$VERSION-windows-x64.zip" "WorkForces-Server-$VERSION-linux-x64.tar.gz")
           gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "WorkForces $VERSION" "${FILES[@]}"
