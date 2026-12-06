@@ -110,5 +110,8 @@ export const PlayerMoved = z.object({ type: z.literal("playerMoved"), playerId: 
 /** A aparência de um jogador mudou. Um cliente antigo ignora. */
 export const PlayerAppearance = z.object({ type: z.literal("playerAppearance"), playerId: z.number().int().min(1), appearance: z.unknown() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, ChatPosted]);
+/** Um jogador trocou de nome (a conta é a mesma): jogador, mesa e agentes dele passam a mostrar o nome novo. Um cliente antigo ignora. */
+export const PlayerRenamed = z.object({ type: z.literal("playerRenamed"), playerId: z.number().int().min(1), name: z.string() });
+
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

@@ -45,6 +45,10 @@ const bridge: AppBridge = {
     get: () => ipcRenderer.invoke("app:appearanceGet"),
     set: (appearance) => ipcRenderer.invoke("app:appearanceSet", appearance),
   },
+  name: {
+    get: () => ipcRenderer.invoke("app:nameGet"),
+    set: (name) => ipcRenderer.invoke("app:nameSet", name),
+  },
   language: {
     get: () => ipcRenderer.invoke("app:languageGet"),
     set: (lang) => ipcRenderer.invoke("app:languageSet", lang),

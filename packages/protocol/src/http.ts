@@ -12,6 +12,10 @@ export const Credentials = z.object({
 });
 export type Credentials = z.infer<typeof Credentials>;
 
+/** Trocar o nome da própria conta (`PUT /api/me/name`): a mesma regra do cadastro. */
+export const RenameRequest = z.object({ name: z.string().normalize("NFC").regex(USER_NAME_PATTERN) });
+export type RenameRequest = z.infer<typeof RenameRequest>;
+
 /** Login: não revela as regras de cadastro. */
 export const LoginRequest = z.object({ name: z.string().min(1).max(64), password: z.string().min(1).max(200) });
 export type LoginRequest = z.infer<typeof LoginRequest>;
@@ -72,6 +76,8 @@ export const API_ERROR_CODES = [
   "bad-token-name",
   "token-not-found",
   "bad-token",
+  "bad-name",
+  "name-rate",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

@@ -132,3 +132,20 @@ describe("aparência no fio", () => {
     expect(ServerToClient.safeParse({ type: "playerAppearance", playerId: 0, appearance: null }).success).toBe(false);
   });
 });
+
+describe("nome único", () => {
+  it("RenameRequest segue a regra do nome e normaliza em NFC", async () => {
+    const { RenameRequest } = await import("../src/index.js");
+    expect(RenameRequest.safeParse({ name: "Ana.B" }).success).toBe(true);
+    expect(RenameRequest.safeParse({ name: "a" }).success).toBe(false);
+    expect(RenameRequest.safeParse({ name: "Ana Silva" }).success).toBe(false);
+    expect(RenameRequest.safeParse({ name: "x".repeat(33) }).success).toBe(false);
+    const nfd = RenameRequest.safeParse({ name: "José" });
+    expect(nfd.success && nfd.data.name).toBe("José");
+  });
+
+  it("playerRenamed é uma mensagem do servidor", () => {
+    expect(ServerToClient.safeParse({ type: "playerRenamed", playerId: 3, name: "Bia" }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "playerRenamed", playerId: 0, name: "Bia" }).success).toBe(false);
+  });
+});
