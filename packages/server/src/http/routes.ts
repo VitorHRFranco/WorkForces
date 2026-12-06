@@ -62,8 +62,14 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     return reply.header("set-cookie", sessionCookie(accounts.sessions.create(user.id), secure)).send(toMe(user));
   });
 
-  // A senha do escritório vira hash uma vez; a comparação é sempre contra o hash (tempo constante do scrypt).
-  const officeHash = ctx.config.officePassword === null ? null : hashPassword(ctx.config.officePassword);
+  // A senha do escritório vira hash uma vez por valor (o console pode trocá-la, #45); a comparação é sempre contra o hash.
+  let officeHash: { value: string; hash: Promise<string> } | null = null;
+  const currentOfficeHash = (): Promise<string> | null => {
+    const value = ctx.office.officePassword;
+    if (value === null) return null;
+    if (officeHash?.value !== value) officeHash = { value, hash: hashPassword(value) };
+    return officeHash.hash;
+  };
 
   // Entrar num escritório (#42): nome que existe entra com a senha (como o login); nome novo cria a conta, com a senha do
   // escritório se houver. Os mesmos limites do login, por IP e por nome.
@@ -85,7 +91,8 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
       byName.reset(nameKey);
       return reply.header("set-cookie", sessionCookie(accounts.sessions.create(user.id), secure)).send(toMe(user));
     }
-    if (officeHash !== null && !(await verifyPassword(officePassword ?? "", await officeHash))) {
+    const hash = currentOfficeHash();
+    if (hash !== null && !(await verifyPassword(officePassword ?? "", await hash))) {
       return reply.code(403).send(apiError("office-password"));
     }
     const credentials = Credentials.safeParse({ name, password });

@@ -26,6 +26,6 @@ export function buildApp(ctx: AppContext, https?: { key: string; cert: string })
   });
   // Rota que não existe responde no formato da API, como os outros erros.
   app.setNotFoundHandler((_request, reply) => reply.code(404).send(apiError("not-found")));
-  app.get("/api/health", async () => ({ ok: true, name: ctx.config.officeName, passwordRequired: ctx.config.officePassword !== null }));
+  app.get("/api/health", async () => ({ ok: true, name: ctx.config.officeName, passwordRequired: ctx.office.officePassword !== null }));
   return app;
 }

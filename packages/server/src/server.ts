@@ -33,6 +33,8 @@ export interface WorkforcesServer {
   hub: Hub;
   office: LoadedMap;
   world: World;
+  /** Fecha na hora a conexão do mapa de uma pessoa (o `kick` do console); devolve se ela estava conectada. */
+  kickUser(userId: number): boolean;
 }
 
 export function defaultLog(message: string): void {
@@ -58,8 +60,8 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     pin = filePin(config.pinFile);
   }
   if (options.pin !== undefined) pin = options.pin;
-  const ctx: AppContext = { config, now: options.now ?? Date.now, log: options.log ?? defaultLog, pin };
-  const accounts = createAccountServices(db, ctx.now, config.admins);
+  const ctx: AppContext = { config, office: { officePassword: config.officePassword, admins: new Set(config.admins) }, now: options.now ?? Date.now, log: options.log ?? defaultLog, pin };
+  const accounts = createAccountServices(db, ctx.now, ctx.office.admins);
   const world = new World(office.map, accounts.desks.owners(), accounts.desks.closedOwners());
   const hub = new Hub(
     options.graceMs,
@@ -74,10 +76,10 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     if (world.setAppearance(userId, appearance)) hub.broadcast({ type: "playerAppearance", playerId: userId, appearance });
   };
   registerApi(app, { ctx, accounts, onTokenRevoked, onAppearanceChanged });
-  registerSockets(app, { ctx, accounts, hub, world }, options.sockets);
+  const { kickUser } = registerSockets(app, { ctx, accounts, hub, world }, options.sockets);
   registerMapRoutes(app, office);
   app.addHook("onClose", async () => db.close());
-  return { app, ctx, accounts, hub, office, world };
+  return { app, ctx, accounts, hub, office, world, kickUser };
 }
 
 /** Sobe o servidor e escreve no log onde ele está. O servidor não tem conta própria: quem é admin vem do WF_ADMINS (#42). */

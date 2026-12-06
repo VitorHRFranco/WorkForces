@@ -54,7 +54,7 @@ interface ClientConnection {
   sessionId: string;
 }
 
-export function registerSockets(app: FastifyInstance, deps: SocketDeps, options: SocketOptions = {}): void {
+export function registerSockets(app: FastifyInstance, deps: SocketDeps, options: SocketOptions = {}): { kickUser(userId: number): boolean } {
   const { ctx, accounts, hub, world } = deps;
   const origin = ctx.config.publicUrl.origin;
   const helloTimeoutMs = options.helloTimeoutMs ?? 10_000;
@@ -298,4 +298,13 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     bridgeServer.close();
     clientServer.close();
   });
+
+  return {
+    kickUser(userId: number): boolean {
+      const client = clients.get(userId);
+      if (!client) return false;
+      client.ws.close(CLOSE_CODES.unauthorized, "kicked");
+      return true;
+    },
+  };
 }

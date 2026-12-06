@@ -273,7 +273,7 @@ describe("erros da API", () => {
 
   it("erro inesperado vira 500 em inglês e vai para o log com o padrão da rota, nunca com a URL", async () => {
     const logs: string[] = [];
-    const app = buildApp({ config: testConfig(), now: () => 0, log: (message) => logs.push(message), pin: null });
+    const app = buildApp({ config: testConfig(), office: { officePassword: null, admins: new Set() }, now: () => 0, log: (message) => logs.push(message), pin: null });
     app.get("/api/quebra/:code", async () => {
       throw new Error("o banco caiu");
     });
