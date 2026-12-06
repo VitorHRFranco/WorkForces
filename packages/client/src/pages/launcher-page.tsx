@@ -103,14 +103,13 @@ export function LauncherPage() {
 
   const stopHost = async () => {
     setFlashText(null);
-    // Com o escritório deste computador aberto, desligar manda o app à tela inicial e ela renasce: volta em Meu escritório.
-    setNextView("meu");
     try {
+      // Com o escritório deste computador aberto, desligar manda o app à tela inicial e ela renasce: volta em Meu escritório.
+      // Só nesse caso: a vista guardada é entregue quando a tela renasce, que pode ser depois de o desligar responder.
+      if ((await bridge.offices.current())?.hosted) setNextView("meu");
       setHost(await bridge.host.stop());
     } catch {
       setFlashText(t("launcher.err.stop"));
-    } finally {
-      takeNextView(); // não renasceu: a próxima abertura da tela inicial começa no início
     }
   };
 
