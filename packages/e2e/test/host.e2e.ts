@@ -11,7 +11,7 @@ const START_MS = 30_000;
 const WAN_MS = 20_000;
 /** Depois de o app sair, quanto a porta pode levar para ficar livre. */
 const PORT_FREE_MS = 10_000;
-/** Quanto uma tela que depende do escritório (convite, barra de cima, mapa) pode levar: o jogo é desenhado por software. */
+/** Quanto uma tela que depende do escritório (entrar, barra de cima, mapa) pode levar: o jogo é desenhado por software. */
 const PAGE_MS = 30_000;
 
 /** Quantas linhas do console do processo principal de cada app ficam guardadas para o log de uma falha. */
@@ -58,18 +58,20 @@ async function quitApp(app: ElectronApplication): Promise<void> {
   await closeApp(app);
 }
 
-/** Cria a conta na página do convite e espera o escritório abrir com ela. */
+/** Entra pela tela de entrar (#42): com um nome novo a conta nasce ali, com a senha do escritório. Espera o escritório abrir. */
 async function createAccount(page: Page, name: string): Promise<void> {
   await page.getByRole("textbox", { name: /^Nome/ }).fill(name);
-  await page.getByRole("textbox", { name: /^Senha/ }).fill(PASSWORD);
-  await page.getByRole("textbox", { name: "Repita a senha" }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Criar conta e entrar" }).click();
+  await page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
+  await page.getByRole("textbox", { name: "Senha do escritório" }).fill(OFFICE_PASSWORD);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.locator(".office-status .who")).toHaveText(name, { timeout: PAGE_MS });
   await page.waitForFunction(() => "__workforces" in window, undefined, { timeout: PAGE_MS });
 }
 
 /** O nome que o anfitrião dá ao escritório: ele aparece na lista do convidado e no Configurar. */
 const OFFICE_NAME = "Estúdio da Ana";
+/** A senha do escritório: pedida a quem cria conta (#42). */
+const OFFICE_PASSWORD = "segredo-do-time";
 
 /** Alguém atende em 127.0.0.1 nessa porta? Sem resposta no prazo conta como "atende": só a recusa prova a porta livre. */
 function answers(port: number): Promise<boolean> {
@@ -88,7 +90,7 @@ function answers(port: number): Promise<boolean> {
   });
 }
 
-test("o anfitrião cria o escritório neste computador, o convidado entra pelo pino e troca o endereço, e sair solta a porta", async () => {
+test("o anfitrião cria o escritório com senha, o convidado entra por IP e porta e troca o endereço, e sair solta a porta", async () => {
   // Dois apps, um servidor que liga e reinicia e a busca UPnP: mais que o prazo padrão de um teste.
   test.setTimeout(180_000);
   const port = await freePort();
@@ -98,43 +100,38 @@ test("o anfitrião cria o escritório neste computador, o convidado entra pelo p
   await host.page.getByRole("button", { name: "Criar escritório" }).click();
   await expect(host.page.getByRole("heading", { name: "Criar escritório" })).toBeVisible();
   await host.page.getByRole("textbox", { name: "Nome do escritório" }).fill(OFFICE_NAME);
+  await host.page.locator("input[type=password]").fill(OFFICE_PASSWORD);
   await expect(host.page.getByRole("radio", { name: /Hospedar LAN/ })).toBeChecked();
   const suggested = host.page.getByRole("combobox", { name: "Endereço no convite" });
   // Vazio só sem rede nenhuma; no runner, é o IPv4 dele.
   await expect(suggested).not.toHaveValue("");
   const lanAddress = await suggested.inputValue();
   await host.page.getByRole("button", { name: "Criar e entrar" }).click();
-  // O escritório acabou de nascer: a primeira conta vem do convite de admin dele, aberto pelo endereço deste computador.
-  await expect(host.page.getByRole("heading", { name: `Criar sua conta em 127.0.0.1:${port}` })).toBeVisible({ timeout: START_MS });
+  // O escritório acabou de nascer: o anfitrião entra pela tela de entrar no próprio escritório e cria a conta dele.
+  await expect(host.page.getByRole("heading", { name: `Entrar em ${OFFICE_NAME}` })).toBeVisible({ timeout: START_MS });
   await createAccount(host.page, "ana");
+  const hostPin = (JSON.parse(readFileSync(join(host.dataDir, "host.json"), "utf8")) as { pin: string }).pin;
 
-  // 2. Convidar: o link do app, com o endereço escolhido e o pino do certificado.
-  await host.page.getByRole("button", { name: "Escritório", exact: true }).click();
-  await host.page.getByRole("button", { name: "Gerar convite", exact: true }).click();
-  const modal = host.page.getByRole("dialog", { name: "Gerar convite" });
-  await modal.getByRole("button", { name: "Gerar link de convite" }).click();
-  const field = modal.getByRole("textbox");
-  await expect(field).toHaveValue(/^workforces:/);
-  const link = await field.inputValue();
-  expect(link.startsWith("workforces://invite?server=https%3A%2F%2F")).toBe(true);
-  expect(link).toContain("&pin=");
-  await expect(modal).toContainText('cola em "Entrar com convite"');
-  const invite = new URL(link);
-  const server = new URL(invite.searchParams.get("server")!);
-  expect(server.hostname).toBe(lanAddress);
-  expect(server.port).toBe(String(port));
-  await modal.getByRole("button", { name: "Fechar" }).click();
-  await expect(modal).toBeHidden();
-
-  // 3. Entrar: o convidado abre o próprio app pelo link. Não há aviso de certificado para aceitar: o app confere o pino sozinho.
-  const guest = await openApp("convidado", { link });
-  await expect(guest.page.getByRole("heading", { name: `Criar sua conta em ${server.host}` })).toBeVisible({ timeout: PAGE_MS });
+  // 2. Entrar: o convidado digita o IP e a porta do anfitrião. O app confia no certificado na primeira conexão e guarda o pino;
+  // com um nome novo e a senha do escritório, a conta nasce ali.
+  const guest = await openApp("convidado");
+  await guest.page.getByRole("button", { name: "Entrar num escritório" }).click();
+  await guest.page.getByRole("textbox", { name: "IP" }).fill(lanAddress);
+  await guest.page.getByRole("textbox", { name: "Porta" }).fill(String(port));
+  await guest.page.getByRole("button", { name: "Continuar" }).click();
+  await expect(guest.page.getByRole("heading", { name: `Entrar em ${OFFICE_NAME}` })).toBeVisible({ timeout: PAGE_MS });
+  await expect(guest.page.getByRole("textbox", { name: "Senha do escritório" })).toBeVisible();
+  await guest.page.getByRole("textbox", { name: /^Nome/ }).fill("bruno");
+  await guest.page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
+  await guest.page.getByRole("textbox", { name: "Senha do escritório" }).fill("errada");
+  await guest.page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(guest.page.getByRole("alert")).toContainText("senha do escritório errada ou faltando");
   await createAccount(guest.page, "bruno");
   const profile = JSON.parse(readFileSync(join(guest.dataDir, "offices.json"), "utf8")) as { offices: { pin: string | null; anchor: string | null }[] };
   expect(profile.offices).toHaveLength(1);
   const saved = profile.offices[0]!;
   expect(saved.pin).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  expect(saved.pin).toBe(invite.searchParams.get("pin"));
+  expect(saved.pin).toBe(hostPin);
   expect(saved.anchor).toContain("BEGIN CERTIFICATE");
 
   // 4. Trocar endereço: o mesmo escritório por outro caminho (127.0.0.1). O pino guardado vale para o endereço novo. A lista
@@ -148,7 +145,7 @@ test("o anfitrião cria o escritório neste computador, o convidado entra pelo p
   await guest.page.getByRole("textbox", { name: "Porta" }).fill(String(port));
   await guest.page.getByRole("button", { name: "Salvar" }).click();
   await guest.page.getByRole("button", { name: `Entrar em ${OFFICE_NAME}` }).click({ timeout: PAGE_MS });
-  // Direto no escritório, ainda como bruno: sem login de novo e sem convite novo.
+  // Direto no escritório, ainda como bruno: sem entrar de novo.
   await expect(guest.page.locator(".office-status .who")).toHaveText("bruno", { timeout: PAGE_MS });
   // A mesma entrada, com o endereço novo e o mesmo pino.
   const moved = JSON.parse(readFileSync(join(guest.dataDir, "offices.json"), "utf8")) as { offices: { url: string; pin: string | null }[] };

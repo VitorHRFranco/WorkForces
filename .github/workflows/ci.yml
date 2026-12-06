@@ -98,16 +98,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t workforces:ci .
-      - name: A imagem sobe saudável, sem root, serve a API, o mapa e a página do convite, e avisa que está sem HTTPS
+      - name: A imagem sobe saudável, sem root, serve a API e o mapa, e avisa que está sem HTTPS
         run: |
           docker run -d --name wf --health-interval=2s -p 127.0.0.1:4600:4600 -e WF_PUBLIC_URL=http://localhost:4600 workforces:ci
           for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:4600/api/health && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4600/api/me)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4600/)" = 404
-          curl -fsS http://127.0.0.1:4600/invite/convite-de-teste | grep -q "workforces://invite"
           curl -fsS -o /dev/null http://127.0.0.1:4600/map/map.tmj
           # O log do servidor é em inglês (#39).
-          docker logs wf 2>&1 | grep -q "admin invite"
+          docker logs wf 2>&1 | grep -q "office online"
           [ "$(docker exec wf id -u)" -ne 0 ]
           docker logs wf 2>&1 | grep -q "no HTTPS"
           for i in $(seq 1 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' wf)" = healthy ] && break; sleep 2; done

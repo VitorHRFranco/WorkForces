@@ -27,8 +27,8 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 
 ## Getting started
 
-- **Join an office:** whoever hosts it sends you an invite link `workforces://invite?…`. Click it (the app opens), or click "Join with invite" on the start screen and paste it, then create your account.
-- **Create your own:** on the start screen, "Create office". Give it a name and choose "Host LAN" (local networks) or "Host WAN" (internet); the app picks the port and runs the office on your computer. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, use "Generate invite" in the "Office" menu.
+- **Join an office:** on the start screen, "Join an office": type the IP and port of whoever hosts it, then your name and a password (and the office password, if it has one). With a new name, your account is created right there; the app remembers it.
+- **Create your own:** on the start screen, "Create office". Give it a name and choose "Host LAN" (local networks) or "Host WAN" (internet); the app picks the port and runs the office on your computer. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, send them your IP and port (shown in "My office"), and the office password if you set one in "Configure".
 
 ## In the office
 
@@ -44,7 +44,7 @@ For an office that is always on, without depending on anyone's computer, there i
 
 ```bash
 WF_DOMAIN=office.example.com docker compose up -d --build
-docker compose logs workforces   # the first admin invite
+docker compose logs workforces   # the server log (admins come from WF_ADMINS)
 ```
 
 ## Development

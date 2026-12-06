@@ -114,13 +114,12 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
   await page.getByRole("textbox", { name: "Nome do escritório" }).fill("Loja");
   await page.getByRole("radio", { name: /Hospedar LAN/ }).check();
   await page.getByRole("button", { name: "Criar e entrar" }).click();
-  await expect(page.getByRole("heading", { name: `Criar sua conta em 127.0.0.1:${port}` })).toBeVisible({ timeout: START_MS });
+  await expect(page.getByRole("heading", { name: "Entrar em Loja" })).toBeVisible({ timeout: START_MS });
 
   // 3. A primeira conta, e o escritório abre com ela.
   await page.getByRole("textbox", { name: /^Nome/ }).fill("ana");
-  await page.getByRole("textbox", { name: /^Senha/ }).fill(PASSWORD);
-  await page.getByRole("textbox", { name: "Repita a senha" }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Criar conta e entrar" }).click();
+  await page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.locator(".office-status .who")).toHaveText("ana", { timeout: PAGE_MS });
 
   // 4. O Node do app ficou no runtime copiado, fora da pasta de instalação.

@@ -1,6 +1,6 @@
 # Escritório para um time: o WorkForces atrás do Caddy, que cuida do HTTPS.
 # Uso (nesta pasta): WF_DOMAIN=escritorio.exemplo.com.br docker compose up -d --build
-# O primeiro convite de admin aparece em: docker compose logs workforces
+# Os administradores vêm de WF_ADMINS (nomes separados por vírgula); o log fica em: docker compose logs workforces
 services:
   workforces:
     build: ..

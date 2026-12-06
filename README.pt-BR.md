@@ -27,8 +27,8 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 
 ## Começar
 
-- **Entrar num escritório:** quem hospeda manda um link de convite `workforces://invite?…`. Clique nele (o app abre), ou clique em "Entrar com convite", na tela inicial, e cole o link; depois, crie a sua conta.
-- **Criar o seu:** na tela inicial, "Criar escritório". Dê um nome e escolha "Hospedar LAN" (redes locais) ou "Hospedar WAN" (internet); o app escolhe a porta e roda o escritório no seu computador. O escritório fica no ar enquanto o app estiver aberto, mesmo com a janela fechada (na bandeja). Para chamar os colegas, use "Gerar convite", no menu "Escritório".
+- **Entrar num escritório:** na tela inicial, "Entrar num escritório": digite o IP e a porta de quem hospeda e, depois, seu nome e uma senha (e a senha do escritório, se ele tiver). Com um nome novo, a conta nasce ali; o app lembra dela.
+- **Criar o seu:** na tela inicial, "Criar escritório". Dê um nome e escolha "Hospedar LAN" (redes locais) ou "Hospedar WAN" (internet); o app escolhe a porta e roda o escritório no seu computador. O escritório fica no ar enquanto o app estiver aberto, mesmo com a janela fechada (na bandeja). Para chamar os colegas, mande o seu IP e a porta (aparecem em "Meu escritório") e a senha do escritório, se você definiu uma em "Configurar".
 
 ## No escritório
 
@@ -44,7 +44,7 @@ Para um escritório sempre ligado, sem depender do computador de ninguém, há u
 
 ```bash
 WF_DOMAIN=escritorio.exemplo.com docker compose up -d --build
-docker compose logs workforces   # o primeiro convite de admin
+docker compose logs workforces   # o log do servidor (os admins vêm do WF_ADMINS)
 ```
 
 ## Desenvolvimento
