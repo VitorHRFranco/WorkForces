@@ -10,7 +10,7 @@ on:
         default: "1"
       speed:
         description: "velocidade da reprodução (1 = tempo real)"
-        default: "1.5"
+        default: "2"
 
 permissions:
   contents: read
