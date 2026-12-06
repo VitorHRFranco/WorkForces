@@ -42,7 +42,7 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 
 Para um escritório sempre ligado, sem depender do computador de ninguém, rode o **WorkForces Server** em qualquer máquina Windows ou Linux (um servidor em casa, uma VPS):
 
-1. Baixe o `WorkForces-Server-<versão>-windows-x64.zip` ou o `WorkForces-Server-<versão>-linux-x64.tar.gz` em [Releases](../../releases) e extraia.
+1. Baixe o `WorkForces-Server-<versão>-windows-x64.zip` ou o `WorkForces-Server-<versão>-linux-x64.tar.gz` em [Releases](../../releases) e extraia. Os dois são para máquinas x86 de 64 bits; o de Linux precisa de uma distribuição com glibc (Ubuntu, Debian, Fedora…; não Alpine).
 2. Rode o `start.cmd` (Windows) ou o `./start.sh` (Linux). O Node.js vem junto. A primeira execução cria o `server.json`.
 3. Abra a porta (padrão 4600, TCP) no firewall e, para gente de fora da sua rede, redirecione-a no roteador.
 4. Edite o `server.json` para definir o nome do escritório, a porta, a senha do escritório e os administradores, e reinicie. Na janela do servidor dá para digitar `op`, `deop`, `kick`, `password` e `stop` (`help` lista todos). O `README.txt` que vem junto explica cada campo.

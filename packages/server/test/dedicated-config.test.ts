@@ -20,6 +20,17 @@ describe("server.json do servidor dedicado (#45)", () => {
     expect(DEFAULT_SERVER_JSON).toEqual({ name: null, port: 4600, officePassword: null, admins: [], dataDir: "data" });
   });
 
+  it("pasta onde não dá para criar o server.json: o erro diz o que fazer, sem exceção solta", () => {
+    const result = loadServerJson(join(dir, "nao-existe"));
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error).toMatch(/^couldn't create server\.json in .*run the server from a folder you can write to$/);
+  });
+
+  it("grava sem deixar o arquivo temporário para trás", () => {
+    saveServerJson(dir, DEFAULT_SERVER_JSON);
+    expect(() => readFileSync(`${file()}.tmp`)).toThrow();
+  });
+
   it("lê o que a pessoa escreveu", () => {
     writeFileSync(file(), JSON.stringify({ name: "Loja", port: 4700, officePassword: "segredo", admins: ["ana"], dataDir: "dados" }));
     expect(loadServerJson(dir)).toEqual({ ok: true, created: false, json: { name: "Loja", port: 4700, officePassword: "segredo", admins: ["ana"], dataDir: "dados" } });
