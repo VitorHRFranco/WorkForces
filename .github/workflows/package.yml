@@ -47,16 +47,19 @@ jobs:
           $info.RedirectStandardOutput = $true
           $info.EnvironmentVariables["PATH"] = "$env:SystemRoot\System32;$env:SystemRoot"
           $proc = [System.Diagnostics.Process]::Start($info)
+          # A saída é lida enquanto o servidor roda: não enche o buffer e aparece também quando algo falha.
+          $output = $proc.StandardOutput.ReadToEndAsync()
+          $fail = { param($message) if (-not $proc.HasExited) { $proc.Kill($true) }; Write-Host $output.Result; throw $message }
           $ok = $false
           for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
             Start-Sleep -Seconds 1
             try { $r = Invoke-WebRequest -Uri "https://127.0.0.1:4611/api/health" -SkipCertificateCheck -UseBasicParsing; $ok = $r.Content -match '"ok":true' } catch { }
           }
-          if (-not $ok) { throw "o servidor de Windows não respondeu em https" }
+          if (-not $ok) { & $fail "o servidor de Windows não respondeu em https" }
           $proc.StandardInput.WriteLine("stop")
-          if (-not $proc.WaitForExit(20000)) { $proc.Kill(); throw "o servidor de Windows não parou com stop" }
+          if (-not $proc.WaitForExit(20000)) { & $fail "o servidor de Windows não parou com stop" }
+          Write-Host $output.Result
           if ($proc.ExitCode -ne 0) { throw "o servidor de Windows saiu com $($proc.ExitCode)" }
-          Write-Host $proc.StandardOutput.ReadToEnd()
       - name: Gera o instalador
         run: pnpm --filter @workforces/app exec electron-builder --config release/electron-builder.json --win nsis --x64 --publish never
       # A versão seguinte (patch + 1, com -ci), só para o E2E de atualização: o package.json volta logo depois, e ela não
@@ -325,19 +328,20 @@ jobs:
           ROOT="$WORK/WorkForces-Server"
           printf '{ "name": "CI", "port": 4610, "officePassword": "segredo", "admins": [], "dataDir": "data" }\n' > "$ROOT/server.json"
           mkfifo "$WORK/console"
-          # Sem Node no PATH: só o binário que vem no pacote.
-          ( env -i HOME="$HOME" PATH=/usr/bin:/bin "$ROOT/start.sh" < "$WORK/console" > "$WORK/server.log" 2>&1; echo $? > "$WORK/exit" ) &
+          # O log aparece no fim, dê certo ou não (também quando o health não responde).
+          trap 'echo "--- server.log"; cat "$WORK/server.log" || true' EXIT
+          # Sem Node no PATH: só o binário que vem no pacote. O código de saída vai para o arquivo também quando é erro.
+          ( env -i HOME="$HOME" PATH=/usr/bin:/bin "$ROOT/start.sh" < "$WORK/console" > "$WORK/server.log" 2>&1 && echo 0 > "$WORK/exit" || echo $? > "$WORK/exit" ) &
           exec 3> "$WORK/console"
           for i in $(seq 1 60); do curl -ksf -o /dev/null https://127.0.0.1:4610/api/health && break; sleep 1; done
           curl -ksf https://127.0.0.1:4610/api/health | grep -q '"passwordRequired":true'
           test "$(curl -ks -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"name":"ana","password":"senha-forte-123"}' https://127.0.0.1:4610/api/join)" = 403
           test "$(curl -ks -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d '{"name":"ana","password":"senha-forte-123","officePassword":"segredo"}' https://127.0.0.1:4610/api/join)" = 201
           echo "op ana" >&3
-          sleep 1
+          for i in $(seq 1 20); do grep -q '"ana"' "$ROOT/server.json" && break; sleep 0.5; done
           grep -q '"ana"' "$ROOT/server.json"
           echo "stop" >&3
           for i in $(seq 1 20); do [ -f "$WORK/exit" ] && break; sleep 1; done
-          cat "$WORK/server.log"
           test "$(cat "$WORK/exit")" = 0
           grep -q "ana is now an admin" "$WORK/server.log"
       - uses: actions/upload-artifact@v7

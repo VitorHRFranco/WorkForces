@@ -50,6 +50,14 @@ describe("console do servidor dedicado (#45)", () => {
     expect((await server.app.inject({ method: "GET", url: "/api/health" })).json().passwordRequired).toBe(false);
   });
 
+  it("password guarda a senha como foi digitada, e entre aspas define a palavra off", async () => {
+    const { json, run } = await setup();
+    expect(await run("password  duas   palavras ")).toEqual({ reply: "office password changed" });
+    expect(json.officePassword).toBe("duas   palavras");
+    expect(await run('password "off"')).toEqual({ reply: "office password changed" });
+    expect(json.officePassword).toBe("off");
+  });
+
   it("kick derruba a conexão do mapa e a sessão de quem está lá; a conta continua", async () => {
     const { server, run } = await setup();
     const ana = await createUser(server.accounts, "ana");

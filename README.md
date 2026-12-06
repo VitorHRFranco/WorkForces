@@ -42,7 +42,7 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 
 To keep an office always on without depending on anyone's computer, run the **WorkForces Server** on any Windows or Linux machine (a home server, a VPS):
 
-1. Download `WorkForces-Server-<version>-windows-x64.zip` or `WorkForces-Server-<version>-linux-x64.tar.gz` from [Releases](../../releases) and extract it.
+1. Download `WorkForces-Server-<version>-windows-x64.zip` or `WorkForces-Server-<version>-linux-x64.tar.gz` from [Releases](../../releases) and extract it. Both are for 64-bit x86 machines; the Linux one needs a glibc distribution (Ubuntu, Debian, Fedora…; not Alpine).
 2. Run `start.cmd` (Windows) or `./start.sh` (Linux). Node.js comes inside. The first run creates `server.json`.
 3. Open the port (default 4600, TCP) on the firewall and, for people outside your network, forward it on the router.
 4. Edit `server.json` to set the office name, the port, the office password and the admins, and restart. In the server window you can type `op`, `deop`, `kick`, `password` and `stop` (`help` lists them). The `README.txt` inside explains each field.

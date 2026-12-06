@@ -1,7 +1,7 @@
 // Monta o WorkForces Server dedicado (#45): a pasta `WorkForces-Server/` com o Node do sistema (conferido por SHA-256),
 // o servidor em arquivo único, o better-sqlite3 só com o binário do sistema, o mapa, os textos e o script de início, e
 // compacta em zip (Windows) ou tar.gz (Linux). Roda com `node release/stage-server.ts [--target <alvo>]...` depois de
-// `pnpm build`; sem --target, monta os dois. Fica ao lado do stage.ts do app para usar o mesmo esbuild e os mesmos auxiliares.
+// `pnpm build`; sem --target, monta os dois (no Windows, só o do Windows). Fica ao lado do stage.ts do app para usar o mesmo esbuild e os mesmos auxiliares.
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -72,8 +72,12 @@ function compress(target: ServerTarget, parent: string, out: string): void {
 
 async function main(): Promise<void> {
   const targets = process.argv.flatMap((arg, i) => (process.argv[i - 1] === "--target" ? [arg] : []));
-  const chosen = (targets.length > 0 ? targets : [...SERVER_TARGETS]) as ServerTarget[];
+  // No Windows o pacote de Linux sai errado: o tar e o NTFS não guardam o "executável" do start.sh e do node. Sem --target,
+  // monta só o do Windows; pedido explícito de linux-x64, recusa.
+  const buildable = process.platform === "win32" ? SERVER_TARGETS.filter((target) => target !== "linux-x64") : [...SERVER_TARGETS];
+  const chosen = (targets.length > 0 ? targets : buildable) as ServerTarget[];
   for (const target of chosen) if (!SERVER_TARGETS.includes(target)) throw new Error(`--target pede ${SERVER_TARGETS.join(" ou ")}`);
+  if (process.platform === "win32" && chosen.includes("linux-x64")) throw new Error("o pacote linux-x64 se monta no Linux (no Windows ele perde o executável do start.sh e do node)");
 
   const appDir = fileURLToPath(new URL("..", import.meta.url));
   const repo = join(appDir, "..", "..");

@@ -35,11 +35,11 @@ const LOOPBACK_BINDS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 /**
  * Escutar na rede com o endereço público em HTTP deixa senhas, tokens e terminais sem criptografia para quem acessar
- * pela rede (spec 9, regra 7). Não impede de subir (o Docker local usa isso), mas avisa.
+ * pela rede (spec 9, regra 7). Não impede de subir, mas avisa.
  */
 export function exposureWarning(config: ServerConfig): string | null {
   if (LOOPBACK_BINDS.has(config.host) || config.publicUrl.protocol === "https:") return null;
-  return `listening on ${config.host} with ${config.publicUrl.origin} (no HTTPS): anyone reaching it over the network sends passwords and tokens unencrypted; use HTTPS (e.g. behind Caddy) or keep the server on this computer only (WF_HOST=127.0.0.1; in Docker, publish the port on 127.0.0.1 only)`;
+  return `listening on ${config.host} with ${config.publicUrl.origin} (no HTTPS): anyone reaching it over the network sends passwords and tokens unencrypted; use HTTPS (WF_TLS=self-signed, or a reverse proxy with a certificate) or keep the server on this computer only (WF_HOST=127.0.0.1)`;
 }
 
 const isOn = (value: string | undefined) => value === "1" || value === "true";
@@ -60,7 +60,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
   }
   const insecure = isOn(env.WF_INSECURE);
   if (publicUrl.protocol === "http:" && !LOCAL_HOSTS.has(publicUrl.hostname) && !insecure) {
-    throw new ServerConfigError(`${publicUrl.origin} uses HTTP without TLS; use https (e.g. behind Caddy) or WF_INSECURE=1`);
+    throw new ServerConfigError(`${publicUrl.origin} uses HTTP without TLS; use https (WF_TLS=self-signed, or a reverse proxy with a certificate) or WF_INSECURE=1`);
   }
 
   const rawTls = env.WF_TLS?.trim();
@@ -80,6 +80,8 @@ export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
   }
 
   const officePassword = env.WF_OFFICE_PASSWORD && env.WF_OFFICE_PASSWORD.trim() !== "" ? env.WF_OFFICE_PASSWORD : null;
+  // O pedido de entrar aceita até 200 caracteres: uma senha maior nunca conferiria.
+  if (officePassword !== null && officePassword.length > 200) throw new ServerConfigError("WF_OFFICE_PASSWORD must have up to 200 characters");
   const admins = new Set((env.WF_ADMINS ?? "").split(",").map((name) => name.trim()).filter((name) => name !== "").map(nameKeyOf));
 
   return {

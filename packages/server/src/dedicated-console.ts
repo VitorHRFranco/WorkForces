@@ -15,7 +15,7 @@ export const CONSOLE_HELP = [
   "  op <name>          make an account an admin",
   "  deop <name>        remove admin",
   "  kick <name>        drop the person's connections and sessions (the account stays)",
-  "  password <new>     set the office password (asked only to create an account)",
+  "  password <new>     set the office password (asked only to create an account); in quotes, kept as typed: password \"off\"",
   "  password off       remove the office password",
   "  stop               shut the server down",
   "  help               this list",
@@ -23,8 +23,11 @@ export const CONSOLE_HELP = [
 
 /** Uma linha digitada no console do servidor dedicado (#45). `exit`: o processo sai com esse código depois da resposta. */
 export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promise<{ reply: string; exit?: number }> {
-  const [command = "", ...rest] = line.trim().split(/\s+/);
-  const arg = rest.join(" ");
+  const trimmed = line.trim();
+  const command = trimmed.split(/\s+/, 1)[0] ?? "";
+  /** O resto da linha como foi digitado: a senha guarda espaços repetidos. */
+  const raw = trimmed.slice(command.length).trim();
+  const arg = raw.replace(/\s+/g, " ");
   const { server, json } = deps;
   const office = server.ctx.office;
   /** Grava o `server.json`; se falhar, a mudança vale mesmo assim e a resposta avisa. */
@@ -62,16 +65,19 @@ export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promis
       return { reply: `kicked ${user.name}` };
     }
     case "password": {
-      if (!arg) return { reply: "usage: password <new> | password off" };
-      if (arg.toLowerCase() === "off") {
+      if (!raw) return { reply: "usage: password <new> | password off" };
+      if (raw.toLowerCase() === "off") {
         office.officePassword = null;
         json.officePassword = null;
         return persist("office password removed", { officePassword: null });
       }
-      if (arg.length > 200) return { reply: "the office password must have up to 200 characters" };
-      office.officePassword = arg;
-      json.officePassword = arg;
-      return persist("office password changed", { officePassword: arg });
+      // Entre aspas, vale o que está dentro: assim dá para definir a palavra "off" como senha.
+      const password = raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
+      if (!password) return { reply: "usage: password <new> | password off" };
+      if (password.length > 200) return { reply: "the office password must have up to 200 characters" };
+      office.officePassword = password;
+      json.officePassword = password;
+      return persist("office password changed", { officePassword: password });
     }
     case "stop":
       await deps.stop();

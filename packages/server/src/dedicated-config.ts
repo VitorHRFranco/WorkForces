@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OfficeName } from "@workforces/protocol";
@@ -57,7 +57,11 @@ export function loadServerJson(dir: string): { ok: true; json: ServerJson; creat
     text = readFileSync(join(dir, FILE), "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") return { ok: false, error: `invalid server.json: server.json: ${(error as Error).message}` };
-    saveServerJson(dir, DEFAULT_SERVER_JSON);
+    try {
+      saveServerJson(dir, DEFAULT_SERVER_JSON);
+    } catch (error) {
+      return { ok: false, error: `couldn't create server.json in ${dir} (${(error as Error).message}); run the server from a folder you can write to` };
+    }
     return { ok: true, json: structuredClone(DEFAULT_SERVER_JSON), created: true };
   }
   let data: unknown;
