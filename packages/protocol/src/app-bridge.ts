@@ -35,10 +35,12 @@ export interface CurrentOffice {
   loggedIn: boolean;
   /** O servidor recusou a sessão guardada: a tela de login avisa. */
   sessionExpired: boolean;
+  /** Este endereço já está salvo com outro certificado: é outro escritório (ou o certificado mudou); a tela avisa antes da senha. */
+  certificateChanged: boolean;
 }
 
 /** Para onde a página vai. */
-export type AppRoute = { page: "launcher"; notice?: string } | { page: "login" } | { page: "invite"; code: string } | { page: "office" };
+export type AppRoute = { page: "launcher"; notice?: string } | { page: "login" } | { page: "office" };
 
 /** Por que o app não abriu o agente (a página mostra o texto em português). */
 export type SpawnError =
@@ -87,7 +89,6 @@ export interface AppBridge {
     changeAddress(id: string, address: string): Promise<AddressChange>;
     current(): Promise<CurrentOffice | null>;
   };
-  invites: { open(link: string): Promise<AppRoute> };
   /** O escritório deste computador. */
   host: {
     status(): Promise<HostStatus>;

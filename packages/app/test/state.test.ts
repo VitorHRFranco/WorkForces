@@ -19,7 +19,7 @@ const box: SecretBox = {
   },
 };
 
-const INVITE = { server: "http://localhost:4600", code: "abc", pin: null };
+const LOCAL_HTTP = "http://localhost:4600";
 
 let dir: string;
 let file: string;
@@ -32,16 +32,34 @@ afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 const fresh = () => new AppState(OfficeStore.load(file, box));
 
 describe("AppState", () => {
-  it("convite pela linha de comando abre a criação da conta naquele escritório", () => {
+  it("entrar por endereço abre a tela de entrar naquele escritório", () => {
     const state = fresh();
-    expect(state.openInvite(INVITE, null)).toEqual({ page: "invite", code: "abc" });
-    expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", name: null, userName: null, loggedIn: false, sessionExpired: false });
+    expect(state.add(LOCAL_HTTP)).toEqual({ page: "login" });
+    expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", name: null, userName: null, loggedIn: false, sessionExpired: false, certificateChanged: false });
   });
 
-  it("convite com pino guarda a âncora, e ela volta pelo alvo, pelo escritório dos agentes e pelo teste de rede", () => {
+  it("endereço salvo que agora apresenta outro certificado: é outro escritório, com o aviso, sem a sessão do antigo (#42)", () => {
+    const state = fresh();
+    const url = "https://192.168.0.10:4600";
+    state.add(url, { pin: "A".repeat(43), anchor: "PEM-A" });
+    state.applyAuth({ session: "s-antiga", userName: "ana" });
+    expect(state.add(url, { pin: "A".repeat(43), anchor: "PEM-A" })).toEqual({ page: "login" });
+    expect(state.current()!.certificateChanged).toBe(false);
+    state.add(url, { pin: "B".repeat(43), anchor: "PEM-B" });
+    expect(state.current()).toMatchObject({ id: null, loggedIn: false, certificateChanged: true });
+    expect(state.target()).toEqual({ url, session: null, anchor: "PEM-B" });
+    state.applyAuth({ session: "s-nova", userName: "ana" });
+    const entries = OfficeStore.load(file, box).list();
+    expect(entries.map((entry) => [entry.pin, entry.session])).toEqual([
+      ["A".repeat(43), "s-antiga"],
+      ["B".repeat(43), "s-nova"],
+    ]);
+  });
+
+  it("endereço com pino guarda a âncora, e ela volta pelo alvo, pelo escritório dos agentes e pelo teste de rede", () => {
     const pin = "B".repeat(43);
     const state = fresh();
-    state.openInvite({ server: "https://192.168.0.10:4600", code: "abc", pin }, "PEM");
+    state.add("https://192.168.0.10:4600", { pin, anchor: "PEM" });
     expect(state.target()).toEqual({ url: "https://192.168.0.10:4600", session: null, anchor: "PEM" });
     state.applyAuth({ session: "s1", userName: "ana" });
     const saved = state.list()[0]!;
@@ -76,7 +94,7 @@ describe("AppState", () => {
   it("a lista e o escritório aberto levam o nome que o escritório informou", () => {
     const store = OfficeStore.load(file, box);
     const state = new AppState(store);
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.applyAuth({ session: "s1", userName: "ana" });
     const id = state.list()[0]!.id;
     expect(state.list()[0]!.name).toBeNull();
@@ -87,7 +105,7 @@ describe("AppState", () => {
 
   it("a sessão entregue no login salva o escritório e vira o último usado", () => {
     const state = fresh();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.applyAuth({ session: "s1", userName: "ana" });
     expect(state.list()).toEqual([expect.objectContaining({ host: "localhost:4600", userName: "ana", loggedIn: true })]);
     const next = fresh();
@@ -97,7 +115,7 @@ describe("AppState", () => {
 
   it("sessão recusada pelo servidor apaga a sessão e avisa no login", () => {
     const state = fresh();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.applyAuth({ session: "s1", userName: "ana" });
     state.unauthorized();
     expect(state.current()).toMatchObject({ sessionExpired: true, loggedIn: false });
@@ -106,7 +124,7 @@ describe("AppState", () => {
 
   it("logout (cookie apagado) tira a sessão", () => {
     const state = fresh();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.applyAuth({ session: "s1", userName: "ana" });
     state.applyAuth({ session: null, userName: null });
     expect(state.current()).toMatchObject({ loggedIn: false });
@@ -122,7 +140,7 @@ describe("AppState", () => {
 
   it("esquecer o escritório aberto fecha ele", () => {
     const state = fresh();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.applyAuth({ session: "s1", userName: "ana" });
     state.forget(state.current()!.id!);
     expect(state.current()).toBeNull();
@@ -131,9 +149,9 @@ describe("AppState", () => {
 
   it("trocar de escritório nunca leva a sessão do anterior", () => {
     const state = fresh();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.applyAuth({ session: "s1", userName: "ana" });
-    state.openInvite({ server: "https://outro.exemplo", code: "abc", pin: null }, null);
+    state.add("https://outro.exemplo", { pin: null, anchor: null });
     expect(state.target()).toEqual({ url: "https://outro.exemplo", session: null, anchor: null });
     state.applyAuth({ session: "s1", userName: "ana" });
     state.add("terceiro.exemplo");
@@ -143,7 +161,7 @@ describe("AppState", () => {
   it("agentOffice só existe com escritório aberto e conta salva; saveBridgeToken grava na conta aberta", () => {
     const state = fresh();
     expect(state.agentOffice()).toBeNull();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     expect(state.agentOffice()).toBeNull();
     state.applyAuth({ session: "s1", userName: "ana" });
     const office = state.agentOffice()!;
@@ -166,10 +184,10 @@ describe("AppState", () => {
 
   it("token criado para outro escritório vai para o id dele e não muda o aberto", () => {
     const state = fresh();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.applyAuth({ session: "s1", userName: "ana" });
     const a = state.agentOffice()!;
-    state.openInvite({ server: "http://localhost:4700", code: "abc", pin: null }, null);
+    state.add("http://localhost:4700", { pin: null, anchor: null });
     state.applyAuth({ session: "s2", userName: "bia" });
     const b = state.agentOffice()!;
     state.saveBridgeToken(a.id, "token-de-a");
@@ -181,7 +199,7 @@ describe("AppState", () => {
     const PIN = "C".repeat(43);
     /** Só o escritório com pino troca de endereço: o pino prova que o endereço novo é o mesmo escritório. */
     const saved = (state: AppState, server: string, name: string, pin: string | null = PIN) => {
-      state.openInvite({ server, code: "abc", pin }, pin === null ? null : "PEM");
+      state.add(server, { pin, anchor: pin === null ? null : "PEM" });
       state.applyAuth({ session: `s-${name}`, userName: name });
       return state.agentOffice()!.id;
     };
@@ -245,9 +263,9 @@ describe("AppState", () => {
 
   it("list diz qual escritório foi o último usado; sem último, nenhum", () => {
     const state = fresh();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.applyAuth({ session: "s1", userName: "ana" });
-    state.openInvite({ server: "http://localhost:4700", code: "abc", pin: null }, null);
+    state.add("http://localhost:4700", { pin: null, anchor: null });
     state.applyAuth({ session: "s2", userName: "bia" });
     expect(state.list().map((office) => [office.host, office.lastUsed])).toEqual([
       ["localhost:4600", false],
@@ -261,7 +279,7 @@ describe("AppState", () => {
 
   it("close fecha o escritório aberto", () => {
     const state = fresh();
-    state.openInvite(INVITE, null);
+    state.add(LOCAL_HTTP);
     state.close();
     expect(state.current()).toBeNull();
     expect(state.target()).toBeNull();
@@ -274,9 +292,9 @@ describe("AppState", () => {
     it("list marca hosted só na entrada com o pino do anfitrião, e findHosted dá o id dela", () => {
       let hostedPin: string | null = null;
       const state = new AppState(OfficeStore.load(file, box), () => hostedPin);
-      state.openInvite({ server: LOCAL, code: "abc", pin: HOSTED_PIN }, "PEM");
+      state.add(LOCAL, { pin: HOSTED_PIN, anchor: "PEM" });
       state.applyAuth({ session: "s1", userName: "ana" });
-      state.openInvite({ server: "https://outro.exemplo", code: "abc", pin: "O".repeat(43) }, "OUTRA");
+      state.add("https://outro.exemplo", { pin: "O".repeat(43), anchor: "OUTRA" });
       state.applyAuth({ session: "s2", userName: "ana" });
       expect(state.list().map((office) => office.hosted)).toEqual([false, false]);
       expect(state.findHosted()).toBeNull();
@@ -291,7 +309,7 @@ describe("AppState", () => {
 
     it("a entrada do anfitrião segue o endereço local de agora, mesmo que uma troca de porta anterior não tenha chegado nela", () => {
       const state = new AppState(OfficeStore.load(file, box), () => HOSTED_PIN);
-      state.openInvite({ server: LOCAL, code: "abc", pin: HOSTED_PIN }, "PEM");
+      state.add(LOCAL, { pin: HOSTED_PIN, anchor: "PEM" });
       state.applyAuth({ session: "s1", userName: "ana" });
       // A porta passou de 4600 para 4602 (um "Usar outra porta" que gravou a porta e falhou ao ligar, e depois um ligar que deu certo).
       state.followHostedUrl("https://127.0.0.1:4602");
@@ -312,9 +330,9 @@ describe("AppState", () => {
 
     it("abrir o app com o escritório deste computador como último usado vai à tela inicial, não para dentro dele", () => {
       const state = new AppState(OfficeStore.load(file, box), () => HOSTED_PIN);
-      state.openInvite({ server: "https://outro.exemplo", code: "abc", pin: "O".repeat(43) }, "OUTRA");
+      state.add("https://outro.exemplo", { pin: "O".repeat(43), anchor: "OUTRA" });
       state.applyAuth({ session: "s2", userName: "ana" });
-      state.openInvite({ server: LOCAL, code: "abc", pin: HOSTED_PIN }, "PEM");
+      state.add(LOCAL, { pin: HOSTED_PIN, anchor: "PEM" });
       state.applyAuth({ session: "s1", userName: "ana" });
       expect(new AppState(OfficeStore.load(file, box), () => HOSTED_PIN).startup()).toEqual({ page: "launcher" });
       expect(new AppState(OfficeStore.load(file, box), () => null).startup()).toEqual({ page: "office" });

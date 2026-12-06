@@ -1,6 +1,6 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname, release } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import * as tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import {
@@ -36,7 +36,6 @@ import { canListen } from "./host/ports.js";
 import { EmbeddedServer } from "./host/server-process.js";
 import { DEFAULT_HOST_PORT, HostSettingsStore } from "./host/settings.js";
 import { upnpPortMapper } from "./host/wan.js";
-import { findInviteArg } from "./links.js";
 import { buildDiagnostic, bridgeLogPath } from "./log/diagnostic.js";
 import { createLogger } from "./log/logger.js";
 import { mainLog, setMainLogger, withReason } from "./log/main-log.js";
@@ -47,8 +46,8 @@ import { hasClaudeConversation } from "./agents/claude-history.js";
 import { packagedSource, pageFiles, runtimeRootDir, userDataDir, type Runtime } from "./runtime/layout.js";
 import { checkReachable } from "./net/forward.js";
 import { SocketRelay } from "./net/office-socket.js";
-import { fetchAnchor, officeFetch } from "./net/pinned.js";
-import { prepareInvite } from "./offices/join.js";
+import { fetchAnchor, officeFetch, trustOnFirstUse } from "./net/pinned.js";
+import { parseOfficeAddress } from "./links.js";
 import { OfficeStore, type SecretBox } from "./offices/store.js";
 import { createPageHandler, PAGE_HOST } from "./page/handler.js";
 import { AppState } from "./state.js";
@@ -131,7 +130,6 @@ else start().catch(fail);
 async function start(): Promise<void> {
   const versionLine = `WorkForces ${app.getVersion()} · Electron ${process.versions.electron} · ${process.platform} ${release()} · ${app.isPackaged ? "instalado" : "em desenvolvimento"}`;
   logger.info("app", versionLine);
-  let initialLink = findInviteArg(process.argv);
   let quitting = false;
   /** Alguém pediu para sair de verdade (before-quit): um reinício para atualizar que falha não desfaz isso. */
   let quitAsked = false;
@@ -150,11 +148,6 @@ async function start(): Promise<void> {
     for (const agentId of watched) localAgents?.unwatch(agentId);
     watched.clear();
   };
-
-  if (!process.env.WF_APP_NO_PROTOCOL) {
-    if (process.defaultApp) app.setAsDefaultProtocolClient("workforces", process.execPath, [resolve(process.argv[1]!)]);
-    else app.setAsDefaultProtocolClient("workforces");
-  }
 
   /** Manda para a página, a menos que a janela já tenha sido destruída. */
   const sendToPage = (channel: string, ...args: unknown[]): void => {
@@ -176,21 +169,6 @@ async function start(): Promise<void> {
       return;
     }
     showWindow();
-    const link = findInviteArg(argv);
-    if (link === null || !state || !relay) return;
-    const current = state;
-    const currentRelay = relay;
-    // O convite é preparado (âncora buscada e conferida) antes de largar o escritório aberto.
-    void prepareInvite(link).then((prepared) => {
-      // Convite que falha não tira ninguém do escritório: o motivo só aparece se nenhum estiver aberto.
-      if (!prepared.ok) {
-        if (current.current() === null) sendToPage("app:route", { page: "launcher", notice: prepared.notice } satisfies AppRoute);
-        return;
-      }
-      currentRelay.closeAll();
-      stopWatching();
-      sendToPage("app:route", current.openInvite(prepared.invite, prepared.anchor));
-    }, (error: unknown) => logger.warn("app", withReason("não consegui abrir o convite", error)));
   });
 
   app.on("before-quit", (event) => {
@@ -238,8 +216,8 @@ async function start(): Promise<void> {
   trustSystemCertificates();
   Menu.setApplicationMenu(null);
 
-  // Só o botão "Copiar" do convite precisa de permissão; o resto é negado.
-  const allowed = (permission: string): boolean => permission === "clipboard-sanitized-write";
+  // A página não precisa de nenhuma permissão (o "Copiar" do convite, a única, saiu no #42): tudo é negado.
+  const allowed = (_permission: string): boolean => false;
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(allowed(permission)));
   session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
 
@@ -327,7 +305,13 @@ async function start(): Promise<void> {
     createPageHandler({
       clientDir,
       target: () => appState.target(),
-      onAuth: (change) => appState.applyAuth(change),
+      onAuth: (change) => {
+        appState.applyAuth(change);
+        // A conta com que o anfitrião entra no próprio escritório é o admin dele (#42).
+        const current = appState.current();
+        const hostedPin = officeHost.hostedPin();
+        if (change.session !== null && current?.userName && current.id !== null && hostedPin !== null && appState.isHosted(current.id)) officeHost.setHostAccount(current.userName);
+      },
       onUnauthorized: () => appState.unauthorized(),
     }),
   );
@@ -452,18 +436,10 @@ async function start(): Promise<void> {
     return action(value);
   };
 
-  /** Prepara o convite (busca e confere a âncora) e abre; se falhar, o aviso vai para a tela inicial. */
-  const openInviteLink = async (link: string): Promise<AppRoute> => {
-    const prepared = await prepareInvite(link);
-    return prepared.ok ? appState.openInvite(prepared.invite, prepared.anchor) : { page: "launcher", notice: prepared.notice };
-  };
-
   handle("app:startup", async () => {
     socketRelay.closeAll();
     stopWatching();
-    const link = initialLink;
-    initialLink = null;
-    return link === null ? appState.startup() : openInviteLink(link);
+    return appState.startup();
   });
   handle("offices:list", () => appState.list());
   handle("offices:current", () => appState.current());
@@ -478,7 +454,15 @@ async function start(): Promise<void> {
     return result;
   });
   handle("offices:open", (id) => switching(id, (value) => appState.open(value)));
-  handle("offices:add", (address) => switching(address, (value) => appState.add(value)));
+  // Entrar num escritório (#42): o certificado é confiado na primeira conexão antes de abrir a tela de entrar.
+  handle("offices:add", async (address) => {
+    const value = text(address);
+    const parsed = parseOfficeAddress(value);
+    if ("error" in parsed) return { page: "launcher", notice: parsed.error } satisfies AppRoute;
+    const trusted = await trustOnFirstUse(parsed.url);
+    if (!trusted.ok) return { page: "launcher", notice: tr("app.join.unreachable", { host: new URL(parsed.url).host }) } satisfies AppRoute;
+    return switching(value, (wanted) => appState.add(wanted, { pin: trusted.pin, anchor: trusted.anchor }));
+  });
   handle("offices:forget", (id) => {
     const wanted = text(id);
     socketRelay.closeAll();
@@ -492,15 +476,8 @@ async function start(): Promise<void> {
     stopWatching();
     return appState.changeAddress(wantedId, wantedAddress);
   });
-  handle("invites:open", (link) => {
-    const value = text(link);
-    socketRelay.closeAll();
-    stopWatching();
-    return openInviteLink(value);
-  });
 
-  // O escritório deste computador: a página escolhe, liga, entra e desliga. O status não leva o pino nem o convite de
-  // admin; o código do convite só vai à tela de criar a conta, como o de qualquer convite.
+  // O escritório deste computador: a página escolhe, liga, entra e desliga. O status não leva o pino nem a senha do escritório.
   handle("host:status", () => officeHost.status());
   handle("host:configure", async (input): Promise<HostConfigResult> => {
     const parsed = HostSettingsInput.safeParse(input);
@@ -535,8 +512,7 @@ async function start(): Promise<void> {
     if (moveError !== null) logger.warn("escritório", `não consegui trocar o endereço do escritório deste computador (${moveError})`);
     const hosted = appState.findHosted();
     if (hosted !== null) return appState.open(hosted);
-    // Sem conta ainda: o convite de admin abre a criação da primeira; com conta e sem entrada salva, o login.
-    if (on.adminInvite !== null) return appState.openInvite({ server: localUrl, code: on.adminInvite, pin: on.pin }, on.anchor);
+    // Sem entrada salva: a tela de entrar no próprio escritório (a conta nasce ali, na primeira vez).
     return appState.openPending(localUrl, on.pin, on.anchor);
   };
   handle("host:enter", () => enterHosted(() => officeHost.turnOn()));
@@ -544,7 +520,7 @@ async function start(): Promise<void> {
   handle("host:stop", async () => {
     await officeHost.turnOff();
     const localUrl = officeHost.localUrl();
-    // O escritório aberto era o deste computador (salvo ou ainda no convite/login): ele saiu do ar.
+    // O escritório aberto era o deste computador (salvo ou ainda na tela de entrar): ele saiu do ar.
     if (localUrl !== null && appState.current()?.url === localUrl) {
       socketRelay.closeAll();
       stopWatching();

@@ -1,5 +1,5 @@
 import type { AddressChange, AppRoute, CurrentOffice, OfficeSummary } from "@workforces/protocol";
-import { parseOfficeAddress, type Invite } from "./links.js";
+import { parseOfficeAddress } from "./links.js";
 import type { OfficeStore } from "./offices/store.js";
 import { tr } from "./i18n.js";
 
@@ -29,6 +29,8 @@ interface OpenOffice {
   pin: string | null;
   anchor: string | null;
   sessionExpired: boolean;
+  /** Este endereço já estava salvo com outro pino: a tela de entrar avisa (#42). */
+  certificateChanged?: boolean;
 }
 
 /** Qual escritório está aberto e para onde a página vai; o processo principal consulta e atualiza. */
@@ -56,23 +58,22 @@ export class AppState {
     return problem === null ? { page: "launcher" } : { page: "launcher", notice: problem };
   }
 
-  /** Um convite já lido e, se tinha pino, com a âncora conferida (`prepareInvite`): abre a criação da conta naquele escritório. */
-  openInvite(invite: Invite, anchor: string | null): AppRoute {
-    this.open_ = { url: invite.server, officeId: null, userName: null, session: null, bridgeToken: null, pin: invite.pin, anchor, sessionExpired: false };
-    return { page: "invite", code: invite.code };
-  }
-
   /** O escritório deste computador já tem conta, mas não há entrada salva: a pessoa entra pelo login, já confiando na âncora. */
   openPending(url: string, pin: string, anchor: string): AppRoute {
     this.open_ = { url, officeId: null, userName: null, session: null, bridgeToken: null, pin, anchor, sessionExpired: false };
     return { page: "login" };
   }
 
-  /** "Já tenho conta": o endereço vira um escritório pendente, e a pessoa entra pelo login. */
-  add(address: string): AppRoute {
+  /**
+   * "Entrar num escritório": o endereço vira um escritório pendente, já com o certificado confiado na primeira conexão
+   * (`trustOnFirstUse`), e a pessoa entra pela tela de entrar. Um endereço salvo com outro pino é outro escritório: o
+   * pendente nasce sem sessão e com o aviso, e a entrada antiga fica como está (#42).
+   */
+  add(address: string, tls: { pin: string | null; anchor: string | null } = { pin: null, anchor: null }): AppRoute {
     const parsed = parseOfficeAddress(address);
     if ("error" in parsed) return { page: "launcher", notice: parsed.error };
-    this.open_ = { url: parsed.url, officeId: null, userName: null, session: null, bridgeToken: null, pin: null, anchor: null, sessionExpired: false };
+    const certificateChanged = this.store.list().some((entry) => entry.url === parsed.url && entry.pin !== null && entry.pin !== tls.pin);
+    this.open_ = { url: parsed.url, officeId: null, userName: null, session: null, bridgeToken: null, pin: tls.pin, anchor: tls.anchor, sessionExpired: false, certificateChanged };
     return { page: "login" };
   }
 
@@ -129,6 +130,12 @@ export class AppState {
     }));
   }
 
+  /** A entrada é do escritório deste computador (tem o pino do anfitrião)? */
+  isHosted(officeId: string): boolean {
+    const hostedPin = this.hostedPin();
+    return hostedPin !== null && this.store.get(officeId)?.pin === hostedPin;
+  }
+
   /** A entrada do escritório deste computador (a com sessão, se houver mais de uma conta), ou null. */
   findHosted(): string | null {
     const hostedPin = this.hostedPin();
@@ -148,6 +155,7 @@ export class AppState {
       userName: open.userName,
       loggedIn: open.session !== null,
       sessionExpired: open.sessionExpired,
+      certificateChanged: open.certificateChanged ?? false,
     };
   }
 

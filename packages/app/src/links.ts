@@ -1,14 +1,7 @@
-import { INVITE_CODE_PATTERN, PIN_PATTERN } from "@workforces/protocol";
 import { tr } from "./i18n.js";
 
-const NOT_AN_INVITE = (): string => tr("app.links.notAnInvite");
-const INVITE_WITHOUT_HTTPS = (): string => tr("app.links.inviteWithoutHttps");
-const BAD_CODE = (): string => tr("app.links.badCode");
 const BAD_ADDRESS = (): string => tr("app.links.badAddress");
 const ADDRESS_WITHOUT_HTTPS = (): string => tr("app.links.addressWithoutHttps");
-
-/** Um convite lido: o escritório, o código e o pino do certificado (null: convite sem pino). */
-export type Invite = { server: string; code: string; pin: string | null };
 
 /** http:// só vale para a própria máquina. */
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -29,49 +22,6 @@ function originOf(text: string): Origin {
   return { origin: url.origin };
 }
 
-/** Lê um convite: o link do app (`workforces://invite?...`) ou o link https da página do convite. */
-export function parseInviteLink(text: string): Invite | { error: string } {
-  const input = text.trim();
-  let server: string | null;
-  let code: string | null;
-  let pin: string | null = null;
-
-  if (/^workforces:/i.test(input)) {
-    let url: URL;
-    try {
-      url = new URL(input);
-    } catch {
-      return { error: NOT_AN_INVITE() };
-    }
-    if (url.hostname.toLowerCase() !== "invite") return { error: NOT_AN_INVITE() };
-    server = url.searchParams.get("server");
-    code = url.searchParams.get("code");
-    pin = url.searchParams.get("pin");
-    if (server === null) return { error: NOT_AN_INVITE() };
-  } else if (/^https?:\/\//i.test(input)) {
-    let url: URL;
-    try {
-      url = new URL(input);
-    } catch {
-      return { error: NOT_AN_INVITE() };
-    }
-    const match = /^\/invite\/([^/]+)$/.exec(url.pathname);
-    if (!match) return { error: NOT_AN_INVITE() };
-    server = url.origin;
-    code = match[1]!;
-    // Usuário e senha na URL do convite: a origem sozinha não os carrega, então confere aqui.
-    if (url.username !== "" || url.password !== "") return { error: NOT_AN_INVITE() };
-  } else {
-    return { error: NOT_AN_INVITE() };
-  }
-
-  const origin = originOf(server);
-  if ("problem" in origin) return { error: origin.problem === "insecure" ? INVITE_WITHOUT_HTTPS() : NOT_AN_INVITE() };
-  if (code === null || !INVITE_CODE_PATTERN.test(code)) return { error: BAD_CODE() };
-  if (pin !== null && !PIN_PATTERN.test(pin)) return { error: BAD_CODE() };
-  return { server: origin.origin, code, pin };
-}
-
 /** Endereço digitado em "Já tenho conta": `https://host[:porta]` ou só `host[:porta]` (vira https). */
 export function parseOfficeAddress(text: string): { url: string } | { error: string } {
   const input = text.trim();
@@ -80,9 +30,4 @@ export function parseOfficeAddress(text: string): { url: string } | { error: str
   const origin = originOf(withScheme);
   if ("problem" in origin) return { error: origin.problem === "insecure" ? ADDRESS_WITHOUT_HTTPS() : BAD_ADDRESS() };
   return { url: origin.origin };
-}
-
-/** O link do app entre os argumentos de linha de comando do Electron. */
-export function findInviteArg(argv: readonly string[]): string | null {
-  return argv.find((arg) => /^workforces:/i.test(arg)) ?? null;
 }

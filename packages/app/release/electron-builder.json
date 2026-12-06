@@ -21,7 +21,6 @@
     { "from": "../../assets/CREDITS.md", "to": "CREDITS.md" }
   ],
   "artifactName": "WorkForces-Setup-${version}.${ext}",
-  "protocols": [{ "name": "WorkForces", "schemes": ["workforces"] }],
   "win": {
     "target": [{ "target": "nsis", "arch": ["x64"] }],
     "icon": "release/icon.png"

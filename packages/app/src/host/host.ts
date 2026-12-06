@@ -20,7 +20,7 @@ const SAVE_FAILED = (): string => tr("app.host.saveFailed");
 const portInUse = (port: number): string => tr("app.host.portInUse", { port });
 const LOOPBACK = "127.0.0.1";
 
-export type HostTurnOn = { ok: true; pin: string; anchor: string; adminInvite: string | null } | { ok: false; error: string };
+export type HostTurnOn = { ok: true; pin: string; anchor: string } | { ok: false; error: string };
 
 export interface HostDeps {
   settings: HostSettingsStore;
@@ -66,7 +66,7 @@ export class Host {
   /** O `portMapper` foi chamado para abrir e ainda não foi fechado. */
   private portOpen = false;
   /** O que o servidor no ar respondeu no ready. */
-  private live: { pin: string; anchor: string; adminInvite: string | null } | null = null;
+  private live: { pin: string; anchor: string } | null = null;
   /** Ligar, desligar e reiniciar rodam um de cada vez, na ordem dos pedidos. */
   private queue: Promise<unknown> = Promise.resolve();
   private turningOn: Promise<HostTurnOn> | null = null;
@@ -86,7 +86,7 @@ export class Host {
     return {
       created: saved !== null,
       state: this.state,
-      settings: saved ? { name: saved.name, mode: saved.mode, port: saved.port, lanAddress: saved.lanAddress } : null,
+      settings: saved ? { name: saved.name, mode: saved.mode, port: saved.port, lanAddress: saved.lanAddress, hasOfficePassword: saved.officePassword !== null } : null,
       inviteOrigin: this.inviteOrigin,
       addresses: this.deps.addresses(),
       addressChanged: this.addressChanged,
@@ -107,12 +107,16 @@ export class Host {
     const previous = this.deps.settings.get();
     const port = previous?.port ?? (await pickFreePort(this.deps.firstPort, this.deps.isPortFree));
     if (port === null) return { ok: false, error: noFreePort(this.deps.firstPort) };
+    // null mantém a senha atual; "" (ou só espaços) tira; outro texto troca.
+    const officePassword = input.officePassword === null ? (previous?.officePassword ?? null) : input.officePassword.trim() === "" ? null : input.officePassword;
     try {
       this.deps.settings.save({
         name: name.data,
         mode: input.mode,
         port,
         lanAddress: input.lanAddress,
+        officePassword,
+        hostAccount: previous?.hostAccount ?? null,
         pin: previous?.pin ?? null,
         lastInviteHost: previous?.lastInviteHost ?? null,
       });
@@ -128,7 +132,7 @@ export class Host {
     this.deps.emit(this.status());
     const changed =
       previous !== null &&
-      (previous.name !== name.data || previous.mode !== input.mode || previous.lanAddress !== input.lanAddress);
+      (previous.name !== name.data || previous.mode !== input.mode || previous.lanAddress !== input.lanAddress || previous.officePassword !== officePassword);
     if (changed) {
       await this.serial(async () => {
         if (this.state !== "on") return;
@@ -165,6 +169,17 @@ export class Host {
       }
       return this.startNow();
     });
+  }
+
+  /** A conta com que o anfitrião entrou no próprio escritório: vira o admin (WF_ADMINS) a partir do próximo ligar (#42). */
+  setHostAccount(name: string): void {
+    const saved = this.deps.settings.get();
+    if (!saved || saved.hostAccount === name) return;
+    try {
+      this.deps.settings.save({ ...saved, hostAccount: name });
+    } catch (error) {
+      this.deps.log(`não consegui gravar a conta do anfitrião no host.json (${errorText(error)})`);
+    }
   }
 
   turnOff(): Promise<void> {
@@ -269,12 +284,12 @@ export class Host {
       }
       const invite = this.inviteHost(settings, mapped);
       const publicUrl = `https://${invite.host}:${settings.port}`;
-      const started = await this.deps.server.start({ node, entry: this.deps.entry, host: "0.0.0.0", port: settings.port, publicUrl, dataDir: this.deps.dataDir, mapFile: this.deps.mapFile, officeName: settings.name });
+      const started = await this.deps.server.start({ node, entry: this.deps.entry, host: "0.0.0.0", port: settings.port, publicUrl, dataDir: this.deps.dataDir, mapFile: this.deps.mapFile, officeName: settings.name, officePassword: settings.officePassword, admins: settings.hostAccount });
       if (!started.ok) {
         if (started.error === "port-in-use") return await this.failed(portInUse(settings.port), true);
         return await this.failed(started.error === "timeout" ? START_TIMEOUT() : START_FAILED());
       }
-      const { pin, anchor, adminInvite } = started;
+      const { pin, anchor } = started;
       // No Windows, o bind em 0.0.0.0 dá certo mesmo com outro programa só em 127.0.0.1 na porta, e o anfitrião cairia
       // nele: quem responde no loopback precisa ter o pino deste servidor.
       const local = await this.deps.confirmLocal(`https://${LOOPBACK}:${settings.port}`, pin).catch(() => false);
@@ -292,11 +307,11 @@ export class Host {
         this.deps.log(`não consegui gravar o pino no host.json (${errorText(error)})`);
       }
       this.addressChanged = !invite.loopback && before !== null && before !== invite.host ? { from: before, to: invite.host } : null;
-      this.live = { pin, anchor, adminInvite };
+      this.live = { pin, anchor };
       this.inviteOrigin = publicUrl;
       this.wan = mapped ? this.wanStatus(mapped) : null;
       this.change("on", invite.loopback ? NO_NETWORK() : null);
-      return { ok: true, pin, anchor, adminInvite };
+      return { ok: true, pin, anchor };
     } catch (error) {
       this.deps.log(`não consegui ligar o escritório (${errorText(error)})`);
       return await this.failed(START_FAILED());

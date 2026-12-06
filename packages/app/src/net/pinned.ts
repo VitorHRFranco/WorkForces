@@ -44,6 +44,67 @@ export async function fetchAnchor(
   }
 }
 
+/**
+ * Confiar no certificado na primeira conexão, como o SSH (#42). `http:` (só localhost) não tem certificado. Com um
+ * certificado comum (as CAs do sistema aceitam), pino e âncora ficam nulos, como hoje. Senão, busca a âncora sem validar,
+ * calcula o pino e confirma que é ela que o TLS apresenta (um `/api/health` que só confia nela); se não for, recusa.
+ */
+export async function trustOnFirstUse(
+  url: string,
+  timeoutMs: number = ANCHOR_TIMEOUT_MS,
+): Promise<{ ok: true; pin: string | null; anchor: string | null } | { ok: false; error: "unreachable" }> {
+  if (new URL(url).protocol === "http:") return { ok: true, pin: null, anchor: null };
+  const health = async (anchor: string | null): Promise<"ok" | "tls" | "down"> => {
+    try {
+      const response = await officeFetch(anchor)(new URL("/api/health", url), { redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+      await response.body?.cancel();
+      return response.ok ? "ok" : "down";
+    } catch (error) {
+      return isTlsTrustError(error) ? "tls" : "down";
+    }
+  };
+  const system = await health(null);
+  if (system === "ok") return { ok: true, pin: null, anchor: null };
+  if (system === "down") return { ok: false, error: "unreachable" };
+  const agent = new Agent({ connect: { rejectUnauthorized: false } });
+  let anchor: string;
+  try {
+    const response = await undiciFetch(new URL("/api/tls/anchor", url), { dispatcher: agent, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) return { ok: false, error: "unreachable" };
+    const body = await readCapped(response as unknown as Response, MAX_ANCHOR_BYTES);
+    if (body === null) return { ok: false, error: "unreachable" };
+    const raw = (JSON.parse(new TextDecoder().decode(body)) as Partial<TlsAnchor>).anchor;
+    if (typeof raw !== "string" || (raw.match(/-----BEGIN /g) ?? []).length !== 1) return { ok: false, error: "unreachable" };
+    anchor = new X509Certificate(raw).toString();
+    if (anchor.length > MAX_ANCHOR_LENGTH) return { ok: false, error: "unreachable" };
+  } catch {
+    return { ok: false, error: "unreachable" };
+  } finally {
+    await agent.close().catch(() => {});
+  }
+  if ((await health(anchor)) !== "ok") return { ok: false, error: "unreachable" };
+  return { ok: true, pin: pinOfCertificate(anchor), anchor };
+}
+
+/** O erro é de certificado que o sistema não conhece (e não de rede)? */
+function isTlsTrustError(error: unknown): boolean {
+  for (let current: unknown = error; current; current = (current as { cause?: unknown }).cause) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && TLS_TRUST_CODES.has(code)) return true;
+  }
+  return false;
+}
+
+const TLS_TRUST_CODES = new Set([
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "CERT_UNTRUSTED",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
 /** Um agente por âncora (a chave vazia é o do sistema): reaproveita as conexões abertas. */
 const agents = new Map<string, Agent>();
 
