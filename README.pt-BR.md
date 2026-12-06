@@ -25,6 +25,8 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 3. O app abre no idioma do Windows (português ou inglês); dá para trocar em "Idioma", na tela inicial. Na primeira abertura, o Windows pede para liberar o app no Firewall: libere, para outras pessoas entrarem num escritório que você hospedar.
 4. Para chamar agentes, o computador precisa do Claude Code (o comando `claude`) e do Windows Terminal, que já vem no Windows 11 (no Windows 10: `winget install Microsoft.WindowsTerminal`). O Node.js vem com o app.
 
+**Linux (x64):** baixe o `WorkForces-<versão>-x86_64.AppImage`, torne-o executável (`chmod +x`) e execute; ele se atualiza sozinho. No Linux dá para hospedar e entrar em escritórios e ver os agentes dos outros; chamar agentes pelo app, por enquanto, é só no Windows.
+
 ## Começar
 
 - **Entrar num escritório:** na tela inicial, "Entrar num escritório": digite o IP e a porta de quem hospeda e, depois, seu nome e uma senha (e a senha do escritório, se ele tiver). Com um nome novo, a conta nasce ali; o app lembra dela.

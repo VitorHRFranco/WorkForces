@@ -73,6 +73,14 @@ function flakyFs(failures: number, code: string, target?: string, onFail?: () =>
 const tmpLeft = () => readdirSync(root).filter((name) => name.includes(".tmp-"));
 
 describe("ensureRuntime", () => {
+  it("com o `node` de Linux, a cópia tem o mesmo nome e continua executável (#16)", async () => {
+    const linuxNode = join(dirname(source.node), "node");
+    put(linuxNode, "node");
+    const runtime = await ensureRuntime({ ...source, node: linuxNode }, root, "0.1.0");
+    expect(runtime.node).toBe(join(root, "node-24.9.9", "node"));
+    if (process.platform !== "win32") expect(statSync(runtime.node).mode & 0o111).not.toBe(0);
+  });
+
   it("primeira vez: copia tudo e aponta para a cópia, não para a fonte", async () => {
     const runtime = await ensureRuntime(source, root, "0.1.0");
     expect(runtime.root).toBe(root);

@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { chmod, cp, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { mainLog, withReason } from "../log/main-log.js";
 import type { Runtime, RuntimeSource } from "./layout.js";
@@ -79,14 +79,20 @@ async function assemble(final: string, build: (tmp: string) => Promise<void>, co
 export async function ensureRuntime(source: RuntimeSource, root: string, appVersion: string, fs: InstallFs = realInstallFs): Promise<Runtime> {
   const nodeDir = join(root, `node-${source.nodeVersion}`);
   const appDir = join(root, `app-${appVersion}-${source.build}`);
-  const node = join(nodeDir, "node.exe");
+  // O mesmo nome da instalação: `node.exe` no Windows, `node` no Linux (#16).
+  const nodeFile = basename(source.node);
+  const node = join(nodeDir, nodeFile);
   const serverEntry = join(appDir, "server", "embedded.js");
   const mapFile = join(appDir, "server", "map", "office.tmj");
   const bridgeCli = join(appDir, "bridge", "cli.js");
   await mkdir(root, { recursive: true });
   await assemble(
     nodeDir,
-    (tmp) => cp(source.node, join(tmp, "node.exe")),
+    async (tmp) => {
+      await cp(source.node, join(tmp, nodeFile));
+      // Fora do Windows, o binário copiado precisa continuar executável.
+      if (nodeFile !== "node.exe") await chmod(join(tmp, nodeFile), 0o755);
+    },
     () => exists(node),
     fs,
   );

@@ -8,6 +8,7 @@ interface BuilderConfig {
   artifactName?: string;
   npmRebuild?: boolean;
   electronLanguages?: string[];
+  linux?: { target?: { target: string; arch: string[] }[]; executableName?: string; artifactName?: string };
   nsis?: { perMachine?: boolean; oneClick?: boolean; allowElevation?: boolean; allowToChangeInstallationDirectory?: boolean; license?: string; installerLanguages?: string[]; language?: string };
   protocols?: { schemes: string[] }[];
   publish?: unknown;
@@ -22,6 +23,12 @@ const app = read<{ devDependencies: Record<string, string> }>("../package.json")
 describe("configuração do electron-builder", () => {
   it("empacota o Electron do app, na mesma versão", () => {
     expect(config.electronVersion).toBe(app.devDependencies.electron);
+  });
+
+  it("Linux: AppImage x64 (o que o electron-updater atualiza), com o executável workforces (#16)", () => {
+    expect(config.linux?.target).toEqual([{ target: "AppImage", arch: ["x64"] }]);
+    expect(config.linux?.executableName).toBe("workforces");
+    expect(config.linux?.artifactName).toBe("WorkForces-${version}-x86_64.${ext}");
   });
 
   it("leva só os idiomas do Chromium que o app usa (#28)", () => {

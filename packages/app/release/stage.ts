@@ -2,8 +2,9 @@
 // compilados e o node.exe oficial conferido por SHA-256. Roda com `node release/stage.ts` (Node 24 apaga os tipos):
 // só sintaxe apagável e nenhum import de outro .ts. Depois de `pnpm build`.
 import { build } from "esbuild";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +38,11 @@ export function sha256(file: string): Promise<string> {
 
 export function nodeUrl(version: string): string {
   return `https://nodejs.org/dist/v${version}/win-x64/node.exe`;
+}
+
+/** O Node oficial de Linux x64 (#16): o tar.xz, de onde sai só o `bin/node`. */
+export function linuxNodeUrl(version: string): string {
+  return `https://nodejs.org/dist/v${version}/node-v${version}-linux-x64.tar.xz`;
 }
 
 /** Um arquivo ESM só: o `require` que os pacotes CJS embutidos esperam vem do banner. */
@@ -108,6 +114,22 @@ export async function stageNode(node: { version: string; sha256: string }, runti
   }
 }
 
+/** No Linux (#16): baixa o tar.xz oficial, confere o SHA-256 e grava o `bin/node` (executável) em `runtimeDir/node/node`. */
+export async function stageLinuxNode(node: { version: string; linuxX64Sha256: string }, runtimeDir: string): Promise<void> {
+  const tarball = join(runtimeDir, "node.tar.xz.baixando");
+  mkdirSync(join(runtimeDir, "node"), { recursive: true });
+  try {
+    const response = await fetch(linuxNodeUrl(node.version));
+    if (!response.ok) throw new Error(`não consegui baixar o Node de Linux (${response.status})`);
+    writeFileSync(tarball, Buffer.from(await response.arrayBuffer()));
+    if ((await sha256(tarball)) !== node.linuxX64Sha256) throw new Error("o Node de Linux baixado não confere com release/node.json");
+    execFileSync("tar", ["-xJf", tarball, "-C", join(runtimeDir, "node"), "--strip-components=2", `node-v${node.version}-linux-x64/bin/node`], { stdio: "inherit" });
+    chmodSync(join(runtimeDir, "node", "node"), 0o755);
+  } finally {
+    rmSync(tarball, { force: true });
+  }
+}
+
 /**
  * O carimbo da montagem: 12 hex do SHA-256 de todos os arquivos de `server/` e `bridge/` (caminho relativo com `/` e
  * conteúdo, em ordem fixa). Qualquer mudança no servidor, na ponte ou nos módulos nativos muda o carimbo, e o app instalado
@@ -158,7 +180,10 @@ async function main(): Promise<void> {
 
   const appManifest = join(appDir, "package.json");
   const app = JSON.parse(readFileSync(appManifest, "utf8")) as { version: string };
-  const node = JSON.parse(readFileSync(join(appDir, "release", "node.json"), "utf8")) as { version: string; sha256: string };
+  const node = JSON.parse(readFileSync(join(appDir, "release", "node.json"), "utf8")) as { version: string; sha256: string; linuxX64Sha256: string };
+  if (target !== "win32-x64" && target !== "linux-x64") throw new Error("--target pede win32-x64 ou linux-x64");
+  // Os módulos nativos de outra plataforma não estão instalados aqui: cada alvo se monta no próprio sistema.
+  if (target !== `${process.platform}-${process.arch}`) throw new Error(`o alvo ${target} se monta num ${target} (aqui é ${process.platform}-${process.arch})`);
 
   // App: o main.js em arquivo único, as telas e o koffi (módulo nativo, fica fora do arquivo).
   const optional = ["bufferutil", "utf-8-validate"];
@@ -194,9 +219,12 @@ async function main(): Promise<void> {
   copyPackage(pty, join(bridgeOut, "node_modules"), "@lydell/node-pty");
   copyPackage(packageDir(join(pty, "package.json"), `@lydell/node-pty-${target}`), join(bridgeOut, "node_modules"), `@lydell/node-pty-${target}`);
 
-  // Node: o de WF_NODE_EXE (se existir) no lugar do download, conferido do mesmo jeito.
-  const local = process.env.WF_NODE_EXE;
-  await stageNode(node, runtimeOut, local && existsSync(local) ? local : undefined);
+  // Node: no Windows, o de WF_NODE_EXE (se existir) no lugar do download, conferido do mesmo jeito; no Linux, o do tar.xz.
+  if (target === "linux-x64") await stageLinuxNode(node, runtimeOut);
+  else {
+    const local = process.env.WF_NODE_EXE;
+    await stageNode(node, runtimeOut, local && existsSync(local) ? local : undefined);
+  }
   const build = writeRuntimeInfo(runtimeOut, node.version);
   console.log(`montado em ${stage} (${target}, Node ${node.version}, montagem ${build})`);
 }
