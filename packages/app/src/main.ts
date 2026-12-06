@@ -336,7 +336,25 @@ async function start(): Promise<void> {
   const records = new AgentRecordStore(join(app.getPath("userData"), "local-agents.json"), logTo("agentes"));
   // A identidade do último agente de cada pasta, nome e conta: chamar a pasta de novo volta ao mesmo agente.
   const agentIds = new AgentIdStore(join(app.getPath("userData"), "agent-ids.json"), logTo("agentes"));
-  const agents = new LocalAgents({ dir: channelDir(), records, emit: (event) => sendToPage("agents:event", event), log: logTo("agentes") });
+  // Quadros e estados só dos agentes da conta aberta (#18): os de outra conta, ou de antes de trocar de conta, não chegam à
+  // página, e um agente assistido que deixou de ser da conta para de mandar quadros.
+  const agents: LocalAgents = new LocalAgents({
+    dir: channelDir(),
+    records,
+    emit: (event) => {
+      if (event.type !== "changed" && !knownAgent(event.agentId)) {
+        if (event.type === "frame") {
+          agents.unwatch(event.agentId);
+          watched.delete(event.agentId);
+        }
+        return;
+      }
+      sendToPage("agents:event", event);
+    },
+    log: logTo("agentes"),
+    // No Windows, só pipes servidos por um processo deste usuário (#18).
+    ...(process.platform === "win32" ? { owner: (path: string) => import("./win/pipe-owner.js").then(({ pipeOwner }) => pipeOwner(path)) } : {}),
+  });
   localAgents = agents;
   void agents.scan();
 

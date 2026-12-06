@@ -183,6 +183,30 @@ describe("LocalAgents", () => {
     expect(fake.calls.inputs).toEqual([]);
   });
 
+  it("canal registrado mas servido por outro usuário do Windows: não é adotado, nem recebe o start, e o registro sai (#18)", async () => {
+    const { id, calls } = await openChannel();
+    const first = newApp();
+    expect(await first.app.deliver(id, START, OWNER)).toBe(true);
+    first.app.closeAll();
+
+    // O mesmo nome, agora de outro dono: o app não conecta.
+    const records = first.records;
+    const logs: string[] = [];
+    const app = new LocalAgents({ dir, prefix: PREFIX, records, emit: () => {}, log: (message) => logs.push(message), owner: async () => "other" });
+    apps.push(app);
+    const hellosBefore = calls.infos;
+    await app.scan();
+    expect(app.list(OFFICE, USER)).toEqual([]);
+    expect(calls.infos).toBe(hellosBefore);
+    expect(records.list()).toEqual([]);
+    expect(logs.some((line) => line.includes("outro usuário do Windows"))).toBe(true);
+
+    // Entregar o start a um canal de outro dono nunca dá certo.
+    const { id: otherId, calls: otherCalls } = await openChannel();
+    expect(await app.deliver(otherId, START, OWNER, 300)).toBe(false);
+    expect(otherCalls.starts).toEqual([]);
+  });
+
   it("duas contas no mesmo escritório não veem os agentes uma da outra", async () => {
     const { id, agentId } = await openChannel();
     const first = newApp();
