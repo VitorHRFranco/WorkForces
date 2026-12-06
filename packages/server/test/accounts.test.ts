@@ -60,3 +60,17 @@ describe("UserStore.create e o admin pela configuração", () => {
     expect(withAdmins.create("bia", await hashPassword("senha-forte-123"))).toMatchObject({ isAdmin: false });
   });
 });
+
+describe("UserStore.rename", () => {
+  it("troca o nome pelo id; a mesma chave da própria conta vale, a de outra conta não", async () => {
+    const ana = users.create("ana", await hashPassword("senha-forte-123"))!;
+    users.create("bia", await hashPassword("senha-forte-123"));
+    expect(users.rename(ana.id, "Ana")).toMatchObject({ id: ana.id, name: "Ana" });
+    expect(users.rename(ana.id, "BIA")).toBe("taken");
+    expect(await users.authenticate("Ana", "senha-forte-123")).toMatchObject({ id: ana.id, name: "Ana" });
+    expect(await users.authenticate("ana", "senha-forte-123")).toMatchObject({ id: ana.id });
+    expect(users.rename(ana.id, "Chefe")).toMatchObject({ id: ana.id, name: "Chefe" });
+    expect(users.nameTaken("ana")).toBe(false);
+    expect(await users.authenticate("chefe", "senha-forte-123")).toMatchObject({ id: ana.id, name: "Chefe" });
+  });
+});

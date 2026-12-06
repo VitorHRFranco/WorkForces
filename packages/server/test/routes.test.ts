@@ -393,3 +393,57 @@ describe("PUT /api/me/appearance", () => {
     expect(appearanceChanges).toHaveLength(2);
   });
 });
+
+describe("PUT /api/me/name", () => {
+  async function ana(config = testConfig()) {
+    const env = await setupApi(config);
+    const user = await createUser(env.accounts, "ana");
+    await createUser(env.accounts, "bia");
+    const cookie = `wf_session=${env.accounts.sessions.create(user.id)}`;
+    const put = (payload: unknown, headers: Record<string, string> = { ...JSON_HEADERS, cookie }) =>
+      env.app.inject({ method: "PUT", url: "/api/me/name", headers, payload: payload as object });
+    return { ...env, user, cookie, put };
+  }
+
+  it("sem sessão é 401; nome fora da regra é 400; nome de outra conta é 409", async () => {
+    const { put } = await ana();
+    expect((await put({ name: "Chefe" }, JSON_HEADERS)).json()).toMatchObject({ code: "login-required" });
+    const bad = await put({ name: "a b" });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toMatchObject({ code: "bad-name" });
+    const taken = await put({ name: "Bia" });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json()).toMatchObject({ code: "name-taken" });
+  });
+
+  it("nome livre: 200 com o nome novo, o /api/me já com ele, e avisa uma vez; o mesmo nome de novo não avisa", async () => {
+    const { put, app, cookie, user, renames } = await ana();
+    const response = await put({ name: "Chefe" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ id: user.id, name: "Chefe", isAdmin: false });
+    expect((await app.inject({ method: "GET", url: "/api/me", headers: { cookie } })).json()).toMatchObject({ name: "Chefe" });
+    expect((await put({ name: "Chefe" })).statusCode).toBe(200);
+    expect(renames).toEqual([{ userId: user.id, from: "ana", to: "Chefe" }]);
+  });
+
+  it("só maiúsculas mudam: aceita, como a mesma conta", async () => {
+    const { put } = await ana();
+    const response = await put({ name: "Ana" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ name: "Ana" });
+  });
+
+  it("o admin renomeado continua admin", async () => {
+    const { put, app, cookie } = await ana(testConfig({ admins: new Set(["ana"]) }));
+    expect((await put({ name: "Chefe" })).json()).toMatchObject({ name: "Chefe", isAdmin: true });
+    expect((await app.inject({ method: "GET", url: "/api/me", headers: { cookie } })).json()).toMatchObject({ isAdmin: true });
+  });
+
+  it("o 11º pedido no mesmo minuto é 429", async () => {
+    const { put } = await ana();
+    for (let i = 0; i < 10; i++) expect((await put({ name: i % 2 ? "Ana" : "ana" })).statusCode).toBe(200);
+    const blocked = await put({ name: "Chefe" });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json()).toMatchObject({ code: "name-rate" });
+  });
+});

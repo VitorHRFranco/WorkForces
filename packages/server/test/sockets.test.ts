@@ -469,6 +469,37 @@ describe("presença e movimento", () => {
     expect(await biaTab.waitFor((m) => m.type === "playerAppearance", "aviso para a bia")).toEqual(expected);
   });
 
+  it("trocar o nome avisa todos com playerRenamed, e quem chega depois já vê o nome novo no jogador, na mesa e nos agentes", async () => {
+    const server = await live();
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const carla = await person(server, "carla");
+    const agentId = randomUUID();
+    const anaTab = clientSocket(server, ana.session);
+    const biaTab = clientSocket(server, bia.session);
+    await anaTab.waitFor((m) => m.type === "welcome", "welcome da ana");
+    await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    const bridge = bridgeSocket(server, ana.token.token);
+    await bridge.opened();
+    bridge.send(hello(agentId));
+    await biaTab.waitFor(knowsAgent(agentId), "agente da ana");
+    const response = await server.app.inject({
+      method: "PUT",
+      url: "/api/me/name",
+      headers: { ...JSON_HEADERS, cookie: `wf_session=${ana.session}` },
+      payload: { name: "Chefe" },
+    });
+    expect(response.statusCode).toBe(200);
+    const expected = { type: "playerRenamed", playerId: ana.user.id, name: "Chefe" };
+    expect(await anaTab.waitFor((m) => m.type === "playerRenamed", "aviso para a ana")).toEqual(expected);
+    expect(await biaTab.waitFor((m) => m.type === "playerRenamed", "aviso para a bia")).toEqual(expected);
+    const carlaTab = clientSocket(server, carla.session);
+    const welcome = await carlaTab.waitFor((m) => m.type === "welcome", "welcome da carla");
+    expect((welcome.players as Message[]).find((p) => p.id === ana.user.id)).toMatchObject({ name: "Chefe" });
+    expect((welcome.desks as Message[]).find((d) => d.ownerId === ana.user.id)).toMatchObject({ ownerName: "Chefe" });
+    expect((welcome.agents as Message[]).find((a) => a.id === agentId)).toMatchObject({ ownerName: "Chefe" });
+  });
+
   it("segunda aba não faz a pessoa sair nem entrar de novo", async () => {
     const server = await live();
     const ana = await person(server, "ana");

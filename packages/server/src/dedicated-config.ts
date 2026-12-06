@@ -36,6 +36,13 @@ export function saveServerJson(dir: string, json: ServerJson): void {
  * Grava só os campos que o console mudou: relê o arquivo, troca esses campos e escreve de volta. Assim, uma edição feita
  * depois de o servidor subir e campos extras (um "_comment") ficam. Arquivo que não se lê mais: recusa, sem sobrescrever.
  */
+/** Um admin trocou de nome: a lista nova, com o nome novo na mesma posição; null se quem trocou não estava na lista. */
+export function renameAdmin(json: ServerJson, from: string, to: string): string[] | null {
+  const index = json.admins.findIndex((name) => nameKeyOf(name) === nameKeyOf(from));
+  if (index === -1) return null;
+  return json.admins.map((name, i) => (i === index ? to : name));
+}
+
 export function updateServerJson(dir: string, patch: Partial<ServerJson>): void {
   let current: unknown;
   try {

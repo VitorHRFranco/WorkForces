@@ -13,6 +13,8 @@ export class World {
   /** Onde cada um estava ao sair (só enquanto o servidor estiver no ar). */
   private readonly lastSeen = new Map<number, PlayerInfo>();
   private readonly chatLog: ChatEntry[] = [];
+  /** Nomes trocados com o servidor no ar (`PUT /api/me/name`): valem sobre o `Person` que um socket guardou ao conectar. */
+  private readonly renamed = new Map<number, string>();
   private nextChatId = 1;
   /** Quem fechou a mesa (espelho do banco). */
   private readonly closed: Set<number>;
@@ -43,7 +45,7 @@ export class World {
 
   /** Guarda a mensagem (nunca vai para o disco nem para o log). */
   addChat(from: Person, text: string, at: number): ChatEntry {
-    const entry: ChatEntry = { id: this.nextChatId++, fromId: from.id, name: from.name, text, at };
+    const entry: ChatEntry = { id: this.nextChatId++, fromId: from.id, name: this.nameOf(from), text, at };
     this.chatLog.push(entry);
     if (this.chatLog.length > LIMITS.chatHistory) this.chatLog.shift();
     return entry;
@@ -93,10 +95,25 @@ export class World {
     const last = this.lastSeen.get(person.id);
     // A aparência do join vale sempre (a gravada no banco é a verdade), inclusive para quem volta pelo lastSeen.
     const player: PlayerInfo = last
-      ? { ...last, name: person.name, moving: false, appearance }
-      : { id: person.id, name: person.name, x: this.map.spawn.x, y: this.map.spawn.y, dir: "down", moving: false, appearance };
+      ? { ...last, name: this.nameOf(person), moving: false, appearance }
+      : { id: person.id, name: this.nameOf(person), x: this.map.spawn.x, y: this.map.spawn.y, dir: "down", moving: false, appearance };
     this.players.set(person.id, player);
     return player;
+  }
+
+  private nameOf(person: Person): string {
+    return this.renamed.get(person.id) ?? person.name;
+  }
+
+  /** A pessoa trocou de nome: o jogador (online ou o último visto), a mesa e o chat que vier depois usam o novo. */
+  renamePlayer(userId: number, name: string): void {
+    this.renamed.set(userId, name);
+    const player = this.players.get(userId);
+    if (player) this.players.set(userId, { ...player, name });
+    const last = this.lastSeen.get(userId);
+    if (last) this.lastSeen.set(userId, { ...last, name });
+    const deskId = this.deskIdOf(userId);
+    if (deskId !== null) this.ownerByDesk.set(deskId, { id: userId, name });
   }
 
   /** Troca a aparência de quem está online; null se a pessoa não está (o próximo `join` já traz a nova). */
@@ -135,7 +152,7 @@ export class World {
 
   private deskInfo(deskId: string): DeskInfo {
     const owner = this.ownerByDesk.get(deskId);
-    return { id: deskId, ownerId: owner?.id ?? null, ownerName: owner?.name ?? null, closed: owner ? this.closed.has(owner.id) : false };
+    return { id: deskId, ownerId: owner?.id ?? null, ownerName: owner ? this.nameOf(owner) : null, closed: owner ? this.closed.has(owner.id) : false };
   }
 
   /** Quem assiste precisa estar na zona da mesa do dono, com folga de 1 tile; dono sem mesa no mapa não pode ser assistido. */
