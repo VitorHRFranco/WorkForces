@@ -7,6 +7,7 @@ interface BuilderConfig {
   productName?: string;
   artifactName?: string;
   npmRebuild?: boolean;
+  electronLanguages?: string[];
   nsis?: { perMachine?: boolean; oneClick?: boolean; allowElevation?: boolean; allowToChangeInstallationDirectory?: boolean; license?: string; installerLanguages?: string[]; language?: string };
   protocols?: { schemes: string[] }[];
   publish?: unknown;
@@ -21,6 +22,11 @@ const app = read<{ devDependencies: Record<string, string> }>("../package.json")
 describe("configuração do electron-builder", () => {
   it("empacota o Electron do app, na mesma versão", () => {
     expect(config.electronVersion).toBe(app.devDependencies.electron);
+  });
+
+  it("leva só os idiomas do Chromium que o app usa (#28)", () => {
+    // en-US é também o idioma de reserva do Chromium: sem ele, um Windows em outro idioma abriria sem textos do sistema.
+    expect(config.electronLanguages).toEqual(["en-US", "pt-BR"]);
   });
 
   it("mantém a identidade do app e o nome do instalador", () => {

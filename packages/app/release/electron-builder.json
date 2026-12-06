@@ -16,6 +16,8 @@
   "asar": true,
   "asarUnpack": ["**/*.node"],
   "npmRebuild": false,
+  "electronLanguages": ["en-US", "pt-BR"],
+  "compression": "maximum",
   "extraResources": [
     { "from": "release/stage/runtime", "to": "runtime" },
     { "from": "../../assets/CREDITS.md", "to": "CREDITS.md" }
