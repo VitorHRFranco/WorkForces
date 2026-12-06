@@ -77,10 +77,19 @@ export function TerminalPanel({
         pasteRef.current(text);
       };
       element.addEventListener("paste", onPasteEvent, true);
-      if (autoFocus) term.focus();
       subscriptions.push({ dispose: () => element.removeEventListener("paste", onPasteEvent, true) });
-      textarea?.addEventListener("focus", () => focusRef.current?.(true));
-      textarea?.addEventListener("blur", () => focusRef.current?.(false));
+      const onFocus = () => focusRef.current?.(true);
+      const onBlur = () => focusRef.current?.(false);
+      textarea?.addEventListener("focus", onFocus);
+      textarea?.addEventListener("blur", onBlur);
+      subscriptions.push({
+        dispose: () => {
+          textarea?.removeEventListener("focus", onFocus);
+          textarea?.removeEventListener("blur", onBlur);
+        },
+      });
+      // Depois dos ouvintes de foco: a página fica sabendo que o terminal pegou o teclado (#19).
+      if (autoFocus) term.focus();
     } else if (textarea) {
       // Só leitura de verdade: o terminal nunca fica com o foco (senão as teclas deixam de ir para o jogo).
       textarea.tabIndex = -1;

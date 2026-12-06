@@ -201,6 +201,12 @@ describe("OfficeStore", () => {
     expect(OfficeStore.load(file, box()).get(saved.id)).toMatchObject(expected);
   });
 
+  it.skipIf(process.platform === "win32")("o offices.json é gravado só para o dono (0600) (#22)", () => {
+    const store = OfficeStore.load(file, box());
+    store.saveLogin("https://a.exemplo", "ana", "s1", { pin: null, anchor: null });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
   it("trocar o endereço guarda os de antes (os mais recentes primeiro, sem repetir o de agora), e eles sobrevivem ao recarregar (#17)", () => {
     const store = OfficeStore.load(file, box());
     const saved = store.saveLogin("https://a.exemplo", "ana", "s1", { pin: "C".repeat(43), anchor: "PEM" });

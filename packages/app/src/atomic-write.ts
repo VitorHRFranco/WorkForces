@@ -30,11 +30,14 @@ export function renameWithRetry(from: string, to: string): void {
   }
 }
 
-/** Grava `<arquivo>.tmp` e renomeia, para um corte no meio não deixar o arquivo pela metade. */
-export function writeFileAtomic(file: string, text: string): void {
+/**
+ * Grava `<arquivo>.tmp` e renomeia, para um corte no meio não deixar o arquivo pela metade. `mode` vale no Linux e no macOS
+ * (no Windows, quem protege é a pasta do perfil do usuário).
+ */
+export function writeFileAtomic(file: string, text: string, mode?: number): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
-  writeFileSync(tmp, text);
+  writeFileSync(tmp, text, mode === undefined ? undefined : { mode });
   try {
     renameWithRetry(tmp, file);
   } catch (err) {

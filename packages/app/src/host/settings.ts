@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { OfficeName } from "@workforces/protocol";
+import { OfficeName, PIN_PATTERN } from "@workforces/protocol";
 import { writeFileAtomic } from "../atomic-write.js";
 
 export const DEFAULT_HOST_PORT = 4600;
@@ -33,7 +33,8 @@ const HostFile = z.object({
   lanAddress: z.string().min(1).max(64).nullable(),
   officePassword: z.string().max(200).nullable().default(null),
   hostAccount: z.string().max(64).nullable().default(null),
-  pin: z.string().nullable(),
+  // Um pino que não tem a forma de um pino (arquivo mexido à mão) vira null: o próximo ligar grava o do certificado (#22).
+  pin: z.string().regex(PIN_PATTERN).nullable().catch(null),
   lastInviteHost: z.string().nullable(),
 });
 

@@ -11,6 +11,16 @@ const appearance = LEGACY[3];
 const okProfile = () => vi.fn(async () => ({ ok: true as const }));
 
 describe("saveAppearance", () => {
+  it("o escritório que responde a tempo não deixa o prazo de 10 s armado (#22)", async () => {
+    vi.useFakeTimers();
+    try {
+      expect(await saveAppearance(appearance, { setProfile: okProfile(), putOffice: vi.fn(async () => {}) })).toBe("saved");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("grava no perfil e manda ao escritório", async () => {
     const setProfile = okProfile();
     const putOffice = vi.fn(async () => {});
