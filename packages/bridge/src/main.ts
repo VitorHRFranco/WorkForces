@@ -137,7 +137,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             return connection;
           }, extra);
         },
-        onInput: (data) => session.input(data),
+        onInput: (data, paste) => session.input(data, paste),
         onWatch: (on) => session.watchLocal(on),
         info: () => {
           const size = session.size();

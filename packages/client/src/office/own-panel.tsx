@@ -2,7 +2,7 @@ import { LOCAL_INPUT_MAX, type LocalAgentInfo } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
-import { chunkInput } from "./chunk-input";
+import { chunkInput, pastePart } from "./chunk-input";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
 import { t } from "../i18n";
@@ -88,7 +88,13 @@ export function OwnPanel({ onClose, onFocusChange }: { onClose: () => void; onFo
             // Uma colagem chega inteira: em pedaços, na ordem, cada um cabe no limite do canal local.
             for (const chunk of chunkInput(data, LOCAL_INPUT_MAX)) bridge.agents.input(agent.agentId, chunk);
           }}
+          onPaste={(text) => {
+            // Em pedaços, marcando o começo e o fim: a ponte põe as marcas do bracketed paste em volta da colagem inteira (#19).
+            const chunks = chunkInput(text, LOCAL_INPUT_MAX);
+            chunks.forEach((chunk, index) => bridge.agents.input(agent.agentId, chunk, pastePart(index, chunks.length)));
+          }}
           onFocusChange={onFocusChange}
+          autoFocus
         />
       ) : (
         agents !== null && <PanelNotice text={t("panel.noAgents")} />

@@ -1,10 +1,25 @@
 import { spawn as spawnChild, type ChildProcess } from "node:child_process";
 import nodePty from "@lydell/node-pty";
-import type { AgentState } from "@workforces/protocol";
+import type { AgentState, PastePart } from "@workforces/protocol";
 import type { MaskPattern } from "../masking/mask.js";
 import { Mirror, type MirrorMessage } from "../mirror/mirror.js";
 import type { AgentLink, LinkEvents } from "../net/agent-connection.js";
 import { cmdArguments, comspec, type ResolvedCommand } from "./resolve.js";
+
+/** As marcas do bracketed paste (o programa as pede com CSI ?2004h). */
+const PASTE_START = "\x1b[200~";
+const PASTE_END = "\x1b[201~";
+
+/**
+ * O que vai ao PTY para uma parte de colagem (#19): como o xterm faz, as quebras viram Enter (CR); com o bracketed paste
+ * ligado (`wrapped`), a primeira parte abre a marca e a última a fecha, e o programa recebe a colagem inteira de uma vez.
+ */
+export function pasteBytes(data: string, part: PastePart, wrapped: boolean): string {
+  const text = data.replace(/\r?\n/g, "\r");
+  const begin = wrapped && (part === "whole" || part === "start") ? PASTE_START : "";
+  const end = wrapped && (part === "whole" || part === "end") ? PASTE_END : "";
+  return begin + text + end;
+}
 
 export interface WrapperIO {
   stdin: NodeJS.ReadableStream & { isTTY?: boolean; setRawMode?: (mode: boolean) => unknown };
@@ -34,7 +49,7 @@ export interface PtySession {
   /** Liga o espelho ao escritório; só a primeira chamada vale. */
   connect(connector: Connector, extraPatterns: readonly MaskPattern[]): void;
   /** Teclas vindas do painel do app (canal local). */
-  input(data: string): void;
+  input(data: string, paste?: PastePart): void;
   /** Liga ou desliga os quadros para o painel do app. */
   watchLocal(on: boolean): void;
   size(): { cols: number; rows: number };
@@ -65,6 +80,8 @@ export function startPty(options: PtyRunOptions): PtySession {
   let link: AgentLink | null = null;
   let connected = false;
   let exited = false;
+  /** A colagem em andamento vai entre as marcas (decidido na primeira parte dela). */
+  let pasteWrapped = false;
   const mirror = new Mirror({
     cols,
     rows,
@@ -157,10 +174,16 @@ export function startPty(options: PtyRunOptions): PtySession {
         link = null;
       }
     },
-    input(data) {
+    input(data, paste) {
       if (exited) return;
       try {
-        child.write(data);
+        if (paste === undefined) {
+          child.write(data);
+          return;
+        }
+        // A decisão de pôr as marcas vale da primeira parte da colagem à última.
+        if (paste === "whole" || paste === "start") pasteWrapped = mirror.bracketedPaste();
+        child.write(pasteBytes(data, paste, pasteWrapped));
       } catch (error) {
         options.log?.(`error forwarding typing from the panel: ${errorMessage(error)}`);
       }

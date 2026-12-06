@@ -230,17 +230,26 @@ export function OfficePage() {
   };
 
   if (loadError !== null) {
+    // Com o escritório fora do ar, os agentes deste computador continuam rodando: "Meus agentes" segue ao alcance (#19).
     return (
-      <div class="card">
-        <p class="error" role="alert">
-          {localize(loadError)}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          {t("common.tryAgain")}
-        </button>
-        <button type="button" onClick={() => navigate("/")}>
-          {t("common.backToOffices")}
-        </button>
+      <div class="office">
+        <main class="stage">
+          <div class="card">
+            <p class="error" role="alert">
+              {localize(loadError)}
+            </p>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+              {t("common.tryAgain")}
+            </button>
+            <button type="button" onClick={() => setOwnOpen(!ownOpen)}>
+              {t("office.myAgents")}
+            </button>
+            <button type="button" onClick={() => navigate("/")}>
+              {t("common.backToOffices")}
+            </button>
+          </div>
+          {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} />}
+        </main>
       </div>
     );
   }

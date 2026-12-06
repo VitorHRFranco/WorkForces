@@ -21,7 +21,9 @@ export function TerminalPanel({
   handle,
   onReady,
   onInput,
+  onPaste,
   onFocusChange,
+  autoFocus = false,
 }: {
   agentId: string;
   header: ComponentChildren;
@@ -30,8 +32,14 @@ export function TerminalPanel({
   onReady: () => void;
   /** Sem isto o terminal é só leitura (mesa de visitante); com isto, o dono digita. */
   onInput?: (data: string) => void;
+  /** A colagem inteira, à parte da digitação: quem recebe decide como mandar (o xterm daqui não sabe o modo do programa). */
+  onPaste?: (text: string) => void;
   onFocusChange?: (focused: boolean) => void;
+  /** Abre já com o foco no terminal (o dono abriu "Meus agentes" para digitar, #19). */
+  autoFocus?: boolean;
 }) {
+  const pasteRef = useRef(onPaste);
+  pasteRef.current = onPaste;
   // Os callbacks mudam a cada render; o terminal é montado uma vez por agente.
   const inputRef = useRef(onInput);
   inputRef.current = onInput;
@@ -59,6 +67,18 @@ export function TerminalPanel({
     const subscriptions: { dispose(): void }[] = [];
     if (interactive) {
       subscriptions.push(term.onData((data) => inputRef.current?.(data)));
+      // A colagem passa antes do xterm (fase de captura): ele a mandaria como digitação, sem as marcas do bracketed paste,
+      // porque o modo do programa só a ponte conhece (#19).
+      const onPasteEvent = (event: ClipboardEvent) => {
+        const text = event.clipboardData?.getData("text/plain") ?? "";
+        if (!pasteRef.current || text === "") return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        pasteRef.current(text);
+      };
+      element.addEventListener("paste", onPasteEvent, true);
+      if (autoFocus) term.focus();
+      subscriptions.push({ dispose: () => element.removeEventListener("paste", onPasteEvent, true) });
       textarea?.addEventListener("focus", () => focusRef.current?.(true));
       textarea?.addEventListener("blur", () => focusRef.current?.(false));
     } else if (textarea) {

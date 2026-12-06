@@ -52,6 +52,8 @@ export interface AgentLauncherDeps {
    * Windows Terminal mantém aberta. O app a traz de volta à tela. Melhor esforço: nunca rejeita.
    */
   onNoAnswer(title: string): Promise<void>;
+  /** Por que a entrega falhou sem ser culpa do agente (o app saindo, a pasta dos canais insegura); null: veja a janela dele. */
+  deliveryBlocker?(): Promise<"closing" | "unsafe" | null>;
   deliver(channelId: string, start: LocalStart, owner: { user: string; folder: string; pin?: string | null }): Promise<boolean>;
   now(): number;
   log(message: string): void;
@@ -135,6 +137,10 @@ export class AgentLauncher {
       deps.agentIds.set(keyOf(choice.label), agentId);
       return { ok: true };
     }
+    // O app saindo ou a pasta dos canais insegura: a janela do agente não tem o motivo, e não volta à tela à toa (#19).
+    const blocker = await deps.deliveryBlocker?.().catch(() => null);
+    if (blocker === "closing") return { ok: false, error: "no-answer" };
+    if (blocker === "unsafe") return { ok: false, error: "channel-unsafe" };
     // Restaura só depois de a minimização terminar: senão a janela que voltou à tela poderia ser minimizada em seguida.
     await minimizing;
     await deps.onNoAnswer(title).catch(() => {});

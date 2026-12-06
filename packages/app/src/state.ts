@@ -234,7 +234,16 @@ export class AppState {
       // A sessão que o servidor acabou de dar fica na memória mesmo que a gravação falhe.
       open.session = change.session;
       open.sessionExpired = false;
-      const saved = this.store.saveLogin(open.url, userName, change.session, { pin: open.pin, anchor: open.anchor });
+      let saved: ReturnType<OfficeStore["saveLogin"]>;
+      try {
+        saved = this.store.saveLogin(open.url, userName, change.session, { pin: open.pin, anchor: open.anchor });
+      } catch (error) {
+        // A gravação falhou, mas a entrada já existe na memória do perfil: o escritório aberto passa a apontar para ela, e um
+        // logout ou 401 depois limpa a sessão lá também, em vez de ela voltar no próximo arquivo gravado (#19).
+        const entry = this.store.list().find((candidate) => candidate.url === open.url && candidate.userName === userName && candidate.pin === open.pin);
+        if (entry) this.open_ = { ...open, officeId: entry.id, userName, bridgeToken: entry.bridgeToken };
+        throw error;
+      }
       this.open_ = { url: saved.url, officeId: saved.id, userName: saved.userName, session: change.session, bridgeToken: saved.bridgeToken, pin: saved.pin, anchor: saved.anchor, sessionExpired: false };
       return;
     }

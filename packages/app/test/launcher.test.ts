@@ -197,6 +197,15 @@ describe("AgentLauncher", () => {
     expect(steps).toEqual([`minimizou ${title}`, `restaurou ${title}`]);
   });
 
+  it("sem resposta por pasta de canais insegura ou app saindo: a janela não volta, e o motivo é outro (#19)", async () => {
+    const restored: string[] = [];
+    const unsafe = setup({ deliver: async () => false, deliveryBlocker: async () => "unsafe", onNoAnswer: async (title) => void restored.push(title) });
+    expect(await new AgentLauncher(unsafe.deps).spawn("loja", OFFICE)).toEqual({ ok: false, error: "channel-unsafe" });
+    const closing = setup({ deliver: async () => false, deliveryBlocker: async () => "closing", onNoAnswer: async (title) => void restored.push(title) });
+    expect(await new AgentLauncher(closing.deps).spawn("loja", OFFICE)).toEqual({ ok: false, error: "no-answer" });
+    expect(restored).toEqual([]);
+  });
+
   it("uma restauração que falha não muda a resposta", async () => {
     const silent = setup({ deliver: async () => false, onNoAnswer: async () => Promise.reject(new Error("koffi sumiu")) });
     expect(await new AgentLauncher(silent.deps).spawn("loja", OFFICE)).toEqual({ ok: false, error: "no-answer" });

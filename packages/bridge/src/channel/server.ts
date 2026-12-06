@@ -1,7 +1,7 @@
 import { chmodSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { dirname } from "node:path";
-import { AppToAgent, LOCAL_PROTOCOL_VERSION, parseJson, type AgentToApp, type LocalInfo, type LocalStart } from "@workforces/protocol";
+import { AppToAgent, LOCAL_PROTOCOL_VERSION, parseJson, type AgentToApp, type LocalInfo, type LocalStart, type PastePart } from "@workforces/protocol";
 
 /** Quem conecta e não manda o `hello` neste prazo é derrubado. */
 export const HELLO_TIMEOUT_MS = 5_000;
@@ -12,7 +12,7 @@ const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
 
 export interface LocalChannelHandlers {
   onStart(start: LocalStart): void;
-  onInput(data: string): void;
+  onInput(data: string, paste?: PastePart): void;
   onWatch(on: boolean): void;
   info(): Omit<LocalInfo, "type">;
 }
@@ -165,7 +165,7 @@ export class LocalChannel {
         this.call("onWatch", () => this.handlers.onWatch(message.type === "watch"));
         return;
       case "input":
-        this.call("onInput", () => this.handlers.onInput(message.data));
+        this.call("onInput", () => this.handlers.onInput(message.data, message.paste));
         return;
     }
   }

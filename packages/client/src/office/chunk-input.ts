@@ -1,3 +1,5 @@
+import type { PastePart } from "@workforces/protocol";
+
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
 
@@ -18,4 +20,11 @@ export function chunkInput(data: string, max: number): string[] {
     start = end;
   }
   return chunks;
+}
+
+/** Que parte da colagem é o pedaço `index` de `total` (#19): um só é a colagem inteira. */
+export function pastePart(index: number, total: number): PastePart {
+  if (total === 1) return "whole";
+  if (index === 0) return "start";
+  return index === total - 1 ? "end" : "middle";
 }

@@ -31,6 +31,21 @@ afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 
 const fresh = () => new AppState(OfficeStore.load(file, box));
 
+describe("AppState com o perfil que não grava (#19)", () => {
+  it("o login que não gravou e o logout depois: a sessão sai também da memória do perfil", () => {
+    const store = OfficeStore.load(file, box);
+    const state = new AppState(store);
+    state.add(LOCAL_HTTP);
+    // Toda gravação falha: o arquivo temporário é uma pasta.
+    mkdirSync(`${file}.tmp`);
+    expect(() => state.applyAuth({ session: "s1", userName: "ana" })).toThrow();
+    expect(state.current()).toMatchObject({ loggedIn: true, userName: "ana" });
+    expect(() => state.applyAuth({ session: null, userName: null })).toThrow();
+    expect(state.current()).toMatchObject({ loggedIn: false });
+    expect(store.list().map((entry) => entry.session)).toEqual([null]);
+  });
+});
+
 describe("AppState", () => {
   it("entrar por endereço abre a tela de entrar naquele escritório", () => {
     const state = fresh();

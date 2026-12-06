@@ -61,7 +61,7 @@ const bridge: AppBridge = {
     list: () => ipcRenderer.invoke("agents:list"),
     watch: (agentId) => ipcRenderer.send("agents:watch", agentId),
     unwatch: (agentId) => ipcRenderer.send("agents:unwatch", agentId),
-    input: (agentId, data) => ipcRenderer.send("agents:input", agentId, data),
+    input: (agentId, data, paste) => ipcRenderer.send("agents:input", agentId, data, paste),
     onEvent: (listener) => subscribe<[LocalAgentEvent]>("agents:event", listener),
   },
   diagnostic: { export: () => ipcRenderer.invoke("app:exportDiagnostic") },
