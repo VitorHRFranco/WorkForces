@@ -1,3 +1,4 @@
+import type { Appearance } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "./bridge";
 import { CustomizeScreen } from "./customize/customize-screen";
@@ -23,19 +24,23 @@ export function App() {
   // Redesenha tudo quando o idioma muda (os componentes leem o texto com t()).
   useLang();
   const [firstTime, setFirstTime] = useState<boolean | null>(null);
-  const [initial] = useState(() => randomAppearance());
+  const [initial, setInitial] = useState<{ appearance: Appearance; name: string }>(() => ({ appearance: randomAppearance(), name: "" }));
 
   useEffect(() => {
-    bridge.appearance.get().then(
-      (appearance) => setFirstTime(appearance === null),
+    // Sem personagem ou sem nome (#49: quem nunca entrou num escritório não tem de onde herdar um), o Personalizar vem antes.
+    Promise.all([bridge.appearance.get(), bridge.name.get()]).then(
+      ([appearance, name]) => {
+        setInitial((current) => ({ appearance: appearance ?? current.appearance, name: name ?? "" }));
+        setFirstTime(appearance === null || name === null);
+      },
       (error: unknown) => {
-        console.warn("não consegui ler o personagem do perfil", error);
+        console.warn("não consegui ler o perfil", error);
         setFirstTime(false);
       },
     );
   }, []);
 
   if (firstTime === null) return null;
-  if (firstTime) return <CustomizeScreen mode="first" initial={initial} putOffice={null} onDone={() => setFirstTime(false)} />;
+  if (firstTime) return <CustomizeScreen mode="first" initial={initial.appearance} initialName={initial.name} putOffice={null} onDone={() => setFirstTime(false)} />;
   return <Routes />;
 }

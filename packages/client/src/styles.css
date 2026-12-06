@@ -810,6 +810,14 @@ code {
   font-size: 19px;
 }
 
+.cz-nome {
+  align-self: stretch;
+  display: grid;
+  gap: 6px;
+  max-width: 380px;
+  color: var(--wf-text-2);
+}
+
 .cz-palco {
   width: 100%;
   max-width: 380px;
@@ -1772,6 +1780,12 @@ button.launcher-link:hover {
 
 .wf-postit.senha-tirar {
   justify-self: start;
+}
+
+.login-como {
+  display: grid;
+  gap: 4px;
+  margin: 0;
 }
 
 .campo-regra {

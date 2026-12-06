@@ -55,7 +55,6 @@ export const ptBR: Record<keyof typeof en, string> = {
   "common.loading": "Carregando…",
   "common.tryAgain": "Tentar de novo",
   "common.backToOffices": "Voltar aos escritórios",
-  "common.name": "Nome",
   "common.password": "Senha",
   "common.signIn": "Entrar",
   "common.unreachable": "não consegui falar com o escritório",

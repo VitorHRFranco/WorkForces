@@ -7,9 +7,9 @@ describe("errorText (#39)", () => {
 
   it("traduz pelo código que o servidor manda", () => {
     setLang("pt-BR");
-    expect(errorText(new ApiError(401, "invalid name or password", "bad-login"))).toBe("nome ou senha inválidos");
+    expect(errorText(new ApiError(401, "invalid name or password", "bad-login"))).toBe("Senha errada.");
     setLang("en");
-    expect(errorText(new ApiError(401, "invalid name or password", "bad-login"))).toBe("invalid name or password");
+    expect(errorText(new ApiError(401, "invalid name or password", "bad-login"))).toBe("Wrong password.");
   });
 
   it("sem código (servidor de antes do #39), mostra o texto que veio", () => {

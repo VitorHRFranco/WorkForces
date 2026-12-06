@@ -37,6 +37,8 @@ export function LauncherPage() {
   const [newPort, setNewPort] = useState(DEFAULT_PORT);
   const [view, setView] = useState<View>(() => takeNextView() ?? "inicio");
   const [appearance, setAppearance] = useState<Appearance | null>(null);
+  /** O nome do perfil (#49): é o que aparece sob o personagem, o mesmo em todo escritório. */
+  const [profileName, setProfileName] = useState<string | null>(null);
   // Sem aparência salva, uma aleatória só, a mesma no palco e no Personalizar (antes cada um sorteava a sua).
   const [fallback] = useState(() => randomAppearance());
   /** A leitura do status do host falhou (o menu não oferece "Criar escritório" por engano). */
@@ -73,10 +75,16 @@ export function LauncherPage() {
     );
 
   const loadAppearance = () =>
-    bridge.appearance.get().then(
-      (look) => setAppearance(look),
-      () => setAppearance(null),
-    );
+    Promise.all([
+      bridge.appearance.get().then(
+        (look) => setAppearance(look),
+        () => setAppearance(null),
+      ),
+      bridge.name.get().then(
+        (name) => setProfileName(name),
+        () => setProfileName(null),
+      ),
+    ]);
 
   useEffect(() => {
     void load();
@@ -167,7 +175,7 @@ export function LauncherPage() {
 
   return (
     <LauncherFrame
-      stage={{ appearance: appearance ?? fallback, name: stageName(offices ?? [], menu.continueId) }}
+      stage={{ appearance: appearance ?? fallback, name: profileName ?? stageName(offices ?? [], menu.continueId) }}
       // Porta ocupada em Meu escritório: o quadro "Usar outra porta" já diz isso; o aviso do topo repetiria a frase.
       flash={view === "meu" && host?.portBusy && flash === host.error ? null : flash}
       after={

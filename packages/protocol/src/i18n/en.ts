@@ -53,7 +53,6 @@ export const en = {
   "common.loading": "Loading…",
   "common.tryAgain": "Try again",
   "common.backToOffices": "Back to offices",
-  "common.name": "Name",
   "common.password": "Password",
   "common.signIn": "Sign in",
   "common.unreachable": "couldn't reach the office",

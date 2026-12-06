@@ -6,6 +6,7 @@ import { navigate } from "../router";
 import { localize, t } from "../i18n";
 import { PostIt } from "../theme/postit";
 import { LauncherFrame } from "./launcher/frame";
+import { loginName } from "./login-name";
 
 /** O nome que o escritório informou agora, se for um nome de verdade (uma linha, até 40 caracteres). */
 const usableName = (name: unknown): string | null => {
@@ -14,11 +15,13 @@ const usableName = (name: unknown): string | null => {
 };
 
 /**
- * Entrar num escritório (#40, #42), na moldura da tela inicial: "Entrar em <nome>" (ou o endereço, sem nome), nome, senha e,
- * se o escritório pedir, a senha do escritório. Nome que existe entra; nome novo cria a conta.
+ * Entrar num escritório (#40, #42, #49), na moldura da tela inicial: "Entrar em <nome>" (ou o endereço, sem nome), a senha e,
+ * se o escritório pedir, a senha do escritório. O nome é o do perfil (ou o da conta lembrada ali): nome que existe entra;
+ * nome novo cria a conta. Trocar o nome é no Personalizar.
  */
 export function LoginPage() {
-  const [name, setName] = useState("");
+  /** Com que nome entrar: o da conta lembrada neste escritório, ou o do perfil. */
+  const [name, setName] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,6 +39,15 @@ export function LoginPage() {
           return;
         }
         setOffice(current);
+        bridge.name.get().then(
+          (profileName) => {
+            const chosen = loginName(current, profileName);
+            // Sem nome nenhum, a tela inicial manda ao Personalizar (a regra da primeira vez).
+            if (chosen === null) navigate("/", { replace: true });
+            else setName(chosen);
+          },
+          () => setName(current.userName),
+        );
         // O nome (se ainda não está salvo) e se o escritório pede senha para criar conta; sem resposta, fica o endereço.
         api.health().then(
           (health) => {
@@ -51,6 +63,7 @@ export function LoginPage() {
 
   const submit = async (event: Event) => {
     event.preventDefault();
+    if (name === null) return;
     setBusy(true);
     setError(null);
     try {
@@ -88,11 +101,14 @@ export function LoginPage() {
                   {t("login.expired")}
                 </p>
               )}
-              <label>
-                {t("common.name")}
-                <small class="campo-regra">{t("join.nameRule")}</small>
-                <input value={name} onInput={(e) => setName(e.currentTarget.value)} autocomplete="username" autocapitalize="none" spellcheck={false} />
-              </label>
+              {name !== null && (
+                <p class="login-como">
+                  <strong>{t("login.as", { name })}</strong>
+                  <small class="campo-regra">{t("login.changeName")}</small>
+                </p>
+              )}
+              {/* O nome vai junto para o gerenciador de senhas do sistema saber de que conta é a senha. */}
+              <input type="text" value={name ?? ""} autocomplete="username" hidden readOnly />
               <label>
                 {t("common.password")}
                 <input type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="current-password" />
@@ -111,7 +127,7 @@ export function LoginPage() {
               )}
             </div>
             <div class="host-acoes">
-              <button type="submit" class="wf-postit wf-grande wf-p-amarelo host-enviar" disabled={busy}>
+              <button type="submit" class="wf-postit wf-grande wf-p-amarelo host-enviar" disabled={busy || name === null}>
                 <span class="wf-postit-face">{t("common.signIn")}</span>
               </button>
             </div>

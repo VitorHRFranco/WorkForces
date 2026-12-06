@@ -49,6 +49,7 @@ export const api = {
   revokeToken: (id: number) => request<void>("DELETE", `/api/tokens/${id}`),
   /** Manda a aparência do perfil ao escritório (o servidor avisa todo mundo, inclusive você). */
   setAppearance: (appearance: Appearance) => request<void>("PUT", "/api/me/appearance", appearance),
+  setName: (name: string) => request<Me>("PUT", "/api/me/name", { name }),
   /** O .tmj do escritório (o mesmo que o servidor usa para as mesas). */
   map: () => request<unknown>("GET", "/map/map.tmj"),
 };

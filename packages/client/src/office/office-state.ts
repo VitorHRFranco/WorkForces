@@ -54,6 +54,16 @@ export class OfficeState {
         this.players.set(player.id, { ...player, appearance: message.appearance });
         break;
       }
+      case "playerRenamed": {
+        // A conta é a mesma: jogador, o próprio me, as mesas e os agentes dele passam ao nome novo (o chat guarda o de quando foi escrito).
+        const { playerId, name } = message;
+        const player = this.players.get(playerId);
+        if (player) this.players.set(playerId, { ...player, name });
+        if (this.me?.id === playerId) this.me = { ...this.me, name };
+        for (const desk of this.desks.values()) if (desk.ownerId === playerId) this.desks.set(desk.id, { ...desk, ownerName: name });
+        for (const agent of this.agents.values()) if (agent.ownerId === playerId) this.agents.set(agent.id, { ...agent, ownerName: name });
+        break;
+      }
       case "agentAdded":
       case "agentUpdated":
         this.agents.set(message.agent.id, message.agent);
