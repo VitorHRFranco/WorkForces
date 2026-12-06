@@ -108,7 +108,9 @@ describe("socketTls", () => {
 describe("fetchAnchor com âncora adulterada", () => {
   it("certificados extras no PEM não viram confiança: recusa", async () => {
     const { url } = await office(JSON.stringify({ anchor: A + B }));
-    expect(await fetchAnchor(url, pinOfCertificate(A))).toEqual({ ok: false, error: "unreachable" });
+    expect(await fetchAnchor(url, pinOfCertificate(A))).toEqual({ ok: false, error: "mismatch" });
+    // Na primeira conexão, a tela diz que veio mais de um certificado, e não que o escritório não respondeu (#17).
+    expect(await trustOnFirstUse(url)).toEqual({ ok: false, error: "bad-anchor" });
   });
 
   it("texto em volta do certificado é descartado: guarda só o certificado conferido", async () => {

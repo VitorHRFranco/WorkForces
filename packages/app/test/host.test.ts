@@ -97,6 +97,8 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
   const network = { list: options.addresses ?? [WIFI, HAMACHI] };
   /** O que o `Host` conferiu em 127.0.0.1: o endereço e o pino. */
   const confirmed: Array<[string, string]> = [];
+  /** Roda no meio da conferência do loopback (para simular o servidor caindo ali). */
+  const hooks: { duringConfirm: (() => void) | null } = { duringConfirm: null };
   const host = new Host({
     settings: HostSettingsStore.load(file, () => {}),
     server,
@@ -105,6 +107,7 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
     addresses: () => network.list,
     confirmLocal: async (url, pin) => {
       confirmed.push([url, pin]);
+      hooks.duringConfirm?.();
       return options.local ?? true;
     },
     isPortFree: async (port) => !(options.busy ?? []).includes(port),
@@ -115,10 +118,59 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
     emit: (status) => states.push(status.state),
     log: () => {},
   });
-  return { host, server, portMapper, states, network, confirmed };
+  return { host, server, portMapper, states, network, confirmed, hooks };
 }
 
 const saved = () => HostSettingsStore.load(file, () => {}).get();
+
+describe("Host: corridas (#17)", () => {
+  it("o servidor cai durante a conferência do loopback: fica desligado, sem voltar a ligado", async () => {
+    const { host, server, hooks } = setup();
+    await host.configure(LAN);
+    hooks.duringConfirm = () => server.crash();
+    const result = await host.turnOn();
+    expect(result.ok).toBe(false);
+    expect(host.status()).toMatchObject({ state: "off", error: "o escritório parou sozinho; ligue de novo" });
+  });
+
+  it("ligar → desligar → ligar com o primeiro ainda na fila: o último ligar sobe o servidor de novo", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    const release = server.hold();
+    const first = host.turnOn();
+    const off = host.turnOff();
+    const second = host.turnOn();
+    expect(second).not.toBe(first);
+    release();
+    await Promise.all([first, off, second]);
+    expect(server.calls).toEqual(["start", "stop", "start"]);
+    expect(host.status().state).toBe("on");
+  });
+
+  it("desligar → ligar → desligar (a saída do app): o último desligar vem depois do ligar", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    await host.turnOn();
+    const release = server.hold();
+    const off = host.turnOff();
+    const on = host.turnOn();
+    const offAgain = host.turnOff();
+    expect(offAgain).not.toBe(off);
+    release();
+    await Promise.all([off, on, offAgain]);
+    expect(host.status().state).toBe("off");
+  });
+
+  it("dois ligar seguidos, sem nada entre eles, sobem um servidor só", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    const a = host.turnOn();
+    const b = host.turnOn();
+    expect(b).toBe(a);
+    await a;
+    expect(server.calls).toEqual(["start"]);
+  });
+});
 
 describe("Host", () => {
   it("sem escritório criado, ligar pede para criar", async () => {
@@ -233,7 +285,7 @@ describe("Host", () => {
     expect(server.launches).toEqual([
       { node: NODE, entry: ENTRY, host: "0.0.0.0", port: 4600, publicUrl: "https://192.168.0.10:4600", dataDir: join(dir, "office"), mapFile: "/x/office.tmj", officeName: "Loja", officePassword: null, admins: null },
     ]);
-    expect(saved()).toMatchObject({ pin: PIN, lastInviteHost: "192.168.0.10" });
+    expect(saved()).toMatchObject({ pin: PIN, lastInviteHost: "192.168.0.10:4600" });
     expect(host.hostedPin()).toBe(PIN);
     expect(host.status()).toMatchObject({ state: "on", inviteOrigin: "https://192.168.0.10:4600", addressChanged: null, error: null });
   });
@@ -246,8 +298,26 @@ describe("Host", () => {
     network.list = [HAMACHI, WIFI_NEW];
     await host.turnOn();
     expect(server.launches[1]!.publicUrl).toBe("https://192.168.0.20:4600");
-    expect(host.status().addressChanged).toEqual({ from: "192.168.0.10", to: "192.168.0.20" });
-    expect(saved()).toMatchObject({ lanAddress: "192.168.0.10", lastInviteHost: "192.168.0.20" });
+    expect(host.status().addressChanged).toEqual({ from: "192.168.0.10:4600", to: "192.168.0.20:4600" });
+    expect(saved()).toMatchObject({ lanAddress: "192.168.0.10", lastInviteHost: "192.168.0.20:4600" });
+  });
+
+  it("trocar só a porta também avisa que o endereço mudou (#17)", async () => {
+    const { host } = setup({ busy: [4601] });
+    await host.configure(LAN);
+    await host.turnOn();
+    await host.useAnotherPort();
+    expect(host.status().addressChanged).toEqual({ from: "192.168.0.10:4600", to: "192.168.0.10:4602" });
+  });
+
+  it("host.json de antes (só o IP): o mesmo IP não avisa nada; daí em diante grava com a porta", async () => {
+    const { host } = setup();
+    await host.configure(LAN);
+    const store = HostSettingsStore.load(file, () => {});
+    store.save({ ...store.get()!, lastInviteHost: "192.168.0.10" });
+    await host.turnOn();
+    expect(host.status().addressChanged).toBeNull();
+    expect(saved()).toMatchObject({ lastInviteHost: "192.168.0.10:4600" });
   });
 
   it("sem rede nenhuma: sobe em 127.0.0.1 e avisa que só este computador alcança", async () => {

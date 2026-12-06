@@ -137,6 +137,16 @@ describe("LocalAgents", () => {
     expect(events).toContainEqual({ type: "changed" });
   });
 
+  it("o agente segue na lista pelo endereço de antes de uma troca, e um agente com outro pino fica de fora (#17)", async () => {
+    const { id, agentId } = await openChannel();
+    const { app } = newApp();
+    expect(await app.deliver(id, START, { ...OWNER, pin: "P".repeat(43) })).toBe(true);
+    // O escritório passou para outro endereço: o de antes vem junto na lista.
+    expect(app.list(["https://novo.exemplo", OFFICE], USER, "P".repeat(43)).map((agent) => agent.agentId)).toEqual([agentId]);
+    // Mesmo endereço, outro pino: é outro escritório.
+    expect(app.list(OFFICE, USER, "Q".repeat(43))).toEqual([]);
+  });
+
   it("o deliver registra, e um app novo encontra pelo registro", async () => {
     const { id, agentId } = await openChannel();
     const first = newApp();

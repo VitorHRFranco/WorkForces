@@ -27,7 +27,6 @@ export function AddressFields(props: { ip: string; port: string; onIp: (value: s
           onBlur={(e) => take(e.currentTarget.value, "blur")}
           autocapitalize="none"
           spellcheck={false}
-          required
         />
       </label>
       <label>

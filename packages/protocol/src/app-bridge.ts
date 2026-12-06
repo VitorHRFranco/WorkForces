@@ -20,6 +20,11 @@ export interface OfficeSummary {
   pinned: boolean;
   /** É o último escritório usado (o "Continuar" da tela inicial). */
   lastUsed: boolean;
+  /**
+   * Só quando outra entrada tem o mesmo endereço, nome e conta, mas outro certificado: o começo do pino, para a tela
+   * diferenciar as duas (#17). O pino não é segredo.
+   */
+  pinHint?: string;
 }
 
 /** Um escritório salvo respondeu? E o nome que ele informou (null: sem nome, ou não respondeu). */

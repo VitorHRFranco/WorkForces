@@ -30,7 +30,12 @@ export interface StoredOffice {
   anchor: string | null;
   /** O nome que o escritório informou no `/api/health` da última vez que respondeu. */
   name: string | null;
+  /** Os endereços de antes de um "Trocar endereço" (os mais recentes primeiro): os agentes abertos neles continuam sendo deste escritório (#17). */
+  formerUrls?: string[];
 }
+
+/** Quantos endereços antigos ficam guardados por escritório. */
+const MAX_FORMER_URLS = 5;
 
 /** Avisos da tela inicial quando o perfil não pôde ser lido. */
 const PROFILE_LOCKED = (): string => tr("app.store.locked");
@@ -43,7 +48,7 @@ const profileReset = (copied: string | null): string =>
 const OfficesFile = z.object({
   version: z.literal(1),
   lastUsed: z.string().nullable(),
-  offices: z.array(z.object({ id: z.string(), url: z.string().refine((u) => { const r = parseOfficeAddress(u); return "url" in r && r.url === u; }, "endereço de escritório inválido"), userName: z.string().nullable(), session: z.string().nullable(), bridgeToken: z.string().nullable().default(null), pin: z.string().regex(PIN_PATTERN).nullable().default(null), anchor: z.string().max(MAX_ANCHOR_LENGTH).nullable().default(null), name: OfficeName.nullable().catch(null).default(null) }).refine((o) => (o.pin === null) === (o.anchor === null), "pin e âncora andam juntos")),
+  offices: z.array(z.object({ id: z.string(), url: z.string().refine((u) => { const r = parseOfficeAddress(u); return "url" in r && r.url === u; }, "endereço de escritório inválido"), userName: z.string().nullable(), session: z.string().nullable(), bridgeToken: z.string().nullable().default(null), pin: z.string().regex(PIN_PATTERN).nullable().default(null), anchor: z.string().max(MAX_ANCHOR_LENGTH).nullable().default(null), name: OfficeName.nullable().catch(null).default(null), formerUrls: z.array(z.string().max(2048)).max(MAX_FORMER_URLS).optional().catch(undefined) }).refine((o) => (o.pin === null) === (o.anchor === null), "pin e âncora andam juntos")),
 });
 
 /** Os escritórios do perfil local: quem o app já abriu e a sessão de cada um. */
@@ -180,6 +185,7 @@ export class OfficeStore {
     if (!entry) return "missing";
     // Outro pino no mesmo endereço é outro escritório (como no `saveLogin`): só a mesma conta no mesmo escritório duplica.
     if (this.offices.some((e) => e.id !== id && e.url === url && e.userName === entry.userName && e.pin === entry.pin)) return "duplicate";
+    if (entry.url !== url) entry.formerUrls = [entry.url, ...(entry.formerUrls ?? []).filter((former) => former !== url && former !== entry.url)].slice(0, MAX_FORMER_URLS);
     entry.url = url;
     this.persist();
     return "ok";

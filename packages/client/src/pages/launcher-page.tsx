@@ -125,6 +125,8 @@ export function LauncherPage() {
 
   const submitChange = async (event: Event, office: OfficeSummary) => {
     event.preventDefault();
+    // O aviso é do app, no idioma dele: a bolha nativa do Chromium vinha no idioma do sistema (#17).
+    if (newIp.trim() === "") return setFlashText(t("launcher.err.noIp"));
     setFlashText(null);
     try {
       const result = await bridge.offices.changeAddress(office.id, joinAddress(newIp, newPort));
@@ -139,6 +141,7 @@ export function LauncherPage() {
 
   const submitAddress = (event: Event) => {
     event.preventDefault();
+    if (ip.trim() === "") return setFlashText(t("launcher.err.noIp"));
     void run(() => bridge.offices.add(joinAddress(ip, port)));
   };
 

@@ -98,6 +98,7 @@ export function OfficesView(props: {
               <div class="office-info">
                 <strong title={displayName(office)}>{displayName(office)}</strong>
                 {office.name !== null && <span class="office-host">{office.host}</span>}
+                {office.pinHint && <span class="office-host">{t("launcher.certificate", { pin: office.pinHint })}</span>}
                 <span>
                   {office.userName ? t("launcher.as", { user: office.userName }) : t("launcher.noAccount")} · <span class={`office-reach ${reach}`} aria-hidden="true" />
                   {reachLine(reach, office.pinned)}

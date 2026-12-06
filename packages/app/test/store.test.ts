@@ -201,6 +201,16 @@ describe("OfficeStore", () => {
     expect(OfficeStore.load(file, box()).get(saved.id)).toMatchObject(expected);
   });
 
+  it("trocar o endereço guarda os de antes (os mais recentes primeiro, sem repetir o de agora), e eles sobrevivem ao recarregar (#17)", () => {
+    const store = OfficeStore.load(file, box());
+    const saved = store.saveLogin("https://a.exemplo", "ana", "s1", { pin: "C".repeat(43), anchor: "PEM" });
+    store.setUrl(saved.id, "https://b.exemplo");
+    store.setUrl(saved.id, "https://c.exemplo");
+    store.setUrl(saved.id, "https://a.exemplo");
+    expect(store.get(saved.id)!.formerUrls).toEqual(["https://c.exemplo", "https://b.exemplo"]);
+    expect(OfficeStore.load(file, box()).get(saved.id)!.formerUrls).toEqual(["https://c.exemplo", "https://b.exemplo"]);
+  });
+
   it("trocar o endereço para um já salvo com a mesma conta é duplicado; id desconhecido é missing", () => {
     const store = OfficeStore.load(file, box());
     store.saveLogin("https://a.exemplo", "ana", "s1", NO_TLS);

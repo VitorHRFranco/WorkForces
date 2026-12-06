@@ -89,6 +89,14 @@ export function HostPage() {
     () => setError(t("host.err.read")),
   );
 
+  // A lista de redes mudou (um adaptador saiu): o endereço escolhido que sumiu dá lugar à sugestão, em vez de o select
+  // mostrar uma opção e mandar outra (#17).
+  const addresses = status?.addresses;
+  useEffect(() => {
+    if (!addresses || addresses.length === 0 || addresses.some((info) => info.address === address)) return;
+    setAddress(suggestion(addresses)?.address ?? "");
+  }, [addresses, address]);
+
   const back = () => {
     if (creating === false) setNextView("meu");
     navigate("/");
@@ -172,12 +180,13 @@ export function HostPage() {
           </p>
         ))}
         {portBusy && status?.settings && <PortBusy port={status.settings.port} busy={busy} onUseAnotherPort={useAnotherPort} />}
+        {/* Sem a validação nativa: o nome vazio volta com a mensagem do app, no idioma dele (#17). */}
         {status && creating !== null && (
-          <form class="host-form" onSubmit={submit}>
+          <form class="host-form" onSubmit={submit} noValidate>
             <div class="host-card">
               <label>
                 {t("host.officeName")}
-                <input value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={OFFICE_NAME_MAX} required />
+                <input value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={OFFICE_NAME_MAX} />
               </label>
               <label>
                 {t("host.officePassword")}

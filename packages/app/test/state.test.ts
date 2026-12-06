@@ -297,6 +297,18 @@ describe("AppState", () => {
     const HOSTED_PIN = "H".repeat(43);
     const LOCAL = "https://127.0.0.1:4600";
 
+    it("mesmo endereço, nome e conta com pinos diferentes: a lista leva o começo do pino para diferenciar (#17)", () => {
+      const state = new AppState(OfficeStore.load(file, box));
+      state.add(LOCAL, { pin: HOSTED_PIN, anchor: "PEM" });
+      state.applyAuth({ session: "s1", userName: "ana" });
+      state.add(LOCAL, { pin: "O".repeat(43), anchor: "OUTRA" });
+      state.applyAuth({ session: "s2", userName: "ana" });
+      expect(state.list().map((office) => office.pinHint)).toEqual(["HHHHHHHH", "OOOOOOOO"]);
+      state.add("https://outro.exemplo", { pin: "Z".repeat(43), anchor: "Z" });
+      state.applyAuth({ session: "s3", userName: "ana" });
+      expect(state.list()[2]!.pinHint).toBeUndefined();
+    });
+
     it("list marca hosted só na entrada com o pino do anfitrião, e findHosted dá o id dela", () => {
       let hostedPin: string | null = null;
       const state = new AppState(OfficeStore.load(file, box), () => hostedPin);

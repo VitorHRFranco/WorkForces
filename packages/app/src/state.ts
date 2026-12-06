@@ -120,7 +120,11 @@ export class AppState {
   list(): OfficeSummary[] {
     const hostedPin = this.hostedPin();
     const lastId = this.store.lastUsed()?.id ?? null;
-    return this.store.list().map((entry) => ({
+    const entries = this.store.list();
+    // Mesmo endereço, nome e conta com pinos diferentes são escritórios diferentes que a tela mostraria iguais (#17).
+    const twin = (entry: (typeof entries)[number]) =>
+      entries.some((other) => other.id !== entry.id && other.url === entry.url && other.name === entry.name && other.userName === entry.userName && other.pin !== entry.pin);
+    return entries.map((entry) => ({
       id: entry.id,
       url: entry.url,
       host: new URL(entry.url).host,
@@ -130,6 +134,7 @@ export class AppState {
       hosted: hostedPin !== null && entry.pin === hostedPin,
       pinned: entry.pin !== null,
       lastUsed: entry.id === lastId,
+      ...(twin(entry) ? { pinHint: entry.pin === null ? "—" : entry.pin.slice(0, 8) } : {}),
     }));
   }
 
@@ -175,10 +180,12 @@ export class AppState {
   }
 
   /** O escritório aberto e já salvo, com a conta e o token da ponte; é por onde o app abre e lista os agentes. Sem nome de conta, null. */
-  agentOffice(): { id: string; url: string; userName: string; session: string | null; bridgeToken: string | null; anchor: string | null } | null {
+  agentOffice(): { id: string; url: string; userName: string; session: string | null; bridgeToken: string | null; anchor: string | null; pin: string | null; urls: string[] } | null {
     const open = this.open_;
     if (!open || open.officeId === null || open.userName === null) return null;
-    return { id: open.officeId, url: open.url, userName: open.userName, session: open.session, bridgeToken: open.bridgeToken, anchor: open.anchor };
+    // `urls`: o endereço de agora e os de antes de um "Trocar endereço": os agentes abertos neles continuam aparecendo (#17).
+    const urls = [open.url, ...(this.store.get(open.officeId)?.formerUrls ?? [])];
+    return { id: open.officeId, url: open.url, userName: open.userName, session: open.session, bridgeToken: open.bridgeToken, anchor: open.anchor, pin: open.pin, urls };
   }
 
   /** Para o teste de rede de um escritório da lista: o endereço e a âncora que ele exige. */

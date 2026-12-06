@@ -31,7 +31,9 @@ export async function fetchAnchor(
     if (body === null) return { ok: false, error: "unreachable" };
     const { anchor } = JSON.parse(new TextDecoder().decode(body)) as Partial<TlsAnchor>;
     // Mais de um certificado seria confiança extra que o pino não cobre; só um vale como âncora.
-    if (typeof anchor !== "string" || (anchor.match(/-----BEGIN /g) ?? []).length !== 1) return { ok: false, error: "unreachable" };
+    if (typeof anchor !== "string") return { ok: false, error: "unreachable" };
+    // Vários certificados: o escritório respondeu, mas com uma âncora que o pino não cobre (#17).
+    if ((anchor.match(/-----BEGIN /g) ?? []).length !== 1) return { ok: false, error: "mismatch" };
     // Só o certificado conferido é guardado: o texto em volta (ou além) dele nunca vira confiança.
     const normalized = new X509Certificate(anchor).toString();
     if (normalized.length > MAX_ANCHOR_LENGTH) return { ok: false, error: "unreachable" };
@@ -52,7 +54,7 @@ export async function fetchAnchor(
 export async function trustOnFirstUse(
   url: string,
   timeoutMs: number = ANCHOR_TIMEOUT_MS,
-): Promise<{ ok: true; pin: string | null; anchor: string | null } | { ok: false; error: "unreachable" }> {
+): Promise<{ ok: true; pin: string | null; anchor: string | null } | { ok: false; error: "unreachable" | "bad-anchor" }> {
   if (new URL(url).protocol === "http:") return { ok: true, pin: null, anchor: null };
   const health = async (anchor: string | null): Promise<"ok" | "tls" | "down"> => {
     try {
@@ -74,7 +76,9 @@ export async function trustOnFirstUse(
     const body = await readCapped(response as unknown as Response, MAX_ANCHOR_BYTES);
     if (body === null) return { ok: false, error: "unreachable" };
     const raw = (JSON.parse(new TextDecoder().decode(body)) as Partial<TlsAnchor>).anchor;
-    if (typeof raw !== "string" || (raw.match(/-----BEGIN /g) ?? []).length !== 1) return { ok: false, error: "unreachable" };
+    if (typeof raw !== "string") return { ok: false, error: "unreachable" };
+    // Mais de um certificado: respondeu, mas não dá para saber em qual confiar (#17).
+    if ((raw.match(/-----BEGIN /g) ?? []).length !== 1) return { ok: false, error: "bad-anchor" };
     anchor = new X509Certificate(raw).toString();
     if (anchor.length > MAX_ANCHOR_LENGTH) return { ok: false, error: "unreachable" };
   } catch {
