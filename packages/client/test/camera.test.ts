@@ -6,7 +6,11 @@ describe("câmera com o painel do terminal", () => {
     expect(panelInset(1600, false)).toBe(0);
     expect(panelInset(1600, true)).toBe(772);
     expect(panelInset(1100, true)).toBe(772);
-    expect(panelInset(1000, true)).toBe(0); // sobrariam 228 px
+    // Mais estreito, o painel encolhe e deixa 240 px de mapa: a câmera ainda desvia, e o avatar não fica embaixo dele (#10).
+    expect(panelInset(1000, true)).toBe(748);
+    expect(panelInset(800, true)).toBe(548);
+    expect(panelInset(744, true)).toBe(492);
+    // Abaixo do piso de 480 px do painel, ele cobre o mapa e a câmera não desvia.
     expect(panelInset(600, true)).toBe(0);
   });
 
@@ -30,8 +34,8 @@ describe("câmera com o painel do terminal", () => {
   it("os avisos do alto não passam por cima do painel aberto", () => {
     expect(topWidth(1280, false)).toBe(560);
     expect(topWidth(1280, true)).toBe(484); // 1280 − 772 − 24
-    expect(topWidth(1000, true)).toBe(204); // panelInset dá 0 aqui, mas o painel ainda começa em 228 px: os avisos param antes
-    expect(topWidth(960, true)).toBe(164); // 960 − 772 − 24
-    expect(topWidth(900, true)).toBe(160); // piso: abaixo disso os avisos passam por baixo do painel
+    expect(topWidth(1000, true)).toBe(228); // o painel encolhido começa em 252 px: os avisos param antes
+    expect(topWidth(900, true)).toBe(228);
+    expect(topWidth(600, true)).toBe(160); // piso: abaixo disso os avisos passam por baixo do painel
   });
 });
