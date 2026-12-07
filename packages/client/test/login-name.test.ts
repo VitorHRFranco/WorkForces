@@ -14,3 +14,14 @@ describe("loginName", () => {
     expect(loginName(office(null), null)).toBeNull();
   });
 });
+
+describe("loginNames", () => {
+  it("a conta lembrada e, se ela falhar, o nome do perfil (a conta pode ter sido renomeada noutro computador)", async () => {
+    const { loginNames } = await import("../src/pages/login-name");
+    expect(loginNames(office("ana"), "Chefe")).toEqual(["ana", "Chefe"]);
+    expect(loginNames(office("ana"), "ana")).toEqual(["ana"]);
+    expect(loginNames(office(null), "Chefe")).toEqual(["Chefe"]);
+    expect(loginNames(office("ana"), null)).toEqual(["ana"]);
+    expect(loginNames(office(null), null)).toEqual([]);
+  });
+});

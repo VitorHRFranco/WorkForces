@@ -1,12 +1,12 @@
 import { OfficeName, type CurrentOffice } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
-import { api, errorText } from "../api";
+import { api, ApiError, errorText } from "../api";
 import { bridge } from "../bridge";
 import { navigate } from "../router";
 import { localize, t } from "../i18n";
 import { PostIt } from "../theme/postit";
 import { LauncherFrame } from "./launcher/frame";
-import { loginName } from "./login-name";
+import { loginName, loginNames } from "./login-name";
 
 /** O nome que o escritório informou agora, se for um nome de verdade (uma linha, até 40 caracteres). */
 const usableName = (name: unknown): string | null => {
@@ -22,6 +22,8 @@ const usableName = (name: unknown): string | null => {
 export function LoginPage() {
   /** Com que nome entrar: o da conta lembrada neste escritório, ou o do perfil. */
   const [name, setName] = useState<string | null>(null);
+  /** Os nomes a tentar: o mostrado e, se ele for recusado, o do perfil (`loginNames`). */
+  const [names, setNames] = useState<string[]>([]);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,9 +46,15 @@ export function LoginPage() {
             const chosen = loginName(current, profileName);
             // Sem nome nenhum, a tela inicial manda ao Personalizar (a regra da primeira vez).
             if (chosen === null) navigate("/", { replace: true });
-            else setName(chosen);
+            else {
+              setName(chosen);
+              setNames(loginNames(current, profileName));
+            }
           },
-          () => setName(current.userName),
+          () => {
+            setName(current.userName);
+            setNames(loginNames(current, null));
+          },
         );
         // O nome (se ainda não está salvo) e se o escritório pede senha para criar conta; sem resposta, fica o endereço.
         api.health().then(
@@ -68,7 +76,19 @@ export function LoginPage() {
     setError(null);
     try {
       // No escritório deste computador o app manda a senha do escritório sozinho (#46). A senha não leva os espaços das pontas.
-      await api.join(name, password, passwordRequired && !office?.hosted ? officePassword.trim() : undefined);
+      const officeSecret = passwordRequired && !office?.hosted ? officePassword.trim() : undefined;
+      const [first, ...others] = names;
+      if (first === undefined) return;
+      try {
+        await api.join(first, password, officeSecret);
+      } catch (failure) {
+        // A conta lembrada recusou a senha: talvez tenha sido renomeada noutro computador. Tenta o nome do perfil só como
+        // login (nunca cria conta: uma senha digitada errado não pode virar uma conta nova).
+        if (!(failure instanceof ApiError && failure.status === 401) || others.length === 0) throw failure;
+        await api.login(others[0]!, password).catch(() => {
+          throw failure;
+        });
+      }
       navigate("/office", { replace: true });
     } catch (failure) {
       setError(errorText(failure));

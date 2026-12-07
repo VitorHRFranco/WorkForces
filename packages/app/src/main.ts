@@ -327,6 +327,15 @@ async function start(): Promise<void> {
   );
   relay = socketRelay;
 
+  // A conta do escritório aberto trocou de nome (#49): o escritório salvo, os agentes abertos e, no deste computador, o admin.
+  const applyRename = (name: string): void => {
+    const change = appState.renameCurrent(name);
+    if (!change) return;
+    agentIds.renameUser(change.urls, change.from, name);
+    records.renameUser(change.urls, change.from, name);
+    if (appState.isHosted(change.officeId)) officeHost.renameHostAccount(change.from, name);
+  };
+
   protocol.handle(
     "app",
     createPageHandler({
@@ -336,6 +345,10 @@ async function start(): Promise<void> {
         return target !== null && appState.openIsHosted() ? { ...target, officePassword: officeHost.officePassword() } : target;
       },
       onAuth: (change) => {
+        // Sem campo de nome (#49), um login que volta com outro nome para o escritório aberto é a mesma conta renomeada
+        // (noutro computador, ou uma troca cuja resposta não chegou): a entrada salva e os agentes acompanham.
+        const before = appState.current();
+        if (change.session !== null && change.userName !== null && before?.id && before.userName !== null && before.userName !== change.userName) applyRename(change.userName);
         appState.applyAuth(change);
         // A primeira conta com que o anfitrião entra no próprio escritório é o admin dele (#42, #46).
         const current = appState.current();
@@ -344,13 +357,7 @@ async function start(): Promise<void> {
       },
       onUnauthorized: () => appState.unauthorized(),
       // A conta trocou de nome (#49): o escritório salvo, os agentes abertos e, no escritório deste computador, o admin.
-      onRenamed: (name) => {
-        const change = appState.renameCurrent(name);
-        if (!change) return;
-        agentIds.renameUser(change.urls, change.from, name);
-        records.renameUser(change.urls, change.from, name);
-        if (appState.isHosted(change.officeId)) officeHost.renameHostAccount(change.from, name);
-      },
+      onRenamed: (name) => applyRename(name),
     }),
   );
 
