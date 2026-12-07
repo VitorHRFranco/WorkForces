@@ -23,6 +23,8 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 1. Baixe o `WorkForces-Setup-<versão>.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho.
 2. Se o Windows avisar "O Windows protegeu o computador" (o instalador ainda não tem assinatura), clique em "Mais informações" e em "Executar assim mesmo".
 3. O app abre no idioma do Windows (português ou inglês); dá para trocar em "Idioma", na tela inicial. Na primeira abertura, o Windows pede para liberar o app no Firewall: libere, para outras pessoas entrarem num escritório que você hospedar.
+   - **Para todos os usuários** (o assistente oferece): pede administrador, instala em `C:\Program Files\WorkForces`, e cada atualização automática também pede administrador (é do Windows). Se o administrador for outra conta, o "Sim" do desinstalador para apagar os dados apaga os dessa conta, não os de quem usa o app (a pergunta mostra o caminho).
+   - Ao desinstalar logo depois de fechar o app, pode aparecer "Há agentes do WorkForces abertos…" enquanto o escritório deste computador termina de fechar: "Repetir" resolve.
 4. Para chamar agentes, o computador precisa do Claude Code (o comando `claude`) e do Windows Terminal, que já vem no Windows 11 (no Windows 10: `winget install Microsoft.WindowsTerminal`). O Node.js vem com o app.
 
 **Linux (x64):** baixe o `WorkForces-<versão>-x86_64.AppImage`, torne-o executável (`chmod +x`) e execute; ele se atualiza sozinho. No Linux dá para hospedar e entrar em escritórios e ver os agentes dos outros; chamar agentes pelo app, por enquanto, é só no Windows.

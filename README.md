@@ -23,6 +23,8 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 1. Download `WorkForces-Setup-<version>.exe` from [Releases](../../releases) and run it. It installs per user, without asking for administrator rights, and the app updates itself.
 2. If Windows shows "Windows protected your PC" (the installer is not code-signed yet), click "More info" and "Run anyway".
 3. The app opens in your Windows language (English or Portuguese); switch it with "Language" on the start screen. On first launch, Windows asks to let the app through the Firewall: allow it, so others can join an office you host.
+   - **For all users** (the wizard offers it): asks for administrator rights, installs to `C:\Program Files\WorkForces`, and every automatic update asks for administrator rights too (that's Windows). If the administrator is another account, the uninstaller's "Yes" to delete the data deletes that account's data, not the data of whoever uses the app (the question shows the path).
+   - Uninstalling right after closing the app may show "There are WorkForces agents open…" while this computer's office finishes closing: "Retry" fixes it.
 4. To call agents, the computer needs Claude Code (the `claude` command) and Windows Terminal, which ships with Windows 11 (on Windows 10: `winget install Microsoft.WindowsTerminal`). Node.js comes with the app.
 
 **Linux (x64):** download `WorkForces-<version>-x86_64.AppImage`, make it executable (`chmod +x`) and run it; it updates itself. On Linux you can host and join offices and watch other people's agents; calling agents from the app is Windows-only for now.
