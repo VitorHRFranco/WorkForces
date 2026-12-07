@@ -27,7 +27,7 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
    - Ao desinstalar logo depois de fechar o app, pode aparecer "Há agentes do WorkForces abertos…" enquanto o escritório deste computador termina de fechar: "Repetir" resolve.
 4. Para chamar agentes, o computador precisa do Claude Code (o comando `claude`) e do Windows Terminal, que já vem no Windows 11 (no Windows 10: `winget install Microsoft.WindowsTerminal`). O Node.js vem com o app.
 
-**Linux (x64):** baixe o `WorkForces-<versão>-x86_64.AppImage`, torne-o executável (`chmod +x`) e execute; ele se atualiza sozinho. No Linux dá para hospedar e entrar em escritórios e ver os agentes dos outros; chamar agentes pelo app, por enquanto, é só no Windows.
+**Linux (x64):** baixe o `WorkForces-<versão>-x86_64.AppImage`, torne-o executável (`chmod +x`) e execute; ele se atualiza sozinho. Tudo funciona no Linux, inclusive chamar agentes: o agente abre num terminal que você já tem (GNOME Terminal, Konsole, Ptyxis, kitty, Alacritty, xterm e outros são achados sozinhos; o `WF_TERMINAL` escolhe outro), e é preciso ter o Claude Code (o comando `claude`). O AppImage pede o `libfuse2` nas distribuições que não o trazem (no Ubuntu 24.04: `sudo apt install libfuse2t64`).
 
 ## Começar
 
