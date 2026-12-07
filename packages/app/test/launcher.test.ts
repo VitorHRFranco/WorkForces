@@ -248,14 +248,24 @@ describe("AgentLauncher", () => {
     expect(delivered[0]!.owner).toEqual({ user: "bia", folder: "C:\\proj\\loja" });
   });
 
-  it("fora do Windows: unsupported", async () => {
-    const { deps, opened } = setup({ platform: "linux" });
+  it("no Linux abre como no Windows; sem terminal, no-linux-terminal (#16)", async () => {
+    const linux = setup({ platform: "linux" });
+    const launcher = new AgentLauncher(linux.deps);
+    expect(launcher.canSpawn()).toBeNull();
+    expect(await launcher.spawn("loja", OFFICE)).toEqual({ ok: true });
+    expect(linux.opened).toHaveLength(1);
+    const noTerminal = setup({ platform: "linux", spawner: { open: async () => Promise.reject(new SpawnFailure("no-linux-terminal", "sem terminal")) } });
+    expect(await new AgentLauncher(noTerminal.deps).spawn("loja", OFFICE)).toEqual({ ok: false, error: "no-linux-terminal" });
+  });
+
+  it("fora do Windows e do Linux: unsupported", async () => {
+    const { deps, opened } = setup({ platform: "darwin" });
     expect(await new AgentLauncher(deps).spawn("loja", OFFICE)).toEqual({ ok: false, error: "unsupported" });
     expect(opened).toEqual([]);
   });
 
   it("canSpawn diz antes de abrir o seletor se dá para abrir agora, sem mudar o estado", async () => {
-    const off = setup({ platform: "linux" });
+    const off = setup({ platform: "darwin" });
     expect(new AgentLauncher(off.deps).canSpawn()).toBe("unsupported");
     const on = setup();
     const launcher = new AgentLauncher(on.deps);

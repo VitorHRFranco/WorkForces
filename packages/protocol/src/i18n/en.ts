@@ -230,7 +230,7 @@ export const en = {
   "spawn.spawn-failed": "couldn't open the agent's window; try again",
   "spawn.channel-unsafe": "the folder this computer uses to talk to agents can be changed by other users; the agent was opened but not connected (details in the diagnostics)",
   "spawn.no-answer": "the agent didn't answer; see why in its window, which just opened on screen",
-  "spawn.unsupported": "calling agents only works on Windows for now",
+  "spawn.unsupported": "calling agents only works on Windows and Linux",
   "credits.title": "Credits",
   "credits.libraries": "Libraries",
   "credits.seeLicense": "See the license",

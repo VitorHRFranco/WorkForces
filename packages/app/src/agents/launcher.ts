@@ -10,6 +10,8 @@ import { SpawnFailure, windowTitle, type Spawner } from "./spawner.js";
 export const SPAWN_INTERVAL_MS = 5_000;
 /** No máximo 5 agentes abertos neste computador (spec 6.4). */
 export const MAX_OPEN_AGENTS = 5;
+/** Onde o "Chamar agente" funciona: o Windows Terminal no Windows, um terminal instalado no Linux (#16). */
+const SPAWN_PLATFORMS = new Set<NodeJS.Platform>(["win32", "linux"]);
 
 /** A foto do escritório tirada no pedido: o endereço do `start` e o token saem dela, nunca de uma leitura posterior. */
 export interface SpawnOffice {
@@ -49,7 +51,7 @@ export interface AgentLauncherDeps {
   minimize(title: string): Promise<void>;
   /**
    * O agente não respondeu no canal: o motivo (sem Claude instalado, erro do invólucro) está escrito na janela dele, que o
-   * Windows Terminal mantém aberta. O app a traz de volta à tela. Melhor esforço: nunca rejeita.
+   * Windows Terminal (ou, no Linux, o `sh` que roda o invólucro) mantém aberta. O app a traz de volta à tela. Melhor esforço: nunca rejeita.
    */
   onNoAnswer(title: string): Promise<void>;
   /** Por que a entrega falhou sem ser culpa do agente (o app saindo, a pasta dos canais insegura); null: veja a janela dele. */
@@ -68,7 +70,7 @@ export class AgentLauncher {
 
   /** Dá para abrir um agente agora? (plataforma, um pedido em andamento, o intervalo de 5 s) — só pergunta, não conta como tentativa. */
   canSpawn(): SpawnError | null {
-    if (this.deps.platform !== "win32") return "unsupported";
+    if (!SPAWN_PLATFORMS.has(this.deps.platform)) return "unsupported";
     if (this.busy || this.deps.now() - this.last < SPAWN_INTERVAL_MS) return "rate-limited";
     return null;
   }
@@ -86,7 +88,7 @@ export class AgentLauncher {
 
   private async run(alias: string, office: SpawnOffice | null): Promise<SpawnOutcome> {
     const { deps } = this;
-    if (deps.platform !== "win32") return { ok: false, error: "unsupported" };
+    if (!SPAWN_PLATFORMS.has(deps.platform)) return { ok: false, error: "unsupported" };
     // Toda tentativa gasta a vez, dando certo ou não.
     const now = deps.now();
     if (now - this.last < SPAWN_INTERVAL_MS) return { ok: false, error: "rate-limited" };

@@ -29,6 +29,7 @@ import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
 import { countOpenAgents } from "./agents/open-agents.js";
+import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
 import { findNode, windowsTerminalSpawner } from "./agents/windows-terminal.js";
 import { listAddresses } from "./host/addresses.js";
 import { Host, type HostTurnOn } from "./host/host.js";
@@ -421,7 +422,7 @@ async function start(): Promise<void> {
       }
       return result;
     },
-    spawner: windowsTerminalSpawner(cliPath),
+    spawner: process.platform === "linux" ? linuxTerminalSpawner(cliPath) : windowsTerminalSpawner(cliPath),
     async minimize(title) {
       if (process.platform !== "win32") return;
       await import("./win/minimize.js")
