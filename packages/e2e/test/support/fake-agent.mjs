@@ -3,6 +3,8 @@
 // como "recebi: <linha>": é assim que o teste vê a digitação do painel do dono chegar ao agente.
 const ESC = String.fromCharCode(27);
 const NEWLINE = String.fromCharCode(13, 10);
+const CR = String.fromCharCode(13);
+const LF = String.fromCharCode(10);
 const paint = (code, text) => `${ESC}[${code}m${text}${ESC}[0m`;
 // Mesmo valor de FAKE_TOKEN em office.ts: ghp_ + 36 letras e números, como um token do GitHub.
 const token = "ghp_" + "E2Etokendebrinquedo".padEnd(36, "0");
@@ -11,16 +13,24 @@ process.stdout.write(paint("1;36", "● agente de brinquedo") + NEWLINE);
 process.stdout.write("lendo src/loja.ts" + NEWLINE);
 process.stdout.write(`token de teste: ${token}` + NEWLINE);
 process.stdout.write(paint("32", "pronto") + NEWLINE);
-
-// O Enter chega como \n no Linux (o PTY troca o \r) e como \r\n no Windows (o console em modo de linha): sai o fim.
+// O Enter chega como LF no Linux (o PTY troca o CR), como CR LF no Windows (o console em modo de linha) ou como CR sozinho
+// (terminal em modo cru): os três fecham a linha. Um LF logo depois de um CR é o mesmo Enter, mesmo vindo noutro pedaço.
 let pending = "";
+let afterCarriageReturn = false;
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
-  pending += chunk;
-  for (let end = pending.indexOf("\n"); end !== -1; end = pending.indexOf("\n")) {
-    const line = pending.slice(0, end).replace(/\r+$/, "");
-    pending = pending.slice(end + 1);
-    process.stdout.write(`recebi: ${line}` + NEWLINE);
+  for (const char of chunk) {
+    if (char === LF && afterCarriageReturn) {
+      afterCarriageReturn = false;
+      continue;
+    }
+    afterCarriageReturn = char === CR;
+    if (char === CR || char === LF) {
+      process.stdout.write(`recebi: ${pending}` + NEWLINE);
+      pending = "";
+    } else {
+      pending += char;
+    }
   }
 });
 setInterval(() => {}, 60_000);

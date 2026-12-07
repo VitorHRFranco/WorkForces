@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { LEGACY, appearanceKey, type AppBridge, type Appearance } from "@workforces/protocol";
-import { deskSpot, startOffice, walkTo, type Office } from "./support/office.js";
+import { deskSpot, positionOf, startOffice, stays, waitArrived, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -68,7 +68,7 @@ test("a aparência do perfil chega aos outros ao entrar, troca na hora para todo
 
   // Barba no corpo feminino: o servidor recusa, e nada muda para bia.
   expect(await putAppearance(anaPage, { ...B, body: "feminine" })).toBe(400);
-  expect(await keyOf(biaPage, "ana")).toBe(appearanceKey(B));
+  await stays(() => keyOf(biaPage, "ana"), appearanceKey(B));
 
   // Quem entra depois: bia recarrega, e o welcome já traz ana com B.
   await biaPage.reload();
@@ -80,7 +80,9 @@ test("a aparência do perfil chega aos outros ao entrar, troca na hora para todo
   await walkTo(anaPage, desk);
   // Chegando à mesa ela fica de costas; um passo para baixo a vira de frente, com rosto, óculos e gravata à vista.
   await walkTo(anaPage, { x: desk.x, y: desk.y + 32 });
-  // A cena de bia mostra ana com um pouco de atraso (a posição chega pelo servidor e é interpolada).
-  await biaPage.waitForTimeout(1_500);
+  // A cena de bia mostra ana com atraso (a posição chega pelo servidor e é interpolada): espera ela chegar lá.
+  const there = await positionOf(anaPage, "ana");
+  if (!there) throw new Error("ana não está na própria cena");
+  await waitArrived(biaPage, "ana", there);
   await biaPage.screenshot({ path: "test-results/personagem.png" });
 });

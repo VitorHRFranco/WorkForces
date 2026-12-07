@@ -74,6 +74,8 @@ export interface WorkforcesHook {
   position(): Point;
   /** O `appearanceKey` da aparência que a cena mostra para a pessoa com esse nome (você ou outro); null se ela não está na cena. */
   appearanceKeyOf(name: string): string | null;
+  /** Onde a cena desenha o boneco da pessoa com esse nome (você ou outro), já interpolado; null se ela não está na cena. */
+  positionOf(name: string): Point | null;
   /** O id da sua mesa (null sem mesa). */
   myDeskId(): string | null;
   /** O centro da zona da mesa em coordenadas da página (clientX/clientY), com a câmera de agora; null se a mesa não existe. */
@@ -197,6 +199,7 @@ export class OfficeScene extends Phaser.Scene {
     const hook: WorkforcesHook = {
       position: () => ({ x: this.player.x, y: this.player.y }),
       appearanceKeyOf: (name) => this.appearanceKeyOf(name),
+      positionOf: (name) => this.positionOf(name),
       myDeskId: () => state.me?.deskId ?? null,
       deskScreenPoint: (deskId) => this.deskScreenPoint(deskId),
       deskScreenZone: (deskId) => this.deskScreenZone(deskId),
@@ -423,6 +426,15 @@ export class OfficeScene extends Phaser.Scene {
     if (this.deps.state.me?.name === name) return strip(this.textureKey);
     for (const remote of this.remotes.values()) {
       if (remote.name.text === name) return strip(remote.textureKey);
+    }
+    return null;
+  }
+
+  /** Onde a cena desenha a pessoa com esse nome (só para o E2E). */
+  private positionOf(name: string): Point | null {
+    if (this.deps.state.me?.name === name) return { x: this.player.x, y: this.player.y };
+    for (const remote of this.remotes.values()) {
+      if (remote.name.text === name) return { x: remote.sprite.x, y: remote.sprite.y };
     }
     return null;
   }

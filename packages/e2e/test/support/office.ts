@@ -187,8 +187,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
     else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste" }));
   }
   launched++;
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== "WF_LANG") env[key] = value;
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== "WF_LANG"));
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
@@ -618,3 +617,28 @@ export function freePort(): Promise<number> {
     });
   });
 }
+
+/** Onde a cena da página desenha o boneco da pessoa com esse nome (null se não está na cena). */
+export function positionOf(page: Page, name: string): Promise<{ x: number; y: number } | null> {
+  return page.evaluate((who) => (window as unknown as { __workforces: { positionOf(name: string): { x: number; y: number } | null } }).__workforces.positionOf(who), name);
+}
+
+/** Espera o boneco da pessoa chegar perto (±2 px) do ponto: a posição chega pelo servidor e é interpolada na cena. */
+export async function waitArrived(page: Page, name: string, at: { x: number; y: number }): Promise<void> {
+  await expect
+    .poll(async () => {
+      const seen = await positionOf(page, name);
+      return seen !== null && Math.abs(seen.x - at.x) <= 2 && Math.abs(seen.y - at.y) <= 2;
+    })
+    .toBe(true);
+}
+
+/** Uma asserção negativa no tempo: o valor continua o esperado a cada 100 ms, por `ms`. Falha na primeira diferença. */
+export async function stays<T>(read: () => Promise<T>, expected: T, ms = 1_000): Promise<void> {
+  for (let waited = 0; waited <= ms; waited += 100) {
+    const value: unknown = await read();
+    expect(value).toEqual(expected);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
