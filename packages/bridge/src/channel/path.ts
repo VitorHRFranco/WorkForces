@@ -17,8 +17,9 @@ export function channelDir(platform: NodeJS.Platform = process.platform): string
   return join(tmpdir(), `workforces-${process.getuid?.() ?? "usuario"}`);
 }
 
-export function channelPath(id: string, platform: NodeJS.Platform = process.platform): string {
+/** O caminho do canal; `dir` e `prefix` mudam só nos testes do app (uma pasta e um prefixo próprios). */
+export function channelPath(id: string, platform: NodeJS.Platform = process.platform, dir: string = channelDir(platform), prefix: string = CHANNEL_PREFIX): string {
   if (!isChannelId(id)) throw new Error(`invalid channel id: ${id}`);
-  const name = CHANNEL_PREFIX + id;
-  return platform === "win32" ? channelDir(platform) + name : join(channelDir(platform), name);
+  const name = prefix + id;
+  return platform === "win32" ? dir + name : join(dir, name);
 }
