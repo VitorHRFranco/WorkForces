@@ -88,7 +88,12 @@ describe("FolderStore", () => {
     const missing = store.register(join(dir, "nao-existe"), never, 1);
     expect(missing).toEqual({ ok: false, error: "essa pasta não pode ser usada; escolha outra" });
     expect(JSON.stringify(missing)).not.toContain(dir);
-    expect(store.register(makeDir("x;y"), never, 1)).toEqual({ ok: false, error: "o caminho não pode ter ; (o Windows Terminal não abre a pasta)" });
+    expect(store.register(makeDir("x;y"), never, 1, "win32")).toEqual({ ok: false, error: "o caminho não pode ter ; (o Windows Terminal não abre a pasta)" });
+  });
+
+  it("no Linux o ; no caminho vale: a recusa é só do Windows Terminal (#16)", () => {
+    const store = FolderStore.load(file);
+    expect(store.register(makeDir("x;y"), never, 1, "linux")).toEqual({ ok: true, alias: "x-y" });
   });
 
   it("arquivo corrompido vira lista vazia e cópia .bad", () => {

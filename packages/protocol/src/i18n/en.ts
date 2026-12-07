@@ -185,7 +185,7 @@ export const en = {
   "office.deskClosedHint": "Nobody sees your agents' terminal. Click to open.",
   "office.leave": "Leave",
   "office.soon": "coming soon",
-  "office.pickFolder": "Claude: choose the folder in the Windows window…",
+  "office.pickFolder": "Claude: choose the folder in the window that opened…",
   "office.agentOpened": "{alias} opened: its window stays minimized in the taskbar",
   "chat.region": "Chat",
   "chat.title": "Office chat",
