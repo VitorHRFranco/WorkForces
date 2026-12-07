@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { COUNT_SCRIPT, countOpenAgents, runPowerShell, type PowerShellRunner } from "../src/agents/open-agents.js";
+import { COUNT_SCRIPT, countOpenAgents, countOpenAgentsLinux, runPowerShell, type PowerShellRunner, type ProcReader } from "../src/agents/open-agents.js";
 
 const fake = (result: { code: number | null; stdout: string; stderr?: string }): PowerShellRunner => async () => ({ stderr: "", ...result });
 
@@ -49,4 +49,35 @@ describe("contagem de agentes abertos", () => {
     },
     60_000,
   );
+});
+
+describe("contagem de agentes abertos no Linux, pelo /proc (#16)", () => {
+  const gone = () => Promise.reject(Object.assign(new Error("sumiu"), { code: "ENOENT" }));
+  const procs: Record<string, { comm: string; cmdline: string[] | null }> = {
+    "10": { comm: "node", cmdline: ["/r/node/node", "/r/bridge/cli.js", "claude", "--agent-id", "a", "--channel", "c"] },
+    "11": { comm: "sh", cmdline: ["/bin/sh", "-c", "script", "workforces-agent", "/tmp", "/r/node/node", "/r/bridge/cli.js", "claude"] },
+    "12": { comm: "xterm", cmdline: ["xterm", "-T", "t", "-e", "/bin/sh", "-c", "script", "/r/bridge/cli.js", "claude"] },
+    "13": { comm: "node", cmdline: ["/r/node/node", "/r/server/cli.js"] },
+    "14": { comm: "node", cmdline: null },
+    "15": { comm: "node", cmdline: ["/outro/node", "/outro/bridge/cli.js", "claude"] },
+  };
+  const proc: ProcReader = {
+    pids: async () => Object.keys(procs),
+    comm: async (pid) => `${procs[pid]!.comm}\n`,
+    cmdline: async (pid) => procs[pid]!.cmdline ?? gone(),
+  };
+
+  it("conta só o node com o cli.js deste app e o claude; o sh e o terminal ficam de fora", async () => {
+    expect(await countOpenAgentsLinux("/r", proc)).toBe(1);
+  });
+
+  it("não conseguir listar o /proc rejeita", async () => {
+    const denied: ProcReader = { ...proc, pids: () => Promise.reject(Object.assign(new Error("negado"), { code: "EACCES" })) };
+    await expect(countOpenAgentsLinux("/r", denied)).rejects.toThrow(/negado/);
+  });
+
+  it("outro erro ao ler um processo rejeita", async () => {
+    const broken: ProcReader = { ...proc, comm: () => Promise.reject(Object.assign(new Error("EIO"), { code: "EIO" })) };
+    await expect(countOpenAgentsLinux("/r", broken)).rejects.toThrow(/EIO/);
+  });
 });

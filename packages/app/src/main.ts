@@ -28,7 +28,7 @@ import { AgentLauncher } from "./agents/launcher.js";
 import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
-import { countOpenAgents } from "./agents/open-agents.js";
+import { countOpenAgents, countOpenAgentsLinux } from "./agents/open-agents.js";
 import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
 import { findNode, windowsTerminalSpawner } from "./agents/windows-terminal.js";
 import { listAddresses } from "./host/addresses.js";
@@ -400,7 +400,7 @@ async function start(): Promise<void> {
     folders,
     isDirectory,
     // Instalado, conta pela pasta do runtime: acha agentes de qualquer versão do app (o filtro `claude` deixa o servidor de fora).
-    countOpenAgents: () => countOpenAgents(runtime?.root ?? cliPath),
+    countOpenAgents: () => (process.platform === "linux" ? countOpenAgentsLinux(runtime?.root ?? cliPath) : countOpenAgents(runtime?.root ?? cliPath)),
     async openAgents() {
       await agents.scan();
       return agents.openAgents();
