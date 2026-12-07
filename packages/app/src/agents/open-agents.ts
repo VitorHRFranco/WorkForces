@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { readFile, readdir } from "node:fs/promises";
 
 /** Quanto a contagem pode levar; sem conseguir contar, o app recusa. */
 export const COUNT_TIMEOUT_MS = 15_000;
@@ -63,4 +64,43 @@ export async function countOpenAgents(cliPath: string, timeoutMs: number = COUNT
   const text = stdout.trim();
   if (!/^\d+$/.test(text)) throw new Error("a contagem de agentes não devolveu um número");
   return Number(text);
+}
+
+/** O que a contagem do Linux lê do `/proc`; os testes trocam por um falso. */
+export interface ProcReader {
+  pids(): Promise<string[]>;
+  comm(pid: string): Promise<string>;
+  cmdline(pid: string): Promise<string[]>;
+}
+
+export const procFs: ProcReader = {
+  pids: async () => (await readdir("/proc")).filter((name) => /^\d+$/.test(name)),
+  comm: (pid) => readFile(`/proc/${pid}/comm`, "utf8"),
+  cmdline: async (pid) => {
+    const parts = (await readFile(`/proc/${pid}/cmdline`, "utf8")).split("\0");
+    if (parts.at(-1) === "") parts.pop();
+    return parts;
+  },
+};
+
+/** Um processo que terminou entre a listagem e a leitura: não é erro, só não conta. */
+const vanished = (error: unknown) => ["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "");
+
+/**
+ * Agentes abertos neste computador, pelo `/proc` (#16): o mesmo critério do PowerShell (um `node` cuja linha de comando
+ * tem o caminho deste cli.js e um `claude`), diferenciando maiúsculas. Só o `node` conta: o `sh` que segura a janela e
+ * o próprio terminal também levam o cli.js na linha de comando. Rejeita se não conseguir contar.
+ */
+export async function countOpenAgentsLinux(cliPath: string, proc: ProcReader = procFs): Promise<number> {
+  let count = 0;
+  for (const pid of await proc.pids()) {
+    try {
+      if ((await proc.comm(pid)).trim() !== "node") continue;
+      const args = await proc.cmdline(pid);
+      if (args.some((arg) => arg.includes(cliPath)) && args.includes("claude")) count++;
+    } catch (error) {
+      if (!vanished(error)) throw error;
+    }
+  }
+  return count;
 }
