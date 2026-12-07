@@ -447,3 +447,19 @@ describe("PUT /api/me/name", () => {
     expect(blocked.json()).toMatchObject({ code: "name-rate" });
   });
 });
+
+describe("Bearer com cookie de outra origem", () => {
+  it("o cookie presente obriga a origem certa, mesmo com Bearer válido", async () => {
+    const { app, accounts } = await setupApi();
+    const ana = await createUser(accounts, "ana");
+    const session = accounts.sessions.create(ana.id);
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/tokens",
+      headers: { "content-type": "application/json", authorization: `Bearer ${session}`, cookie: `wf_session=${session}`, origin: "https://malicioso.exemplo" },
+      payload: { name: "app" },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ code: "origin" });
+  });
+});

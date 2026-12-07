@@ -44,4 +44,16 @@ describe("openDb", () => {
     expect(db.pragma("user_version", { simple: true })).toBe(4);
     db.close();
   });
+
+  it("da versão 3 para a 4 com a tabela inteira da versão 3: a conta continua igual e ganha appearance null", () => {
+    const db = new Database(":memory:");
+    migrate(db, 3);
+    expect(db.pragma("user_version", { simple: true })).toBe(3);
+    db.prepare("insert into users (name, name_key, password_hash, is_admin, disabled_at, created_at, desk_id, desk_closed) values ('Ana', 'ana', 'hash', 0, null, 123, 'mesa-1', 1)").run();
+    const before = db.prepare("select * from users").get() as Record<string, unknown>;
+    migrate(db);
+    expect(db.pragma("user_version", { simple: true })).toBe(4);
+    expect(db.prepare("select * from users").get()).toEqual({ ...before, appearance: null });
+    db.close();
+  });
 });

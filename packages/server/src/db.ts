@@ -51,9 +51,10 @@ export function openDb(file: string): Db {
   return db;
 }
 
-export function migrate(db: Db): void {
+/** Leva o banco até `target` (padrão: a última versão); os testes de migração param numa versão antiga. */
+export function migrate(db: Db, target: number = MIGRATIONS.length): void {
   const current = db.pragma("user_version", { simple: true }) as number;
-  for (let version = current; version < MIGRATIONS.length; version++) {
+  for (let version = current; version < Math.min(target, MIGRATIONS.length); version++) {
     db.transaction(() => {
       db.exec(MIGRATIONS[version]!);
       db.pragma(`user_version = ${version + 1}`);
