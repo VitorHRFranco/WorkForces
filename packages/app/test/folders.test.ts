@@ -140,8 +140,10 @@ describe("FolderStore", () => {
     writeFileSync(file, JSON.stringify({ version: 1, folders, secretPatterns: [] }));
     const log: string[] = [];
     const store = FolderStore.load(file, (m) => log.push(m));
-    expect(store.list().map((f) => f.alias)).toEqual(["boa"]);
-    expect(log).toHaveLength(5);
+    // O ; só atrapalha o Windows Terminal: no Linux a pasta "a;b" fica (#16).
+    const windows = process.platform === "win32";
+    expect(store.list().map((f) => f.alias)).toEqual(windows ? ["boa"] : ["boa", "ponto"]);
+    expect(log).toHaveLength(windows ? 5 : 4);
   });
 
   it("falha ao gravar devolve o erro e mantém a lista como estava", () => {
