@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { connect } from "node:net";
-import { EOL, tmpdir } from "node:os";
+import { EOL, homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -282,18 +282,25 @@ test("Atualiza: baixa a versão nova servida no runner, reinicia e volta já nel
     await page.getByRole("button", { name: "Reiniciar agora" }).click();
     await closed;
 
-    // 3. O app reaberto é o novo. O instalador o abre como o usuário, sem o ambiente deste teste: o log pode estar na pasta
-    //    de dados do teste ou na padrão.
-    const logs = [join(dataDir, "logs", "app.log"), join(process.env.APPDATA ?? "", "@workforces", "app", "logs", "app.log")];
+    // 3. O app reaberto é o novo. O instalador (no Linux, o próprio AppImage trocado) o abre como o usuário, talvez sem o
+    //    ambiente deste teste: o log pode estar na pasta de dados do teste ou na padrão.
+    const standard =
+      process.platform === "win32" ? join(process.env.APPDATA ?? "", "@workforces", "app") : join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "@workforces", "app");
+    const logs = [join(dataDir, "logs", "app.log"), join(standard, "logs", "app.log")];
     const read = (): string => logs.map((path) => (existsSync(path) ? readFileSync(path, "utf8") : "")).join(EOL);
     await expect.poll(read, { timeout: UPDATE_ROUND_MS, message: "o app não voltou na versão nova" }).toContain(`WorkForces ${NEXT_VERSION} ·`);
   } finally {
     await feed.close();
-    // O app que o instalador reabriu não é do Playwright: sai aqui, para os passos seguintes do CI.
-    try {
-      execFileSync("taskkill", ["/IM", "WorkForces.exe", "/F"], { stdio: "ignore" });
-    } catch {
-      // Nenhum aberto.
+    // O app que o instalador reabriu não é do Playwright: sai aqui, para os passos seguintes do CI. No Linux, o AppImage
+    // e o app que ele montou (em /tmp/.mount_*).
+    const kills: Array<[string, string[]]> =
+      process.platform === "win32" ? [["taskkill", ["/IM", "WorkForces.exe", "/F"]]] : [["pkill", ["-f", EXE!]], ["pkill", ["-f", "/tmp/.mount_"]]];
+    for (const [file, args] of kills) {
+      try {
+        execFileSync(file, args, { stdio: "ignore" });
+      } catch {
+        // Nenhum aberto.
+      }
     }
   }
 });

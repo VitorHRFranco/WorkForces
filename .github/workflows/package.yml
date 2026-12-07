@@ -409,6 +409,31 @@ jobs:
         env:
           WF_PACKAGED_EXE: ${{ github.workspace }}/packages/app/release/out/linux-unpacked/workforces
         run: xvfb-run -a pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep "Chamar agente no app instalado"
+      # A versão seguinte (patch + 1, com -ci), só para o E2E de atualização, como no job windows: o package.json volta logo
+      # depois, e ela não entra nos artefatos. Vem depois dos testes que usam o linux-unpacked (a montagem troca o stage).
+      - name: Monta a versão seguinte para o teste de atualização
+        run: |
+          MANIFEST=packages/app/package.json
+          CURRENT=$(node -p "require('./$MANIFEST').version")
+          NEXT=$(node -p "const [a, b, c] = '$CURRENT'.split('-')[0].split('.'); a + '.' + b + '.' + (Number(c) + 1) + '-ci'")
+          echo "WF_NEXT_VERSION=$NEXT" >> "$GITHUB_ENV"
+          trap 'git checkout -- "$MANIFEST"' EXIT
+          sed -i "s/\"version\": \"$CURRENT\"/\"version\": \"$NEXT\"/" "$MANIFEST"
+          grep -q "\"version\": \"$NEXT\"" "$MANIFEST"
+          pnpm --filter @workforces/app run stage -- --target linux-x64
+          pnpm --filter @workforces/app exec electron-builder --config release/electron-builder.json --linux AppImage --x64 --publish never "-c.directories.output=release/out-next"
+          ls packages/app/release/out-next
+      # O AppImage precisa do FUSE para se montar; o Ubuntu 24 não o traz.
+      - run: sudo apt-get install -y libfuse2t64
+      # Uma atualização de verdade, sem sair do runner: o AppImage (copiado para uma pasta própria, que o atualizador
+      # reescreve) acha a versão seguinte servida em 127.0.0.1, baixa, reinicia pelo "Reiniciar agora" e volta já nela.
+      - name: O AppImage baixa a versão seguinte, reinicia e volta nela (E2E)
+        run: |
+          WORK=$(mktemp -d)
+          cp packages/app/release/out/WorkForces-*-x86_64.AppImage "$WORK/WorkForces.AppImage"
+          chmod +x "$WORK/WorkForces.AppImage"
+          WF_PACKAGED_EXE="$WORK/WorkForces.AppImage" WF_UPDATE_FEED_DIR="$PWD/packages/app/release/out-next" xvfb-run -a pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep "Atualiza:"
+          ls -la "$WORK"
       - uses: actions/upload-artifact@v7
         with:
           name: instalador-linux
