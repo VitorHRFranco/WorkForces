@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer as createHttpsServer } from "node:https";
 import { connect, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -151,7 +152,8 @@ describe("main", () => {
     });
     const agentId = randomUUID();
     const channel = channelId();
-    const env = { ...process.env, WORKFORCES_HOME: home(), WORKFORCES_CLAUDE_BIN: process.execPath };
+    const homeDir = home();
+    const env = { ...process.env, WORKFORCES_HOME: homeDir, WORKFORCES_CLAUDE_BIN: process.execPath };
     const done = main({
       argv: ["claude", ...agentArgs(agentId, channel), FAKE],
       env,
@@ -182,5 +184,84 @@ describe("main", () => {
     expect(await done).toBe(7);
     // Durante a sessão a ponte não escreve no terminal: o aviso só aparece ao sair, uma vez.
     expect(err.split("invalid secret pattern").length - 1).toBe(1);
+    // O token não vaza por nenhum lugar que a ponte escreve: terminal, stderr e os arquivos dela (#22).
+    expect(err).not.toContain(token);
+    const written = filesUnder(homeDir).map((file) => readFileSync(file, "utf8"));
+    expect(written.length).toBeGreaterThan(0);
+    for (const text of written) expect(text).not.toContain(token);
+  });
+
+  it("a âncora do start chega à conexão com o escritório: com ela, o hello passa pelo TLS próprio (#22)", async () => {
+    const fixture = (name: string) => readFileSync(fileURLToPath(new URL(`../../app/test/fixtures/tls/${name}`, import.meta.url)), "utf8");
+    const https = createHttpsServer({ cert: fixture("a.crt"), key: fixture("a.key") });
+    const wss = new WebSocketServer({ server: https });
+    servers.push(wss);
+    const hellos: unknown[] = [];
+    wss.on("connection", (socket) => socket.once("message", (data) => hellos.push(JSON.parse(data.toString()))));
+    https.listen(0, "127.0.0.1");
+    await once(https, "listening");
+    try {
+      const stdin = Object.assign(new PassThrough(), { isTTY: true });
+      const stdout = Object.assign(new PassThrough(), { isTTY: true, columns: 100, rows: 30 });
+      let out = "";
+      stdout.on("data", (chunk: Buffer) => {
+        out += chunk.toString("utf8");
+      });
+      const channel = channelId();
+      const done = main({
+        argv: ["claude", ...agentArgs(randomUUID(), channel), FAKE],
+        env: { ...process.env, WORKFORCES_HOME: home(), WORKFORCES_CLAUDE_BIN: process.execPath },
+        cwd: process.cwd(),
+        io: { stdin, stdout, stderr: new PassThrough() },
+        platform: process.platform,
+      });
+      await waitUntil(() => stripAnsi(out).includes("OLÁ_DO_FALSO"), 15_000, "saída do falso");
+      const app = await channelClient(channelPath(channel));
+      app.send({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
+      await waitUntil(() => app.messages().length >= 1, 5000, "info");
+      const server = `https://127.0.0.1:${(https.address() as AddressInfo).port}`;
+      app.send({ type: "start", server, token: "wf_" + "t".repeat(43), label: "loja", secretPatterns: [], anchor: fixture("a.crt") });
+      await waitUntil(() => hellos.length === 1, 10_000, "hello pelo TLS com a âncora");
+      stdin.write("sair" + String.fromCharCode(13));
+      expect(await done).toBe(7);
+    } finally {
+      https.close();
+    }
+  });
+
+  it("start com endereço inválido: sem espelho, mas os padrões extras já valem para a tela local (#22)", async () => {
+    const stdin = Object.assign(new PassThrough(), { isTTY: true });
+    const stdout = Object.assign(new PassThrough(), { isTTY: true, columns: 100, rows: 30 });
+    let out = "";
+    stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+    });
+    const channel = channelId();
+    const env = { ...process.env, WORKFORCES_HOME: home(), WORKFORCES_CLAUDE_BIN: process.execPath };
+    const done = main({
+      argv: ["claude", ...agentArgs(randomUUID(), channel), FAKE],
+      env,
+      cwd: process.cwd(),
+      io: { stdin, stdout, stderr: new PassThrough() },
+      platform: process.platform,
+    });
+    await waitUntil(() => stripAnsi(out).includes("OLÁ_DO_FALSO"), 15_000, "saída do falso");
+    const app = await channelClient(channelPath(channel));
+    app.send({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
+    await waitUntil(() => app.messages().length >= 1, 5000, "info");
+    app.send({ type: "start", server: "nao-e-um-endereco", token: "wf_" + "t".repeat(43), label: "loja", secretPatterns: ["segredo-[0-9]+"] });
+    await waitUntil(() => app.messages().filter((m) => m.type === "info").length >= 2, 5000, "info depois do start");
+    app.send({ type: "watch" });
+    stdin.write("segredo-123" + String.fromCharCode(13));
+    await waitUntil(() => JSON.stringify(app.messages()).includes("eco:"), 10_000, "eco na tela local");
+    const screen = JSON.stringify(app.messages());
+    expect(screen).not.toContain("segredo-123");
+    stdin.write("sair" + String.fromCharCode(13));
+    expect(await done).toBe(7);
   });
 });
+
+/** Todos os arquivos de uma pasta, com as subpastas. */
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)]));
+}

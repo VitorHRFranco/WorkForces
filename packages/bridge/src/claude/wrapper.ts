@@ -46,6 +46,8 @@ export interface PtyRunOptions {
 /** O Claude rodando num PTY. Até o `connect`, nada vai ao escritório. */
 export interface PtySession {
   readonly exit: Promise<number>;
+  /** Padrões de máscara extras (os do app): valem para a tela local e para o escritório, a partir da próxima foto. */
+  addPatterns(patterns: readonly MaskPattern[]): void;
   /** Liga o espelho ao escritório; só a primeira chamada vale. */
   connect(connector: Connector, extraPatterns: readonly MaskPattern[]): void;
   /** Teclas vindas do painel do app (canal local). */
@@ -162,6 +164,9 @@ export function startPty(options: PtyRunOptions): PtySession {
 
   return {
     exit,
+    addPatterns(patterns) {
+      mirror.addPatterns(patterns);
+    },
     connect(connector, extraPatterns) {
       if (connected || exited) return;
       connected = true;
