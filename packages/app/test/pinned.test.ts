@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer as createHttpsServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer, type ClientOptions } from "ws";
 import { cachedAgentCount, fetchAnchor, officeFetch, pinOfCertificate, socketTls, trustOnFirstUse } from "../src/net/pinned.js";
 
@@ -127,6 +127,12 @@ describe("fetchAnchor com âncora adulterada", () => {
     expect(await trustOnFirstUse(url)).toEqual({ ok: false, error: "bad-anchor" });
   });
 
+  it("PEM com \r\n e linha em branco no fim: a âncora guardada é a forma normalizada (#22)", async () => {
+    const crlf = String.fromCharCode(13, 10);
+    const { url } = await office(JSON.stringify({ anchor: `${A.split(String.fromCharCode(10)).join(crlf)}${crlf}${crlf}` }));
+    expect(await fetchAnchor(url, pinOfCertificate(A))).toEqual({ ok: true, anchor: new X509Certificate(A).toString() });
+  });
+
   it("texto em volta do certificado é descartado: guarda só o certificado conferido", async () => {
     const { url } = await office(JSON.stringify({ anchor: `${"x".repeat(21_000)}\n${A}` }));
     const result = await fetchAnchor(url, pinOfCertificate(A));
@@ -164,3 +170,27 @@ describe("trustOnFirstUse (#42)", () => {
     expect(await trustOnFirstUse("https://127.0.0.1:1")).toEqual({ ok: false, error: "unreachable" });
   });
 });
+
+describe("cache de agentes por âncora (#22)", () => {
+  it("guarda no máximo 8; o despejado termina o pedido em andamento", async () => {
+    let release: () => void = () => {};
+    let requested = false;
+    const server = createHttpsServer({ key: KEY_A, cert: A }, (_req, res) => {
+      requested = true;
+      release = () => res.writeHead(200).end("ok");
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const url = `https://127.0.0.1:${(server.address() as AddressInfo).port}/api/health`;
+    // Âncoras distintas como texto (a chave do cache), todas o certificado A.
+    const anchors = Array.from({ length: 9 }, (_, i) => A + String.fromCharCode(10).repeat(i + 1));
+    const pending = officeFetch(anchors[0]!)(url);
+    // O pedido chegou ao servidor e está esperando a resposta quando o agente dele é despejado.
+    await vi.waitFor(() => expect(requested).toBe(true));
+    for (const anchor of anchors.slice(1)) officeFetch(anchor);
+    expect(cachedAgentCount()).toBeLessThanOrEqual(8);
+    release();
+    expect((await pending).status).toBe(200);
+  });
+});
+

@@ -1,5 +1,11 @@
+/** O pouco que `readCapped` usa de uma resposta: serve à do `fetch` do Node e à do undici sem conversão. */
+export interface CappedBody {
+  headers: { get(name: string): string | null };
+  body: ReadableStream<Uint8Array> | null;
+}
+
 /** Lê o corpo até o teto; null se passar dele (pelo `content-length` ou pelo que chegou de fato). */
-export async function readCapped(response: Response, max: number): Promise<ArrayBuffer | null> {
+export async function readCapped(response: CappedBody, max: number): Promise<ArrayBuffer | null> {
   const declared = Number(response.headers.get("content-length") ?? 0);
   if (declared > max) {
     await response.body?.cancel().catch(() => {});

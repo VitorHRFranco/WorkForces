@@ -116,14 +116,16 @@ describe("forwardToOffice", () => {
 
   it("o pedido nunca sai do endereço do escritório", async () => {
     const target = { url: "https://escritorio.exemplo", session: "s1", anchor: null };
-    for (const path of ["//outro.exemplo/api/x", "/api/..%2f..%2fx", "/api/x?y=//outro.exemplo"]) {
+    // Quantas chamadas cada caminho faz: o que sai do prefixo /api nem é pedido; o resto vai uma vez, à mesma origem.
+    const expected: Record<string, number> = { "//outro.exemplo/api/x": 0, "/api/..%2f..%2fx": 1, "/api/x?y=//outro.exemplo": 1 };
+    for (const path of Object.keys(expected)) {
       const called: string[] = [];
       const spy = (async (input: URL | string) => {
         called.push(String(input));
         return new Response("{}");
       }) as typeof fetch;
       await forwardToOffice(target, new Request(`app://workforces${path}`), spy);
-      expect(called.length, path).toBeLessThanOrEqual(1);
+      expect(called.length, path).toBe(expected[path]);
       for (const url of called) expect(new URL(url).origin, path).toBe(new URL(target.url).origin);
     }
   });
@@ -237,6 +239,15 @@ describe("checkReachable", () => {
   it("checkReachable não segue redirecionamento", async () => {
     const { base } = await fakeOffice({ status: 302, headers: { location: "http://127.0.0.1:1/" } });
     expect(await checkReachable(base)).toEqual({ up: false, name: null });
+  });
+
+  it("redirecionamento para outra porta: não vai até lá, e a porta morta não conta como escritório no ar (#22)", async () => {
+    const target = await fakeOffice({ status: 200, body: JSON.stringify({ ok: true, name: "Outro" }) });
+    const toLive = await fakeOffice({ status: 302, headers: { location: `${target.base}/api/health` } });
+    expect(await checkReachable(toLive.base)).toEqual({ up: false, name: null });
+    expect(target.seen).toEqual([]);
+    const toDead = await fakeOffice({ status: 302, headers: { location: `${await closedPort()}/api/health` } });
+    expect(await checkReachable(toDead.base)).toEqual({ up: false, name: null });
   });
 
   it("o nome que vem do servidor é texto de fora: longo, com quebra de linha ou ausente vira null", async () => {

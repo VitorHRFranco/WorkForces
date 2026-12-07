@@ -41,6 +41,11 @@ describe("listAddresses", () => {
     ]);
   });
 
+  it("VPN só pelo nome, com um endereço fora das faixas de VPN (#22)", () => {
+    const list = listAddresses({ Hamachi: [v4("192.168.1.5")], Ethernet: [v4("192.168.1.6")] });
+    expect(Object.fromEntries(list.map((info) => [info.address, info.kind]))).toEqual({ "192.168.1.5": "vpn", "192.168.1.6": "lan" });
+  });
+
   it("VPN pelo nome ou pela faixa (25.0.0.0/8 e 100.64.0.0/10)", () => {
     const list = listAddresses({
       "Radmin VPN": [v4("26.0.0.5")],

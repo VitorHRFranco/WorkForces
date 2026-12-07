@@ -27,7 +27,7 @@ export async function fetchAnchor(
   try {
     const response = await undiciFetch(new URL("/api/tls/anchor", url), { dispatcher: agent, redirect: "manual", signal: AbortSignal.timeout(timeoutMs ?? ANCHOR_TIMEOUT_MS) });
     if (!response.ok) return { ok: false, error: "unreachable" };
-    const body = await readCapped(response as unknown as Response, MAX_ANCHOR_BYTES);
+    const body = await readCapped(response, MAX_ANCHOR_BYTES);
     if (body === null) return { ok: false, error: "unreachable" };
     const { anchor } = JSON.parse(new TextDecoder().decode(body)) as Partial<TlsAnchor>;
     // Mais de um certificado seria confiança extra que o pino não cobre; só um vale como âncora.
@@ -73,7 +73,7 @@ export async function trustOnFirstUse(
   try {
     const response = await undiciFetch(new URL("/api/tls/anchor", url), { dispatcher: agent, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) return { ok: false, error: "unreachable" };
-    const body = await readCapped(response as unknown as Response, MAX_ANCHOR_BYTES);
+    const body = await readCapped(response, MAX_ANCHOR_BYTES);
     if (body === null) return { ok: false, error: "unreachable" };
     const raw = (JSON.parse(new TextDecoder().decode(body)) as Partial<TlsAnchor>).anchor;
     if (typeof raw !== "string") return { ok: false, error: "unreachable" };
@@ -114,7 +114,10 @@ const TLS_TRUST_CODES = new Set([
   "ERR_TLS_CERT_ALTNAME_INVALID",
 ]);
 
-/** Um agente por âncora (a chave vazia é o do sistema): reaproveita as conexões abertas. */
+/** Quantos agentes (um por âncora) ficam guardados; passando disso, sai o usado há mais tempo. */
+export const MAX_CACHED_AGENTS = 8;
+
+/** Um agente por âncora (a chave vazia é o do sistema): reaproveita as conexões abertas. A ordem do Map é a do último uso. */
 const agents = new Map<string, Agent>();
 
 /** Fecha e esquece o agente de uma âncora (o próximo uso cria outro). */
@@ -133,11 +136,15 @@ export function cachedAgentCount(): number {
 function agentFor(anchor: string | null): Agent {
   const key = anchor ?? "";
   let agent = agents.get(key);
-  if (!agent) {
+  if (agent) {
+    agents.delete(key);
+  } else {
     // O nome do certificado não vale: o endereço do convite pode ser um IP, e quem prova o escritório é a âncora.
     agent = new Agent(anchor === null ? {} : { connect: { ca: anchor, checkServerIdentity: () => undefined } });
-    agents.set(key, agent);
   }
+  agents.set(key, agent);
+  // `close` (e não `destroy`) espera os pedidos em andamento do agente despejado terminarem.
+  while (agents.size > MAX_CACHED_AGENTS) dropAgent(agents.keys().next().value!);
   return agent;
 }
 
@@ -145,6 +152,8 @@ function agentFor(anchor: string | null): Agent {
 export function officeFetch(anchor: string | null): typeof fetch {
   const dispatcher = agentFor(anchor);
   type Args = Parameters<typeof undiciFetch>;
+  // O único cast que fica: o `fetch` do undici e o do Node têm tipos de Response diferentes (o mesmo objeto em tempo de
+  // execução). Usar o `fetch` global com este `dispatcher` misturaria duas versões do undici.
   return ((input: Args[0], init?: Args[1]) => undiciFetch(input, { ...init, dispatcher })) as unknown as typeof fetch;
 }
 
