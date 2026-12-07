@@ -76,6 +76,13 @@ describe("contagem de agentes abertos no Linux, pelo /proc (#16)", () => {
     await expect(countOpenAgentsLinux("/r", denied)).rejects.toThrow(/negado/);
   });
 
+  it("um processo que não dá para ler (EACCES, EPERM) é pulado, sem recusar a contagem inteira", async () => {
+    for (const code of ["EACCES", "EPERM"]) {
+      const locked: ProcReader = { ...proc, cmdline: async (pid) => (pid === "13" ? Promise.reject(Object.assign(new Error(code), { code })) : (procs[pid]!.cmdline ?? gone())) };
+      expect(await countOpenAgentsLinux("/r", locked)).toBe(1);
+    }
+  });
+
   it("outro erro ao ler um processo rejeita", async () => {
     const broken: ProcReader = { ...proc, comm: () => Promise.reject(Object.assign(new Error("EIO"), { code: "EIO" })) };
     await expect(countOpenAgentsLinux("/r", broken)).rejects.toThrow(/EIO/);
