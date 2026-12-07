@@ -1,7 +1,7 @@
 import type { OpenAgent } from "./agent-choice.js";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { CHANNEL_PREFIX, isChannelId } from "@workforces/bridge/channel";
+import { CHANNEL_PREFIX, channelPath, isChannelId } from "@workforces/bridge/channel";
 import {
   LOCAL_INPUT_MAX,
   LOCAL_PROTOCOL_VERSION,
@@ -53,6 +53,10 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export class LocalAgents {
   /** Por id do canal: só entram os que já receberam `start`. */
   private readonly entries = new Map<string, Entry>();
+  /**
+   * Canais com uma conexão a caminho, de `deliver` ou de `adopt`: é de propósito o mesmo conjunto, para a busca (que adota)
+   * nunca abrir uma segunda conexão com o canal que está recebendo o `start`.
+   */
   private readonly connecting = new Set<string>();
   /** Buscas em andamento: só a que começa sozinha conta as faltas (duas ao mesmo tempo veem quase a mesma listagem). */
   private scanning = 0;
@@ -198,8 +202,7 @@ export class LocalAgents {
   }
 
   private pathOf(channelId: string): string {
-    const name = this.prefix + channelId;
-    return isWindows() ? this.deps.dir + name : join(this.deps.dir, name);
+    return channelPath(channelId, process.platform, this.deps.dir, this.prefix);
   }
 
   /** Fora do Windows, só vale a pasta que é deste usuário e que ninguém mais escreve (o /proc é legível por todos). */

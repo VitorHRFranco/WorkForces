@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { COUNT_SCRIPT, countOpenAgents, type PowerShellRunner } from "../src/agents/open-agents.js";
+import { COUNT_SCRIPT, countOpenAgents, runPowerShell, type PowerShellRunner } from "../src/agents/open-agents.js";
 
 const fake = (result: { code: number | null; stdout: string; stderr?: string }): PowerShellRunner => async () => ({ stderr: "", ...result });
 
@@ -23,10 +23,14 @@ describe("contagem de agentes abertos: falha fechada", () => {
     await expect(countOpenAgents("C:\\cli.js", 1000, async () => Promise.reject(new Error("passou do prazo")))).rejects.toThrow(/prazo/);
   });
 
-  it("o script sai com 1 no catch", () => {
-    expect(COUNT_SCRIPT).toContain("catch {");
-    expect(COUNT_SCRIPT).toContain("exit 1");
-  });
+  it.skipIf(process.platform !== "win32")("o script sai com 1 no catch, de verdade no PowerShell (#22)", async () => {
+    // Só o que está dentro do try muda: um valor nulo onde ele chama um método faz o try falhar e o catch rodar.
+    const failing = COUNT_SCRIPT.replace("$env:WF_CLI", "$null");
+    expect(failing).not.toBe(COUNT_SCRIPT);
+    const result = await runPowerShell(failing, "C:\\x\\cli.js", 20_000);
+    expect(result.code).toBe(1);
+    expect(result.stderr.trim()).not.toBe("");
+  }, 30_000);
 });
 
 describe("contagem de agentes abertos", () => {

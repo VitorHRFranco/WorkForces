@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { LocalChannel, channelDir, type LocalChannelHandlers } from "@workforces/bridge/channel";
 import type { LocalAgentEvent, LocalStart } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AgentChannelClient, MAX_AGENT_LINE_BYTES } from "../src/agents/channel-client.js";
+import { AgentChannelClient, MAX_AGENT_LINE_BYTES, ProtocolRefused } from "../src/agents/channel-client.js";
 import { LocalAgents } from "../src/agents/local-agents.js";
 import { AgentRecordStore } from "../src/agents/records.js";
 
@@ -488,11 +488,23 @@ describe("LocalAgents", () => {
 
   it.skipIf(windows)("pasta de canais que outros escrevem não serve", async () => {
     const open = join(tempDir!, "aberta");
-    mkdirSync(open, { mode: 0o777 });
+    mkdirSync(open, { mode: 0o700 });
+    // Um canal de verdade escutando ali: sem a checagem do 0o022, o deliver o acharia e mandaria o start (#22).
+    const id = newId();
+    const starts: LocalStart[] = [];
+    const channel = new LocalChannel(join(open, PREFIX + id), {
+      onStart: (start) => starts.push(start),
+      onInput: () => {},
+      onWatch: () => {},
+      info: () => ({ agentId: randomUUID(), label: null, office: null, cols: 80, rows: 24, state: "idle" }),
+    }, () => {});
+    channels.push(channel);
+    await channel.listen();
     chmodSync(open, 0o777);
     const app = new LocalAgents({ dir: open, prefix: PREFIX, records: newRecords(), emit: () => {}, log: () => {} });
     apps.push(app);
-    expect(await app.deliver(newId(), START, OWNER, 300)).toBe(false);
+    expect(await app.deliver(id, START, OWNER, 300)).toBe(false);
+    expect(starts).toEqual([]);
   });
 
   it.skipIf(windows)("pasta de canais que é link simbólico: deliver dá false", async () => {
@@ -539,6 +551,8 @@ describe("AgentChannelClient", () => {
   }
 
   it.each([
+    ["JSON válido fora do esquema", `${JSON.stringify({ type: "bogus" })}\n`],
+    ["info sem agentId", `${JSON.stringify({ type: "info", label: null, office: null, cols: 80, rows: 24, state: "idle" })}\n`],
     ["linha inválida", "isto não é json\n"],
     ["linha acima do limite", Buffer.alloc(MAX_AGENT_LINE_BYTES + 10, 0x61)],
   ])("%s fecha a conexão", async (_name, junk) => {
@@ -552,6 +566,22 @@ describe("AgentChannelClient", () => {
       await waitUntil(() => closed, "fechamento");
     } finally {
       await server.close();
+    }
+  });
+
+  it("agente que recusa o hello por outra versão: connect rejeita com a versão dele (#22)", async () => {
+    const path = windows ? `\\\\.\\pipe\\${PREFIX}${newId()}` : join(tempDir!, `refused-${newId()}`);
+    const server = createServer((socket) => {
+      socket.on("error", () => {});
+      socket.once("data", () => socket.end(`${JSON.stringify({ type: "refused", reason: "protocol", protocol: 99 })}\n`));
+    });
+    await new Promise<void>((resolve) => server.listen(path, resolve));
+    try {
+      const failure = await AgentChannelClient.connect(path).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ProtocolRefused);
+      expect((failure as ProtocolRefused).protocol).toBe(99);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 });
