@@ -131,6 +131,11 @@ describe("SocketRelay", () => {
     await second.closeCode;
     await until(() => events.some(([id, e]) => id === 2 && e.type === "close"));
     expect(onUnauthorized).not.toHaveBeenCalled();
+    // As duas conexões fecharam mesmo com 4001 (e não com outro código que deixaria o teste passar por acaso).
+    expect(events.filter(([, e]) => e.type === "close")).toEqual([
+      [1, { type: "close", code: 4001 }],
+      [2, { type: "close", code: 4001 }],
+    ]);
   });
 
   it("sem sessão não vai à rede", async () => {

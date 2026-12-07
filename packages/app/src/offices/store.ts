@@ -85,7 +85,7 @@ export class OfficeStore {
       // Só "não existe" é perfil novo. Outro erro (antivírus ou backup segurando o arquivo) não pode virar um perfil
       // vazio que a próxima gravação use para sobrescrever o arquivo de verdade: a lista vale só na memória até fechar.
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return new OfficeStore(file, box, [], null);
-      OfficeStore.keepBadCopy(file, `não consegui ler o offices.json (${err instanceof Error ? err.message : String(err)})`, log, "a lista fica só na memória até fechar o app");
+      OfficeStore.keepBadCopy(file, `não consegui ler o ${basename(file)} (${err instanceof Error ? err.message : String(err)})`, log, "a lista fica só na memória até fechar o app");
       return new OfficeStore(file, box, [], null, PROFILE_LOCKED(), true);
     }
     try {
@@ -94,7 +94,7 @@ export class OfficeStore {
       const last = offices.some((entry) => entry.id === data.lastUsed) ? data.lastUsed : null;
       return new OfficeStore(file, box, offices, last);
     } catch (err) {
-      const copied = OfficeStore.keepBadCopy(file, `offices.json ilegível (${err instanceof Error ? err.message : String(err)})`, log, "recomeçando vazio");
+      const copied = OfficeStore.keepBadCopy(file, `${basename(file)} ilegível (${err instanceof Error ? err.message : String(err)})`, log, "recomeçando vazio");
       return new OfficeStore(file, box, [], null, profileReset(copied));
     }
   }

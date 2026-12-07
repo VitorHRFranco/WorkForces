@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { OfficeStore, type SecretBox } from "../src/offices/store.js";
 import { setAppLanguage } from "../src/i18n.js";
@@ -42,6 +42,15 @@ describe("OfficeStore", () => {
     expect(store.get(saved.id)!.session).toBe("sessao-1");
     expect(readFileSync(file, "utf8")).toContain('"session":null');
     expect(OfficeStore.load(file, box(false)).lastUsed()!.session).toBeNull();
+  });
+
+  it("o aviso do log usa o nome do arquivo de verdade (#22)", () => {
+    const other = join(dirname(file), "outro.json");
+    writeFileSync(other, "{oops");
+    const log: string[] = [];
+    OfficeStore.load(other, box(), (m) => log.push(m));
+    expect(log.join(" | ")).toContain("outro.json ilegível");
+    expect(log.join(" | ")).not.toContain("offices.json");
   });
 
   it("arquivo corrompido vira lista vazia e uma cópia .bad", () => {

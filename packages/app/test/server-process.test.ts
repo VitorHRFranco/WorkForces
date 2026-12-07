@@ -277,10 +277,13 @@ describe.skipIf(!existsSync(realEntry))("EmbeddedServer com o servidor de verdad
       windowsHide: true,
     });
     try {
-      await new Promise<void>((resolve, reject) => {
-        child.once("message", () => resolve());
+      const first = await new Promise<unknown>((resolve, reject) => {
+        child.once("message", (message) => resolve(message));
         child.once("exit", () => reject(new Error("o filho saiu antes do ready")));
       });
+      // A primeira mensagem é o ready (e não um failed), e a porta estava aceitando antes do disconnect.
+      expect(first).toMatchObject({ type: "ready" });
+      expect(await accepts(port)).toBe(true);
       const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
       child.disconnect();
       await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error("o filho não saiu em 5 s")), 5000))]);
