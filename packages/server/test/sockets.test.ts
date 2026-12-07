@@ -500,6 +500,27 @@ describe("presença e movimento", () => {
     expect((welcome.agents as Message[]).find((a) => a.id === agentId)).toMatchObject({ ownerName: "Chefe" });
   });
 
+  it("ponte que já estava conectada antes da troca de nome registra o agente novo com o nome novo", async () => {
+    const server = await live();
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const biaTab = clientSocket(server, bia.session);
+    await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    const bridge = bridgeSocket(server, ana.token.token);
+    await bridge.opened();
+    const response = await server.app.inject({
+      method: "PUT",
+      url: "/api/me/name",
+      headers: { ...JSON_HEADERS, cookie: `wf_session=${ana.session}` },
+      payload: { name: "Chefe" },
+    });
+    expect(response.statusCode).toBe(200);
+    const agentId = randomUUID();
+    bridge.send(hello(agentId));
+    const added = await biaTab.waitFor((m) => m.type === "agentAdded" && (m.agent as Message).id === agentId, "agente novo");
+    expect(added.agent).toMatchObject({ ownerName: "Chefe" });
+  });
+
   it("segunda aba não faz a pessoa sair nem entrar de novo", async () => {
     const server = await live();
     const ana = await person(server, "ana");

@@ -164,8 +164,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (hello.protocol !== PROTOCOL_VERSION) return ws.close(CLOSE_CODES.protocolMismatch, "incompatible protocol version");
         // Token revogado entre o upgrade e o hello: o hub ainda não conhece esta ponte.
         if (!accounts.tokens.isValid(auth.tokenId)) return ws.close(CLOSE_CODES.unauthorized, "token revoked");
-        ensureDesk(auth.user);
-        const result = hub.registerAgent({ id: auth.user.id, name: auth.user.name }, hello, link);
+        // A conta lida agora, e não a do upgrade: o nome pode ter mudado com a ponte já conectada (#49).
+        const owner = accounts.users.byId(auth.user.id) ?? auth.user;
+        ensureDesk(owner);
+        const result = hub.registerAgent({ id: owner.id, name: owner.name }, hello, link);
         if (!result.ok) return ws.close(CLOSE_CODES.invalidMessage, "agentId in use");
         agentId = hello.agentId;
         clearTimeout(helloTimer);
