@@ -39,12 +39,23 @@ describe("sendProfileAppearance", () => {
     expect(log).toHaveBeenCalledTimes(1);
   });
 
-  it("não espera mais que o prazo", async () => {
-    const log = vi.fn();
-    const started = performance.now();
-    await sendProfileAppearance({ get: async () => appearance, put: () => new Promise<void>(() => {}), log, timeoutMs: 20 });
-    expect(performance.now() - started).toBeLessThan(500);
-    expect(log).toHaveBeenCalledTimes(1);
+  it("não espera mais que o prazo: aos 19 ms ainda espera, aos 20 ms segue (#22)", async () => {
+    vi.useFakeTimers();
+    try {
+      const log = vi.fn();
+      let finished = false;
+      const pending = sendProfileAppearance({ get: async () => appearance, put: () => new Promise<void>(() => {}), log, timeoutMs: 20 }).then(() => {
+        finished = true;
+      });
+      await vi.advanceTimersByTimeAsync(19);
+      expect(finished).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(finished).toBe(true);
+      expect(log).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("perfil que não abre também só vai ao log", async () => {

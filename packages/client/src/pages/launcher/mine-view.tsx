@@ -1,7 +1,7 @@
 import type { HostStatus } from "@workforces/protocol";
 import { Icon } from "../../theme/icon";
 import { PostIt } from "../../theme/postit";
-import { AddressChangedNotice, hostStateText } from "../host-page";
+import { AddressChangedNotice, hostStateText } from "./host-text";
 import { localize, t } from "../../i18n";
 import { mineInfo } from "./launcher-menu";
 

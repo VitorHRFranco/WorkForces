@@ -1,4 +1,4 @@
-import { OFFICE_NAME_MAX, type AppRoute, type HostAddressInfo, type HostSettingsInput, type HostStatus } from "@workforces/protocol";
+import { OFFICE_NAME_MAX, suggestedAddress, type AppRoute, type HostAddressInfo, type HostSettingsInput, type HostStatus } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { setNextView } from "../flash";
@@ -7,30 +7,6 @@ import { PostIt } from "../theme/postit";
 import { LauncherFrame } from "./launcher/frame";
 import { PortBusy } from "./launcher/mine-view";
 import { navigate, routePath } from "../router";
-
-/** O estado do escritório deste computador, como a tela inicial e a do anfitrião mostram. */
-export function hostStateText(status: HostStatus): string {
-  switch (status.state) {
-    case "starting":
-      return t("host.state.starting");
-    case "on":
-      return t("host.state.on");
-    case "stopping":
-      return t("host.state.stopping");
-    default:
-      return t("host.state.off");
-  }
-}
-
-/** O endereço do convite mudou desde a última vez que o escritório ligou; a tela inicial e a do anfitrião mostram. */
-export function AddressChangedNotice({ status }: { status: HostStatus }) {
-  if (!status.addressChanged) return null;
-  return (
-    <p class="notice" role="status">
-      {t("host.addressChanged", { from: status.addressChanged.from, to: status.addressChanged.to })}
-    </p>
-  );
-}
 
 /** Ouve o estado do escritório deste computador; o que chega pelo aviso vale mais que a primeira leitura. */
 export function useHostStatus(onFirst: (status: HostStatus) => void, onError: () => void): [HostStatus | null, (status: HostStatus) => void] {
@@ -51,7 +27,6 @@ export function useHostStatus(onFirst: (status: HostStatus) => void, onError: ()
 }
 
 /** A sugestão: o Wi-Fi ou a Ethernet antes da VPN. */
-const suggestion = (addresses: HostAddressInfo[]): HostAddressInfo | undefined => addresses.find((info) => info.kind === "lan") ?? addresses[0];
 
 const MODES = [
   { mode: "lan", title: "host.modeLan", line: "host.modeLanLine" },
@@ -84,7 +59,7 @@ export function HostPage() {
         setMode(first.settings.mode);
       }
       const saved = first.addresses.find((info) => info.address === first.settings?.lanAddress);
-      setAddress((saved ?? suggestion(first.addresses))?.address ?? "");
+      setAddress((saved ?? suggestedAddress(first.addresses))?.address ?? "");
     },
     () => setError(t("host.err.read")),
   );
@@ -94,7 +69,7 @@ export function HostPage() {
   const addresses = status?.addresses;
   useEffect(() => {
     if (!addresses || addresses.length === 0 || addresses.some((info) => info.address === address)) return;
-    setAddress(suggestion(addresses)?.address ?? "");
+    setAddress(suggestedAddress(addresses)?.address ?? "");
   }, [addresses, address]);
 
   const back = () => {

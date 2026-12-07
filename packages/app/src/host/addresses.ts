@@ -25,8 +25,3 @@ export function listAddresses(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = 
   }
   return list;
 }
-
-/** O Wi-Fi ou a Ethernet antes da VPN; sem rede, null. */
-export function suggestAddress(list: HostAddressInfo[]): HostAddressInfo | null {
-  return list.find((info) => info.kind === "lan") ?? list[0] ?? null;
-}
