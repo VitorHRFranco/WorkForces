@@ -3,7 +3,8 @@ import { ServerConfigError, loadServerConfig } from "./config.js";
 import { startServer } from "./server.js";
 
 export interface EmbeddedChannel {
-  send(message: EmbeddedToHost): void;
+  /** Termina quando a mensagem foi entregue ao canal (o `failed` precisa chegar antes de o processo fechar o canal). */
+  send(message: EmbeddedToHost): void | Promise<void>;
   onStop(listener: () => void): void;
 }
 
@@ -13,8 +14,8 @@ export async function runEmbedded(
   channel: EmbeddedChannel,
   log: (message: string) => void,
 ): Promise<{ close(): Promise<void> } | null> {
-  const fail = (reason: "port-in-use" | "error", message: string) => {
-    channel.send({ type: "failed", reason, message });
+  const fail = async (reason: "port-in-use" | "error", message: string): Promise<null> => {
+    await channel.send({ type: "failed", reason, message });
     return null;
   };
   let config;
@@ -51,7 +52,8 @@ export async function main(): Promise<void> {
     process.exit(2);
   }
   const channel: EmbeddedChannel = {
-    send: (message) => void send(message),
+    // O callback do `send` é a entrega: o `disconnect` do fim só vem depois dele, sem depender de o Node descarregar a fila.
+    send: (message) => new Promise<void>((resolve) => void send(message, undefined, undefined, () => resolve())),
     // O `main` trata o "stop" por conta própria (fecha e sai).
     onStop: () => {},
   };
@@ -69,7 +71,7 @@ export async function main(): Promise<void> {
   process.on("disconnect", stop);
   process.once("SIGTERM", stop);
   if (!(await starting)) {
-    // Não subiu: o `failed` já foi; fecha o canal (isso descarrega a mensagem) e deixa o processo acabar.
+    // Não subiu: o `failed` já foi entregue (o `fail` espera o callback do envio); fecha o canal e deixa o processo acabar.
     process.removeListener("disconnect", stop);
     process.exitCode = 1;
     process.disconnect();

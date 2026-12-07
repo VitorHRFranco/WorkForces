@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { connect } from "node:net";
 import { LEGACY } from "@workforces/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { disableUser } from "../src/accounts/index.js";
 import { TestSocket, bridgeSocket, clientSocket, hello, startLiveServer, type LiveServer, type Message } from "./helpers/live.js";
 import { JSON_HEADERS, ORIGIN, createUser } from "./helpers/setup.js";
@@ -224,6 +224,43 @@ describe("conexão do navegador", () => {
     await tab.waitFor((m) => m.type === "welcome", "welcome");
     clock.now += 6 * DAY + 1_000;
     expect(await tab.closed).toBe(4001);
+  });
+});
+
+describe("varredura e fechamento", () => {
+  it("a varredura derruba o socket aberto por Bearer quando a sessão acaba", async () => {
+    const server = await live({ sweepMs: 50 });
+    const ana = await person(server, "ana");
+    const app = new TestSocket(`${server.wsBase}/ws/client`, { headers: { authorization: `Bearer ${ana.session}` } });
+    await app.waitFor((m) => m.type === "welcome", "welcome");
+    server.accounts.sessions.delete(ana.session);
+    expect(await app.closed).toBe(4001);
+  });
+
+  it("fechar o servidor limpa os intervalos da varredura e do heartbeat", async () => {
+    // Os intervalos são `unref` (não aparecem em getActiveResourcesInfo): confere pelo par setInterval/clearInterval.
+    const created: unknown[] = [];
+    const cleared = new Set<unknown>();
+    const realSet = globalThis.setInterval;
+    const realClear = globalThis.clearInterval;
+    const setSpy = vi.spyOn(globalThis, "setInterval").mockImplementation(((...args: Parameters<typeof setInterval>) => {
+      const handle = realSet(...args);
+      created.push(handle);
+      return handle;
+    }) as typeof setInterval);
+    const clearSpy = vi.spyOn(globalThis, "clearInterval").mockImplementation(((handle?: Parameters<typeof clearInterval>[0]) => {
+      cleared.add(handle);
+      realClear(handle);
+    }) as typeof clearInterval);
+    try {
+      const server = await startLiveServer({ sweepMs: 50, heartbeatMs: 50 });
+      expect(created.length).toBeGreaterThanOrEqual(2);
+      await server.app.close();
+      expect(created.filter((handle) => !cleared.has(handle))).toEqual([]);
+    } finally {
+      setSpy.mockRestore();
+      clearSpy.mockRestore();
+    }
   });
 });
 

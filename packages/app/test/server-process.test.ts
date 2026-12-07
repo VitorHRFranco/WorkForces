@@ -244,6 +244,29 @@ describe.skipIf(!existsSync(realEntry))("EmbeddedServer com o servidor de verdad
     expect(await accepts(port)).toBe(false);
   }, 30_000);
 
+  it("porta ocupada: o filho manda o failed antes de fechar o canal", async () => {
+    const blocker = netServer();
+    await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+    const port = (blocker.address() as { port: number }).port;
+    const child = nodeFork(realEntry, [], {
+      execPath: process.execPath,
+      execArgv: [],
+      env: { ...process.env, WF_HOST: "127.0.0.1", WF_PORT: String(port), WF_PUBLIC_URL: `https://127.0.0.1:${port}`, WF_DATA_DIR: dir, WF_TLS: "self-signed" },
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+      windowsHide: true,
+    });
+    const events: string[] = [];
+    child.on("message", (message) => events.push(`message:${(message as { type?: string; reason?: string }).type}:${(message as { reason?: string }).reason}`));
+    child.on("disconnect", () => events.push("disconnect"));
+    try {
+      await new Promise<void>((resolve) => child.once("exit", () => resolve()));
+      expect(events).toEqual(["message:failed:port-in-use", "disconnect"]);
+    } finally {
+      child.kill();
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    }
+  }, 30_000);
+
   it("o app cair (disconnect) faz o filho sair sozinho e liberar a porta", async () => {
     const port = await freePort();
     const child = nodeFork(realEntry, [], {
