@@ -117,11 +117,14 @@ const logTo =
     logger[level](source, text);
   };
 
-// Só registra: o `uncaughtExceptionMonitor` não muda o que o Electron faz depois (a caixa de erro dele continua). Uma
-// promessa rejeitada sem tratamento chega aqui também, com a origem "unhandledRejection".
-// Não registrar `process.on("unhandledRejection")`: as rejeições deixariam de chegar a este monitor (e o Electron mudaria de comportamento).
+// Só registra: o `uncaughtExceptionMonitor` não muda o que o Electron faz depois (a caixa de erro dele continua).
 process.on("uncaughtExceptionMonitor", (error, origin) => {
   logger.error("app", origin === "unhandledRejection" ? "promessa rejeitada sem tratamento" : "exceção sem tratamento", error);
+});
+// No processo principal do Electron, a promessa rejeitada sem tratamento não passa pelo monitor acima (conferido no #13):
+// sem este ouvinte ela só virava um aviso no console, fora do app.log. Ouvir não derruba nem segura nada: o app segue.
+process.on("unhandledRejection", (reason) => {
+  logger.error("app", "promessa rejeitada sem tratamento", reason);
 });
 
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
