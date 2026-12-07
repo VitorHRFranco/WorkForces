@@ -1,36 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { posix, win32 } from "node:path";
-
-/** Tudo o que a janela de um agente precisa; as credenciais não entram aqui (vão pelo canal local). */
-export interface AgentWindow {
-  folder: string;
-  title: string;
-  node: string;
-  agentId: string;
-  channelId: string;
-  /** Abre o `claude` com `--continue`: volta à última conversa da pasta. */
-  resume: boolean;
-}
-
-/** Abre uma janela nova rodando `workforces claude` na pasta. Linux e macOS entram depois, atrás desta interface. */
-export interface Spawner {
-  open(window: AgentWindow): Promise<void>;
-}
-
-export class SpawnFailure extends Error {
-  constructor(
-    readonly reason: "no-terminal" | "spawn-failed",
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-/** O título único da janela: é por ele que o app a acha para minimizar. */
-export function windowTitle(alias: string, agentId: string): string {
-  return `WorkForces · ${alias} · ${agentId.slice(0, 8)}`;
-}
+import { SpawnFailure, type AgentWindow, type Spawner } from "./spawner.js";
 
 /** Os argumentos do `wt.exe`, sempre em array, sem montar string de shell. */
 export function windowCommand(window: AgentWindow, cliPath: string): string[] {

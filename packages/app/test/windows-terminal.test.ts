@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SpawnFailure, findNode, windowCommand, windowTitle, type AgentWindow } from "../src/agents/windows-terminal.js";
+import { SpawnFailure, windowTitle, type AgentWindow } from "../src/agents/spawner.js";
+import { findNode, windowCommand } from "../src/agents/windows-terminal.js";
 
 const CLI = "C:\\ProjLocais\\WorkForces\\packages\\bridge\\dist\\cli.js";
 const AGENT = "123e4567-e89b-42d3-a456-426614174000";

@@ -227,6 +227,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "spawn.rate-limited": "espere alguns segundos entre um pedido e outro",
   "spawn.too-many-agents": "já há 5 agentes abertos neste computador; feche um antes",
   "spawn.no-terminal": "instale o Windows Terminal (no Windows 10: winget install Microsoft.WindowsTerminal)",
+  "spawn.no-linux-terminal": "não achei um terminal; instale um (GNOME Terminal, Konsole, xterm…) ou aponte o WF_TERMINAL para o seu",
   "spawn.no-node": "instale o Node.js 22.12 ou mais novo (nodejs.org); depois saia pelo ícone da bandeja (Sair) e abra o app de novo",
   "spawn.spawn-failed": "não consegui abrir a janela do agente; tente de novo",
   "spawn.channel-unsafe": "a pasta que este computador usa para falar com os agentes pode ser mexida por outros usuários; o agente abriu, mas não foi conectado (detalhes no diagnóstico)",

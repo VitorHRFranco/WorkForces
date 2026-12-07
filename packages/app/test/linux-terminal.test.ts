@@ -1,0 +1,141 @@
+import { spawnSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+import { HOLD_SCRIPT, LINUX_TERMINALS, agentCommand, pickTerminal, terminalEnv } from "../src/agents/linux-terminal.js";
+import { windowTitle, type AgentWindow } from "../src/agents/spawner.js";
+
+const CLI = "/opt/WorkForces/resources/runtime/bridge/cli.js";
+const AGENT = "123e4567-e89b-42d3-a456-426614174000";
+const CHANNEL = "ab".repeat(16);
+
+function agentWindow(folder: string, resume = false): AgentWindow {
+  return { folder, title: windowTitle("loja", AGENT), node: "/opt/WorkForces/node", agentId: AGENT, channelId: CHANNEL, resume };
+}
+
+describe("comando do agente no Linux", () => {
+  it("o sh fixo recebe o tmp e o invólucro como argumentos, com o --continue no fim", () => {
+    const folder = `/home/u/a "b" $HOME; rm -rf`;
+    const command = agentCommand(agentWindow(folder, true), CLI, "/tmp");
+    expect(command).toEqual([
+      "/bin/sh",
+      "-c",
+      HOLD_SCRIPT,
+      "workforces-agent",
+      "/tmp",
+      "/opt/WorkForces/node",
+      CLI,
+      "claude",
+      "--agent-id",
+      AGENT,
+      "--channel",
+      CHANNEL,
+      "--continue",
+    ]);
+    // A pasta nem entra no comando (vai no cwd e nos argumentos do terminal), e o script é fixo.
+    expect(command.join(" ")).not.toContain("rm -rf");
+  });
+
+  it("sem resume, termina no canal", () => {
+    expect(agentCommand(agentWindow("/p"), CLI, "/tmp").at(-1)).toBe(CHANNEL);
+  });
+});
+
+describe("argumentos de cada terminal", () => {
+  const T = "WorkForces · a · 1234";
+  const D = "/home/u/Meu Projeto";
+  const C = ["/bin/sh", "-c", "X"];
+  const args = (name: string) => {
+    const terminal = LINUX_TERMINALS.find((candidate) => candidate.name === name);
+    if (!terminal) throw new Error(`sem ${name}`);
+    return terminal.args(T, D, C);
+  };
+
+  it("a lista e a ordem", () => {
+    expect(LINUX_TERMINALS.map((terminal) => terminal.name)).toEqual([
+      "x-terminal-emulator",
+      "ptyxis",
+      "gnome-terminal",
+      "konsole",
+      "xfce4-terminal",
+      "kitty",
+      "alacritty",
+      "wezterm",
+      "foot",
+      "xterm",
+    ]);
+  });
+  it("x-terminal-emulator", () => expect(args("x-terminal-emulator")).toEqual(["-T", T, "-e", ...C]));
+  it("ptyxis", () => expect(args("ptyxis")).toEqual(["--new-window", `--working-directory=${D}`, "--", ...C]));
+  it("gnome-terminal", () => expect(args("gnome-terminal")).toEqual([`--title=${T}`, `--working-directory=${D}`, "--", ...C]));
+  it("konsole", () => expect(args("konsole")).toEqual(["--workdir", D, "-p", `tabtitle=${T}`, "-e", ...C]));
+  it("xfce4-terminal", () => expect(args("xfce4-terminal")).toEqual([`--title=${T}`, `--working-directory=${D}`, "-x", ...C]));
+  it("kitty", () => expect(args("kitty")).toEqual(["--title", T, "--directory", D, ...C]));
+  it("alacritty", () => expect(args("alacritty")).toEqual(["--title", T, "--working-directory", D, "-e", ...C]));
+  it("wezterm", () => expect(args("wezterm")).toEqual(["start", "--cwd", D, "--", ...C]));
+  it("foot", () => expect(args("foot")).toEqual([`--title=${T}`, `--working-directory=${D}`, ...C]));
+  it("xterm", () => expect(args("xterm")).toEqual(["-T", T, "-e", ...C]));
+});
+
+describe("escolha do terminal", () => {
+  const installed =
+    (...paths: string[]) =>
+    (name: string): string | null =>
+      paths.find((path) => path === name || path.endsWith(`/${name}`)) ?? null;
+
+  it("WF_TERMINAL com um conhecido usa os argumentos dele", () => {
+    const picked = pickTerminal({ WF_TERMINAL: "konsole" }, installed("/usr/bin/konsole", "/usr/bin/xterm"));
+    expect(picked?.file).toBe("/usr/bin/konsole");
+    expect(picked?.terminal.name).toBe("konsole");
+  });
+  it("TERMINAL com um desconhecido usa o formato do xterm e o caminho dado", () => {
+    const picked = pickTerminal({ TERMINAL: "/opt/st/bin/st" }, installed("/opt/st/bin/st"));
+    expect(picked?.file).toBe("/opt/st/bin/st");
+    expect(picked?.terminal.args("t", "/d", ["c"])).toEqual(["-T", "t", "-e", "c"]);
+  });
+  it("WF_TERMINAL ganha da TERMINAL", () => {
+    expect(pickTerminal({ WF_TERMINAL: "kitty", TERMINAL: "foot" }, installed("/usr/bin/kitty", "/usr/bin/foot"))?.terminal.name).toBe("kitty");
+  });
+  it("variável apontando para o que não existe cai para a lista", () => {
+    expect(pickTerminal({ WF_TERMINAL: "/nao/existe" }, installed("/usr/bin/xterm"))?.terminal.name).toBe("xterm");
+  });
+  it("sem variável, o primeiro da lista que estiver instalado", () => {
+    expect(pickTerminal({}, installed("/usr/bin/xterm", "/usr/bin/gnome-terminal"))?.terminal.name).toBe("gnome-terminal");
+  });
+  it("sem nenhum terminal, null", () => {
+    expect(pickTerminal({}, installed())).toBeNull();
+  });
+});
+
+describe("ambiente do terminal", () => {
+  it("tira as variáveis do AppImage e as bibliotecas dele do LD_LIBRARY_PATH", () => {
+    expect(
+      terminalEnv({ APPDIR: "/tmp/.mount_X", APPIMAGE: "/a.AppImage", ARGV0: "w", OWD: "/", LD_LIBRARY_PATH: "/tmp/.mount_X/usr/lib:/opt/lib", HOME: "/home/u" }),
+    ).toEqual({ LD_LIBRARY_PATH: "/opt/lib", HOME: "/home/u" });
+  });
+  it("LD_LIBRARY_PATH só com as do AppImage some", () => {
+    expect(terminalEnv({ APPDIR: "/tmp/.mount_X", LD_LIBRARY_PATH: "/tmp/.mount_X/usr/lib" })).toEqual({});
+  });
+  it("fora do AppImage, nada muda", () => {
+    expect(terminalEnv({ LD_LIBRARY_PATH: "/opt/lib", HOME: "/home/u" })).toEqual({ LD_LIBRARY_PATH: "/opt/lib", HOME: "/home/u" });
+  });
+});
+
+describe.skipIf(process.platform === "win32")("o script do sh de verdade", () => {
+  const run = (exit: number, input?: string) =>
+    spawnSync("/bin/sh", ["-c", HOLD_SCRIPT, "x", "/tmp/wf-teste", "/bin/sh", "-c", `printf "%s" "$TMPDIR"; exit ${exit}`], {
+      encoding: "utf8",
+      ...(input !== undefined ? { input } : {}),
+    });
+
+  it("com erro, mostra o código e espera o Enter; o TMPDIR é o do app", () => {
+    const result = run(3, "\n");
+    expect(result.status).toBe(3);
+    expect(result.stdout.startsWith("/tmp/wf-teste")).toBe(true);
+    expect(result.stdout).toContain("exited with code 3");
+    expect(result.stdout).toContain("Press Enter");
+  });
+  it("sem erro, sai direto", () => {
+    const result = run(0);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("/tmp/wf-teste");
+  });
+});

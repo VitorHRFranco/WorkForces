@@ -59,6 +59,7 @@ export type SpawnError =
   | "rate-limited"
   | "too-many-agents"
   | "no-terminal"
+  | "no-linux-terminal"
   | "no-node"
   | "spawn-failed"
   | "no-answer"

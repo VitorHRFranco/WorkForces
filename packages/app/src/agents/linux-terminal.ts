@@ -1,0 +1,135 @@
+import { spawn } from "node:child_process";
+import { accessSync, constants, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { posix } from "node:path";
+import { SpawnFailure, type AgentWindow, type Spawner } from "./spawner.js";
+
+/** Um terminal do Linux e como ele recebe o título, a pasta e o comando (sempre em array, sem string de shell). */
+export interface LinuxTerminal {
+  name: string;
+  args(title: string, folder: string, command: string[]): string[];
+}
+
+/** O formato que quase todo terminal aceita: `-T título -e comando…`. A pasta vai pelo `cwd` do processo. */
+const xtermStyle = (name: string): LinuxTerminal => ({ name, args: (title, _folder, command) => ["-T", title, "-e", ...command] });
+
+/** Tentados nesta ordem quando nenhuma variável escolhe o terminal. */
+export const LINUX_TERMINALS: readonly LinuxTerminal[] = [
+  // O alternativo do Debian e do Ubuntu: só promete o -T e o -e.
+  xtermStyle("x-terminal-emulator"),
+  { name: "ptyxis", args: (_title, folder, command) => ["--new-window", `--working-directory=${folder}`, "--", ...command] },
+  { name: "gnome-terminal", args: (title, folder, command) => [`--title=${title}`, `--working-directory=${folder}`, "--", ...command] },
+  { name: "konsole", args: (title, folder, command) => ["--workdir", folder, "-p", `tabtitle=${title}`, "-e", ...command] },
+  { name: "xfce4-terminal", args: (title, folder, command) => [`--title=${title}`, `--working-directory=${folder}`, "-x", ...command] },
+  { name: "kitty", args: (title, folder, command) => ["--title", title, "--directory", folder, ...command] },
+  { name: "alacritty", args: (title, folder, command) => ["--title", title, "--working-directory", folder, "-e", ...command] },
+  { name: "wezterm", args: (_title, folder, command) => ["start", "--cwd", folder, "--", ...command] },
+  { name: "foot", args: (title, folder, command) => [`--title=${title}`, `--working-directory=${folder}`, ...command] },
+  xtermStyle("xterm"),
+];
+
+/**
+ * Roda o invólucro e segura a janela quando ele sai com erro (os terminais do Linux fecham quando o comando termina; o
+ * Windows Terminal já faz isso sozinho). O `TMPDIR` vem do app: o terminal pode nascer de outro processo (o
+ * gnome-terminal-server), e o canal local fica no `tmpdir()`. Script fixo; tudo o que varia vai como argumento.
+ */
+export const HOLD_SCRIPT =
+  `TMPDIR="$1"; export TMPDIR; shift; "$@"; code=$?; if [ "$code" -ne 0 ]; then ` +
+  `printf '\\n[WorkForces] the agent exited with code %s. Press Enter to close this window.\\n' "$code"; read -r _; fi; exit "$code"`;
+
+export function agentCommand(window: AgentWindow, cliPath: string, tmp: string): string[] {
+  return [
+    "/bin/sh",
+    "-c",
+    HOLD_SCRIPT,
+    "workforces-agent",
+    tmp,
+    window.node,
+    cliPath,
+    "claude",
+    "--agent-id",
+    window.agentId,
+    "--channel",
+    window.channelId,
+    // Depois do canal, o resto vai para o `claude`.
+    ...(window.resume ? ["--continue"] : []),
+  ];
+}
+
+/**
+ * O terminal: `WF_TERMINAL`, depois `TERMINAL` (nome ou caminho; um desconhecido usa o formato do xterm), depois o primeiro
+ * conhecido instalado. Variável que aponta para o que não existe cai para a lista.
+ */
+export function pickTerminal(env: NodeJS.ProcessEnv, which: (name: string) => string | null): { file: string; terminal: LinuxTerminal } | null {
+  for (const chosen of [env.WF_TERMINAL, env.TERMINAL]) {
+    if (!chosen) continue;
+    const file = which(chosen);
+    if (file === null) continue;
+    const name = posix.basename(chosen);
+    return { file, terminal: LINUX_TERMINALS.find((terminal) => terminal.name === name) ?? xtermStyle(name) };
+  }
+  for (const terminal of LINUX_TERMINALS) {
+    const file = which(terminal.name);
+    if (file !== null) return { file, terminal };
+  }
+  return null;
+}
+
+/** O ambiente do terminal sem as variáveis do AppImage: com as bibliotecas dele, o terminal pode nem abrir. */
+export function terminalEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const { APPDIR, APPIMAGE: _image, ARGV0: _argv0, OWD: _owd, ...rest } = env;
+  if (APPDIR && rest.LD_LIBRARY_PATH !== undefined) {
+    const kept = rest.LD_LIBRARY_PATH.split(":").filter((dir) => dir !== "" && !dir.startsWith(APPDIR));
+    if (kept.length > 0) rest.LD_LIBRARY_PATH = kept.join(":");
+    else delete rest.LD_LIBRARY_PATH;
+  }
+  return rest;
+}
+
+function isExecutable(path: string): boolean {
+  try {
+    if (!statSync(path).isFile()) return false;
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Um caminho com `/` vale como está; um nome é procurado nas pastas absolutas do PATH. */
+function whichOnPath(env: NodeJS.ProcessEnv): (name: string) => string | null {
+  return (name) => {
+    if (name.includes("/")) return posix.isAbsolute(name) && isExecutable(name) ? name : null;
+    for (const dir of (env.PATH ?? "").split(":")) {
+      if (!posix.isAbsolute(dir)) continue;
+      const candidate = posix.join(dir, name);
+      if (isExecutable(candidate)) return candidate;
+    }
+    return null;
+  };
+}
+
+/** Abre o agente num terminal instalado. Linux; no Windows é o `windowsTerminalSpawner`. */
+export function linuxTerminalSpawner(cliPath: string): Spawner {
+  return {
+    async open(window) {
+      const picked = pickTerminal(process.env, whichOnPath(process.env));
+      if (picked === null) throw new SpawnFailure("no-linux-terminal", "não encontrei um terminal instalado (defina WF_TERMINAL)");
+      const args = picked.terminal.args(window.title, window.folder, agentCommand(window, cliPath, tmpdir()));
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(picked.file, args, { cwd: window.folder, detached: true, stdio: "ignore", env: terminalEnv(process.env) });
+        child.once("spawn", () => {
+          child.unref();
+          resolve();
+        });
+        child.once("error", (error: NodeJS.ErrnoException) => {
+          reject(
+            error.code === "ENOENT"
+              ? new SpawnFailure("no-linux-terminal", `não consegui abrir o terminal ${picked.file}`)
+              : new SpawnFailure("spawn-failed", error.message),
+          );
+        });
+      });
+    },
+  };
+}
