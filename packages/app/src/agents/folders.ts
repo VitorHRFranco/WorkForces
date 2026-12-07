@@ -70,7 +70,7 @@ function validEntries(entries: FolderEntry[], log: (message: string) => void): F
     let why: string | null = null;
     if (!ALIAS_PATTERN.test(entry.alias)) why = "apelido inválido";
     else if (!isAbsolute(entry.path)) why = "caminho não é absoluto";
-    else if (entry.path.includes(";")) why = "caminho com ;";
+    else if (process.platform === "win32" && entry.path.includes(";")) why = "caminho com ;";
     else if (kept.some((other) => other.alias === entry.alias)) why = "apelido repetido";
     else if (kept.some((other) => folderKey(other.path, process.platform) === folderKey(entry.path, process.platform))) why = "pasta repetida";
     else if (kept.length >= MAX_ALIASES) why = `passa de ${MAX_ALIASES} pastas`;
@@ -146,8 +146,8 @@ export class FolderStore {
       this.log(`pasta escolhida não é uma pasta: ${full}`);
       return { ok: false, error: tr("app.folders.unusable") };
     }
-    // O Windows Terminal usa ";" para separar comandos: a janela não abriria nessa pasta.
-    if (full.includes(";")) return { ok: false, error: tr("app.folders.semicolon") };
+    // O Windows Terminal usa ";" para separar comandos: a janela não abriria nessa pasta. No Linux o ; não atrapalha (#16).
+    if (platform === "win32" && full.includes(";")) return { ok: false, error: tr("app.folders.semicolon") };
     const before = this.folders;
     const key = folderKey(full, platform);
     const same = before.find((folder) => folderKey(folder.path, platform) === key);

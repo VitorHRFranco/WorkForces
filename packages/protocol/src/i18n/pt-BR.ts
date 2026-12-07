@@ -187,7 +187,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "office.deskClosedHint": "Ninguém vê o terminal dos seus agentes. Clique para abrir.",
   "office.leave": "Sair",
   "office.soon": "em breve",
-  "office.pickFolder": "Claude: escolha a pasta na janela do Windows…",
+  "office.pickFolder": "Claude: escolha a pasta na janela que abriu…",
   "office.agentOpened": "{alias} aberto: a janela fica minimizada na barra de tarefas",
   "chat.region": "Chat",
   "chat.title": "Chat do escritório",
