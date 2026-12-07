@@ -232,7 +232,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "spawn.spawn-failed": "não consegui abrir a janela do agente; tente de novo",
   "spawn.channel-unsafe": "a pasta que este computador usa para falar com os agentes pode ser mexida por outros usuários; o agente abriu, mas não foi conectado (detalhes no diagnóstico)",
   "spawn.no-answer": "o agente não respondeu; veja o motivo na janela dele, que acabou de abrir na tela",
-  "spawn.unsupported": "chamar agente só funciona no Windows por enquanto",
+  "spawn.unsupported": "chamar agente só funciona no Windows e no Linux",
   "credits.title": "Créditos",
   "credits.libraries": "Bibliotecas",
   "credits.seeLicense": "Ver a licença",
