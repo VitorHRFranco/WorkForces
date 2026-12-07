@@ -225,6 +225,7 @@ export const en = {
   "spawn.rate-limited": "wait a few seconds between requests",
   "spawn.too-many-agents": "there are already 5 agents open on this computer; close one first",
   "spawn.no-terminal": "install Windows Terminal (on Windows 10: winget install Microsoft.WindowsTerminal)",
+  "spawn.no-linux-terminal": "couldn't find a terminal; install one (GNOME Terminal, Konsole, xterm…) or set WF_TERMINAL to yours",
   "spawn.no-node": "install Node.js 22.12 or newer (nodejs.org); then quit from the tray icon (Quit) and open the app again",
   "spawn.spawn-failed": "couldn't open the agent's window; try again",
   "spawn.channel-unsafe": "the folder this computer uses to talk to agents can be changed by other users; the agent was opened but not connected (details in the diagnostics)",

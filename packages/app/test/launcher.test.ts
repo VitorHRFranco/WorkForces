@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LocalStart } from "@workforces/protocol";
 import { AgentLauncher, MAX_OPEN_AGENTS, SPAWN_INTERVAL_MS, type AgentLauncherDeps, type SpawnOffice } from "../src/agents/launcher.js";
-import { SpawnFailure, type AgentWindow } from "../src/agents/windows-terminal.js";
+import { SpawnFailure, type AgentWindow } from "../src/agents/spawner.js";
 import type { AgentKey } from "../src/agents/agent-ids.js";
 
 const OFFICE: SpawnOffice = { id: "of-1", url: "https://escritorio.exemplo", userName: "ana", session: "sessao", bridgeToken: null, anchor: null };

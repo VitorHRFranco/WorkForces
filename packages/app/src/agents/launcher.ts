@@ -4,7 +4,7 @@ import { chooseAgent, type OpenAgent } from "./agent-choice.js";
 import type { AgentIdStore } from "./agent-ids.js";
 import type { TokenResult } from "./bridge-token.js";
 import type { FolderStore } from "./folders.js";
-import { SpawnFailure, windowTitle, type Spawner } from "./windows-terminal.js";
+import { SpawnFailure, windowTitle, type Spawner } from "./spawner.js";
 
 /** Uma tentativa de abrir agente a cada 5 s (spec 6.4). */
 export const SPAWN_INTERVAL_MS = 5_000;
