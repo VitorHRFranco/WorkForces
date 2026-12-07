@@ -52,6 +52,11 @@ export interface HostAddressInfo {
   kind: "lan" | "vpn";
 }
 
+/** O endereço que o app sugere para o convite: a rede local (Wi-Fi ou Ethernet) antes da VPN; sem rede, null. */
+export function suggestedAddress(list: readonly HostAddressInfo[]): HostAddressInfo | null {
+  return list.find((info) => info.kind === "lan") ?? list[0] ?? null;
+}
+
 export interface WanStatus {
   mapping: "mapped" | "no-gateway" | "refused" | "port-taken";
   externalIp: string | null;

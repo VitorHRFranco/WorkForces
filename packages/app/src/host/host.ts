@@ -1,6 +1,5 @@
 import { isIPv4 } from "node:net";
-import { OfficeName, type HostAddressInfo, type HostConfigResult, type HostSettingsInput, type HostState, type HostStatus, type WanStatus } from "@workforces/protocol";
-import { suggestAddress } from "./addresses.js";
+import { OfficeName, suggestedAddress, type HostAddressInfo, type HostConfigResult, type HostSettingsInput, type HostState, type HostStatus, type WanStatus } from "@workforces/protocol";
 import type { EmbeddedServer } from "./server-process.js";
 import type { HostSettings, HostSettingsStore } from "./settings.js";
 import { pickFreePort } from "./ports.js";
@@ -279,7 +278,7 @@ export class Host {
   /** O endereço da rede local: o escolhido ou, se ele sumiu, a sugestão; sem rede nenhuma, o próprio computador. */
   private lanHost(settings: HostSettings): InviteHost {
     const list = this.deps.addresses();
-    const chosen = list.find((info) => info.address === settings.lanAddress) ?? suggestAddress(list);
+    const chosen = list.find((info) => info.address === settings.lanAddress) ?? suggestedAddress(list);
     return chosen ? { host: chosen.address, loopback: false } : { host: LOOPBACK, loopback: true };
   }
 

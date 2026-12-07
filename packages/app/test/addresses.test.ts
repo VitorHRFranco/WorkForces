@@ -1,6 +1,7 @@
 import type { NetworkInterfaceInfo } from "node:os";
 import { describe, expect, it } from "vitest";
-import { listAddresses, suggestAddress } from "../src/host/addresses.js";
+import { suggestedAddress as suggestAddress } from "@workforces/protocol";
+import { listAddresses } from "../src/host/addresses.js";
 
 const v4 = (address: string, internal = false): NetworkInterfaceInfo => ({
   address,
