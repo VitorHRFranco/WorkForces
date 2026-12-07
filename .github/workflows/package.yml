@@ -427,11 +427,13 @@ jobs:
       - run: sudo apt-get install -y libfuse2t64
       # Uma atualização de verdade, sem sair do runner: o AppImage (copiado para uma pasta própria, que o atualizador
       # reescreve) acha a versão seguinte servida em 127.0.0.1, baixa, reinicia pelo "Reiniciar agora" e volta já nela.
-      - name: O AppImage baixa a versão seguinte, reinicia e volta nela (E2E)
+      - name: O AppImage chama um agente, baixa a versão seguinte, reinicia e volta nela (E2E)
         run: |
           WORK=$(mktemp -d)
           cp packages/app/release/out/WorkForces-*-x86_64.AppImage "$WORK/WorkForces.AppImage"
           chmod +x "$WORK/WorkForces.AppImage"
+          # Antes de atualizar: o Chamar agente pelo AppImage montado, com o APPDIR e as variáveis dele no ambiente do app.
+          WF_PACKAGED_EXE="$WORK/WorkForces.AppImage" xvfb-run -a pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep "Chamar agente no app instalado"
           WF_PACKAGED_EXE="$WORK/WorkForces.AppImage" WF_UPDATE_FEED_DIR="$PWD/packages/app/release/out-next" xvfb-run -a pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep "Atualiza:"
           ls -la "$WORK"
       - uses: actions/upload-artifact@v7
