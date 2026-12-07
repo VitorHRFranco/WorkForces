@@ -27,7 +27,7 @@ Each person joins through the desktop app (Windows) and starts their own coding 
    - Uninstalling right after closing the app may show "There are WorkForces agents open…" while this computer's office finishes closing: "Retry" fixes it.
 4. To call agents, the computer needs Claude Code (the `claude` command) and Windows Terminal, which ships with Windows 11 (on Windows 10: `winget install Microsoft.WindowsTerminal`). Node.js comes with the app.
 
-**Linux (x64):** download `WorkForces-<version>-x86_64.AppImage`, make it executable (`chmod +x`) and run it; it updates itself. On Linux you can host and join offices and watch other people's agents; calling agents from the app is Windows-only for now.
+**Linux (x64):** download `WorkForces-<version>-x86_64.AppImage`, make it executable (`chmod +x`) and run it; it updates itself. Everything works on Linux, calling agents included: the agent opens in a terminal you already have (GNOME Terminal, Konsole, Ptyxis, kitty, Alacritty, xterm and others are found on their own; set `WF_TERMINAL` to pick another), and it needs Claude Code (the `claude` command). The AppImage needs `libfuse2` on distributions that don't ship it (on Ubuntu 24.04: `sudo apt install libfuse2t64`).
 
 ## Getting started
 
