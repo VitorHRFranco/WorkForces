@@ -834,6 +834,22 @@ code {
   image-rendering: pixelated;
 }
 
+/* Janela baixa (#49 pôs o nome nesta coluna): palco e espaços menores para o Personalizar caber sem rolar. */
+@media (max-height: 720px) {
+  .cz-esquerda {
+    gap: 12px;
+  }
+
+  .cz-palco {
+    height: 244px;
+  }
+
+  .cz-palco .character-preview.palco {
+    width: 200px;
+    height: 200px;
+  }
+}
+
 .wf-postit.cz-aleatorio,
 .wf-postit.cz-acao {
   min-height: 56px;
