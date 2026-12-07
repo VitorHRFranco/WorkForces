@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -87,6 +87,8 @@ export interface LaunchOptions {
    * segue a escolha salva no perfil ou, sem ela, o idioma do sistema (#39).
    */
   lang?: "en" | "pt-BR" | null;
+  /** Variáveis a mais no ambiente do app (por exemplo, o terminal e o agente de brinquedo do "Chamar agente" no Linux). */
+  env?: Record<string, string>;
   /** A primeira porta que o app tenta ao criar o escritório (`WF_HOST_FIRST_PORT`); padrão: a 4600 do app. */
   firstPort?: number;
 }
@@ -199,6 +201,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
       WF_NO_FIREWALL_PROMPT: "1",
       ...langEnv(options.lang),
       ...(options.firstPort === undefined ? {} : { WF_HOST_FIRST_PORT: String(options.firstPort) }),
+      ...options.env,
     },
   });
   try {
@@ -278,8 +281,8 @@ export class Office {
   }
 
   /** Abre o app (com o nome da conta no perfil) e entra por "Entrar num escritório" (IP e Porta, e depois a senha), e espera o mapa carregar. */
-  async login(account: Account, size?: Size): Promise<Page> {
-    const { app, page, dataDir } = await this.launchApp({ size, name: account.name });
+  async login(account: Account, size?: Size, env?: Record<string, string>): Promise<Page> {
+    const { app, page, dataDir } = await this.launchApp({ size, name: account.name, ...(env ? { env } : {}) });
     this.launched.set(page, { app, dataDir });
     const haveAccount = page.getByRole("button", { name: "Entrar num escritório" });
     // A tela inicial na janela é a página do app já carregada: o gravador fica nela até o fim do teste.
@@ -345,7 +348,7 @@ export class Office {
       cols: options.cols ?? 100,
       rows: options.rows ?? 30,
       cwd: project,
-      env: { ...process.env, WORKFORCES_CLAUDE_BIN: this.launcher(account.name, agentScript) },
+      env: { ...process.env, WORKFORCES_CLAUDE_BIN: fakeClaude(this.dir, account.name, agentScript) },
     });
     this.agents.push(agent);
     this.channels.push(channel);
@@ -387,6 +390,7 @@ export class Office {
   async stop(): Promise<void> {
     // Primeiro os apps e as conexões: abertos, eles ficam reconectando enquanto o servidor para.
     await Promise.all(this.apps.slice().map((app) => this.closeApp(app)));
+    closeAgentTerminals();
     for (const socket of this.sockets.splice(0)) socket.terminate();
     // No Windows a pasta temporária só sai depois que a ponte (com o cwd lá dentro) termina.
     await Promise.all(this.agents.splice(0).map((agent) => new Promise<void>((resolve) => {
@@ -416,17 +420,47 @@ export class Office {
     });
   }
 
-  /** WORKFORCES_CLAUDE_BIN precisa ser um executável: um .cmd no Windows, um script de shell nos outros. */
-  private launcher(name: string, script: string): string {
-    if (process.platform === "win32") {
-      const file = join(this.dir, `agente-${name}.cmd`);
-      writeFileSync(file, `@"${process.execPath}" "${script}" %*${EOL}`);
-      return file;
-    }
-    const file = join(this.dir, `agente-${name}.sh`);
-    writeFileSync(file, `#!/bin/sh${EOL}exec "${process.execPath}" "${script}" "$@"${EOL}`);
-    chmodSync(file, 0o755);
+  /** O `WORKFORCES_CLAUDE_BIN` do agente de brinquedo, para o app que chama o agente pelo menu (`fakeClaude`). */
+  fakeClaude(name: string): string {
+    return fakeClaude(this.dir, name);
+  }
+}
+
+/** WORKFORCES_CLAUDE_BIN precisa ser um executável: um .cmd no Windows, um script de shell nos outros. */
+export function fakeClaude(dir: string, name: string, script: string = FAKE_AGENT): string {
+  if (process.platform === "win32") {
+    const file = join(dir, `agente-${name}.cmd`);
+    writeFileSync(file, `@"${process.execPath}" "${script}" %*${EOL}`);
     return file;
+  }
+  const file = join(dir, `agente-${name}.sh`);
+  writeFileSync(file, `#!/bin/sh${EOL}exec "${process.execPath}" "${script}" "$@"${EOL}`);
+  chmodSync(file, 0o755);
+  return file;
+}
+
+/** Troca o seletor de pastas do processo principal; cada chamada soma 1 em `globalThis.__wfPicked` (o teste confere que ele abriu). */
+export async function stubPicker(app: ElectronApplication, path: string | null): Promise<void> {
+  await app.evaluate(({ dialog }, chosen) => {
+    const marks = globalThis as unknown as { __wfPicked?: number };
+    marks.__wfPicked = 0;
+    dialog.showOpenDialog = (async () => {
+      marks.__wfPicked = (marks.__wfPicked ?? 0) + 1;
+      return chosen === null ? { canceled: true, filePaths: [] } : { canceled: false, filePaths: [chosen] };
+    }) as typeof dialog.showOpenDialog;
+  }, path);
+}
+
+/**
+ * As janelas de agente que o app abriu pelo "Chamar agente" no Linux (#16): o terminal fica aberto depois do teste, e
+ * a janela do agente que saiu com erro espera um Enter. O título delas começa com "WorkForces · ".
+ */
+export function closeAgentTerminals(): void {
+  if (process.platform !== "linux") return;
+  try {
+    execFileSync("pkill", ["-f", "WorkForces · "], { stdio: "ignore" });
+  } catch {
+    // Nenhuma aberta.
   }
 }
 

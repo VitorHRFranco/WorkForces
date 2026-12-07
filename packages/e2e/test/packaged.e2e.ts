@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { EOL, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { PASSWORD, closeApp, freePort, launchApp } from "./support/office.js";
+import { PASSWORD, closeAgentTerminals, closeApp, fakeClaude, freePort, launchApp, stubPicker } from "./support/office.js";
 import { serveUpdateFeed } from "./support/update-feed.js";
 
 /** O app instalado pelo CI do instalador (package.yml): o WorkForces.exe no Windows, o `workforces` do AppImage no Linux. Sem ele, o teste não roda. */
@@ -85,6 +85,25 @@ function answers(port: number): Promise<boolean> {
   });
 }
 
+/**
+ * Da tela inicial ao escritório aberto como ana: Criar, com nome e Hospedar LAN (a porta é a sondada, pelo
+ * WF_HOST_FIRST_PORT dado ao abrir; o servidor sobe no Node que o app copiou para o WF_RUNTIME_DIR), e a primeira conta.
+ */
+async function createAndEnter(page: Page): Promise<void> {
+  const create = page.getByRole("button", { name: "Criar escritório" });
+  await expect(create).toBeVisible();
+  await create.click();
+  await expect(page.getByRole("heading", { name: "Criar escritório" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Nome do escritório" }).fill("Loja");
+  await page.getByRole("radio", { name: /Hospedar LAN/ }).check();
+  await page.getByRole("button", { name: "Criar e entrar" }).click();
+  await expect(page.getByRole("heading", { name: "Entrar em Loja" })).toBeVisible({ timeout: START_MS });
+  await expect(page.getByText("Entrar como ana")).toBeVisible();
+  await page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.locator(".office-status .who")).toHaveText("ana", { timeout: PAGE_MS });
+}
+
 test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, e sair solta a porta", async () => {
   // A primeira abertura copia o runtime antes da janela, e o servidor sobe depois: mais que o prazo padrão de um teste.
   test.setTimeout(180_000);
@@ -104,24 +123,8 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
   });
   opened = { app, page, log };
 
-  // 1. A tela inicial.
-  const create = page.getByRole("button", { name: "Criar escritório" });
-  await expect(create).toBeVisible();
-
-  // 2. Criar: com nome, Hospedar LAN. A porta é do app (a sondada, pelo WF_HOST_FIRST_PORT dado ao abrir). O servidor sobe no
-  // node.exe que o app copiou para o WF_RUNTIME_DIR.
-  await create.click();
-  await expect(page.getByRole("heading", { name: "Criar escritório" })).toBeVisible();
-  await page.getByRole("textbox", { name: "Nome do escritório" }).fill("Loja");
-  await page.getByRole("radio", { name: /Hospedar LAN/ }).check();
-  await page.getByRole("button", { name: "Criar e entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Entrar em Loja" })).toBeVisible({ timeout: START_MS });
-
-  // 3. A primeira conta, e o escritório abre com ela.
-  await expect(page.getByText("Entrar como ana")).toBeVisible();
-  await page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
-  await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page.locator(".office-status .who")).toHaveText("ana", { timeout: PAGE_MS });
+  // 1 a 3. A tela inicial, criar o escritório no Node do app e entrar com a primeira conta.
+  await createAndEnter(page);
 
   // 4. O Node do app ficou no runtime copiado, fora da pasta de instalação.
   const nodes = readdirSync(runtimeDir).filter((name) => /^node-[\d.]+$/.test(name));
@@ -206,6 +209,45 @@ test("o app instalado, com a atualização ligada, verifica os Releases e contin
   // 4. E fecha sozinho, sem precisar ser morto.
   opened = undefined;
   expect(await closeApp(app)).toBe(true);
+});
+
+// O invólucro roda no Node e com o node-pty que o AppImage traz: só o pacote prova que esses módulos de Linux vieram (#16).
+// No Windows, o runner não tem o wt.exe; lá o Chamar agente é conferido pelos testes de unidade.
+test("Chamar agente no app instalado (Linux): o terminal abre e o agente aparece em Meus agentes", async () => {
+  test.skip(process.platform !== "linux", "só no Linux");
+  test.setTimeout(180_000);
+  const root = mkdtempSync(join(tmpdir(), "wf-e2e-agente-"));
+  dirs.push(root);
+  const project = join(root, "projeto");
+  mkdirSync(project);
+  const port = await freePort();
+  try {
+    const { app, page } = await withEnv({ WF_RUNTIME_DIR: join(root, "runtime"), WF_NO_UPDATE: "1" }, () =>
+      launchApp(root, {
+        executablePath: EXE!,
+        firstPort: port,
+        name: "ana",
+        env: { WF_TERMINAL: "xterm", WORKFORCES_CLAUDE_BIN: fakeClaude(root, "ana") },
+      }),
+    );
+    const log: string[] = [];
+    app.on("console", (message) => {
+      log.push(message.text());
+      if (log.length > LOG_KEEP) log.shift();
+    });
+    opened = { app, page, log };
+    await createAndEnter(page);
+
+    await stubPicker(app, project);
+    await page.getByRole("button", { name: "Chamar agente" }).click();
+    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name: "Meus agentes" }).click();
+    const panel = page.getByRole("region", { name: "Meus agentes" });
+    await expect(panel).toContainText("agente de brinquedo", { timeout: 60_000 });
+    await expect(panel).toContainText("token de teste: ••••");
+  } finally {
+    closeAgentTerminals();
+  }
 });
 
 /** A pasta com o release mais novo que o CI monta (o latest.yml, o instalador e o .blockmap de 0.1.1-ci). */

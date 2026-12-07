@@ -56,6 +56,8 @@ jobs:
       # O pacote electron não baixa o binário ao instalar; baixa aqui, antes dos testes.
       - run: node packages/app/node_modules/electron/install.js
       - run: pnpm --filter @workforces/e2e exec playwright install-deps chromium
+      # O terminal em que o "Chamar agente" abre o agente no Linux (#16).
+      - run: sudo apt-get install -y xterm
       - run: xvfb-run -a pnpm e2e
       # A captura do escritório com duas pessoas (office.e2e.ts), para conferir a arte a olho.
       - if: always()
