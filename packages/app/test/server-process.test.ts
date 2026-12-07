@@ -106,10 +106,13 @@ describe("EmbeddedServer com o dublê", () => {
 
   it("filho preso na subida (ignora o SIGTERM e o stop) some no prazo, e o start seguinte funciona", async () => {
     const children: ChildProcess[] = [];
-    const { server } = fakeServer(["hung", "ready"], { readyTimeoutMs: 500, children });
+    // 3 s, e não 500 ms: o segundo filho é um Node de verdade subindo, e com a suíte inteira em paralelo ele passa de 500 ms
+    // (o start voltava "timeout"). O primeiro nunca fica pronto, então o prazo só custa a espera dele.
+    const { server } = fakeServer(["hung", "ready"], { readyTimeoutMs: 3000, children });
     expect(await server.start(launchFor(fakeEntry, 4700))).toEqual({ ok: false, error: "timeout" });
     // Logo depois do prazo, sem esperar: o filho preso não pode travar a próxima tentativa.
-    expect((await server.start(launchFor(fakeEntry, 4700))).ok).toBe(true);
+    // O erro aparece na falha (o `.ok` sozinho escondia que era "timeout").
+    expect(await server.start(launchFor(fakeEntry, 4700))).toEqual(expect.objectContaining({ ok: true }));
     const hung = children[0]!;
     await expect.poll(() => hung.exitCode !== null || hung.signalCode !== null, { timeout: 3000 }).toBe(true);
   });
