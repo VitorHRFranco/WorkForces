@@ -136,29 +136,29 @@ test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ai
 });
 
 test("nome único: trocar no Personalizar vale para todos, entrar de novo é só com a senha, e o nome de outra pessoa dá senha errada", async () => {
-  const ana = await office.account("ana");
-  const bia = await office.account("bia");
-  const anaPage = await office.login(ana);
-  const biaPage = await office.login(bia);
-  await expect.poll(() => keyOf(biaPage, "ana")).toBeTruthy();
+  const eva = await office.account("eva");
+  const fabi = await office.account("fabi");
+  const evaPage = await office.login(eva);
+  const fabiPage = await office.login(fabi);
+  await expect.poll(() => keyOf(fabiPage, "eva")).toBeTruthy();
 
-  await anaPage.getByRole("button", { name: "Personalizar" }).click();
-  const dialog = anaPage.getByRole("dialog", { name: "Personalizar" });
-  await dialog.getByLabel(/Seu nome/).fill("Chefe");
+  await evaPage.getByRole("button", { name: "Personalizar" }).click();
+  const dialog = evaPage.getByRole("dialog", { name: "Personalizar" });
+  await dialog.getByLabel(/Seu nome/).fill("Gerente");
   await dialog.getByRole("button", { name: "Pronto" }).click();
   await expect(dialog).toBeHidden();
-  await expect.poll(() => keyOf(biaPage, "Chefe")).toBeTruthy();
-  expect(await keyOf(biaPage, "ana")).toBeNull();
-  await expect(anaPage.locator(".office-status .who")).toHaveText("Chefe");
+  await expect.poll(() => keyOf(fabiPage, "Gerente")).toBeTruthy();
+  expect(await keyOf(fabiPage, "eva")).toBeNull();
+  await expect(evaPage.locator(".office-status .who")).toHaveText("Gerente");
 
-  // Outra pessoa com "Chefe" no perfil: a conta é da ana, então a senha dela não serve.
-  const { app, page } = await office.launchApp({ name: "Chefe" });
+  // Outra pessoa com "Gerente" no perfil: a conta é da eva, então a senha dela não serve.
+  const { app, page } = await office.launchApp({ name: "Gerente" });
   await page.getByRole("button", { name: "Entrar num escritório" }).click();
   const address = new URL(office.url);
   await page.getByRole("textbox", { name: "IP" }).fill(`http://${address.hostname}`);
   await page.getByRole("textbox", { name: "Porta" }).fill(address.port);
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByText("Entrar como Chefe")).toBeVisible();
+  await expect(page.getByText("Entrar como Gerente")).toBeVisible();
   await page.getByRole("textbox", { name: "Senha", exact: true }).fill("outra-senha-123");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Senha errada.");
