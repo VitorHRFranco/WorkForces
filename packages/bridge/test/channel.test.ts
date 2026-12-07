@@ -180,3 +180,20 @@ describe("start com âncora", () => {
     expect(AppToAgent.safeParse({ ...base, anchor: "x".repeat(16_385) }).success).toBe(false);
   });
 });
+
+describe("socket velho no caminho do canal (#22)", () => {
+  it.skipIf(process.platform === "win32")("um arquivo comum no caminho não é apagado: o listen recusa com a mensagem", async () => {
+    const { mkdirSync, writeFileSync, existsSync, rmSync } = await import("node:fs");
+    const { dirname } = await import("node:path");
+    const path = channelPath(randomBytes(16).toString("hex"));
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    writeFileSync(path, "não é um socket");
+    try {
+      const channel = new LocalChannel(path, { onStart: () => {}, onInput: () => {}, onWatch: () => {}, info: () => ({ agentId: randomUUID(), label: null, office: null, cols: 80, rows: 24, state: "idle" }) }, () => {});
+      await expect(channel.listen()).rejects.toThrow(`the channel path is taken by something that is not a socket: ${path}`);
+      expect(existsSync(path)).toBe(true);
+    } finally {
+      rmSync(path, { force: true });
+    }
+  });
+});

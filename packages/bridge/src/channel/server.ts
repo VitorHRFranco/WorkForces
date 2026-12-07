@@ -2,13 +2,13 @@ import { chmodSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { dirname } from "node:path";
 import { AppToAgent, LOCAL_PROTOCOL_VERSION, parseJson, type AgentToApp, type LocalInfo, type LocalStart, type PastePart } from "@workforces/protocol";
+// Acima disto na fila, o app não está lendo: `send` descarta, e o espelho recomeça com quadro-chave.
+import { MAX_BUFFERED_BYTES } from "../limits.js";
 
 /** Quem conecta e não manda o `hello` neste prazo é derrubado. */
 export const HELLO_TIMEOUT_MS = 5_000;
 /** Maior linha aceita do app (a maior mensagem válida, o `start`, fica bem abaixo). */
 export const MAX_LINE_BYTES = 64 * 1024;
-/** Acima disto na fila, o app não está lendo: `send` descarta, e o espelho recomeça com quadro-chave. */
-const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
 
 export interface LocalChannelHandlers {
   onStart(start: LocalStart): void;
@@ -53,8 +53,8 @@ export class LocalChannel {
   async listen(): Promise<void> {
     if (process.platform !== "win32") {
       preparePrivateDir(dirname(this.path));
-      // Um socket Unix fica no disco depois que o processo morre.
-      rmSync(this.path, { force: true });
+      // Um socket Unix fica no disco depois que o processo morre: só ele é apagado. Outra coisa no caminho não é nossa.
+      removeStaleSocket(this.path);
     }
     await new Promise<void>((resolve, reject) => {
       this.server.once("error", reject);
@@ -188,3 +188,17 @@ export class LocalChannel {
     }
   }
 }
+
+/** Apaga o socket que sobrou de um processo morto; um arquivo comum, link ou pasta no caminho faz o `listen` falhar. */
+function removeStaleSocket(path: string): void {
+  let stat;
+  try {
+    stat = lstatSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  if (!stat.isSocket()) throw new Error(`the channel path is taken by something that is not a socket: ${path}`);
+  rmSync(path, { force: true });
+}
+

@@ -2,11 +2,9 @@ import { CLOSE_CODES } from "@workforces/protocol";
 import WebSocket from "ws";
 import { reconnectDelay } from "./backoff.js";
 
-/**
- * Maior que o maior quadro-chave possível (500×200 com cor 24 bits ≈ 4,2 MB);
- * senão um quadro-chave grande nunca termina de sair.
- */
-export const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
+import { MAX_BUFFERED_BYTES } from "../limits.js";
+
+export { MAX_BUFFERED_BYTES };
 
 /** Só depois de uma conexão ficar aberta este tempo a espera de reconexão volta ao início. */
 export const STABLE_CONNECTION_MS = 10_000;

@@ -109,6 +109,8 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
         onStart: (start) => {
           label = start.label;
           office = start.server;
+          // Os padrões extras valem para a tela local mesmo sem escritório (endereço inválido): entram antes de tudo.
+          session.addPatterns(compileExtraPatterns(start.secretPatterns, warn));
           let url: string;
           try {
             url = bridgeSocketUrl(start.server);
@@ -117,7 +119,6 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             warn(`${err.message}; running without mirroring`);
             return;
           }
-          const extra = compileExtraPatterns(start.secretPatterns, warn);
           session.connect((size, events) => {
             const connection = new AgentConnection({
               url,
@@ -135,7 +136,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             });
             connection.start();
             return connection;
-          }, extra);
+          }, []);
         },
         onInput: (data, paste) => session.input(data, paste),
         onWatch: (on) => session.watchLocal(on),

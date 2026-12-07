@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { AgentConnection, ServerUrlError, bridgeSocketUrl } from "../src/net/agent-connection.js";
@@ -28,7 +31,7 @@ function nextConnection(wss: WebSocketServer) {
   });
 }
 
-function makeConnection(url: string, extra: { random?: () => number; stableMs?: number } = {}) {
+function makeConnection(url: string, extra: { random?: () => number; stableMs?: number; anchor?: string | null } = {}) {
   const events = { open: 0, viewers: [] as number[], fatal: [] as string[], logs: [] as string[] };
   const agentId = randomUUID();
   const connection = new AgentConnection({
@@ -170,3 +173,40 @@ describe("bridgeSocketUrl", () => {
     expect(() => bridgeSocketUrl("ftp://x")).toThrow(ServerUrlError);
   });
 });
+
+describe("AgentConnection: âncora do escritório (#22)", () => {
+  const fixture = (name: string) => readFileSync(fileURLToPath(new URL(`../../app/test/fixtures/tls/${name}`, import.meta.url)), "utf8");
+  const httpsServers: ReturnType<typeof createHttpsServer>[] = [];
+  afterEach(() => {
+    for (const server of httpsServers.splice(0)) server.close();
+  });
+
+  async function tlsOffice() {
+    const https = createHttpsServer({ cert: fixture("a.crt"), key: fixture("a.key") });
+    httpsServers.push(https);
+    const wss = new WebSocketServer({ server: https });
+    const hellos: unknown[] = [];
+    wss.on("connection", (socket) => socket.once("message", (data) => hellos.push(JSON.parse(data.toString()))));
+    https.listen(0, "127.0.0.1");
+    await once(https, "listening");
+    return { hellos, url: `https://127.0.0.1:${(https.address() as AddressInfo).port}`, close: () => wss.close() };
+  }
+
+  it("a âncora chega até o socket: com a certa manda o hello; com a de outro certificado, não", async () => {
+    const good = await tlsOffice();
+    const right = makeConnection(good.url, { anchor: fixture("a.crt") });
+    right.connection.start();
+    await waitUntil(() => good.hellos.length === 1, 5000, "hello com a âncora certa");
+    right.connection.close();
+
+    const bad = await tlsOffice();
+    const wrong = makeConnection(bad.url, { anchor: fixture("b.crt") });
+    wrong.connection.start();
+    await waitUntil(() => /self[- ]signed|certificate/i.test(wrong.events.logs.join(" | ")), 5000, "recusa do certificado");
+    expect(bad.hellos).toEqual([]);
+    wrong.connection.close();
+    good.close();
+    bad.close();
+  });
+});
+

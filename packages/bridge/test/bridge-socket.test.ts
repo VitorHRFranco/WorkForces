@@ -117,7 +117,8 @@ describe("BridgeSocket: âncora do escritório", () => {
     let opened = 0;
     const logs: string[] = [];
     makeSocket(url, { anchor: fixture("b.crt"), onOpen: () => opened++, log: (message) => logs.push(message) }).start();
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    // Espera a recusa do certificado chegar ao log (e não um tempo fixo): só então confere que nada abriu nem saiu.
+    await waitUntil(() => /self[- ]signed|certificate/i.test(logs.join(" | ")), 5000, "recusa do certificado");
     expect(opened).toBe(0);
     // A falha é a conferência do certificado, não outro erro qualquer.
     expect(logs.join("\n")).toMatch(/self[- ]signed|certificate/i);
