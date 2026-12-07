@@ -188,7 +188,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "office.leave": "Sair",
   "office.soon": "em breve",
   "office.pickFolder": "Claude: escolha a pasta na janela que abriu…",
-  "office.agentOpened": "{alias} aberto: a janela fica minimizada na barra de tarefas",
+  "office.agentOpened": "{alias} aberto: o agente roda na janela dele",
   "chat.region": "Chat",
   "chat.title": "Chat do escritório",
   "chat.close": "Fechar o chat",

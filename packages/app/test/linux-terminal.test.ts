@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { describe, expect, it } from "vitest";
-import { HOLD_SCRIPT, LINUX_TERMINALS, agentCommand, pickTerminal, terminalEnv } from "../src/agents/linux-terminal.js";
-import { windowTitle, type AgentWindow } from "../src/agents/spawner.js";
+import { EventEmitter } from "node:events";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HOLD_SCRIPT, LINUX_TERMINALS, TERMINAL_GRACE_MS, agentCommand, pickTerminal, terminalEnv, watchTerminal } from "../src/agents/linux-terminal.js";
+import { SpawnFailure, windowTitle, type AgentWindow } from "../src/agents/spawner.js";
 
 const CLI = "/opt/WorkForces/resources/runtime/bridge/cli.js";
 const AGENT = "123e4567-e89b-42d3-a456-426614174000";
@@ -137,5 +138,54 @@ describe.skipIf(process.platform === "win32")("o script do sh de verdade", () =>
     const result = run(0);
     expect(result.status).toBe(0);
     expect(result.stdout).toBe("/tmp/wf-teste");
+  });
+});
+
+describe("o terminal que morre logo depois de abrir (revisão do #16)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const child = () => Object.assign(new EventEmitter(), { unref: vi.fn() });
+
+  it("vivo depois do prazo: abriu", async () => {
+    vi.useFakeTimers();
+    const terminal = child();
+    const opened = watchTerminal(terminal, "/usr/bin/xterm");
+    terminal.emit("spawn");
+    await vi.advanceTimersByTimeAsync(TERMINAL_GRACE_MS);
+    await expect(opened).resolves.toBeUndefined();
+    expect(terminal.unref).toHaveBeenCalled();
+  });
+
+  it("saiu com 0 logo (o gnome-terminal pede a janela ao servidor e sai): abriu", async () => {
+    const terminal = child();
+    const opened = watchTerminal(terminal, "/usr/bin/gnome-terminal");
+    terminal.emit("spawn");
+    terminal.emit("exit", 0, null);
+    await expect(opened).resolves.toBeUndefined();
+  });
+
+  it("saiu com erro ou por sinal antes do prazo: spawn-failed, sem esperar a resposta do agente", async () => {
+    for (const [code, signal] of [[1, null], [null, "SIGSEGV"]] as const) {
+      const terminal = child();
+      const opened = watchTerminal(terminal, "/usr/bin/xterm");
+      terminal.emit("spawn");
+      terminal.emit("exit", code, signal);
+      const error = await opened.catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(SpawnFailure);
+      expect((error as SpawnFailure).reason).toBe("spawn-failed");
+      expect((error as SpawnFailure).message).toContain("/usr/bin/xterm");
+    }
+  });
+
+  it("terminal que não existe: no-linux-terminal; outro erro: spawn-failed", async () => {
+    const missing = child();
+    const a = watchTerminal(missing, "/x");
+    missing.emit("error", Object.assign(new Error("nope"), { code: "ENOENT" }));
+    await expect(a).rejects.toMatchObject({ reason: "no-linux-terminal" });
+    const denied = child();
+    const b = watchTerminal(denied, "/x");
+    denied.emit("error", Object.assign(new Error("EACCES"), { code: "EACCES" }));
+    await expect(b).rejects.toMatchObject({ reason: "spawn-failed" });
   });
 });

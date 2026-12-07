@@ -186,7 +186,7 @@ export const en = {
   "office.leave": "Leave",
   "office.soon": "coming soon",
   "office.pickFolder": "Claude: choose the folder in the window that opened…",
-  "office.agentOpened": "{alias} opened: its window stays minimized in the taskbar",
+  "office.agentOpened": "{alias} opened: the agent runs in its own window",
   "chat.region": "Chat",
   "chat.title": "Office chat",
   "chat.close": "Close the chat",

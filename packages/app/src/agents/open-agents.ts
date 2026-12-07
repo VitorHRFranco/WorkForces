@@ -83,8 +83,8 @@ export const procFs: ProcReader = {
   },
 };
 
-/** Um processo que terminou entre a listagem e a leitura: não é erro, só não conta. */
-const vanished = (error: unknown) => ["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code ?? "");
+/** Um processo que terminou entre a listagem e a leitura, ou de outro usuário que não dá para ler: não é erro, só não conta. */
+const vanished = (error: unknown) => ["ENOENT", "ESRCH", "EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "");
 
 /**
  * Agentes abertos neste computador, pelo `/proc` (#16): o mesmo critério do PowerShell (um `node` cuja linha de comando

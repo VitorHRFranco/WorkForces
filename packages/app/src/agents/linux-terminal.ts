@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { EventEmitter } from "node:events";
 import { accessSync, constants, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { posix } from "node:path";
@@ -109,6 +110,39 @@ function whichOnPath(env: NodeJS.ProcessEnv): (name: string) => string | null {
   };
 }
 
+/** Quanto o terminal tem de ficar de pé (ou sair com 0) para contar como aberto. */
+export const TERMINAL_GRACE_MS = 1_500;
+
+/**
+ * Espera o terminal abrir de verdade. Um terminal que sai com erro logo depois de nascer (sem tela, argumento que ele não
+ * entende) vira `spawn-failed` na hora, em vez de o app esperar o agente e dizer "veja na janela dele", que não existe.
+ * Sair com 0 é abrir: o gnome-terminal e o wezterm pedem a janela a um servidor e saem.
+ */
+export function watchTerminal(child: EventEmitter & { unref(): void }, file: string, graceMs: number = TERMINAL_GRACE_MS): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const settle = (action: () => void) => {
+      clearTimeout(timer);
+      child.removeAllListeners("exit");
+      action();
+    };
+    child.once("spawn", () => {
+      child.unref();
+      timer = setTimeout(() => settle(resolve), graceMs);
+    });
+    child.once("exit", (code: number | null, signal: string | null) => {
+      settle(() => (code === 0 ? resolve() : reject(new SpawnFailure("spawn-failed", `o terminal ${file} saiu com ${code ?? signal}`))));
+    });
+    child.once("error", (error: NodeJS.ErrnoException) => {
+      settle(() =>
+        reject(
+          error.code === "ENOENT" ? new SpawnFailure("no-linux-terminal", `não consegui abrir o terminal ${file}`) : new SpawnFailure("spawn-failed", error.message),
+        ),
+      );
+    });
+  });
+}
+
 /** Abre o agente num terminal instalado. Linux; no Windows é o `windowsTerminalSpawner`. */
 export function linuxTerminalSpawner(cliPath: string): Spawner {
   return {
@@ -116,20 +150,8 @@ export function linuxTerminalSpawner(cliPath: string): Spawner {
       const picked = pickTerminal(process.env, whichOnPath(process.env));
       if (picked === null) throw new SpawnFailure("no-linux-terminal", "não encontrei um terminal instalado (defina WF_TERMINAL)");
       const args = picked.terminal.args(window.title, window.folder, agentCommand(window, cliPath, tmpdir()));
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn(picked.file, args, { cwd: window.folder, detached: true, stdio: "ignore", env: terminalEnv(process.env) });
-        child.once("spawn", () => {
-          child.unref();
-          resolve();
-        });
-        child.once("error", (error: NodeJS.ErrnoException) => {
-          reject(
-            error.code === "ENOENT"
-              ? new SpawnFailure("no-linux-terminal", `não consegui abrir o terminal ${picked.file}`)
-              : new SpawnFailure("spawn-failed", error.message),
-          );
-        });
-      });
+      const child = spawn(picked.file, args, { cwd: window.folder, detached: true, stdio: "ignore", env: terminalEnv(process.env) });
+      await watchTerminal(child, picked.file);
     },
   };
 }
