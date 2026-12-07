@@ -42,3 +42,15 @@ test("o app grava o log em arquivo com a linha de abertura, e um erro da página
   expect(log).not.toContain(token);
   expect(log).not.toContain("wf_aaaa");
 });
+
+// O #13 pediu um erro forçado no processo principal: a exceção já ia ao log; a promessa rejeitada sem tratamento não ia
+// (no processo principal do Electron ela não passa pelo uncaughtExceptionMonitor).
+test("erro no processo principal entra no log: a promessa rejeitada sem tratamento também", async () => {
+  const { app, dataDir } = await office.launchApp();
+  await expect.poll(() => readLog(dataDir)).toContain("WorkForces 0.1.0 · Electron");
+  await app.evaluate(() => {
+    setTimeout(() => void Promise.reject(new Error("rejeicao de teste do E2E")), 0);
+  });
+  await expect.poll(() => readLog(dataDir)).toContain("rejeicao de teste do E2E");
+  expect(readLog(dataDir)).toContain("promessa rejeitada sem tratamento");
+});
