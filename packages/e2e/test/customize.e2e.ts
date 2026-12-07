@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Appearance, appearanceKey, type AppBridge } from "@workforces/protocol";
-import { deskSpot, startOffice, walkTo, type Office } from "./support/office.js";
+import { deskSpot, positionOf, startOffice, waitArrived, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -111,7 +111,10 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
   const desk = deskSpot(office.map, "mesa-2");
   await walkTo(anaPage, desk);
   await walkTo(anaPage, { x: desk.x, y: desk.y + 32 });
-  await biaPage.waitForTimeout(1_500);
+  // A cena de bia mostra ana com atraso (a posição chega pelo servidor e é interpolada): espera ela chegar lá.
+  const there = await positionOf(anaPage, "ana");
+  if (!there) throw new Error("ana não está na própria cena");
+  await waitArrived(biaPage, "ana", there);
   await biaPage.screenshot({ path: "test-results/personagem-livre.png" });
 });
 
@@ -121,6 +124,7 @@ test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ai
   await page.getByLabel(/Seu nome/).fill("ana");
   await page.getByRole("button", { name: "Pronto" }).click();
   await expect(page.getByRole("status")).toContainText("Não consegui salvar o personagem.");
+  await expect(page.getByRole("status")).toContainText("Você pode tentar de novo ou continuar; o WorkForces pergunta de novo na próxima vez que abrir.");
   await page.getByRole("button", { name: "Continuar assim mesmo" }).click();
   await expect(page.getByRole("heading", { name: "WorkForces" })).toBeVisible();
 
