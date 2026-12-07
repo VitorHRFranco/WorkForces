@@ -358,7 +358,8 @@ jobs:
           retention-days: 7
 
   # O app para Linux (#16): AppImage x64, montado e testado no Ubuntu. O E2E abre o app empacotado, cria o escritório com o
-  # Node que ele traz (sem Node no PATH) e confere que sair solta a porta. "Chamar agente" segue só no Windows.
+  # Node que ele traz (sem Node no PATH) e confere que sair solta a porta. O "Chamar agente" abre o agente de brinquedo no
+  # xterm, com o Node e o node-pty do pacote.
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -403,6 +404,11 @@ jobs:
         env:
           WF_PACKAGED_EXE: ${{ github.workspace }}/packages/app/release/out/linux-unpacked/workforces
         run: xvfb-run -a pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep PATH
+      - run: sudo apt-get install -y xterm
+      - name: O Chamar agente do app empacotado abre o terminal e o agente aparece em Meus agentes
+        env:
+          WF_PACKAGED_EXE: ${{ github.workspace }}/packages/app/release/out/linux-unpacked/workforces
+        run: xvfb-run -a pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep "Chamar agente no app instalado"
       - uses: actions/upload-artifact@v7
         with:
           name: instalador-linux
