@@ -48,6 +48,14 @@ export function resolveClaude(userArgs: string[], options: ResolveOptions): Reso
       if (isFile(candidate)) return { file: candidate, args: userArgs, viaCmd: windows && isScript(candidate) };
     }
   }
+  // No Linux, o instalador do Claude Code põe o `claude` em ~/.local/bin (ou, nos antigos, em ~/.claude/local), e a sessão
+  // gráfica nem sempre tem essas pastas no PATH (#16).
+  const home = envValue(options.env, "HOME");
+  if (!windows && home && posix.isAbsolute(home)) {
+    for (const candidate of [posix.join(home, ".local", "bin", "claude"), posix.join(home, ".claude", "local", "claude")]) {
+      if (isFile(candidate)) return { file: candidate, args: userArgs, viaCmd: false };
+    }
+  }
   return null;
 }
 

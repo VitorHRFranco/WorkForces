@@ -47,6 +47,18 @@ describe("resolveClaude", () => {
     });
   });
 
+  it("no Linux, fora do PATH, tenta ~/.local/bin e ~/.claude/local, nessa ordem (#16)", () => {
+    const env = { PATH: "/usr/bin", HOME: "/home/u" };
+    expect(resolveClaude([], { env, platform: "linux", isFile: fakeFs("/home/u/.local/bin/claude", "/home/u/.claude/local/claude") })?.file).toBe("/home/u/.local/bin/claude");
+    expect(resolveClaude([], { env, platform: "linux", isFile: fakeFs("/home/u/.claude/local/claude") })?.file).toBe("/home/u/.claude/local/claude");
+    expect(resolveClaude([], { env, platform: "linux", isFile: fakeFs("/usr/bin/claude", "/home/u/.local/bin/claude") })?.file).toBe("/usr/bin/claude");
+  });
+
+  it("HOME relativo não vale, e no Windows o HOME não é tentado (#16)", () => {
+    expect(resolveClaude([], { env: { PATH: "/usr/bin", HOME: "home/u" }, platform: "linux", isFile: fakeFs("home/u/.local/bin/claude") })).toBeNull();
+    expect(resolveClaude([], { env: { PATH: "C:\bin", HOME: "/home/u" }, platform: "win32", isFile: fakeFs("/home/u/.local/bin/claude") })).toBeNull();
+  });
+
   it("devolve null quando não acha", () => {
     expect(resolveClaude([], { env: { PATH: "/usr/bin" }, platform: "linux", isFile: fakeFs() })).toBeNull();
   });
