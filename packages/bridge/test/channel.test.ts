@@ -197,3 +197,21 @@ describe("socket velho no caminho do canal (#22)", () => {
     }
   });
 });
+
+describe("pasta do canal só do usuário (#16)", () => {
+  it.skipIf(process.platform === "win32")("uma pasta aberta para o grupo e os outros fica 0o700 antes do listen", async () => {
+    const { mkdtempSync, chmodSync, statSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = mkdtempSync(join(tmpdir(), "wf-canal-"));
+    chmodSync(dir, 0o755);
+    const channel = new LocalChannel(channelPath(randomBytes(16).toString("hex"), "linux", dir), { onStart: () => {}, onInput: () => {}, onWatch: () => {}, info: () => ({ agentId: randomUUID(), label: null, office: null, cols: 80, rows: 24, state: "idle" }) }, () => {});
+    try {
+      await channel.listen();
+      expect(statSync(dir).mode & 0o777).toBe(0o700);
+    } finally {
+      await channel.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
