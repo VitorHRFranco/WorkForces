@@ -8,7 +8,7 @@
 
 <p align="center">A 2D virtual office for teams that work with coding agents.</p>
 
-Each person joins through the desktop app (Windows) and starts their own coding agents (Claude Code), which run on their computer and show up as robots at their desk. Whoever walks up to the desk sees the agent's terminal live, read-only.
+Each person joins through the desktop app (Windows or Linux) and starts their own coding agents (Claude Code), which run on their computer and show up as robots at their desk. Whoever walks up to the desk sees the agent's terminal live, read-only.
 
 ![An avatar walks up to someone else's desk, watches their agent's terminal live with the token masked, and the two chat](docs/media/demo.gif)
 
@@ -38,7 +38,7 @@ Each person joins through the desktop app (Windows) and starts their own coding 
 ## In the office
 
 - Walk with the arrow keys or WASD. Walk up to a desk to see the terminals of that person's agents.
-- **"Call agent" → Claude** opens the Windows folder picker; the agent starts in a Windows Terminal window in that folder, and its robot shows up at your desk, named after the folder (e.g. `Meu Projeto` → `meu-projeto`). That name is what the office sees.
+- **"Call agent" → Claude** opens the folder picker; the agent starts in a terminal window in that folder (Windows Terminal on Windows), and its robot shows up at your desk, named after the folder (e.g. `Meu Projeto` → `meu-projeto`). That name is what the office sees. The window opens minimized, so you stay in the app and follow the agent in "My agents"; on Linux that works with xterm, kitty and xfce4-terminal, while GNOME Terminal, Konsole, Ptyxis and the others have no such option and open in front.
 - **"My agents"** shows your agents and lets you type in them; visitors at your desk only watch.
 - **"Office" → "Desk: open"** toggles to "closed" and hides your agents' terminal from passers-by.
 - Closing the app does not close the agents. Other AIs (Codex, Gemini) show up as "coming soon".

@@ -8,7 +8,7 @@
 
 <p align="center">Um escritório virtual 2D para times que trabalham com agentes de código.</p>
 
-Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude Code), que rodam no computador dela e aparecem como robôs na mesa. Quem chega perto da mesa vê o terminal do agente ao vivo, só olhando.
+Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes (Claude Code), que rodam no computador dela e aparecem como robôs na mesa. Quem chega perto da mesa vê o terminal do agente ao vivo, só olhando.
 
 ![O avatar anda até a mesa de outra pessoa, vê o terminal do agente dela ao vivo, com o token mascarado, e as duas conversam no chat](docs/media/demo.gif)
 
@@ -38,7 +38,7 @@ Cada pessoa entra pelo app de desktop (Windows) e chama os seus agentes (Claude 
 ## No escritório
 
 - Ande com as setas ou WASD. Chegue perto de uma mesa para ver o terminal dos agentes daquela pessoa.
-- **"Chamar agente" → Claude** abre o seletor de pastas do Windows; o agente abre numa janela do Windows Terminal, na pasta escolhida, e o robô aparece na sua mesa com o nome da pasta (ex.: `Meu Projeto` → `meu-projeto`). É esse nome que o escritório vê.
+- **"Chamar agente" → Claude** abre o seletor de pastas; o agente abre numa janela de terminal, na pasta escolhida (o Windows Terminal, no Windows), e o robô aparece na sua mesa com o nome da pasta (ex.: `Meu Projeto` → `meu-projeto`). É esse nome que o escritório vê. A janela abre minimizada: você continua no app e acompanha o agente em "Meus agentes"; no Linux isso vale para o xterm, o kitty e o xfce4-terminal, e o GNOME Terminal, o Konsole, o Ptyxis e os outros, que não têm essa opção, abrem na frente.
 - **"Meus agentes"** mostra os seus agentes e deixa digitar neles; quem visita a sua mesa só olha.
 - **"Escritório" → "Mesa: aberta"** alterna para "fechada" e esconde o terminal dos seus agentes de quem passa.
 - Fechar o app não fecha os agentes. Outras IAs (Codex, Gemini) aparecem como "em breve".
