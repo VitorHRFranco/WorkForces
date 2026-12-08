@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { minimizeAndHold, type WindowApi } from "../src/win/minimize.js";
 
 /** Uma janela de mentira: `restoreAt` são os instantes (ms) em que "alguém" a traz de volta à tela. */
-function fakeWindow(options: { appearsAt?: number | null; restoreAt?: number[] } = {}) {
+function fakeWindow(options: { appearsAt?: number | null; restoreAt?: number[]; activeAfterMinimize?: boolean } = {}) {
   let now = 0;
   const appearsAt = options.appearsAt === undefined ? 0 : options.appearsAt;
   const restores = [...(options.restoreAt ?? [])];
@@ -27,6 +27,8 @@ function fakeWindow(options: { appearsAt?: number | null; restoreAt?: number[] }
       tick();
       return minimized;
     },
+    // O Windows pode deixar a janela minimizada ativa, com o foco do teclado nela (visto no app real, #54).
+    isForeground: () => options.activeAfterMinimize ?? false,
   };
   const clock = {
     now: () => now,
@@ -73,6 +75,20 @@ describe("minimizar a janela do agente e mantê-la minimizada (#54)", () => {
     const w = fakeWindow({ appearsAt: null });
     expect(await minimizeAndHold(w.api, "WorkForces · x", { ...OPTIONS, ...w.clock })).toBe(false);
     expect(w.state().minimizeCalls).toBe(0);
+  });
+
+  it("a janela minimizada que ficou com o foco devolve o foco ao app", async () => {
+    const w = fakeWindow({ activeAfterMinimize: true });
+    let focused = 0;
+    await minimizeAndHold(w.api, "WorkForces · x", { ...OPTIONS, ...w.clock, focusApp: () => focused++ });
+    expect(focused).toBeGreaterThan(0);
+  });
+
+  it("sem o foco na janela do agente (a pessoa já foi para outro programa), o app não toma o foco", async () => {
+    const w = fakeWindow({ activeAfterMinimize: false, restoreAt: [300] });
+    let focused = 0;
+    await minimizeAndHold(w.api, "WorkForces · x", { ...OPTIONS, ...w.clock, focusApp: () => focused++ });
+    expect(focused).toBe(0);
   });
 
   it("título vazio casaria com qualquer janela: devolve false sem procurar", async () => {
