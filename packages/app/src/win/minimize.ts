@@ -8,17 +8,19 @@ const POLL_MS = 200;
 /** Quanto do título é lido; o da janela do agente é bem mais curto. */
 const TITLE_CHARS = 512;
 
-interface User32 {
+/** O que o app usa do `user32.dll`; os testes trocam por uma janela de mentira. */
+export interface WindowApi {
   /** A primeira janela de primeiro nível cujo título contém `marker`, ou null. */
   find(marker: string): unknown;
   minimize(hwnd: unknown): void;
   restore(hwnd: unknown): void;
+  isMinimized(hwnd: unknown): boolean;
 }
 
-let loaded: Promise<User32> | null = null;
+let loaded: Promise<WindowApi> | null = null;
 
 /** Declara as funções do `user32.dll` uma vez só: o koffi recusa um segundo tipo com o mesmo nome. */
-function user32(): Promise<User32> {
+function user32(): Promise<WindowApi> {
   loaded ??= load();
   return loaded;
 }
@@ -34,7 +36,7 @@ export async function probeKoffi(): Promise<boolean> {
   }
 }
 
-async function load(): Promise<User32> {
+async function load(): Promise<WindowApi> {
   const { default: koffi } = await import("koffi");
   const lib = koffi.load("user32.dll");
   koffi.pointer("HWND", koffi.opaque());
@@ -45,6 +47,7 @@ async function load(): Promise<User32> {
   const GetWindowTextW = lib.func("int __stdcall GetWindowTextW(HWND hWnd, _Out_ uint16_t *lpString, int nMaxCount)");
   const ShowWindow = lib.func("int __stdcall ShowWindow(HWND hWnd, int nCmdShow)");
   const SetForegroundWindow = lib.func("int __stdcall SetForegroundWindow(HWND hWnd)");
+  const IsIconic = lib.func("int __stdcall IsIconic(HWND hWnd)");
 
   return {
     find(marker) {
@@ -80,6 +83,9 @@ async function load(): Promise<User32> {
     minimize(hwnd) {
       ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
     },
+    isMinimized(hwnd) {
+      return (IsIconic(hwnd) as number) !== 0;
+    },
     restore(hwnd) {
       ShowWindow(hwnd, SW_RESTORE);
       // O Windows pode recusar trazer para a frente (outro programa com o foco): a janela já está restaurada, e basta.
@@ -94,31 +100,64 @@ async function load(): Promise<User32> {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Procura a janela pelo título a cada 200 ms até o prazo; null se não apareceu. */
-async function findWindow(api: User32, marker: string, timeoutMs: number): Promise<unknown> {
-  const deadline = Date.now() + timeoutMs;
+/** O relógio e os prazos da procura e da vigia; os testes passam um relógio de mentira. */
+export interface HoldOptions {
+  findTimeoutMs: number;
+  /** Por quanto tempo, depois de minimizar, o app confere se a janela voltou à tela. */
+  watchMs: number;
+  pollMs: number;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+const REAL_CLOCK = { now: () => Date.now(), sleep };
+
+/** Procura a janela pelo título a cada `pollMs` até o prazo; null se não apareceu. */
+async function findWindow(api: WindowApi, marker: string, timeoutMs: number, clock: Pick<HoldOptions, "now" | "sleep" | "pollMs">): Promise<unknown> {
+  const deadline = clock.now() + timeoutMs;
   for (;;) {
     const hwnd = api.find(marker);
     if (hwnd !== null) return hwnd;
-    const left = deadline - Date.now();
+    const left = deadline - clock.now();
     if (left <= 0) return null;
-    await sleep(Math.min(POLL_MS, left));
+    await clock.sleep(Math.min(clock.pollMs, left));
   }
 }
 
 /**
- * Minimiza a janela do agente pelo título único (só Windows: o Windows Terminal não tem opção para abrir minimizado).
- * Procura a cada 200 ms até o prazo. É melhor esforço: qualquer erro vira `false` e a janela só fica aberta; nunca lança.
+ * Acha a janela pelo título, minimiza e vigia por `watchMs`: o Windows Terminal (ou o gerenciador de janelas) restaura a
+ * janela nova logo depois de ela aparecer, e um minimizar só, cedo, se perde (#54). Se ela voltar, minimiza de novo uma
+ * vez só: quem a abrir de propósito depois fica com ela aberta. Devolve se achou a janela.
+ */
+export async function minimizeAndHold(api: WindowApi, marker: string, options: HoldOptions): Promise<boolean> {
+  // Título vazio casaria com qualquer janela.
+  if (marker === "") return false;
+  const hwnd = await findWindow(api, marker, options.findTimeoutMs, options);
+  if (hwnd === null) return false;
+  api.minimize(hwnd);
+  const until = options.now() + options.watchMs;
+  while (options.now() < until) {
+    await options.sleep(Math.min(options.pollMs, until - options.now()));
+    if (!api.isMinimized(hwnd)) {
+      api.minimize(hwnd);
+      break;
+    }
+  }
+  return true;
+}
+
+/** Quanto tempo a janela do agente é vigiada depois de minimizada (no teste no app instalado, ela voltou em 300 ms). */
+const WATCH_MS = 3_000;
+
+/**
+ * Minimiza a janela do agente pelo título único (só Windows: o Windows Terminal não tem opção para abrir minimizado) e a
+ * mantém minimizada enquanto ela termina de abrir. É melhor esforço: qualquer erro vira `false` e a janela só fica
+ * aberta; nunca lança.
  */
 export async function minimizeWindow(marker: string, timeoutMs = 5_000): Promise<boolean> {
   try {
-    // Título vazio casaria com qualquer janela.
     if (marker === "") return false;
-    const api = await user32();
-    const hwnd = await findWindow(api, marker, timeoutMs);
-    if (hwnd === null) return false;
-    api.minimize(hwnd);
-    return true;
+    return await minimizeAndHold(await user32(), marker, { findTimeoutMs: timeoutMs, watchMs: WATCH_MS, pollMs: POLL_MS, ...REAL_CLOCK });
   } catch (error) {
     mainLog.warn("janela", withReason("não consegui minimizar a janela do agente; ela fica aberta", error));
     return false;
@@ -133,7 +172,7 @@ export async function restoreWindow(marker: string, timeoutMs = 2_000): Promise<
   try {
     if (marker === "") return false;
     const api = await user32();
-    const hwnd = await findWindow(api, marker, timeoutMs);
+    const hwnd = await findWindow(api, marker, timeoutMs, { pollMs: POLL_MS, ...REAL_CLOCK });
     if (hwnd === null) return false;
     api.restore(hwnd);
     return true;
