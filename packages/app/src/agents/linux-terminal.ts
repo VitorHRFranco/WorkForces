@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { SpawnFailure, type AgentWindow, type Spawner } from "./spawner.js";
@@ -76,6 +76,33 @@ export function pickTerminal(env: NodeJS.ProcessEnv, which: (name: string) => st
   return null;
 }
 
+/** A opção de abrir já minimizado, nos terminais que têm uma (#54). Os outros abrem na frente, como antes. */
+const START_MINIMIZED: Readonly<Record<string, readonly string[]>> = {
+  xterm: ["-iconic"],
+  // Scripts que chamam o xterm passando os argumentos (o uxterm é o x-terminal-emulator do Ubuntu sem desktop).
+  uxterm: ["-iconic"],
+  lxterm: ["-iconic"],
+  koi8rxterm: ["-iconic"],
+  kitty: ["--start-as=minimized"],
+  "xfce4-terminal": ["--minimize"],
+};
+
+/**
+ * Os argumentos que fazem o terminal abrir minimizado, pelo nome do arquivo escolhido ou do arquivo real para onde ele
+ * aponta (o x-terminal-emulator é um link para o terminal de verdade). Vazio se o terminal não tem a opção.
+ */
+export function startMinimizedArgs(file: string, realFile: string): string[] {
+  return [...(START_MINIMIZED[posix.basename(file)] ?? START_MINIMIZED[posix.basename(realFile)] ?? [])];
+}
+
+function realPath(file: string): string {
+  try {
+    return realpathSync(file);
+  } catch {
+    return file;
+  }
+}
+
 /** O ambiente do terminal sem as variáveis do AppImage: com as bibliotecas dele, o terminal pode nem abrir. */
 export function terminalEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const { APPDIR, APPIMAGE: _image, ARGV0: _argv0, OWD: _owd, ...rest } = env;
@@ -149,7 +176,11 @@ export function linuxTerminalSpawner(cliPath: string): Spawner {
     async open(window) {
       const picked = pickTerminal(process.env, whichOnPath(process.env));
       if (picked === null) throw new SpawnFailure("no-linux-terminal", "não encontrei um terminal instalado (defina WF_TERMINAL)");
-      const args = picked.terminal.args(window.title, window.folder, agentCommand(window, cliPath, tmpdir()));
+      // A janela abre minimizada onde o terminal deixa: quem chamou continua no app e vê o agente no painel (#54).
+      const args = [
+        ...startMinimizedArgs(picked.file, realPath(picked.file)),
+        ...picked.terminal.args(window.title, window.folder, agentCommand(window, cliPath, tmpdir())),
+      ];
       const child = spawn(picked.file, args, { cwd: window.folder, detached: true, stdio: "ignore", env: terminalEnv(process.env) });
       await watchTerminal(child, picked.file);
     },
