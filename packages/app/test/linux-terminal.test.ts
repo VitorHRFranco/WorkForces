@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HOLD_SCRIPT, LINUX_TERMINALS, TERMINAL_GRACE_MS, agentCommand, pickTerminal, terminalEnv, watchTerminal } from "../src/agents/linux-terminal.js";
+import { HOLD_SCRIPT, LINUX_TERMINALS, TERMINAL_GRACE_MS, agentCommand, pickTerminal, startMinimizedArgs, terminalEnv, watchTerminal } from "../src/agents/linux-terminal.js";
 import { SpawnFailure, windowTitle, type AgentWindow } from "../src/agents/spawner.js";
 
 const CLI = "/opt/WorkForces/resources/runtime/bridge/cli.js";
@@ -103,6 +103,28 @@ describe("escolha do terminal", () => {
   });
   it("sem nenhum terminal, null", () => {
     expect(pickTerminal({}, installed())).toBeNull();
+  });
+});
+
+describe("abrir a janela do agente minimizada (#54)", () => {
+  it("os terminais que aceitam: xterm (e os que levam a ele), kitty e xfce4-terminal", () => {
+    expect(startMinimizedArgs("/usr/bin/xterm", "/usr/bin/xterm")).toEqual(["-iconic"]);
+    expect(startMinimizedArgs("/usr/bin/kitty", "/usr/bin/kitty")).toEqual(["--start-as=minimized"]);
+    expect(startMinimizedArgs("/usr/bin/xfce4-terminal", "/usr/bin/xfce4-terminal")).toEqual(["--minimize"]);
+  });
+
+  it("o x-terminal-emulator vale pelo terminal para onde ele aponta", () => {
+    // No Ubuntu do WSL: x-terminal-emulator → /etc/alternatives → /usr/bin/uxterm, um script que chama o xterm.
+    expect(startMinimizedArgs("/usr/bin/x-terminal-emulator", "/usr/bin/uxterm")).toEqual(["-iconic"]);
+    expect(startMinimizedArgs("/usr/bin/x-terminal-emulator", "/usr/bin/lxterm")).toEqual(["-iconic"]);
+    // No Ubuntu com desktop aponta para o invólucro do GNOME Terminal, que não tem a opção.
+    expect(startMinimizedArgs("/usr/bin/x-terminal-emulator", "/usr/bin/gnome-terminal.wrapper")).toEqual([]);
+  });
+
+  it("os que não têm a opção abrem como antes", () => {
+    for (const name of ["gnome-terminal", "ptyxis", "konsole", "alacritty", "wezterm", "foot", "meu-terminal"]) {
+      expect(startMinimizedArgs(`/usr/bin/${name}`, `/usr/bin/${name}`)).toEqual([]);
+    }
   });
 });
 
