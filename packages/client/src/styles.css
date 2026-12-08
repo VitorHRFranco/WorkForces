@@ -1078,12 +1078,13 @@ button.cz-amostra:focus-visible,
   font-weight: 600;
 }
 
+/* O palco e a coluna ficam juntos no centro; o espaço entre eles cresce com a largura da tela (#55). */
 .launcher-corpo {
   display: grid;
   grid-template-columns: minmax(300px, 380px) minmax(0, 520px);
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
-  gap: 48px;
+  gap: clamp(48px, 9vw, 220px);
   padding: 24px 0;
 }
 
@@ -1523,6 +1524,28 @@ button.launcher-link:hover {
   .launcher-corpo {
     grid-template-columns: 1fr;
     justify-items: center;
+  }
+}
+
+/*
+ * Em tela grande, o palco e a coluna crescem juntos (#55): 1920×1080 maximizado dá 25% a mais. A altura também conta, para
+ * a tela de configurar (a mais alta) caber sem rolar.
+ */
+@media (min-width: 1600px) and (min-height: 880px) {
+  .launcher-corpo {
+    zoom: 1.25;
+  }
+}
+
+@media (min-width: 2400px) and (min-height: 1300px) {
+  .launcher-corpo {
+    zoom: 1.5;
+  }
+}
+
+@media (min-width: 3200px) and (min-height: 1800px) {
+  .launcher-corpo {
+    zoom: 2;
   }
 }
 
