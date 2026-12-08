@@ -426,7 +426,8 @@ async function start(): Promise<void> {
     async minimize(title) {
       if (process.platform !== "win32") return;
       await import("./win/minimize.js")
-        .then(({ minimizeWindow }) => minimizeWindow(title))
+        // O foco volta ao app quando o terminal minimizado fica com ele (#54): é aqui que a pessoa acompanha o agente.
+        .then(({ minimizeWindow }) => minimizeWindow(title, showWindow))
         .then((done) => {
           // Sem a janela no prazo (ou com erro, já registrado): o roteiro manual separa isso do sucesso.
           if (!done) logger.warn("janela", `não consegui minimizar a janela do agente ${title}`);

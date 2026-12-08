@@ -1,7 +1,11 @@
 import { mainLog, withReason } from "../log/main-log.js";
 
-/** SW_SHOWMINNOACTIVE: minimiza sem tirar o foco de quem está usando o computador. */
-const SW_SHOWMINNOACTIVE = 7;
+/**
+ * SW_MINIMIZE: minimiza e ativa a próxima janela da pilha, que é a de quem estava na frente antes de o terminal abrir (o
+ * app, logo depois de escolher a pasta). O SW_SHOWMINNOACTIVE deixava a janela minimizada ativa, com o foco nela (#54).
+ * Uma janela que não está ativa é só minimizada: o foco de quem já foi para outro programa não muda.
+ */
+const SW_MINIMIZE = 6;
 /** SW_RESTORE: desfaz o minimizar e mostra a janela no tamanho e lugar de antes. */
 const SW_RESTORE = 9;
 const POLL_MS = 200;
@@ -15,6 +19,8 @@ export interface WindowApi {
   minimize(hwnd: unknown): void;
   restore(hwnd: unknown): void;
   isMinimized(hwnd: unknown): boolean;
+  /** A janela é a ativa (a que recebe o teclado)? Minimizada, ela pode continuar ativa. */
+  isForeground(hwnd: unknown): boolean;
 }
 
 let loaded: Promise<WindowApi> | null = null;
@@ -48,6 +54,7 @@ async function load(): Promise<WindowApi> {
   const ShowWindow = lib.func("int __stdcall ShowWindow(HWND hWnd, int nCmdShow)");
   const SetForegroundWindow = lib.func("int __stdcall SetForegroundWindow(HWND hWnd)");
   const IsIconic = lib.func("int __stdcall IsIconic(HWND hWnd)");
+  const GetForegroundWindow = lib.func("HWND __stdcall GetForegroundWindow()");
 
   return {
     find(marker) {
@@ -81,10 +88,14 @@ async function load(): Promise<WindowApi> {
       return found;
     },
     minimize(hwnd) {
-      ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+      ShowWindow(hwnd, SW_MINIMIZE);
     },
     isMinimized(hwnd) {
       return (IsIconic(hwnd) as number) !== 0;
+    },
+    isForeground(hwnd) {
+      const active = GetForegroundWindow() as unknown;
+      return active !== null && koffi.address(active) === koffi.address(hwnd);
     },
     restore(hwnd) {
       ShowWindow(hwnd, SW_RESTORE);
@@ -106,6 +117,11 @@ export interface HoldOptions {
   /** Por quanto tempo, depois de minimizar, o app confere se a janela voltou à tela. */
   watchMs: number;
   pollMs: number;
+  /**
+   * Traz o app para a frente. Chamado só quando a janela do agente, já minimizada, continua ativa: senão o que a pessoa
+   * digitasse iria para o terminal escondido (#54). Quem já foi para outro programa não perde o foco.
+   */
+  focusApp?: () => void;
   now(): number;
   sleep(ms: number): Promise<void>;
 }
@@ -134,12 +150,16 @@ export async function minimizeAndHold(api: WindowApi, marker: string, options: H
   if (marker === "") return false;
   const hwnd = await findWindow(api, marker, options.findTimeoutMs, options);
   if (hwnd === null) return false;
-  api.minimize(hwnd);
+  const minimize = () => {
+    api.minimize(hwnd);
+    if (options.focusApp && api.isForeground(hwnd)) options.focusApp();
+  };
+  minimize();
   const until = options.now() + options.watchMs;
   while (options.now() < until) {
     await options.sleep(Math.min(options.pollMs, until - options.now()));
     if (!api.isMinimized(hwnd)) {
-      api.minimize(hwnd);
+      minimize();
       break;
     }
   }
@@ -154,10 +174,10 @@ const WATCH_MS = 3_000;
  * mantém minimizada enquanto ela termina de abrir. É melhor esforço: qualquer erro vira `false` e a janela só fica
  * aberta; nunca lança.
  */
-export async function minimizeWindow(marker: string, timeoutMs = 5_000): Promise<boolean> {
+export async function minimizeWindow(marker: string, focusApp?: () => void, timeoutMs = 5_000): Promise<boolean> {
   try {
     if (marker === "") return false;
-    return await minimizeAndHold(await user32(), marker, { findTimeoutMs: timeoutMs, watchMs: WATCH_MS, pollMs: POLL_MS, ...REAL_CLOCK });
+    return await minimizeAndHold(await user32(), marker, { findTimeoutMs: timeoutMs, watchMs: WATCH_MS, pollMs: POLL_MS, focusApp, ...REAL_CLOCK });
   } catch (error) {
     mainLog.warn("janela", withReason("não consegui minimizar a janela do agente; ela fica aberta", error));
     return false;
