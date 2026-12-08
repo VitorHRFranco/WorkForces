@@ -168,6 +168,17 @@ async function start(): Promise<void> {
     window.focus();
   };
 
+  /**
+   * Tira o foco da janela do agente, que o Windows Terminal ativa sozinho já minimizada (#54). O `focus()` sozinho o
+   * Windows recusa (o app não está na frente); minimizar e restaurar a janela do app ele aceita.
+   */
+  const takeFocusBack = (): void => {
+    if (!window || window.isDestroyed()) return;
+    window.minimize();
+    window.restore();
+    window.focus();
+  };
+
   app.on("second-instance", (_event, argv) => {
     if (wantsQuit(argv)) {
       logger.info("app", "saindo a pedido do instalador");
@@ -427,7 +438,7 @@ async function start(): Promise<void> {
       if (process.platform !== "win32") return;
       await import("./win/minimize.js")
         // O foco volta ao app quando o terminal minimizado fica com ele (#54): é aqui que a pessoa acompanha o agente.
-        .then(({ minimizeWindow }) => minimizeWindow(title, showWindow))
+        .then(({ minimizeWindow }) => minimizeWindow(title, takeFocusBack))
         .then((done) => {
           // Sem a janela no prazo (ou com erro, já registrado): o roteiro manual separa isso do sucesso.
           if (!done) logger.warn("janela", `não consegui minimizar a janela do agente ${title}`);

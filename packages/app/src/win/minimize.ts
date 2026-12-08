@@ -126,6 +126,9 @@ export interface HoldOptions {
   sleep(ms: number): Promise<void>;
 }
 
+/** Quantas vezes, numa vigia, o app tenta tomar o foco de volta da janela do agente. */
+const MAX_FOCUS_CALLS = 2;
+
 const REAL_CLOCK = { now: () => Date.now(), sleep };
 
 /** Procura a janela pelo título a cada `pollMs` até o prazo; null se não apareceu. */
@@ -143,24 +146,40 @@ async function findWindow(api: WindowApi, marker: string, timeoutMs: number, clo
 /**
  * Acha a janela pelo título, minimiza e vigia por `watchMs`: o Windows Terminal (ou o gerenciador de janelas) restaura a
  * janela nova logo depois de ela aparecer, e um minimizar só, cedo, se perde (#54). Se ela voltar, minimiza de novo uma
- * vez só: quem a abrir de propósito depois fica com ela aberta. Devolve se achou a janela.
+ * vez só: quem a abrir de propósito depois fica com ela aberta. Se ela, minimizada, ficar com o foco durante a vigia, o
+ * foco volta ao app. Devolve se achou a janela.
  */
 export async function minimizeAndHold(api: WindowApi, marker: string, options: HoldOptions): Promise<boolean> {
   // Título vazio casaria com qualquer janela.
   if (marker === "") return false;
   const hwnd = await findWindow(api, marker, options.findTimeoutMs, options);
   if (hwnd === null) return false;
+  let focusCalls = 0;
+  const focusAppIfAgentActive = () => {
+    // Até duas vezes: se o Windows recusar o foco, o app não fica piscando a cada conferida.
+    if (options.focusApp && focusCalls < MAX_FOCUS_CALLS && api.isForeground(hwnd)) {
+      focusCalls++;
+      options.focusApp();
+    }
+  };
   const minimize = () => {
     api.minimize(hwnd);
-    if (options.focusApp && api.isForeground(hwnd)) options.focusApp();
+    focusAppIfAgentActive();
   };
   minimize();
+  let minimizedAgain = false;
   const until = options.now() + options.watchMs;
   while (options.now() < until) {
     await options.sleep(Math.min(options.pollMs, until - options.now()));
     if (!api.isMinimized(hwnd)) {
+      // Minimiza de novo uma vez só: quem abrir a janela de propósito depois fica com ela aberta.
+      if (minimizedAgain) break;
       minimize();
-      break;
+      minimizedAgain = true;
+    } else {
+      // O Windows Terminal se ativa ao terminar de abrir, já minimizado e depois de o app minimizá-lo (~1 s no app
+      // real, #54): o foco do teclado iria para a janela escondida.
+      focusAppIfAgentActive();
     }
   }
   return true;
