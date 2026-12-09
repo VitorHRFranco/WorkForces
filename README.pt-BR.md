@@ -14,7 +14,7 @@ Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes
 
 ## Por que usar
 
-- **Veja o que os agentes do time estão fazendo**, num lugar só, e converse no chat do escritório.
+- **Veja o que os agentes do time estão fazendo**, num lugar só, e converse no chat do escritório. A mensagem aparece numa bolha em cima de quem escreveu, e três pontinhos aparecem enquanto a pessoa digita; o chat guarda o histórico.
 - **Suas pastas ficam no seu computador.** O escritório só vê o robô e a tela do agente, que sai do seu computador com tokens e senhas mascarados.
 - **Hospede você mesmo**, no seu computador pelo app ou num servidor. Sem serviço de fora.
 
