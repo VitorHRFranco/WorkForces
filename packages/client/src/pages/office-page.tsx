@@ -1,4 +1,4 @@
-import { parseOfficeMap, type Me, type OfficeMap } from "@workforces/protocol";
+import { FEATURE_TYPING, parseOfficeMap, type Me, type OfficeMap } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -18,6 +18,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
+import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
@@ -57,6 +58,7 @@ export function OfficePage() {
   const state = useMemo(() => new OfficeState(), []);
   useOfficeVersion(state);
   const connection = useRef<OfficeConnection | null>(null);
+  const typingSignal = useRef<TypingSignal | null>(null);
   const endedRef = useRef(false);
   const moves = useMemo(() => new MoveSender((move) => connection.current?.move(move.x, move.y, move.dir, move.moving) ?? false, () => performance.now()), []);
   const typing = useTyping();
@@ -116,6 +118,12 @@ export function OfficePage() {
       },
     }, () => new IpcSocket(bridge.socket));
     connection.current = conn;
+    // O aviso de digitando só vai a um servidor que o entende: um antigo derrubaria a conexão (#57).
+    const typing = new TypingSignal((active) => {
+      if (state.features.includes(FEATURE_TYPING)) conn.typing(active);
+    });
+    typingSignal.current = typing;
+    const typingTick = setInterval(() => typing.tick(Date.now()), 1000);
     let cancelled = false;
     // A aparência do perfil vai antes do socket, para o welcome já trazê-la; falha ou demora não seguram a entrada.
     // O nome do perfil também (#49): é o nome da conta em todo escritório; ocupado aqui por outra pessoa, fica o de antes.
@@ -132,6 +140,8 @@ export function OfficePage() {
       });
     return () => {
       cancelled = true;
+      clearInterval(typingTick);
+      typingSignal.current = null;
       conn.stop();
       connection.current = null;
     };
@@ -339,7 +349,7 @@ export function OfficePage() {
             onClose={() => setDismissed(zone)}
           />
         )}
-        <ChatBox messages={state.chat} onSend={(text) => connection.current?.chat(text) ?? false} onOpen={() => setMenu(null)} />
+        <ChatBox messages={state.chat} onSend={(text) => connection.current?.chat(text) ?? false} onOpen={() => setMenu(null)} onTypingInput={(focused, draft) => typingSignal.current?.input(focused, draft, Date.now())} />
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
       {modal === "customize" && (

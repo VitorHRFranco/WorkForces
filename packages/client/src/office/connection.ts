@@ -76,6 +76,11 @@ export class OfficeConnection {
     return this.send({ type: "chat", text });
   }
 
+  /** Começou ou parou de digitar no chat (#57). Só vai a um servidor que anunciou `FEATURE_TYPING`: quem chama confere. */
+  typing(active: boolean): boolean {
+    return this.send({ type: "typing", active });
+  }
+
   private send(message: ClientToServer): boolean {
     if (this.socket?.readyState !== SOCKET_OPEN) return false;
     // Um watch descartado aqui é refeito pelo próprio watch(), quando abre vaga.
