@@ -13,13 +13,24 @@ export class OfficeState {
   readonly agents = new Map<string, AgentInfo>();
   readonly desks = new Map<string, DeskInfo>();
   chat: ChatEntry[] = [];
+  /** O que o servidor entende além do básico (`FEATURE_TYPING`); vazio num servidor antigo. */
+  features: readonly string[] = [];
+  /** Quem está digitando no chat agora (#57). */
+  readonly typing = new Set<number>();
   /** Muda a cada atualização (a interface usa para saber que precisa redesenhar). */
   version = 0;
   private readonly listeners = new Set<() => void>();
+  private readonly liveChatListeners = new Set<(entry: ChatEntry) => void>();
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Cada mensagem do chat que chega ao vivo, para a bolha em cima de quem escreveu (#57). O histórico do welcome não passa aqui. */
+  onLiveChat(listener: (entry: ChatEntry) => void): () => void {
+    this.liveChatListeners.add(listener);
+    return () => this.liveChatListeners.delete(listener);
   }
 
   apply(message: ServerToClient): void {
@@ -33,12 +44,20 @@ export class OfficeState {
         this.desks.clear();
         for (const desk of message.desks) this.desks.set(desk.id, desk);
         this.chat = message.chat.slice(-LIMITS.chatHistory);
+        this.features = message.features ?? [];
+        this.typing.clear();
         break;
       case "playerJoined":
         this.players.set(message.player.id, message.player);
         break;
       case "playerLeft":
         this.players.delete(message.playerId);
+        this.typing.delete(message.playerId);
+        break;
+      case "playerTyping":
+        if (!message.active) this.typing.delete(message.playerId);
+        else if (this.players.has(message.playerId)) this.typing.add(message.playerId);
+        else return;
         break;
       case "playerMoved": {
         const player = this.players.get(message.playerId);
@@ -81,6 +100,8 @@ export class OfficeState {
       case "chat": {
         const { type: _type, ...entry } = message;
         this.chat = [...this.chat, entry].slice(-LIMITS.chatHistory);
+        this.typing.delete(entry.fromId);
+        for (const listener of this.liveChatListeners) listener(entry);
         break;
       }
       default:

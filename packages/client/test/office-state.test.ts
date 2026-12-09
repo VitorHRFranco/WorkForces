@@ -123,3 +123,54 @@ describe("OfficeState — playerRenamed", () => {
     expect(state.chat[0]?.name).toBe("ana");
   });
 });
+
+describe("digitando e bolhas (#57)", () => {
+  const bia = { id: 2, name: "bia", x: 300, y: 184, dir: "down" as const, moving: false };
+  const withBia = (): OfficeState => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    state.apply({ type: "playerJoined", player: bia });
+    return state;
+  };
+
+  it("guarda as features do welcome, e [] sem o campo", () => {
+    const state = new OfficeState();
+    state.apply({ ...welcome(), features: ["typing"] } as ServerToClient);
+    expect(state.features).toEqual(["typing"]);
+    state.apply(welcome());
+    expect(state.features).toEqual([]);
+  });
+
+  it("playerTyping liga e desliga quem está digitando; de quem não está no mapa, ignora", () => {
+    const state = withBia();
+    state.apply({ type: "playerTyping", playerId: 2, active: true });
+    expect(state.typing.has(2)).toBe(true);
+    state.apply({ type: "playerTyping", playerId: 2, active: false });
+    expect(state.typing.has(2)).toBe(false);
+    state.apply({ type: "playerTyping", playerId: 9, active: true });
+    expect(state.typing.has(9)).toBe(false);
+  });
+
+  it("a mensagem de quem digitava apaga os pontinhos e vai ao onLiveChat; sair também apaga", () => {
+    const state = withBia();
+    const live: string[] = [];
+    state.onLiveChat((entry) => live.push(`${entry.fromId}:${entry.text}`));
+    state.apply({ type: "playerTyping", playerId: 2, active: true });
+    state.apply({ type: "chat", id: 2, fromId: 2, name: "bia", text: "bom dia", at: 2 });
+    expect(state.typing.has(2)).toBe(false);
+    expect(live).toEqual(["2:bom dia"]);
+    state.apply({ type: "playerTyping", playerId: 2, active: true });
+    state.apply({ type: "playerLeft", playerId: 2 });
+    expect(state.typing.has(2)).toBe(false);
+  });
+
+  it("o histórico do welcome não vai ao onLiveChat, e um welcome novo zera o digitando", () => {
+    const state = withBia();
+    const live: number[] = [];
+    state.onLiveChat((entry) => live.push(entry.id));
+    state.apply({ type: "playerTyping", playerId: 2, active: true });
+    state.apply({ ...welcome(), players: [...(welcome() as { players: unknown[] }).players, bia], chat: [1, 2, 3].map((id) => ({ id, fromId: 2, name: "bia", text: "x", at: id })) } as ServerToClient);
+    expect(live).toEqual([]);
+    expect(state.typing.size).toBe(0);
+  });
+});

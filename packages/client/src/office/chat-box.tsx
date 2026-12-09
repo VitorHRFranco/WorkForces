@@ -13,7 +13,18 @@ const lastId = (messages: readonly ChatEntry[]): number | null => messages.at(-1
  * por cima. Enter (fora de um campo, sem modal) abre e foca o campo; Esc no campo fecha e devolve as setas ao jogo. Texto puro, sem links.
  * `onOpen` avisa a página, que fecha o menu da pilha (o Enter não passa pelo clique fora).
  */
-export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; onSend: (text: string) => boolean; onOpen?: () => void }) {
+export function ChatBox({
+  messages,
+  onSend,
+  onOpen,
+  onTypingInput,
+}: {
+  messages: ChatEntry[];
+  onSend: (text: string) => boolean;
+  onOpen?: () => void;
+  /** O campo mudou (foco, texto, enviado, fechado): a página decide se a pessoa está digitando (#57). */
+  onTypingInput?: (focused: boolean, draft: string) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const [open, setOpen] = useState(false);
@@ -70,6 +81,7 @@ export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; o
     if (onSend(text)) {
       setDraft("");
       setWarning(null);
+      onTypingInput?.(true, "");
     } else {
       setWarning(t("chat.notSent"));
     }
@@ -102,7 +114,12 @@ export function ChatBox({ messages, onSend, onOpen }: { messages: ChatEntry[]; o
               maxLength={1000}
               placeholder={t("chat.placeholder")}
               aria-label={t("chat.input")}
-              onInput={(event) => setDraft(event.currentTarget.value)}
+              onInput={(event) => {
+                setDraft(event.currentTarget.value);
+                onTypingInput?.(true, event.currentTarget.value);
+              }}
+              onFocus={() => onTypingInput?.(true, draft)}
+              onBlur={() => onTypingInput?.(false, draft)}
               onKeyDown={(event) => {
                 // As teclas são do campo: o jogo (que escuta a janela) não as vê, nem para travar o espaço antes de o foco chegar a ele.
                 event.stopPropagation();
