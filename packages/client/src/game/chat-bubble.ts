@@ -3,7 +3,7 @@ export const BUBBLE_MIN_MS = 4000;
 export const BUBBLE_PER_CHAR_MS = 50;
 export const BUBBLE_MAX_MS = 10000;
 /** Caracteres por linha: a fonte é monospace, então contar caracteres basta para a largura. */
-export const BUBBLE_LINE_CHARS = 28;
+export const BUBBLE_LINE_CHARS = 24;
 /** Linhas na bolha; o resto da mensagem fica só no chat. */
 export const BUBBLE_MAX_LINES = 3;
 
