@@ -76,6 +76,23 @@ export function pickTerminal(env: NodeJS.ProcessEnv, which: (name: string) => st
   return null;
 }
 
+/**
+ * O x-terminal-emulator do Debian e do Ubuntu aponta para o terminal de verdade, às vezes por um `.wrapper` que só entende
+ * as opções do xterm e descarta as outras (o do XFCE perde o `--minimize`, #54). Quando ele leva a um terminal da lista, o
+ * agente abre nesse terminal, com as opções dele; senão, segue pelo x-terminal-emulator.
+ */
+export function followAlternative(
+  picked: { file: string; terminal: LinuxTerminal },
+  realFile: string,
+  which: (name: string) => string | null,
+): { file: string; terminal: LinuxTerminal } {
+  const name = posix.basename(realFile).replace(/\.wrapper$/, "");
+  const known = LINUX_TERMINALS.find((terminal) => terminal.name === name && terminal.name !== picked.terminal.name);
+  if (!known) return picked;
+  const file = which(known.name);
+  return file === null ? picked : { file, terminal: known };
+}
+
 /** A opção de abrir já minimizado, nos terminais que têm uma (#54). Os outros abrem na frente, como antes. */
 const START_MINIMIZED: Readonly<Record<string, readonly string[]>> = {
   xterm: ["-iconic"],
@@ -174,8 +191,10 @@ export function watchTerminal(child: EventEmitter & { unref(): void }, file: str
 export function linuxTerminalSpawner(cliPath: string): Spawner {
   return {
     async open(window) {
-      const picked = pickTerminal(process.env, whichOnPath(process.env));
-      if (picked === null) throw new SpawnFailure("no-linux-terminal", "não encontrei um terminal instalado (defina WF_TERMINAL)");
+      const which = whichOnPath(process.env);
+      const found = pickTerminal(process.env, which);
+      if (found === null) throw new SpawnFailure("no-linux-terminal", "não encontrei um terminal instalado (defina WF_TERMINAL)");
+      const picked = followAlternative(found, realPath(found.file), which);
       // A janela abre minimizada onde o terminal deixa: quem chamou continua no app e vê o agente no painel (#54).
       const args = [
         ...startMinimizedArgs(picked.file, realPath(picked.file)),
