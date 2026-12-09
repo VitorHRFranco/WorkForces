@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HOLD_SCRIPT, LINUX_TERMINALS, TERMINAL_GRACE_MS, agentCommand, pickTerminal, startMinimizedArgs, terminalEnv, watchTerminal } from "../src/agents/linux-terminal.js";
+import { HOLD_SCRIPT, LINUX_TERMINALS, TERMINAL_GRACE_MS, agentCommand, followAlternative, pickTerminal, startMinimizedArgs, terminalEnv, watchTerminal } from "../src/agents/linux-terminal.js";
 import { SpawnFailure, windowTitle, type AgentWindow } from "../src/agents/spawner.js";
 
 const CLI = "/opt/WorkForces/resources/runtime/bridge/cli.js";
@@ -119,6 +119,27 @@ describe("abrir a janela do agente minimizada (#54)", () => {
     expect(startMinimizedArgs("/usr/bin/x-terminal-emulator", "/usr/bin/lxterm")).toEqual(["-iconic"]);
     // No Ubuntu com desktop aponta para o invólucro do GNOME Terminal, que não tem a opção.
     expect(startMinimizedArgs("/usr/bin/x-terminal-emulator", "/usr/bin/gnome-terminal.wrapper")).toEqual([]);
+  });
+
+  it("o x-terminal-emulator que leva a um terminal conhecido vira esse terminal, com as opções dele", () => {
+    // No Xubuntu (conferido no app real): x-terminal-emulator → xfce4-terminal.wrapper, um script que descarta o --minimize.
+    const which = (name: string) => (name === "xfce4-terminal" ? "/usr/bin/xfce4-terminal" : null);
+    const picked = pickTerminal({}, (name) => (name === "x-terminal-emulator" ? "/usr/bin/x-terminal-emulator" : null))!;
+    const followed = followAlternative(picked, "/usr/bin/xfce4-terminal.wrapper", which);
+    expect(followed.file).toBe("/usr/bin/xfce4-terminal");
+    expect(followed.terminal.name).toBe("xfce4-terminal");
+    expect(startMinimizedArgs(followed.file, followed.file)).toEqual(["--minimize"]);
+    // O link direto para o kitty também vale.
+    const kitty = followAlternative(picked, "/usr/bin/kitty", (name) => (name === "kitty" ? "/usr/bin/kitty" : null));
+    expect(kitty.terminal.name).toBe("kitty");
+  });
+
+  it("o x-terminal-emulator que leva a um desconhecido (ou ao uxterm) fica como está", () => {
+    const picked = { file: "/usr/bin/x-terminal-emulator", terminal: LINUX_TERMINALS[0]! };
+    expect(followAlternative(picked, "/usr/bin/uxterm", () => "/usr/bin/uxterm")).toBe(picked);
+    expect(followAlternative(picked, "/usr/bin/meu-terminal", () => "/usr/bin/meu-terminal")).toBe(picked);
+    // O terminal para onde aponta sumiu do PATH: segue pelo x-terminal-emulator.
+    expect(followAlternative(picked, "/usr/bin/xfce4-terminal.wrapper", () => null)).toBe(picked);
   });
 
   it("os que não têm a opção abrem como antes", () => {
