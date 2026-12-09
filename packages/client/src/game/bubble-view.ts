@@ -1,21 +1,22 @@
 import Phaser from "phaser";
 import type { BubbleContent } from "./chat-bubble";
 
-/** Papel claro com borda escura, como os nomes do mapa: legível sobre o piso e os móveis (#57). */
-const PAPER = 0xf4f1e8;
-const INK = 0x1d2027;
-const INK_CSS = "#1d2027";
-const PADDING_X = 4;
-const PADDING_Y = 2;
-const RADIUS = 3;
+/** Fundo escuro e um pouco transparente, sem borda, com letra clara: discreto sobre o piso e os móveis (#57). */
+const PAPER = 0x1d2027;
+const PAPER_ALPHA = 0.88;
+const INK = 0xf4f1e8;
+const INK_CSS = "#f4f1e8";
+const PADDING_X = 3;
+const PADDING_Y = 1;
+const RADIUS = 2.5;
 /** A pontinha que aponta para o nome. */
 const TAIL_WIDTH = 6;
 const TAIL_HEIGHT = 3;
 /** Espaço entre a ponta da bolha e o topo do nome. */
 const GAP = 1;
-const DOT_RADIUS = 1.5;
-const DOT_SPACING = 5;
-const TYPING_SIZE = { width: 22, height: 9 };
+const DOT_RADIUS = 1;
+const DOT_SPACING = 4;
+const TYPING_SIZE = { width: 18, height: 7 };
 /** Um ciclo dos três pontinhos, cada um defasado em um terço. */
 const DOT_CYCLE_MS = 1200;
 const FADE_MS = 300;
@@ -38,7 +39,7 @@ export class BubbleView {
     depth: number,
   ) {
     this.paper = scene.add.graphics();
-    this.text = scene.add.text(0, 0, "", { fontFamily: "monospace", fontSize: "8px", color: INK_CSS, resolution: 4 }).setOrigin(0.5, 1);
+    this.text = scene.add.text(0, 0, "", { fontFamily: "monospace", fontSize: "7px", color: INK_CSS, resolution: 4 }).setOrigin(0.5, 1);
     this.dots = [0, 1, 2].map((i) => scene.add.circle((i - 1) * DOT_SPACING, 0, DOT_RADIUS, INK));
     this.container = scene.add.container(0, 0, [this.paper, this.text, ...this.dots]).setDepth(depth).setVisible(false);
   }
@@ -110,12 +111,8 @@ export class BubbleView {
     const top = -TAIL_HEIGHT - height;
     this.paper
       .clear()
-      .fillStyle(PAPER, 1)
-      .lineStyle(1, INK, 1)
+      .fillStyle(PAPER, PAPER_ALPHA)
       .fillRoundedRect(left, top, width, height, RADIUS)
-      .strokeRoundedRect(left, top, width, height, RADIUS)
-      .fillTriangle(-TAIL_WIDTH / 2, -TAIL_HEIGHT - 0.5, TAIL_WIDTH / 2, -TAIL_HEIGHT - 0.5, 0, 0)
-      .lineBetween(-TAIL_WIDTH / 2, -TAIL_HEIGHT, 0, 0)
-      .lineBetween(TAIL_WIDTH / 2, -TAIL_HEIGHT, 0, 0);
+      .fillTriangle(-TAIL_WIDTH / 2, -TAIL_HEIGHT, TAIL_WIDTH / 2, -TAIL_HEIGHT, 0, 0);
   }
 }
