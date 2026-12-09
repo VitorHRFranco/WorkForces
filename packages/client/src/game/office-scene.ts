@@ -1,7 +1,9 @@
 import { PARTS, deskAt, type Appearance, type Direction, type OfficeMap, type Point, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
+import { BubbleView } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
+import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, robotLook } from "./desk-layout";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
@@ -29,6 +31,8 @@ const ZOOM = 2;
 const SPRITE_DEPTH = 100;
 const SMALL_TEXT_DEPTH = 9_000;
 const LABEL_DEPTH = 10_000;
+/** As bolhas do chat ficam acima de tudo do mapa, nomes incluídos (#57). */
+const BUBBLE_DEPTH = LABEL_DEPTH + 1;
 /** Altura do nome acima dos pés. */
 const NAME_ABOVE_FEET = 50;
 const DIRECTIONS: Direction[] = ["up", "down", "left", "right"];
@@ -61,6 +65,8 @@ export interface OfficeSceneDeps {
 interface Remote {
   sprite: Phaser.GameObjects.Sprite;
   name: Phaser.GameObjects.Text;
+  /** A bolha do chat em cima dele (#57). */
+  bubble: BubbleView;
   track: Track;
   /** A folha da aparência dele (PeopleTextures). */
   textureKey: string;
@@ -106,6 +112,9 @@ export class OfficeScene extends Phaser.Scene {
   /** As imagens das peças, guardadas fora do Phaser: elas só são lidas para montar as folhas, nunca desenhadas (#21). */
   private readonly partImages = new Map<string, HTMLImageElement>();
   private readonly remotes = new Map<number, Remote>();
+  /** O que a bolha de cada pessoa mostra: a mensagem do chat ou os pontinhos (#57). */
+  private readonly bubbles = new BubbleBoard();
+  private myBubble!: BubbleView;
   private dir: Direction = "down";
   private zone: string | null = null;
   private keyboardWanted = true;
@@ -172,7 +181,13 @@ export class OfficeScene extends Phaser.Scene {
     // A física (60 passos/s) move o avatar só depois do `update()`, no POST_UPDATE, e só nos quadros em que deu um passo:
     // posicionado no `update()`, o nome ficava um passo para trás nesses quadros e "tremia" em telas acima de 60 Hz.
     // Este ouvinte vem depois do da física (registrado ao iniciar a cena), então lê a posição já atualizada.
-    this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => this.nameTag.setPosition(this.player.x, this.player.y - NAME_ABOVE_FEET));
+    this.myBubble = new BubbleView(this, BUBBLE_DEPTH);
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => {
+      this.nameTag.setPosition(this.player.x, this.player.y - NAME_ABOVE_FEET);
+      // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.
+      const meId = this.deps.state.me?.id;
+      if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag);
+    });
 
     this.cameras.main.setZoom(ZOOM).setRoundPixels(true).startFollow(this.player, true);
     const onResize = () => this.applyCamera();
@@ -193,6 +208,7 @@ export class OfficeScene extends Phaser.Scene {
     });
 
     const unsubscribe = state.subscribe(() => this.sync());
+    const offLiveChat = state.onLiveChat((entry) => this.bubbles.showMessage(entry.fromId, entry.text, performance.now()));
     // Trocar de idioma não chega pelo estado do escritório: redesenha as etiquetas do mapa ("livre", "fechada"…) na hora.
     const offLang = onLangChange(() => this.sync());
     // Para os testes E2E: só lê o que já vai para todo mundo (a posição, pelo `move`) ou está na tela (a aparência).
@@ -208,6 +224,7 @@ export class OfficeScene extends Phaser.Scene {
     (window as WindowWithHook).__workforces = hook;
     const cleanup = () => {
       unsubscribe();
+      offLiveChat();
       offLang();
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       if ((window as WindowWithHook).__workforces === hook) delete (window as WindowWithHook).__workforces;
@@ -312,7 +329,17 @@ export class OfficeScene extends Phaser.Scene {
         .setDepth(SPRITE_DEPTH + at.y)
         .play(animKey(remote.textureKey, poseOf(player.moving, player.dir, seat?.dir ?? null)), true);
       remote.name.setPosition(at.x, at.y - NAME_ABOVE_FEET);
+      this.placeBubble(remote.bubble, id, state.typing.has(id), at.x, remote.name);
     }
+  }
+
+  /** A bolha de uma pessoa acima do nome dela: a mensagem, os pontinhos ou nada (#57). */
+  private placeBubble(view: BubbleView, playerId: number, typing: boolean, x: number, name: Phaser.GameObjects.Text): void {
+    const now = performance.now();
+    const content = this.bubbles.content(playerId, typing, now);
+    if (content === null) return view.hide();
+    view.setPosition(x, name.y - name.displayHeight);
+    view.show(content, now);
   }
 
   /** Parado perto de um assento livre: vai para o ponto do assento e senta. */
@@ -545,6 +572,7 @@ export class OfficeScene extends Phaser.Scene {
         remote = {
           sprite: this.add.sprite(player.x, player.y, textureKey, 0).setDisplayOrigin(PERSON_FRAME / 2, FOOT_Y),
           name: this.label(player.name),
+          bubble: new BubbleView(this, BUBBLE_DEPTH),
           track: new Track(),
           textureKey,
           appearanceSource: player.appearance,
@@ -562,6 +590,8 @@ export class OfficeScene extends Phaser.Scene {
       if (state.players.has(id)) continue;
       remote.sprite.destroy();
       remote.name.destroy();
+      remote.bubble.destroy();
+      this.bubbles.forget(id);
       this.people.release(remote.textureKey);
       this.remotes.delete(id);
     }
