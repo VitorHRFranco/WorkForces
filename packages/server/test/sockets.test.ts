@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { disableUser } from "../src/accounts/index.js";
 import { TestSocket, bridgeSocket, clientSocket, hello, startLiveServer, type LiveServer, type Message } from "./helpers/live.js";
 import { JSON_HEADERS, ORIGIN, createUser } from "./helpers/setup.js";
-import { sleep } from "./helpers/wait.js";
+import { sleep, waitUntil } from "./helpers/wait.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const servers: LiveServer[] = [];
@@ -717,5 +717,82 @@ describe("mesa fechada", () => {
     await viewer.waitFor(deskClosed(false), "mesa aberta");
     viewer.send({ type: "watch", agentId });
     await bridge.waitFor(() => bridge.messages.filter((m) => m.type === "viewers" && m.n === 1).length === 2, "visita de novo");
+  });
+});
+
+describe("digitando (#57)", () => {
+  const typingOf = (tab: TestSocket, playerId: number) => tab.messages.filter((m) => m.type === "playerTyping" && m.playerId === playerId);
+
+  async function twoPeople(options?: Parameters<typeof startLiveServer>[0]) {
+    const server = await live(options);
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const anaTab = clientSocket(server, ana.session);
+    await anaTab.waitFor((m) => m.type === "welcome", "welcome da ana");
+    const biaTab = clientSocket(server, bia.session);
+    const welcome = await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    return { server, ana, bia, anaTab, biaTab, welcome };
+  }
+
+  it("o welcome anuncia que o servidor entende o typing", async () => {
+    const { welcome } = await twoPeople();
+    expect(welcome.features).toEqual(["typing"]);
+  });
+
+  it("repassa só quando o estado muda, e não devolve a quem digita", async () => {
+    const clock = { now: Date.now() };
+    const { bia, anaTab, biaTab } = await twoPeople({ now: () => clock.now });
+    biaTab.send({ type: "typing", active: true });
+    biaTab.send({ type: "typing", active: true });
+    await waitUntil(() => typingOf(anaTab, bia.user.id).length === 1, 5000, "o primeiro playerTyping na ana");
+    clock.now += 1_100; // um segundo novo para o limite de 2 por segundo
+    biaTab.send({ type: "typing", active: false });
+    await waitUntil(() => typingOf(anaTab, bia.user.id).length === 2, 5000, "dois playerTyping na ana");
+    biaTab.send({ type: "chat", text: "marca" });
+    await anaTab.waitFor((m) => m.type === "chat", "a marca");
+    expect(typingOf(anaTab, bia.user.id).map((m) => m.active)).toEqual([true, false]);
+    expect(typingOf(biaTab, bia.user.id)).toEqual([]);
+  });
+
+  it("sem o aviso de novo, o digitando vence e todos recebem active false", async () => {
+    const clock = { now: Date.now() };
+    const { bia, anaTab, biaTab } = await twoPeople({ typingSweepMs: 20, now: () => clock.now });
+    biaTab.send({ type: "typing", active: true });
+    await waitUntil(() => typingOf(anaTab, bia.user.id).length === 1, 5000, "active true");
+    clock.now += 6_000;
+    await waitUntil(() => typingOf(anaTab, bia.user.id).length === 2, 5000, "active false pelo prazo");
+    expect(typingOf(anaTab, bia.user.id)[1]).toMatchObject({ active: false });
+  });
+
+  it("mandar uma mensagem no chat limpa o digitando", async () => {
+    const { bia, anaTab, biaTab } = await twoPeople();
+    biaTab.send({ type: "typing", active: true });
+    biaTab.send({ type: "chat", text: "bom dia" });
+    await anaTab.waitFor((m) => m.type === "chat", "o chat");
+    biaTab.send({ type: "typing", active: true });
+    await waitUntil(() => typingOf(anaTab, bia.user.id).length === 2, 5000, "active true de novo");
+    expect(typingOf(anaTab, bia.user.id).map((m) => m.active)).toEqual([true, true]);
+  });
+
+  it("sair limpa o digitando", async () => {
+    const { server, bia, anaTab, biaTab } = await twoPeople();
+    biaTab.send({ type: "typing", active: true });
+    await waitUntil(() => typingOf(anaTab, bia.user.id).length === 1, 5000, "active true");
+    biaTab.ws.close();
+    await anaTab.waitFor((m) => m.type === "playerLeft", "playerLeft");
+    const again = clientSocket(server, bia.session);
+    await again.waitFor((m) => m.type === "welcome", "welcome de novo");
+    again.send({ type: "typing", active: true });
+    await waitUntil(() => typingOf(anaTab, bia.user.id).length === 2, 5000, "active true depois de voltar");
+  });
+
+  it("typing demais é descartado sem derrubar a conexão", async () => {
+    const { bia, anaTab, biaTab } = await twoPeople();
+    for (let i = 0; i < 10; i++) biaTab.send({ type: "typing", active: i % 2 === 0 });
+    biaTab.send({ type: "chat", text: "ainda aqui" });
+    const chat = await anaTab.waitFor((m) => m.type === "chat", "o chat depois dos typing");
+    expect(chat).toMatchObject({ text: "ainda aqui" });
+    expect(typingOf(anaTab, bia.user.id).length).toBeLessThanOrEqual(2);
+    expect(biaTab.ws.readyState).toBe(biaTab.ws.OPEN);
   });
 });

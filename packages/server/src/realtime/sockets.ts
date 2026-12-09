@@ -3,6 +3,7 @@ import {
   AgentToServer,
   BridgeHello,
   CLOSE_CODES,
+  FEATURE_TYPING,
   ClientToServer,
   LIMITS,
   PROTOCOL_VERSION,
@@ -17,6 +18,7 @@ import { bearerToken, originAllowed, sessionIdOf } from "../http/cookies.js";
 import { toMe } from "../http/routes.js";
 import type { BridgeLink, ClientLink, Hub, WatchResult } from "./hub.js";
 import { MessageRate } from "./rate.js";
+import { TypingTracker } from "./typing.js";
 import type { Person, World } from "./world.js";
 
 export interface SocketDeps {
@@ -30,6 +32,8 @@ export interface SocketOptions {
   sweepMs?: number;
   helloTimeoutMs?: number;
   heartbeatMs?: number;
+  /** De quanto em quanto tempo o servidor confere quem parou de digitar sem avisar (#57). */
+  typingSweepMs?: number;
 }
 
 const HEARTBEAT_MS = 30_000;
@@ -40,6 +44,8 @@ const CLIENT_MESSAGES_PER_SECOND = 50;
 const MOVES_PER_SECOND = 20;
 const WATCHES_PER_SECOND = 20;
 const CHATS_PER_SECOND = 5;
+/** O app manda um aviso de digitando a cada 3 s, ou quando começa e para: 2 por segundo sobram. */
+const TYPINGS_PER_SECOND = 2;
 const CONNECTIONS_PER_MINUTE = 20;
 /** Por que o `watch` foi recusado, do jeito que o navegador entende. */
 const WATCH_END_REASON = { gone: "agent-gone", denied: "left-zone", closed: "desk-closed" } as const satisfies Record<Exclude<WatchResult, "ok">, string>;
@@ -71,7 +77,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   };
   const clients = new Map<number, ClientConnection>();
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; connect: MessageRate }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; connect: MessageRate }>();
+  const typing = new TypingTracker(ctx.now);
   const ratesFor = (userId: number) => {
     let rates = ratesByUser.get(userId);
     if (!rates) {
@@ -80,6 +87,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         move: new MessageRate(MOVES_PER_SECOND, 1000, ctx.now),
         watch: new MessageRate(WATCHES_PER_SECOND, 1000, ctx.now),
         chat: new MessageRate(CHATS_PER_SECOND, 1000, ctx.now),
+        typing: new MessageRate(TYPINGS_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
       };
       ratesByUser.set(userId, rates);
@@ -224,9 +232,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       agents: hub.addClient(link),
       desks: world.desks(),
       chat: world.chat(),
+      features: [FEATURE_TYPING],
     });
     if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -242,7 +251,16 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       }
       if (message.type === "chat") {
         if (!chatRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many chat messages");
+        // Quem manda a mensagem parou de digitar: o app apaga os pontinhos quando a mensagem chega, sem outro aviso.
+        typing.stop(user.id);
         hub.broadcast({ type: "chat", ...world.addChat(user, message.text, ctx.now()) });
+        return;
+      }
+      if (message.type === "typing") {
+        // Um aviso de digitando não vale uma desconexão: o excesso é só descartado.
+        if (!typingRate.allow()) return;
+        const changed = message.active ? typing.start(user.id) : typing.stop(user.id);
+        if (changed) hub.broadcast({ type: "playerTyping", playerId: user.id, active: message.active }, link);
         return;
       }
       if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
@@ -257,6 +275,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (clients.get(user.id) !== connection) return; // trocado por outra aba: a pessoa continua no mapa
       clients.delete(user.id);
       world.leave(user.id);
+      typing.stop(user.id); // os apps apagam os pontinhos com o playerLeft
       hub.broadcast({ type: "playerLeft", playerId: user.id });
     });
   }
@@ -280,6 +299,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   }, options.sweepMs ?? 30_000);
   sweep.unref();
 
+  // Quem parou de digitar sem avisar (fechou o app, perdeu a rede): os pontinhos somem para todos.
+  const typingSweep = setInterval(() => {
+    for (const playerId of typing.expired()) hub.broadcast({ type: "playerTyping", playerId, active: false });
+  }, options.typingSweepMs ?? 1000);
+  typingSweep.unref();
+
   const heartbeat = setInterval(() => {
     for (const ws of [...bridgeServer.clients, ...clientServer.clients]) {
       if (ws.readyState !== ws.OPEN) continue;
@@ -296,6 +321,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   app.addHook("preClose", async () => {
     clearInterval(sweep);
     clearInterval(heartbeat);
+    clearInterval(typingSweep);
     for (const ws of [...bridgeServer.clients, ...clientServer.clients]) ws.terminate();
     bridgeServer.close();
     clientServer.close();

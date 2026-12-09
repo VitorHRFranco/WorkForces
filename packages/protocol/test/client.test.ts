@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientToServer, CreateTokenRequest, Credentials, LEGACY, PlayerInfo, ServerToClient } from "../src/index.js";
+import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_TYPING, LEGACY, PlayerInfo, ServerToClient } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
 const agent = { id: agentId, ownerId: 1, ownerName: "ana", label: "loja", status: "idle", connected: true, ownerAway: false };
@@ -147,5 +147,21 @@ describe("nome único", () => {
   it("playerRenamed é uma mensagem do servidor", () => {
     expect(ServerToClient.safeParse({ type: "playerRenamed", playerId: 3, name: "Bia" }).success).toBe(true);
     expect(ServerToClient.safeParse({ type: "playerRenamed", playerId: 0, name: "Bia" }).success).toBe(false);
+  });
+});
+
+describe("digitando (#57)", () => {
+  it("typing e playerTyping passam pela validação", () => {
+    expect(ClientToServer.safeParse({ type: "typing", active: true }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "typing", active: "sim" }).success).toBe(false);
+    expect(ServerToClient.safeParse({ type: "playerTyping", playerId: 3, active: false }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "playerTyping", playerId: 0, active: true }).success).toBe(false);
+  });
+
+  it("o welcome vale com e sem features, e as features chegam ao cliente", () => {
+    const welcome = { type: "welcome", protocol: 2, me: { id: 1, name: "ana", isAdmin: false, deskId: null }, agents: [], players: [], desks: [], chat: [] };
+    expect(ServerToClient.safeParse(welcome).success).toBe(true);
+    const parsed = ServerToClient.safeParse({ ...welcome, features: [FEATURE_TYPING] });
+    expect(parsed.success && parsed.data.type === "welcome" && parsed.data.features).toEqual(["typing"]);
   });
 });

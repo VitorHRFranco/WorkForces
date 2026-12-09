@@ -64,6 +64,12 @@ export const ChatText = z
 
 export const ChatSend = z.object({ type: z.literal("chat"), text: ChatText });
 
+/** O servidor anuncia no `welcome` que entende o `typing` (#57): um servidor antigo derruba quem manda mensagem desconhecida. */
+export const FEATURE_TYPING = "typing";
+
+/** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
+export const Typing = z.object({ type: z.literal("typing"), active: z.boolean() });
+
 export const ChatEntry = z.object({
   id: z.number().int().min(1),
   fromId: z.number().int().min(1),
@@ -80,7 +86,7 @@ export const Watch = z.object({ type: z.literal("watch"), agentId: z.uuid() });
 export const Unwatch = z.object({ type: z.literal("unwatch") });
 /** Abre ou fecha a própria mesa (vale para a pessoa, não para a mesa: segue com ela se a mesa mudar). */
 export const SetDeskClosed = z.object({ type: z.literal("setDeskClosed"), closed: z.boolean() });
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -91,6 +97,8 @@ export const Welcome = z.object({
   agents: z.array(AgentInfo),
   desks: z.array(DeskInfo),
   chat: z.array(ChatEntry),
+  /** O que este servidor entende além do básico (`FEATURE_TYPING`). Um servidor antigo não manda. */
+  features: z.array(z.string()).optional(),
 });
 export const AgentAdded = z.object({ type: z.literal("agentAdded"), agent: AgentInfo });
 export const AgentUpdated = z.object({ type: z.literal("agentUpdated"), agent: AgentInfo });
@@ -113,5 +121,8 @@ export const PlayerAppearance = z.object({ type: z.literal("playerAppearance"), 
 /** Um jogador trocou de nome (a conta é a mesma): jogador, mesa e agentes dele passam a mostrar o nome novo. Um cliente antigo ignora. */
 export const PlayerRenamed = z.object({ type: z.literal("playerRenamed"), playerId: z.number().int().min(1), name: z.string() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted]);
+/** Um jogador começou ou parou de digitar no chat (#57). Um cliente antigo ignora. */
+export const PlayerTyping = z.object({ type: z.literal("playerTyping"), playerId: z.number().int().min(1), active: z.boolean() });
+
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping]);
 export type ServerToClient = z.infer<typeof ServerToClient>;
