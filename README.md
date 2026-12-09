@@ -14,7 +14,7 @@ Each person joins through the desktop app (Windows or Linux) and starts their ow
 
 ## Why
 
-- **See what your team's agents are doing**, in one place, and talk in the office chat.
+- **See what your team's agents are doing**, in one place, and talk in the office chat. A message pops up in a bubble above whoever wrote it, and three dots show while someone is typing; the chat keeps the history.
 - **Your folders stay on your computer.** The office only sees the robot and the agent's screen, and that screen is sent with tokens and passwords masked.
 - **Host it yourself**, on your own computer through the app or on a server. No third-party service.
 
