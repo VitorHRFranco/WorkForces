@@ -11,7 +11,7 @@ import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, pos
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
-import { Track } from "./track";
+import { Track, WALK_SPEED } from "./track";
 import { lang, onLangChange, t } from "../i18n";
 
 const TILES_KEY = "tiles";
@@ -24,8 +24,8 @@ const ROBOT_WORKING = "robot-working";
 /** Imagens de packages/client/public/sprites (geradas por tools/art/build_art.py). */
 const SPRITES_URL = "/sprites";
 const ROBOT_SIZE = { width: 24, height: 28 };
-/** Pixels por segundo. */
-const SPEED = 120;
+/** Pixels por segundo: a mesma com que o boneco dos outros segue o caminho (#58). */
+const SPEED = WALK_SPEED;
 const ZOOM = 2;
 /** Sprites ficam acima das camadas do mapa e se sobrepõem pela altura dos pés (y). */
 const SPRITE_DEPTH = 100;
@@ -286,7 +286,7 @@ export class OfficeScene extends Phaser.Scene {
     this.applyCamera();
   }
 
-  update(time: number): void {
+  update(time: number, delta: number): void {
     const keysOn = this.input.keyboard?.enabled === true;
     const pressed = (...keys: Phaser.Input.Keyboard.Key[]) => keysOn && keys.some((key) => key.isDown);
     const vx = (pressed(this.cursors.right, this.wasd.D) ? 1 : 0) - (pressed(this.cursors.left, this.wasd.A) ? 1 : 0);
@@ -317,17 +317,16 @@ export class OfficeScene extends Phaser.Scene {
     }
 
     const { state, map } = this.deps;
-    const now = performance.now();
     for (const [id, remote] of this.remotes) {
-      const at = remote.track.at(now);
       const player = state.players.get(id);
+      const at = player ? remote.track.step(delta, player.moving) : null;
       if (!at || !player) continue;
-      // Parado no ponto exato de um assento = sentado (é para lá que quem senta vai).
-      const seat = player.moving ? null : seatAt(map.seats, player);
+      // Anda enquanto o boneco se move na tela (#58). Parado no ponto exato de um assento = sentado (é para lá que quem senta vai).
+      const seat = at.walking ? null : seatAt(map.seats, player);
       remote.sprite
         .setPosition(at.x, at.y)
         .setDepth(SPRITE_DEPTH + at.y)
-        .play(animKey(remote.textureKey, poseOf(player.moving, player.dir, seat?.dir ?? null)), true);
+        .play(animKey(remote.textureKey, poseOf(at.walking, at.dir ?? player.dir, seat?.dir ?? null)), true);
       remote.name.setPosition(at.x, at.y - NAME_ABOVE_FEET);
       this.placeBubble(remote.bubble, id, state.typing.has(id), at.x, remote.name);
     }
@@ -563,7 +562,6 @@ export class OfficeScene extends Phaser.Scene {
   private syncRemotes(): void {
     const { state } = this.deps;
     const meId = state.me?.id;
-    const now = performance.now();
     for (const player of state.players.values()) {
       if (player.id === meId) continue;
       let remote = this.remotes.get(player.id);
@@ -584,7 +582,7 @@ export class OfficeScene extends Phaser.Scene {
       }
       if (remote.name.text !== player.name) remote.name.setText(player.name);
       const last = remote.track.last();
-      if (!last || last.x !== player.x || last.y !== player.y) remote.track.push(now, player.x, player.y);
+      if (!last || last.x !== player.x || last.y !== player.y) remote.track.push(player.x, player.y);
     }
     for (const [id, remote] of this.remotes) {
       if (state.players.has(id)) continue;
