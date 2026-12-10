@@ -1,7 +1,7 @@
 import type { TokenCreated, TokenInfo } from "@workforces/protocol";
 import type { Db } from "../db.js";
 import { randomSecret, sha256 } from "./secrets.js";
-import type { User } from "./users.js";
+import { userOf, type User } from "./users.js";
 
 export const TOKEN_PREFIX = "wf_";
 
@@ -25,7 +25,7 @@ export class TokenStore {
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
-    private readonly isAdmin: (name: string) => boolean = () => false,
+    private readonly isOwner: (name: string) => boolean = () => false,
   ) {}
 
   create(userId: number, name: string): TokenCreated {
@@ -63,7 +63,7 @@ export class TokenStore {
          where t.token_hash = ? and ${ACTIVE}`,
       )
       .get(sha256(token)) as VerifyRow | undefined;
-    return row ? { tokenId: row.token_id, user: { id: row.id, name: row.name, isAdmin: this.isAdmin(row.name) } } : null;
+    return row ? { tokenId: row.token_id, user: userOf(row, this.isOwner) } : null;
   }
 
   touch(tokenId: number): void {

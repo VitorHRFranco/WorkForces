@@ -420,7 +420,7 @@ describe("PUT /api/me/name", () => {
     const { put, app, cookie, user, renames } = await ana();
     const response = await put({ name: "Chefe" });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ id: user.id, name: "Chefe", isAdmin: false });
+    expect(response.json()).toEqual({ id: user.id, name: "Chefe", isAdmin: false, isOwner: false });
     expect((await app.inject({ method: "GET", url: "/api/me", headers: { cookie } })).json()).toMatchObject({ name: "Chefe" });
     expect((await put({ name: "Chefe" })).statusCode).toBe(200);
     expect(renames).toEqual([{ userId: user.id, from: "ana", to: "Chefe" }]);

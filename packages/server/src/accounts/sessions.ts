@@ -1,6 +1,6 @@
 import type { Db } from "../db.js";
 import { randomSecret, sha256 } from "./secrets.js";
-import type { User } from "./users.js";
+import { userOf, type User } from "./users.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const SESSION_TTL_MS = 14 * DAY;
@@ -17,7 +17,7 @@ export class SessionStore {
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
-    private readonly isAdmin: (name: string) => boolean = () => false,
+    private readonly isOwner: (name: string) => boolean = () => false,
   ) {}
 
   /** Devolve o id da sessão; só o hash vai para o banco. */
@@ -43,7 +43,7 @@ export class SessionStore {
     if ((options.renew ?? true) && row.expires_at - this.now() < RENEW_BELOW_MS) {
       this.db.prepare("update sessions set expires_at = ? where id_hash = ?").run(this.now() + SESSION_TTL_MS, hash);
     }
-    return { id: row.id, name: row.name, isAdmin: this.isAdmin(row.name) };
+    return userOf(row, this.isOwner);
   }
 
   delete(sessionId: string): void {

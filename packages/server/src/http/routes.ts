@@ -26,7 +26,7 @@ const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 
 export function toMe(user: User): Me {
-  return { id: user.id, name: user.name, isAdmin: user.isAdmin };
+  return { id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner };
 }
 
 export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
@@ -166,7 +166,8 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     if (result === "taken") return reply.code(409).send(apiError("name-taken"));
     const admins = ctx.office.admins;
     if (admins.delete(nameKeyOf(user.name))) admins.add(nameKeyOf(result.name));
-    const renamed: User = { ...result, isAdmin: admins.has(nameKeyOf(result.name)) };
+    const owner = admins.has(nameKeyOf(result.name));
+    const renamed: User = { ...result, isOwner: owner, isAdmin: owner || result.isAdmin };
     deps.onRenamed(renamed, user.name);
     return reply.send(toMe(renamed));
   });

@@ -15,12 +15,15 @@ export interface AccountServices {
   deskStyles: DeskStyleStore;
 }
 
-/** `admins`: as chaves dos nomes de quem é administrador (WF_ADMINS); o servidor não tem conta própria (#42). */
+/**
+ * `admins`: as chaves dos nomes dos donos do escritório (WF_ADMINS / `admins` do server.json); o servidor não tem conta
+ * própria (#42). Os admins promovidos pelo app ficam no banco (#71).
+ */
 export function createAccountServices(db: Db, now: () => number, admins: ReadonlySet<string> = new Set()): AccountServices {
-  const isAdmin = (name: string) => admins.has(nameKeyOf(name));
-  const users = new UserStore(db, now, isAdmin);
+  const isOwner = (name: string) => admins.has(nameKeyOf(name));
+  const users = new UserStore(db, now, isOwner);
   return {
-    users, sessions: new SessionStore(db, now, isAdmin), tokens: new TokenStore(db, now, isAdmin), desks: new DeskStore(db),
+    users, sessions: new SessionStore(db, now, isOwner), tokens: new TokenStore(db, now, isOwner), desks: new DeskStore(db),
     appearances: new AppearanceStore(db), deskStyles: new DeskStyleStore(db),
   };
 }

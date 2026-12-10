@@ -1,3 +1,4 @@
+import type { BannedUser, PlayerRole } from "@workforces/protocol";
 import type { Db } from "../db.js";
 import { hashPassword, verifyPassword } from "./passwords.js";
 import { randomSecret } from "./secrets.js";
@@ -5,7 +6,21 @@ import { randomSecret } from "./secrets.js";
 export interface User {
   id: number;
   name: string;
+  /** Admin da configuração (WF_ADMINS / `admins` do server.json / quem hospeda): intocável pelos outros admins (#71). */
+  isOwner: boolean;
+  /** Dono ou admin promovido pelo app (`users.is_admin`). */
   isAdmin: boolean;
+}
+
+/** A conta como o resto do servidor a vê, a partir da linha do banco e de quem é dono pela configuração. */
+export function userOf(row: { id: number; name: string; is_admin: number }, isOwner: (name: string) => boolean): User {
+  const owner = isOwner(row.name);
+  return { id: row.id, name: row.name, isOwner: owner, isAdmin: owner || row.is_admin === 1 };
+}
+
+/** O papel que os outros veem no mapa (#71); null = pessoa comum. */
+export function roleOf(user: { isOwner: boolean; isAdmin: boolean }): PlayerRole | null {
+  return user.isOwner ? "owner" : user.isAdmin ? "admin" : null;
 }
 
 interface UserRow {
@@ -28,12 +43,12 @@ export class UserStore {
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
-    /** Quem é administrador vem da configuração do servidor (WF_ADMINS), não do banco (#42). */
-    private readonly isAdmin: (name: string) => boolean = () => false,
+    /** Quem é dono vem da configuração do servidor (WF_ADMINS, #42); os admins promovidos ficam no banco (#71). */
+    private readonly isOwner: (name: string) => boolean = () => false,
   ) {}
 
   private toUser(row: UserRow): User {
-    return { id: row.id, name: row.name, isAdmin: this.isAdmin(row.name) };
+    return userOf(row, this.isOwner);
   }
 
   count(): number {
@@ -54,13 +69,13 @@ export class UserStore {
     return this.db.prepare("select 1 from users where name_key = ?").get(nameKeyOf(name)) !== undefined;
   }
 
-  /** Use dentro de uma transação que já conferiu `nameTaken`. O `is_admin` do banco fica 0: o admin vem da configuração. */
+  /** Use dentro de uma transação que já conferiu `nameTaken`. Conta nova não é admin promovida (`is_admin` 0). */
   insert(name: string, passwordHash: string): User {
     const normalized = name.normalize("NFC");
     const info = this.db
       .prepare("insert into users (name, name_key, password_hash, is_admin, created_at) values (?, ?, ?, 0, ?)")
       .run(normalized, nameKeyOf(normalized), passwordHash, this.now());
-    return { id: Number(info.lastInsertRowid), name: normalized, isAdmin: this.isAdmin(normalized) };
+    return userOf({ id: Number(info.lastInsertRowid), name: normalized, is_admin: 0 }, this.isOwner);
   }
 
   /** Cria a conta se o nome estiver livre (conferido na mesma transação); null se o nome já existe. */
@@ -79,7 +94,8 @@ export class UserStore {
       const owner = this.db.prepare("select id from users where name_key = ?").get(key) as { id: number } | undefined;
       if (owner && owner.id !== id) return "taken";
       this.db.prepare("update users set name = ?, name_key = ? where id = ?").run(normalized, key, id);
-      return { id, name: normalized, isAdmin: this.isAdmin(normalized) };
+      const row = this.db.prepare("select is_admin from users where id = ?").get(id) as { is_admin: number } | undefined;
+      return userOf({ id, name: normalized, is_admin: row?.is_admin ?? 0 }, this.isOwner);
     })();
   }
 
@@ -98,6 +114,21 @@ export class UserStore {
 
   disable(id: number): void {
     this.db.prepare("update users set disabled_at = coalesce(disabled_at, ?), desk_id = null where id = ?").run(this.now(), id);
+  }
+
+  /** Promove a admin ou tira o admin (#71). Não mexe em quem é dono: isso vem da configuração. */
+  setAdmin(id: number, admin: boolean): void {
+    this.db.prepare("update users set is_admin = ? where id = ?").run(admin ? 1 : 0, id);
+  }
+
+  /** Desbane (#71): a conta volta a entrar, sem mesa (o `disable` já a tirou). */
+  enable(id: number): void {
+    this.db.prepare("update users set disabled_at = null where id = ?").run(id);
+  }
+
+  /** As contas desativadas (banidas), por nome. */
+  disabled(): BannedUser[] {
+    return this.db.prepare("select id, name from users where disabled_at is not null order by name_key").all() as BannedUser[];
   }
 
   isActive(id: number): boolean {
