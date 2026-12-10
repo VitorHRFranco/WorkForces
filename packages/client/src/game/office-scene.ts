@@ -1,4 +1,4 @@
-import { PARTS, deskAt, type Appearance, type Direction, type OfficeMap, type Point, type Seat } from "@workforces/protocol";
+import { FEATURE_STATUS, PARTS, deskAt, type Appearance, type Direction, type OfficeMap, type PlayerStatus, type Point, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { BubbleView } from "./bubble-view";
@@ -11,6 +11,7 @@ import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, pos
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
+import { statusColor } from "./status-dot";
 import { Track, WALK_SPEED } from "./track";
 import { lang, onLangChange, t } from "../i18n";
 
@@ -65,6 +66,8 @@ export interface OfficeSceneDeps {
 interface Remote {
   sprite: Phaser.GameObjects.Sprite;
   name: Phaser.GameObjects.Text;
+  /** Bolinha de status à esquerda do nome (#60). */
+  statusDot: Phaser.GameObjects.Arc;
   /** A bolha do chat em cima dele (#57). */
   bubble: BubbleView;
   track: Track;
@@ -99,6 +102,7 @@ type WasdKeys = Record<"W" | "A" | "S" | "D", Phaser.Input.Keyboard.Key>;
 export class OfficeScene extends Phaser.Scene {
   private player!: Phaser.Types.Physics.Arcade.SpriteWithDynamicBody;
   private nameTag!: Phaser.GameObjects.Text;
+  private myStatusDot!: Phaser.GameObjects.Arc;
   private cursors!: ArrowKeys;
   private wasd!: WasdKeys;
   /** A folha da sua aparência. */
@@ -178,6 +182,7 @@ export class OfficeScene extends Phaser.Scene {
     for (const layer of walls) this.physics.add.collider(this.player, layer);
     this.physics.add.collider(this.player, solids);
     this.nameTag = this.label(me.name);
+    this.myStatusDot = this.createStatusDot();
     // A física (60 passos/s) move o avatar só depois do `update()`, no POST_UPDATE, e só nos quadros em que deu um passo:
     // posicionado no `update()`, o nome ficava um passo para trás nesses quadros e "tremia" em telas acima de 60 Hz.
     // Este ouvinte vem depois do da física (registrado ao iniciar a cena), então lê a posição já atualizada.
@@ -186,6 +191,8 @@ export class OfficeScene extends Phaser.Scene {
       this.nameTag.setPosition(this.player.x, this.player.y - NAME_ABOVE_FEET);
       // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.
       const meId = this.deps.state.me?.id;
+      const mePlayer = meId !== undefined ? this.deps.state.players.get(meId) : undefined;
+      this.placeStatusDot(this.myStatusDot, this.nameTag, mePlayer ? (mePlayer.status ?? "available") : undefined);
       if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag);
     });
 
@@ -328,6 +335,7 @@ export class OfficeScene extends Phaser.Scene {
         .setDepth(SPRITE_DEPTH + at.y)
         .play(animKey(remote.textureKey, poseOf(at.walking, at.dir ?? player.dir, seat?.dir ?? null)), true);
       remote.name.setPosition(at.x, at.y - NAME_ABOVE_FEET);
+      this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available");
       this.placeBubble(remote.bubble, id, state.typing.has(id), at.x, remote.name);
     }
   }
@@ -570,6 +578,7 @@ export class OfficeScene extends Phaser.Scene {
         remote = {
           sprite: this.add.sprite(player.x, player.y, textureKey, 0).setDisplayOrigin(PERSON_FRAME / 2, FOOT_Y),
           name: this.label(player.name),
+          statusDot: this.createStatusDot(),
           bubble: new BubbleView(this, BUBBLE_DEPTH),
           track: new Track(),
           textureKey,
@@ -588,6 +597,7 @@ export class OfficeScene extends Phaser.Scene {
       if (state.players.has(id)) continue;
       remote.sprite.destroy();
       remote.name.destroy();
+      remote.statusDot.destroy();
       remote.bubble.destroy();
       this.bubbles.forget(id);
       this.people.release(remote.textureKey);
@@ -627,5 +637,19 @@ export class OfficeScene extends Phaser.Scene {
       .text(0, 0, text, { fontFamily: "monospace", fontSize: "8px", color: "#ffffff", resolution: 4, ...OUTLINE })
       .setOrigin(0.5, 1)
       .setDepth(LABEL_DEPTH);
+  }
+
+  private createStatusDot(): Phaser.GameObjects.Arc {
+    return this.add.circle(0, 0, 2.5, 0x38d973).setStrokeStyle(1, CLOSED_SIGN_BORDER).setDepth(LABEL_DEPTH).setVisible(false);
+  }
+
+  /** Bolinha de status à esquerda do nome (#60): escondida sem status ou num servidor sem `FEATURE_STATUS`. */
+  private placeStatusDot(dot: Phaser.GameObjects.Arc, name: Phaser.GameObjects.Text, status: PlayerStatus | undefined): void {
+    const color = this.deps.state.features.includes(FEATURE_STATUS) ? statusColor(status) : null;
+    if (color === null) {
+      dot.setVisible(false);
+      return;
+    }
+    dot.setFillStyle(color).setPosition(name.x - name.displayWidth / 2 - 4, name.y - name.displayHeight / 2).setVisible(true);
   }
 }

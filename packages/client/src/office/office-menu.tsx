@@ -1,23 +1,28 @@
+import type { PlayerStatus } from "@workforces/protocol";
+import { nextStatus } from "../game/status-dot";
 import { Minis, StackButton, StackRow } from "./corner-stack";
 import { officeItems, type OfficeItem } from "./menu-state";
 import { t } from "../i18n";
 
 /**
- * "Escritório" na pilha do canto (spec 8): o post-it azul abre os minis escuros. Escolher um mini fecha o menu, menos a Mesa,
- * que alterna e deixa o menu aberto. "Sair" volta à tela inicial sem sair da conta.
+ * "Escritório" na pilha do canto (spec 8): o post-it azul abre os minis escuros. Escolher um mini fecha o menu, menos Status
+ * e Mesa, que alternam e deixam o menu aberto. "Sair" volta à tela inicial sem sair da conta.
  */
 export function OfficeMenu(props: {
   open: boolean;
   onToggle: () => void;
   onClose: () => void;
   desk: { closed: boolean } | null;
+  /** Status escolhido pela pessoa, ou null quando o servidor não anuncia `FEATURE_STATUS` (#60). */
+  status: PlayerStatus | null;
   onComputers: () => void;
+  onStatus: (next: PlayerStatus) => void;
   onToggleDesk: () => void;
   onLeave: () => void;
   /** A escolha veio do teclado (Enter ou Espaço num mini): o foco volta ao "Escritório" quando o modal fechar. */
   onKeyboardChoice?: () => void;
 }) {
-  const { desk } = props;
+  const { desk, status } = props;
   // O mini some junto com o menu: quem abriu um modal pelo teclado precisa saber para onde o foco volta.
   const choose = (action: () => void) => (event: MouseEvent) => {
     if (event.detail === 0) props.onKeyboardChoice?.();
@@ -30,6 +35,20 @@ export function OfficeMenu(props: {
     switch (item) {
       case "computadores":
         return <StackButton key={item} {...common} icon="computadores" label={t("office.computers")} onClick={choose(props.onComputers)} />;
+      case "status":
+        return (
+          status && (
+            <StackButton
+              key={item}
+              {...common}
+              label={t(`status.${status}`)}
+              hint={t("status.hint")}
+              onClick={() => props.onStatus(nextStatus(status))}
+            >
+              <span class={`wf-status-dot is-${status}`} aria-hidden="true" />
+            </StackButton>
+          )
+        );
       case "mesa":
         return (
           <StackButton
@@ -49,7 +68,7 @@ export function OfficeMenu(props: {
 
   return (
     <StackRow>
-      {props.open && <Minis label={t("office.menu")}>{officeItems({ desk }).map(mini)}</Minis>}
+      {props.open && <Minis label={t("office.menu")}>{officeItems({ desk, status: status !== null }).map(mini)}</Minis>}
       <StackButton paper="azul" icon="escritorio" label={t("office.menu")} open={props.open} onClick={props.onToggle} />
     </StackRow>
   );
