@@ -14,7 +14,7 @@ Each person joins through the desktop app (Windows or Linux) and starts their ow
 
 ## Why
 
-- **See what your team's agents are doing**, in one place, and talk in the office chat. A message pops up in a bubble above whoever wrote it, and three dots show while someone is typing; the chat keeps the history, with the date on messages from other days. Writing `@name` notifies that person, even with the chat closed or the app in the background.
+- **See what your team's agents are doing**, in one place, and talk in the office chat. A message pops up in a bubble above whoever wrote it, and three dots show while someone is typing; the chat keeps the history, with the date on messages from other days. Writing `@name` notifies that person, even with the chat closed or the app in the background. Clicking someone's name in the chat, or "Message" in the online panel, opens a private conversation in a chat tab, with an unread count and a new-message alert; it only works between people in the office, without a bubble above the character, and the server only keeps the last 50 messages of each conversation in memory.
 - **Your folders stay on your computer.** The office only sees the robot and the agent's screen, and that screen is sent with tokens and passwords masked.
 - **Host it yourself**, on your own computer through the app or on a server. No third-party service.
 
