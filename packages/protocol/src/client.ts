@@ -129,6 +129,16 @@ export const FEATURE_CLAIM_DESK = "claimDesk";
 export const FEATURE_ADMIN = "admin";
 /** O servidor entende o recado no status (#77): um servidor antigo derruba quem manda `setStatusNote`. */
 export const FEATURE_STATUS_NOTE = "statusNote";
+/** O servidor entende mensagens privadas (#76): `privateChat` e o histórico de cada par no `welcome`. */
+export const FEATURE_PRIVATE_CHAT = "privateChat";
+/** Quantas privadas o servidor guarda por par de pessoas (só na memória). */
+export const PRIVATE_HISTORY = 50;
+
+/**
+ * Mensagem só para uma pessoa que está no escritório (#76). Só vai a um servidor que anunciou `FEATURE_PRIVATE_CHAT`.
+ * Quem manda é a conexão, nunca o corpo; para si mesmo ou para quem não está no mapa volta `privateFailed`.
+ */
+export const PrivateSend = z.object({ type: z.literal("privateChat"), toId: z.number().int().min(1), text: ChatText });
 
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean() });
@@ -150,6 +160,14 @@ export type ChatEntry = z.infer<typeof ChatEntry>;
 
 export const ChatPosted = ChatEntry.extend({ type: z.literal("chat") });
 
+/** Uma privada guardada (#76): como a do chat, mais o destinatário. */
+export const PrivateEntry = ChatEntry.extend({ toId: z.number().int().min(1) });
+export type PrivateEntry = z.infer<typeof PrivateEntry>;
+/** Privada entregue: vai só às duas pontas (a quem mandou, como confirmação). Um cliente antigo ignora. */
+export const PrivatePosted = PrivateEntry.extend({ type: z.literal("privateChat") });
+/** A privada não foi entregue: o destinatário não está no escritório (ou é você). */
+export const PrivateFailed = z.object({ type: z.literal("privateFailed"), toId: z.number().int().min(1), reason: z.enum(["offline"]) });
+
 /** Cliente → servidor. Não existe mensagem que leve entrada a um agente. */
 export const Watch = z.object({ type: z.literal("watch"), agentId: z.uuid() });
 export const Unwatch = z.object({ type: z.literal("unwatch") });
@@ -157,7 +175,7 @@ export const Unwatch = z.object({ type: z.literal("unwatch") });
 export const SetDeskClosed = z.object({ type: z.literal("setDeskClosed"), closed: z.boolean() });
 /** A pessoa fica com uma mesa livre do mapa no lugar da sua (#63). Só vai a um servidor que anunciou `FEATURE_CLAIM_DESK`. */
 export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.string().regex(DESK_ID_PATTERN) });
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -168,7 +186,9 @@ export const Welcome = z.object({
   agents: z.array(AgentInfo),
   desks: z.array(DeskInfo),
   chat: z.array(ChatEntry),
-  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`, `FEATURE_ADMIN`, `FEATURE_STATUS_NOTE`). Um servidor antigo não manda. */
+  /** As privadas guardadas em que a pessoa está, de qualquer par, em ordem de chegada (#76). Um servidor antigo não manda. */
+  privateChats: z.array(PrivateEntry).optional(),
+  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`, `FEATURE_ADMIN`, `FEATURE_STATUS_NOTE`, `FEATURE_PRIVATE_CHAT`). Um servidor antigo não manda. */
   features: z.array(z.string()).optional(),
   /**
    * A pessoa ainda escolhe a mesa (#68): ela vê o escritório mas não está nele (não está em `players`, os outros não a
@@ -215,5 +235,5 @@ export const PlayerStatusNoteChanged = z.object({ type: z.literal("playerStatusN
 /** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
 export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged]);
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

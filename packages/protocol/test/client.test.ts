@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient, Me, FEATURE_ADMIN, API_ERROR_CODES, BannedList, FEATURE_STATUS_NOTE, normalizeStatusNote } from "../src/index.js";
+import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient, Me, FEATURE_ADMIN, API_ERROR_CODES, BannedList, FEATURE_STATUS_NOTE, normalizeStatusNote, Welcome } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
 const agent = { id: agentId, ownerId: 1, ownerName: "ana", label: "loja", status: "idle", connected: true, ownerAway: false };
@@ -275,5 +275,22 @@ describe("recado no status (#77)", () => {
     expect(ServerToClient.safeParse({ type: "playerStatusNote", playerId: 2, note: null }).success).toBe(true);
     expect(PlayerInfo.parse({ id: 1, name: "ana", x: 0, y: 0, dir: "down", moving: false, statusNote: "almoço" }).statusNote).toBe("almoço");
     expect(FEATURE_STATUS_NOTE).toBe("statusNote");
+  });
+});
+
+describe("mensagens privadas (#76)", () => {
+  it("privateChat do cliente: destinatário e o mesmo texto do chat", () => {
+    expect(ClientToServer.safeParse({ type: "privateChat", toId: 2, text: "oi" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "privateChat", toId: 0, text: "oi" }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "privateChat", toId: 2, text: "" }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "privateChat", toId: 2, text: "a\nb" }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "privateChat", toId: 2, text: "a".repeat(1001) }).success).toBe(false);
+  });
+
+  it("do servidor: a privada entregue, a recusada e o histórico no welcome", () => {
+    expect(ServerToClient.safeParse({ type: "privateChat", id: 1, fromId: 1, toId: 2, name: "ana", text: "oi", at: 1 }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "privateFailed", toId: 2, reason: "offline" }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "privateFailed", toId: 2, reason: "outra" }).success).toBe(false);
+    expect(Welcome.shape.privateChats.safeParse([{ id: 1, fromId: 1, toId: 2, name: "ana", text: "oi", at: 1 }]).success).toBe(true);
   });
 });
