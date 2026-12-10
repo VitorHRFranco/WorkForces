@@ -57,6 +57,11 @@ export class DeskStore {
     return new Set(rows.map((row) => row.id));
   }
 
+  /** A pessoa fica sem mesa (expulsa por um admin, #71): a mesa fica livre para quem chegar. */
+  release(userId: number): void {
+    this.db.prepare("update users set desk_id = null where id = ?").run(userId);
+  }
+
   setClosed(userId: number, closed: boolean): void {
     this.db.prepare("update users set desk_closed = ? where id = ?").run(closed ? 1 : 0, userId);
   }

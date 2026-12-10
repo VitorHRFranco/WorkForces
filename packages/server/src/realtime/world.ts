@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStyle, inZone, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerStatus, type Point } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStyle, inZone, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -102,16 +102,27 @@ export class World {
   }
 
   /** Entra no mapa: na última posição conhecida ou na entrada. Quem já está online continua onde está. */
-  join(person: Person, appearance: Appearance | null): PlayerInfo {
+  join(person: Person, appearance: Appearance | null, role: PlayerRole | null = null): PlayerInfo {
     const current = this.players.get(person.id);
     if (current) return this.withStatus(current);
     const last = this.lastSeen.get(person.id);
     // A aparência do join vale sempre (a gravada no banco é a verdade), inclusive para quem volta pelo lastSeen.
-    const player: PlayerInfo = last
+    const { role: _lastRole, ...base }: PlayerInfo = last
       ? { ...last, name: this.nameOf(person), moving: false, appearance }
       : { id: person.id, name: this.nameOf(person), x: this.map.spawn.x, y: this.map.spawn.y, dir: "down", moving: false, appearance };
+    // O papel também vem de agora (#71): quem foi promovido ou rebaixado enquanto estava fora volta com o novo.
+    const player: PlayerInfo = role ? { ...base, role } : base;
     this.players.set(person.id, player);
     return player;
+  }
+
+  /** Troca o papel de quem está online (#71); devolve false se a pessoa não está no mapa (o próximo `join` já traz o novo). */
+  setRole(userId: number, role: PlayerRole | null): boolean {
+    const player = this.players.get(userId);
+    if (!player) return false;
+    const { role: _old, ...base } = player;
+    this.players.set(userId, role ? { ...base, role } : base);
+    return true;
   }
 
   private nameOf(person: Person): string {

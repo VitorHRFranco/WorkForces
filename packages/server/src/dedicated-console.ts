@@ -12,9 +12,11 @@ export interface ConsoleDeps {
 
 export const CONSOLE_HELP = [
   "commands:",
-  "  op <name>          make an account an admin",
-  "  deop <name>        remove admin",
-  "  kick <name>        drop the person's connections and sessions (the account stays)",
+  "  op <name>          make an account an owner (an admin no other admin can change)",
+  "  deop <name>        remove owner",
+  "  kick <name>        drop the person's connections, sessions and bridge tokens and free the desk (they can log in again)",
+  "  ban <name>         kick and disable the account (they can't log in)",
+  "  unban <name>       enable a banned account again, without a desk",
   "  password <new>     set the office password (asked only to create an account); in quotes, kept as typed: password \"off\"",
   "  password off       remove the office password",
   "  stop               shut the server down",
@@ -30,6 +32,11 @@ export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promis
   const arg = raw.replace(/\s+/g, " ");
   const { server, json } = deps;
   const office = server.ctx.office;
+  /** O `op`/`deop` muda quem é dono: quem está online passa a aparecer com o papel novo (#71). */
+  const refreshRole = (name: string) => {
+    const user = server.accounts.users.byNameIncludingDisabled(name);
+    if (user && !user.disabled) server.admin.refreshRole(user.id);
+  };
   /** Grava o `server.json`; se falhar, a mudança vale mesmo assim e a resposta avisa. */
   const persist = (reply: string, patch: Partial<ServerJson>): { reply: string } => {
     try {
@@ -48,21 +55,33 @@ export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promis
       if (!arg) return { reply: "usage: op <name>" };
       office.admins.add(nameKeyOf(arg));
       if (!json.admins.some((name) => nameKeyOf(name) === nameKeyOf(arg))) json.admins.push(arg);
+      refreshRole(arg);
       return persist(`${arg} is now an admin`, { admins: json.admins });
     }
     case "deop": {
       if (!arg) return { reply: "usage: deop <name>" };
       office.admins.delete(nameKeyOf(arg));
       json.admins = json.admins.filter((name) => nameKeyOf(name) !== nameKeyOf(arg));
+      refreshRole(arg);
       return persist(`${arg} is no longer an admin`, { admins: json.admins });
     }
     case "kick": {
       if (!arg) return { reply: "usage: kick <name>" };
       const user = server.accounts.users.byNameIncludingDisabled(arg);
       if (!user) return { reply: `no account named ${arg}` };
-      server.accounts.sessions.deleteForUser(user.id);
-      server.kickUser(user.id);
+      // O mesmo kick do app (#71): também revoga os tokens da ponte e libera a mesa.
+      server.admin.kick(user.id);
       return { reply: `kicked ${user.name}` };
+    }
+    case "ban":
+    case "unban": {
+      const verb = command.toLowerCase();
+      if (!arg) return { reply: `usage: ${verb} <name>` };
+      const user = server.accounts.users.byNameIncludingDisabled(arg);
+      if (!user) return { reply: `no account named ${arg}` };
+      if (verb === "ban") server.admin.ban(user.id);
+      else server.admin.unban(user.id);
+      return { reply: `${verb}ned ${user.name}` };
     }
     case "password": {
       if (!raw) return { reply: "usage: password <new> | password off" };

@@ -10,6 +10,8 @@ import type { AppContext } from "./context.js";
 import { openDb } from "./db.js";
 import { registerMapRoutes } from "./http/map-routes.js";
 import { registerApi } from "./http/routes.js";
+import { registerAdminRoutes } from "./http/admin-routes.js";
+import { createAdminActions, type AdminActions } from "./admin/actions.js";
 import { loadMap, type LoadedMap } from "./map/load-map.js";
 import { Hub } from "./realtime/hub.js";
 import { World } from "./realtime/world.js";
@@ -25,7 +27,7 @@ export interface CreateServerOptions {
   sockets?: SocketOptions;
   /** Substitui o pino da configuração (os testes de rota usam um falso). */
   pin?: PinSource | null;
-  /** Um admin trocou de nome (o servidor dedicado grava o nome novo no `server.json`). */
+  /** Um dono trocou de nome (o servidor dedicado grava o nome novo no `server.json`); admin promovido não (#71). */
   onAdminRenamed?: (from: string, to: string) => void;
 }
 
@@ -36,8 +38,10 @@ export interface WorkforcesServer {
   hub: Hub;
   office: LoadedMap;
   world: World;
-  /** Fecha na hora a conexão do mapa de uma pessoa (o `kick` do console); devolve se ela estava conectada. */
+  /** Fecha na hora a conexão do mapa de uma pessoa com 4001; devolve se ela estava conectada. */
   kickUser(userId: number): boolean;
+  /** Expulsar, banir, desbanir e promover (#71): o mesmo caminho para o app e para o console. */
+  admin: AdminActions;
 }
 
 export function defaultLog(message: string): void {
@@ -89,16 +93,19 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     for (const desk of world.setDeskStyle(userId, style)) hub.broadcast({ type: "deskUpdated", desk });
   };
   const onRenamed = (user: User, from: string) => {
-    if (user.isAdmin) options.onAdminRenamed?.(from, user.name);
+    // Só o dono vem da configuração (a conta de quem hospeda): o admin promovido pelo app fica no banco (#71).
+    if (user.isOwner) options.onAdminRenamed?.(from, user.name);
     world.renamePlayer(user.id, user.name);
     hub.renameOwner(user.id, user.name);
     hub.broadcast({ type: "playerRenamed", playerId: user.id, name: user.name });
   };
   registerApi(app, { ctx, accounts, onTokenRevoked, onAppearanceChanged, onDeskStyleChanged, onRenamed });
-  const { kickUser } = registerSockets(app, { ctx, accounts, hub, world }, options.sockets);
+  const sockets = registerSockets(app, { ctx, accounts, hub, world }, options.sockets);
+  const admin = createAdminActions(accounts, sockets);
+  registerAdminRoutes(app, { ctx, accounts, admin });
   registerMapRoutes(app, office);
   app.addHook("onClose", async () => db.close());
-  return { app, ctx, accounts, hub, office, world, kickUser };
+  return { app, ctx, accounts, hub, office, world, kickUser: sockets.kickUser, admin };
 }
 
 /** Sobe o servidor e escreve no log onde ele está. O servidor não tem conta própria: quem é admin vem do WF_ADMINS (#42). */
