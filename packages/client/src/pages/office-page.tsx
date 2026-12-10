@@ -7,7 +7,7 @@ import { ownDeskClicked } from "../game/desk-click";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
 import type { OfficeScene, OfficeSceneDeps } from "../game/office-scene";
-import { canSendReactions, dispatchReaction } from "../game/reaction-keys";
+import { ReactionGate, canSendReactions, dispatchReaction } from "../game/reaction-keys";
 import { isTypingTarget, useTyping } from "../game/typing";
 import { OfficeConnection } from "../office/connection";
 import { IpcSocket } from "../office/ipc-socket";
@@ -64,8 +64,10 @@ export function OfficePage() {
   useOfficeVersion(state);
   const scene = useRef<OfficeScene | null>(null);
   const connection = useRef<OfficeConnection | null>(null);
+  const reactionGate = useMemo(() => new ReactionGate(), []);
   const sendReaction = useCallback(
     (reaction: Reaction) => {
+      if (!canSendReactions(state.features) || !reactionGate.allow(Date.now())) return;
       dispatchReaction(
         state.features,
         reaction,
@@ -73,7 +75,7 @@ export function OfficePage() {
         (value) => connection.current?.react(value),
       );
     },
-    [state],
+    [state, reactionGate],
   );
   const typingSignal = useRef<TypingSignal | null>(null);
   const statusSignal = useMemo(() => new StatusSignal(Date.now()), []);

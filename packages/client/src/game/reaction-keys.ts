@@ -30,3 +30,21 @@ export function dispatchReaction(
   send(reaction);
   return true;
 }
+
+/** Reações por segundo que o servidor repassa; as outras ele descarta (`REACTIONS_PER_SECOND` do servidor, #59). */
+export const REACTIONS_PER_SECOND = 2;
+
+/**
+ * O mesmo limite do servidor, aplicado antes de desenhar a própria reação: sem ele, apertar 1, 2 e 3 rápido mostrava a
+ * terceira na sua tela e a segunda na dos outros.
+ */
+export class ReactionGate {
+  private sent: number[] = [];
+
+  allow(now: number): boolean {
+    this.sent = this.sent.filter((time) => now - time < 1_000);
+    if (this.sent.length >= REACTIONS_PER_SECOND) return false;
+    this.sent.push(now);
+    return true;
+  }
+}
