@@ -1,9 +1,11 @@
-import { type MessageKey, appearanceKey, BEARDS, BROWS, FEET, GLASSES, HAIR_STYLES, LEGS, RenameRequest, TOPS, type Appearance } from "@workforces/protocol";
+import { type MessageKey, appearanceKey, BEARDS, BROWS, DESK_COLORS, DESK_PLANTS, FEET, GLASSES, HAIR_STYLES, LAPTOP_COLORS, LEGS, RenameRequest, TOPS, type Appearance, type DeskStyle } from "@workforces/protocol";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { CharacterPreview } from "./character-preview";
+import { DEFAULT_DESK_STYLE, deskChoiceLabel } from "./desk-options";
+import { DeskPreview } from "./desk-preview";
 import { t } from "../i18n";
 import { bodyLabel, pieceLabel, randomAppearance, withBody } from "./options";
 import { settle } from "./pace";
@@ -15,6 +17,8 @@ import { Tabs } from "./tabs";
 export interface CustomizeScreenProps {
   mode: "first" | "edit";
   initial: Appearance;
+  /** O estilo da mesa do perfil (#63); null (ou ausente) se a pessoa nunca escolheu. */
+  initialDeskStyle?: DeskStyle | null;
   /** O nome do perfil ("" se ainda não há). */
   initialName: string;
   /** O nome da conta no escritório aberto: o que continua valendo ali se o novo for de outra pessoa. */
@@ -26,7 +30,7 @@ export interface CustomizeScreenProps {
   onBusyChange?(busy: boolean): void;
 }
 
-type Aba = "corpo" | "cabelo" | "rosto" | "roupa" | "extras";
+type Aba = "corpo" | "cabelo" | "rosto" | "roupa" | "extras" | "mesa";
 type Roupa = "cima" | "baixo" | "pes";
 type Extra = "oculos" | "cardiga" | "suspensorio" | "gravata";
 
@@ -36,6 +40,7 @@ const ABAS: { id: Aba; label: MessageKey; paper: "amarelo" | "rosa" | "azul" | "
   { id: "rosto", label: "cz.tab.rosto", paper: "azul" },
   { id: "roupa", label: "cz.tab.roupa", paper: "verde" },
   { id: "extras", label: "cz.tab.extras", paper: "laranja" },
+  { id: "mesa", label: "cz.tab.desk", paper: "laranja" },
 ];
 const ROUPAS: { id: Roupa; label: MessageKey; paper: "verde" }[] = [
   { id: "cima", label: "cz.outfit.cima", paper: "verde" },
@@ -66,8 +71,15 @@ const nameOf =
  * Se o perfil não grava, a tela continua editável para tentar de novo (e, na primeira vez, deixa continuar assim mesmo).
  * Se o escritório recusou ou não respondeu, o personagem já está no perfil: a tela trava com o aviso, e a saída é o "Fechar" do modal.
  */
-export function CustomizeScreen({ mode, initial, initialName, officeName, putOffice, onDone, onBusyChange }: CustomizeScreenProps) {
+export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initialName, officeName, putOffice, onDone, onBusyChange }: CustomizeScreenProps) {
   const [look, setLook] = useState<Appearance>(initial);
+  const [deskStyle, setDeskStyle] = useState<DeskStyle>(initialDeskStyle ?? DEFAULT_DESK_STYLE);
+  /** Quem nunca escolheu só ganha um estilo se mexer na aba Mesa: salvar o personagem não inventa uma mesa. */
+  const [deskTouched, setDeskTouched] = useState(false);
+  const pickDesk = (patch: Partial<DeskStyle>) => {
+    setDeskTouched(true);
+    setDeskStyle((current) => ({ ...current, ...patch }));
+  };
   const [name, setName] = useState(initialName);
   /** O nome como vai ser salvo (NFC), ou null se não segue a regra: o "Pronto" espera um nome válido. */
   const validName = (() => {
@@ -95,8 +107,8 @@ export function CustomizeScreen({ mode, initial, initialName, officeName, putOff
     onBusyChange?.(true);
     if (validName === null) return;
     const saved = await saveProfile(
-      { appearance: look, name: validName },
-      { setProfile: (appearance) => bridge.appearance.set(appearance), setName: (value) => bridge.name.set(value), putOffice },
+      { appearance: look, name: validName, ...(deskTouched || initialDeskStyle ? { deskStyle } : {}) },
+      { setProfile: (appearance) => bridge.appearance.set(appearance), setName: (value) => bridge.name.set(value), setDeskStyle: (style) => bridge.deskStyle.set(style), putOffice },
     );
     if (!mounted.current) return;
     setBusy(false);
@@ -118,6 +130,36 @@ export function CustomizeScreen({ mode, initial, initialName, officeName, putOff
 
   const conteudo = () => {
     switch (aba) {
+      case "mesa": {
+        const row = <K extends "desk" | "laptop" | "plant">(kind: K, title: MessageKey, values: readonly DeskStyle[K][]) => (
+          <>
+            <h3 class="cz-titulo">{t(title)}</h3>
+            <div class="cz-pecas">
+              {values.map((value) => (
+                <PostIt
+                  key={value}
+                  paper={deskStyle[kind] === value ? paper : "neutro"}
+                  size="pequeno"
+                  class="cz-opcao"
+                  label={t(deskChoiceLabel(kind, value))}
+                  hint={null}
+                  chosen={deskStyle[kind] === value}
+                  onClick={() => pickDesk({ [kind]: value } as Partial<DeskStyle>)}
+                >
+                  {t(deskChoiceLabel(kind, value))}
+                </PostIt>
+              ))}
+            </div>
+          </>
+        );
+        return (
+          <>
+            {row("desk", "cz.desk.color", DESK_COLORS)}
+            {row("laptop", "cz.desk.laptop", LAPTOP_COLORS)}
+            {row("plant", "cz.desk.plant", DESK_PLANTS)}
+          </>
+        );
+      }
       case "corpo":
         return (
           <>
@@ -263,7 +305,7 @@ export function CustomizeScreen({ mode, initial, initialName, officeName, putOff
           />
         </label>
         <div class="cz-palco">
-          <CharacterPreview appearance={look} pose="palco" />
+          {aba === "mesa" ? <DeskPreview style={deskStyle} /> : <CharacterPreview appearance={look} pose="palco" />}
         </div>
         <PostIt paper="roxo" size="grande" class="cz-aleatorio" label={t("cz.random")} hint={null} disabled={busy || settled} onClick={() => setLook(randomAppearance())}>
           <Icon name="dado" size={24} />
