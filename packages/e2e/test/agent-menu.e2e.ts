@@ -78,3 +78,29 @@ test("Chamar agente: a pasta escolhida vira apelido e, no Linux, o agente abre n
     rmSync(parent, { recursive: true, force: true });
   }
 });
+
+test("Os avisos se empilham: o do Chamar agente e o de menção aparecem juntos sem um cobrir o outro (#64)", async () => {
+  const ana = await office.account("ana-avisos");
+  const bia = await office.account("bia-avisos");
+  const page = await office.login(ana, undefined, agentEnv("ana-avisos"));
+  const biaPage = await office.login(bia);
+  // O seletor de pastas fica aberto: o aviso "escolha a pasta" não some.
+  await office.appFor(page).evaluate(({ dialog }) => {
+    dialog.showOpenDialog = (() => new Promise(() => {})) as typeof dialog.showOpenDialog;
+  });
+  await page.getByRole("button", { name: "Chamar agente" }).click();
+  await page.getByRole("button", { name: "Claude", exact: true }).click();
+  const waiting = page.getByText(WAITING);
+  await expect(waiting).toBeVisible();
+
+  await biaPage.keyboard.press("Enter");
+  await biaPage.getByRole("combobox", { name: "Mensagem" }).fill("@ana-avisos olha isso");
+  await biaPage.getByRole("combobox", { name: "Mensagem" }).press("Enter");
+  const mention = page.getByText("bia-avisos mencionou você");
+  await expect(mention).toBeVisible();
+  await expect(waiting).toBeVisible();
+  const a = (await waiting.boundingBox())!;
+  const b = (await mention.boundingBox())!;
+  const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(overlap).toBe(false);
+});

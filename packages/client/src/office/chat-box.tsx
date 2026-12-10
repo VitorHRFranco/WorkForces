@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { isTypingTarget } from "../game/typing";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
-import { chatDraft, countUnread, formatChatTime, unreadLabel } from "./chat-format";
+import { chatDraft, countUnread, formatChatTime, msUntilNextDay, unreadLabel } from "./chat-format";
 import { completeMention, splitMentions, suggestNames } from "./mention";
 import { t } from "../i18n";
 
@@ -14,6 +14,9 @@ const lastId = (messages: readonly ChatEntry[]): number | null => messages.at(-1
  * por cima. Enter (fora de um campo, sem modal) abre e foca o campo; Esc no campo fecha e devolve as setas ao jogo. Texto puro, sem links.
  * `onOpen` avisa a página, que fecha o menu da pilha (o Enter não passa pelo clique fora).
  */
+/** Id da lista de sugestões de @menção, para o campo apontar para ela (aria-controls, #64). Há um chat só por página. */
+const SUGGESTIONS_ID = "chat-sugestoes";
+
 export function ChatBox({
   messages,
   myName,
@@ -94,6 +97,13 @@ export function ChatBox({
     if (element) element.scrollTop = element.scrollHeight;
   }, [messages, open]);
 
+  // O "hoje" das horas: na meia-noite muda, e as mensagens de ontem ganham a data mesmo com o chat parado (#64).
+  const [today, setToday] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setTimeout(() => setToday(Date.now()), msUntilNextDay(today) + 1_000);
+    return () => clearTimeout(timer);
+  }, [today]);
+
   const suggestions = open && !dismissed ? suggestNames(draft, caret, names, myName ?? "") : null;
   const chosenIndex = suggestions ? Math.min(activeSuggestion, suggestions.names.length - 1) : 0;
 
@@ -155,7 +165,7 @@ export function ChatBox({
               const mentionsMe = myLower !== null && parts.some((part) => part.kind === "mention" && part.name.toLocaleLowerCase() === myLower);
               return (
                 <li key={message.id} class={mentionsMe ? "is-mencao" : undefined}>
-                  <time>{formatChatTime(message.at)}</time>
+                  <time>{formatChatTime(message.at, Math.max(today, message.at))}</time>
                   <strong>{message.name}</strong>{" "}
                   {parts.map((part, index) =>
                     part.kind === "mention" ? (
@@ -193,10 +203,11 @@ export function ChatBox({
           )}
           <form class="chat-form" onSubmit={submit}>
             {suggestions && (
-              <ul class="chat-sugestoes" role="listbox" aria-label={t("chat.suggestions")}>
+              <ul id={SUGGESTIONS_ID} class="chat-sugestoes" role="listbox" aria-label={t("chat.suggestions")}>
                 {suggestions.names.map((name, index) => (
                   <li
                     key={name}
+                    id={`${SUGGESTIONS_ID}-${index}`}
                     role="option"
                     aria-selected={index === chosenIndex}
                     class={index === chosenIndex ? "is-ativo" : undefined}
@@ -216,6 +227,11 @@ export function ChatBox({
               maxLength={1000}
               placeholder={t("chat.placeholder")}
               aria-label={t("chat.input")}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={suggestions !== null}
+              aria-controls={suggestions ? SUGGESTIONS_ID : undefined}
+              aria-activedescendant={suggestions ? `${SUGGESTIONS_ID}-${chosenIndex}` : undefined}
               onInput={(event) => {
                 const value = event.currentTarget.value;
                 setDraft(value);
@@ -234,6 +250,8 @@ export function ChatBox({
               onKeyDown={(event) => {
                 // As teclas são do campo: o jogo (que escuta a janela) não as vê, nem para travar o espaço antes de o foco chegar a ele.
                 event.stopPropagation();
+                // Durante a composição de um IME (japonês, chinês, IBus), Enter e setas são da janela de candidatos (#64).
+                if (event.isComposing || event.keyCode === 229) return;
                 if (suggestions) {
                   if (event.key === "ArrowDown") {
                     event.preventDefault();

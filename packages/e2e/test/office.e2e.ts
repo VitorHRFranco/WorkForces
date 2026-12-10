@@ -44,22 +44,22 @@ test("A visita a mesa de B: vê o terminal com o token mascarado, conversa no ch
   await expect(anaPage.getByRole("button", { name: "Claude", exact: true })).toBeVisible();
   await anaPage.keyboard.press("Enter");
   await expect(anaChat).toBeVisible();
-  await expect(anaPage.getByRole("textbox", { name: "Mensagem" })).toBeFocused();
+  await expect(anaPage.getByRole("combobox", { name: "Mensagem" })).toBeFocused();
   await expect(anaPage.getByRole("button", { name: "Claude", exact: true })).toBeHidden();
-  await anaPage.getByRole("textbox", { name: "Mensagem" }).press("Escape");
+  await anaPage.getByRole("combobox", { name: "Mensagem" }).press("Escape");
   await expect(anaChat).toBeHidden();
   // Digitar logo depois do Enter não perde letras: o foco chega ao campo antes da próxima tecla.
   await anaPage.keyboard.press("Enter");
   await anaPage.keyboard.type("oi, bia! vi seu agente");
-  await expect(anaPage.getByRole("textbox", { name: "Mensagem" })).toHaveValue("oi, bia! vi seu agente");
-  await anaPage.getByRole("textbox", { name: "Mensagem" }).press("Enter");
+  await expect(anaPage.getByRole("combobox", { name: "Mensagem" })).toHaveValue("oi, bia! vi seu agente");
+  await anaPage.getByRole("combobox", { name: "Mensagem" }).press("Enter");
   await biaPage.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(biaChat).toContainText("oi, bia! vi seu agente");
-  await biaPage.getByRole("textbox", { name: "Mensagem" }).fill("oi, ana!");
-  await biaPage.getByRole("textbox", { name: "Mensagem" }).press("Enter");
+  await biaPage.getByRole("combobox", { name: "Mensagem" }).fill("oi, ana!");
+  await biaPage.getByRole("combobox", { name: "Mensagem" }).press("Enter");
   await expect(anaChat).toContainText("oi, ana!");
   // Esc fecha o chat de bia: a captura mostra a pilha e o chat fechado.
-  await biaPage.getByRole("textbox", { name: "Mensagem" }).press("Escape");
+  await biaPage.getByRole("combobox", { name: "Mensagem" }).press("Escape");
   await expect(biaChat).toBeHidden();
   // A tela de bia (no ponto de entrada, fora das mesas, sem painel) mostra as duas: ela e ana parada na mesa-2. O CI guarda
   // a captura (artefato "escritorio") para comparar a arte com a de antes.
@@ -76,7 +76,7 @@ test("A visita a mesa de B: vê o terminal com o token mascarado, conversa no ch
   await expect(screen).toContainText("token de teste: ••••");
 
   // Saindo da zona, o painel fecha.
-  await anaPage.getByRole("textbox", { name: "Mensagem" }).press("Escape"); // Esc devolve as setas ao jogo
+  await anaPage.getByRole("combobox", { name: "Mensagem" }).press("Escape"); // Esc devolve as setas ao jogo
   await walkTo(anaPage, office.map.spawn, ["y", "x"]);
   await expect(panel).toBeHidden();
 });
