@@ -50,6 +50,11 @@ export interface CurrentOffice {
   certificateChanged: boolean;
   /** É o escritório deste computador: o app manda a senha do escritório sozinho, e a tela de entrar não a pede. */
   hosted: boolean;
+  /**
+   * Ainda sem conta aberta, mas este endereço já está salvo com o mesmo certificado e uma conta (entrar de novo por IP e
+   * porta): a tela de entrar não bloqueia com "Escritório cheio" (#70).
+   */
+  knownAccount?: boolean;
 }
 
 /** Para onde a página vai. */
