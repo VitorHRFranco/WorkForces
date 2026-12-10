@@ -15,8 +15,10 @@ describe("os menus da pilha do escritório", () => {
   });
 
   it("o menu Escritório só mostra o que a pessoa pode usar, sem buraco", () => {
-    expect(officeItems({ desk: { closed: false } })).toEqual(["computadores", "mesa", "sair"]);
-    expect(officeItems({ desk: null })).toEqual(["computadores", "sair"]);
+    expect(officeItems({ desk: { closed: false }, status: false })).toEqual(["computadores", "mesa", "sair"]);
+    expect(officeItems({ desk: null, status: false })).toEqual(["computadores", "sair"]);
+    expect(officeItems({ desk: null, status: true })).toEqual(["computadores", "status", "sair"]);
+    expect(officeItems({ desk: { closed: false }, status: true })).toEqual(["computadores", "status", "mesa", "sair"]);
   });
 
   it("abrir o Personalizar ou Meus agentes fecha o menu aberto (um Esc não fecha duas coisas)", () => {

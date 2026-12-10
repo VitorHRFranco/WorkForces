@@ -216,6 +216,27 @@ code {
   --ink: #ff8a80;
 }
 
+/* Bolinha de status no mini do menu Escritório (#60): mesmas cores do mapa. */
+.wf-status-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #1d2027;
+  box-sizing: border-box;
+}
+
+.wf-status-dot.is-available {
+  background: #38d973;
+}
+
+.wf-status-dot.is-busy {
+  background: #e5484d;
+}
+
+.wf-status-dot.is-away {
+  background: #f4b41b;
+}
+
 /* O balão com o nome: à esquerda dos grandes, acima dos minis. Só visual (o nome acessível é o aria-label). */
 .wf-balao {
   position: absolute;

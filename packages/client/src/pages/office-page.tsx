@@ -1,4 +1,4 @@
-import { FEATURE_TYPING, parseOfficeMap, type Me, type OfficeMap } from "@workforces/protocol";
+import { FEATURE_STATUS, FEATURE_TYPING, parseOfficeMap, type Me, type OfficeMap, type PlayerStatus } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -19,6 +19,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
+import { StatusSignal, statusToResend } from "../office/status-signal";
 import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
@@ -62,6 +63,8 @@ export function OfficePage() {
   useOfficeVersion(state);
   const connection = useRef<OfficeConnection | null>(null);
   const typingSignal = useRef<TypingSignal | null>(null);
+  const statusSignal = useMemo(() => new StatusSignal(Date.now()), []);
+  const [chosenStatus, setChosenStatus] = useState<PlayerStatus>("available");
   const endedRef = useRef(false);
   const moves = useMemo(() => new MoveSender((move) => connection.current?.move(move.x, move.y, move.dir, move.moving) ?? false, () => performance.now()), []);
   const typing = useTyping();
@@ -116,6 +119,11 @@ export function OfficePage() {
         if (message.type === "welcome") {
           // Depois de reconectar, o servidor não sabe onde o avatar está: manda a posição antes de voltar a assistir.
           moves.resend();
+          const resend = statusToResend(statusSignal, state.features);
+          if (resend) {
+            state.setMyStatus(resend);
+            conn.setStatus(resend);
+          }
           if (watchingRef.current) conn.watch(watchingRef.current);
         } else if (message.type === "watchEnded" && message.agentId === watchingRef.current && message.reason === "left-zone") {
           setBlocked(message.agentId);
@@ -146,7 +154,19 @@ export function OfficePage() {
       if (state.features.includes(FEATURE_TYPING)) conn.typing(active);
     });
     typingSignal.current = typing;
-    const typingTick = setInterval(() => typing.tick(Date.now()), 1000);
+    const applyStatus = (next: PlayerStatus | null) => {
+      if (!next) return;
+      state.setMyStatus(next);
+      if (state.features.includes(FEATURE_STATUS)) conn.setStatus(next);
+    };
+    const onActivity = () => applyStatus(statusSignal.activity(Date.now()));
+    const activityEvents = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
+    for (const event of activityEvents) document.addEventListener(event, onActivity, { passive: true });
+    const signalTick = setInterval(() => {
+      const now = Date.now();
+      typing.tick(now);
+      applyStatus(statusSignal.tick(now));
+    }, 1000);
     let cancelled = false;
     // A aparência do perfil vai antes do socket, para o welcome já trazê-la; falha ou demora não seguram a entrada.
     // O nome do perfil também (#49): é o nome da conta em todo escritório; ocupado aqui por outra pessoa, fica o de antes.
@@ -163,7 +183,8 @@ export function OfficePage() {
       });
     return () => {
       cancelled = true;
-      clearInterval(typingTick);
+      clearInterval(signalTick);
+      for (const event of activityEvents) document.removeEventListener(event, onActivity);
       typingSignal.current = null;
       conn.stop();
       connection.current = null;
@@ -346,7 +367,15 @@ export function OfficePage() {
               onToggle={() => setMenu(toggleMenu(menu, "office"))}
               onClose={() => setMenu(null)}
               desk={myDesk ?? null}
+              status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
               onComputers={() => setModal("computers")}
+              onStatus={(next) => {
+                const changed = statusSignal.choose(next, Date.now());
+                setChosenStatus(statusSignal.chosen);
+                if (!changed) return;
+                state.setMyStatus(changed);
+                if (state.features.includes(FEATURE_STATUS)) connection.current?.setStatus(changed);
+              }}
               onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
               onLeave={() => navigate("/")}
               onKeyboardChoice={() => {
