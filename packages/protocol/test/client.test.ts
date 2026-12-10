@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_TYPING, LEGACY, PlayerInfo, ServerToClient } from "../src/index.js";
+import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, ServerToClient } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
 const agent = { id: agentId, ownerId: 1, ownerName: "ana", label: "loja", status: "idle", connected: true, ownerAway: false };
@@ -163,5 +163,25 @@ describe("digitando (#57)", () => {
     expect(ServerToClient.safeParse(welcome).success).toBe(true);
     const parsed = ServerToClient.safeParse({ ...welcome, features: [FEATURE_TYPING] });
     expect(parsed.success && parsed.data.type === "welcome" && parsed.data.features).toEqual(["typing"]);
+  });
+});
+
+describe("status da pessoa (#60)", () => {
+  it("setStatus e playerStatus passam pela validação e recusam valores desconhecidos", () => {
+    expect(ClientToServer.safeParse({ type: "setStatus", status: "busy" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "setStatus", status: "available" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "setStatus", status: "away" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "setStatus", status: "dormindo" }).success).toBe(false);
+    expect(ServerToClient.safeParse({ type: "playerStatus", playerId: 2, status: "away" }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "playerStatus", playerId: 0, status: "away" }).success).toBe(false);
+    expect(ServerToClient.safeParse({ type: "playerStatus", playerId: 2, status: "dormindo" }).success).toBe(false);
+  });
+
+  it("PlayerInfo aceita sem status (servidor antigo) e com status válido, e welcome traz FEATURE_STATUS", () => {
+    const base = { id: 1, name: "a", x: 0, y: 0, dir: "down", moving: false };
+    expect(PlayerInfo.safeParse(base).success).toBe(true);
+    expect(PlayerInfo.safeParse({ ...base, status: "busy" }).success).toBe(true);
+    expect(PlayerInfo.safeParse({ ...base, status: "dormindo" }).success).toBe(false);
+    expect(FEATURE_STATUS).toBe("status");
   });
 });

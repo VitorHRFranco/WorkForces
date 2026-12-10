@@ -736,7 +736,7 @@ describe("digitando (#57)", () => {
 
   it("o welcome anuncia que o servidor entende o typing", async () => {
     const { welcome } = await twoPeople();
-    expect(welcome.features).toEqual(["typing"]);
+    expect(welcome.features).toContain("typing");
   });
 
   it("repassa só quando o estado muda, e não devolve a quem digita", async () => {
@@ -794,5 +794,52 @@ describe("digitando (#57)", () => {
     expect(chat).toMatchObject({ text: "ainda aqui" });
     expect(typingOf(anaTab, bia.user.id).length).toBeLessThanOrEqual(2);
     expect(biaTab.ws.readyState).toBe(biaTab.ws.OPEN);
+  });
+});
+
+describe("status da pessoa (#60)", () => {
+  const statusOf = (tab: TestSocket, playerId: number) => tab.messages.filter((m) => m.type === "playerStatus" && m.playerId === playerId);
+
+  async function twoPeople(options?: Parameters<typeof startLiveServer>[0]) {
+    const server = await live(options);
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const anaTab = clientSocket(server, ana.session);
+    await anaTab.waitFor((m) => m.type === "welcome", "welcome da ana");
+    const biaTab = clientSocket(server, bia.session);
+    const welcome = await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    return { server, ana, bia, anaTab, biaTab, welcome };
+  }
+
+  it("o welcome anuncia que o servidor entende status", async () => {
+    const { welcome } = await twoPeople();
+    expect(welcome.features).toContain("status");
+  });
+
+  it("repassa playerStatus só quando muda, não devolve a quem mudou, e quem entra depois já vê no welcome", async () => {
+    const { server, ana, anaTab, biaTab } = await twoPeople();
+    anaTab.send({ type: "setStatus", status: "busy" });
+    anaTab.send({ type: "setStatus", status: "busy" });
+    await waitUntil(() => statusOf(biaTab, ana.user.id).length === 1, 5000, "playerStatus busy na bia");
+    anaTab.send({ type: "chat", text: "marca" });
+    await biaTab.waitFor((m) => m.type === "chat", "a marca");
+    expect(statusOf(biaTab, ana.user.id)).toEqual([{ type: "playerStatus", playerId: ana.user.id, status: "busy" }]);
+    expect(statusOf(anaTab, ana.user.id)).toEqual([]);
+
+    const caio = await person(server, "caio");
+    const caioTab = clientSocket(server, caio.session);
+    const welcome = await caioTab.waitFor((m) => m.type === "welcome", "welcome do caio");
+    expect((welcome.players as Message[]).find((p) => p.id === ana.user.id)).toMatchObject({ status: "busy" });
+  });
+
+  it("setStatus demais é descartado sem derrubar a conexão", async () => {
+    const { ana, anaTab, biaTab } = await twoPeople();
+    for (let i = 0; i < 10; i++) anaTab.send({ type: "setStatus", status: i % 2 === 0 ? "busy" : "away" });
+    anaTab.send({ type: "chat", text: "ainda aqui" });
+    const chat = await biaTab.waitFor((m) => m.type === "chat", "o chat depois dos setStatus");
+    expect(chat).toMatchObject({ text: "ainda aqui" });
+    expect(statusOf(biaTab, ana.user.id).length).toBeGreaterThanOrEqual(1);
+    expect(statusOf(biaTab, ana.user.id).length).toBeLessThanOrEqual(2);
+    expect(anaTab.ws.readyState).toBe(anaTab.ws.OPEN);
   });
 });

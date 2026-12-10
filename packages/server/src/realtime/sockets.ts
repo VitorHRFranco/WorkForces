@@ -3,6 +3,7 @@ import {
   AgentToServer,
   BridgeHello,
   CLOSE_CODES,
+  FEATURE_STATUS,
   FEATURE_TYPING,
   ClientToServer,
   LIMITS,
@@ -46,6 +47,8 @@ const WATCHES_PER_SECOND = 20;
 const CHATS_PER_SECOND = 5;
 /** O app manda um aviso de digitando a cada 3 s, ou quando começa e para: 2 por segundo sobram. */
 const TYPINGS_PER_SECOND = 2;
+/** Trocar o status ou ficar ausente sozinho: 2 por segundo sobram (#60). */
+const STATUS_PER_SECOND = 2;
 const CONNECTIONS_PER_MINUTE = 20;
 /** Por que o `watch` foi recusado, do jeito que o navegador entende. */
 const WATCH_END_REASON = { gone: "agent-gone", denied: "left-zone", closed: "desk-closed" } as const satisfies Record<Exclude<WatchResult, "ok">, string>;
@@ -77,7 +80,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   };
   const clients = new Map<number, ClientConnection>();
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; connect: MessageRate }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; connect: MessageRate }>();
   const typing = new TypingTracker(ctx.now);
   const ratesFor = (userId: number) => {
     let rates = ratesByUser.get(userId);
@@ -88,6 +91,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         watch: new MessageRate(WATCHES_PER_SECOND, 1000, ctx.now),
         chat: new MessageRate(CHATS_PER_SECOND, 1000, ctx.now),
         typing: new MessageRate(TYPINGS_PER_SECOND, 1000, ctx.now),
+        status: new MessageRate(STATUS_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
       };
       ratesByUser.set(userId, rates);
@@ -232,10 +236,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       agents: hub.addClient(link),
       desks: world.desks(),
       chat: world.chat(),
-      features: [FEATURE_TYPING],
+      features: [FEATURE_TYPING, FEATURE_STATUS],
     });
     if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -261,6 +265,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (!typingRate.allow()) return;
         const changed = message.active ? typing.start(user.id) : typing.stop(user.id);
         if (changed) hub.broadcast({ type: "playerTyping", playerId: user.id, active: message.active }, link);
+        return;
+      }
+      if (message.type === "setStatus") {
+        // Trocar o status além do limite é só descartado, sem derrubar a conexão (#60).
+        if (!statusRate.allow()) return;
+        if (world.setStatus(user.id, message.status)) hub.broadcast({ type: "playerStatus", playerId: user.id, status: message.status }, link);
         return;
       }
       if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
