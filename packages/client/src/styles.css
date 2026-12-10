@@ -2289,8 +2289,7 @@ button.launcher-link:hover {
   margin-top: 3px;
 }
 
-.cz-pref span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* A dica fica fora do rótulo (descrição do checkbox), alinhada com o texto dele. */
+.cz-prefs .campo-regra {
+  margin: -12px 0 0 26px;
 }

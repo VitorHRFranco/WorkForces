@@ -184,6 +184,16 @@ export class LocalAgents {
   }
 
   /** Digitação do painel do dono; só vai se o agente existe e a mensagem cabe no limite do canal. */
+  /** O dono viu o aviso do agente (#72): apaga aqui e na ponte, para não voltar ao reabrir a página ou o app. */
+  seen(agentId: string): void {
+    const entry = this.find(agentId);
+    if (!entry || entry.attention === null) return;
+    entry.attention = null;
+    this.deps.emit({ type: "attention", agentId, kind: null });
+    // Só a ponte que manda o aviso no `info` entende o `seen`: a antiga fecharia o canal com uma mensagem desconhecida.
+    if (entry.client.info.attention !== undefined) entry.client.send({ type: "seen" });
+  }
+
   input(agentId: string, data: string, paste?: PastePart): boolean {
     const entry = this.find(agentId);
     if (!entry || data.length === 0 || data.length > LOCAL_INPUT_MAX) return false;

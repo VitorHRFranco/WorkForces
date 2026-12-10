@@ -215,7 +215,7 @@ describe("main", () => {
     expect(hookPath).not.toBe("-");
     // O --settings vai no fim dos argumentos, com o arquivo dos hooks.
     const settingsFile = /args=(?:.*\|)?--settings\|(\S+)\s/.exec(text)![1]!.replaceAll("_", " ");
-    expect(JSON.parse(readFileSync(settingsFile, "utf8")).hooks.Stop[0].hooks[0].command).toContain('"/caminho/do/cli.js" hook stop');
+    expect(JSON.parse(readFileSync(settingsFile, "utf8")).hooks.Stop[0].hooks[0].command).toContain("'/caminho/do/cli.js' hook stop");
 
     const app = await channelClient(channelPath(channel));
     app.send({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });

@@ -13,9 +13,4 @@ export class AttentionGate {
     this.last.set(key, now);
     return "notify";
   }
-
-  /** O agente fechou: esquece os prazos dele. */
-  forget(agentId: string): void {
-    for (const key of [...this.last.keys()]) if (key.startsWith(`${agentId}:`)) this.last.delete(key);
-  }
 }

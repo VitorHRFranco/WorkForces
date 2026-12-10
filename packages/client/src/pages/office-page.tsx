@@ -67,7 +67,9 @@ export function OfficePage() {
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
   /** O agente a abrir em "Meus agentes" (o clique na notificação dele, #72). */
-  const [focusAgent, setFocusAgent] = useState<string | null>(null);
+  const [focusAgent, setFocusAgent] = useState<{ agentId: string; nonce: number } | null>(null);
+  /** O agente aberto agora em "Meus agentes": um aviso dele já chega visto (#72). */
+  const viewingRef = useRef<string | null>(null);
   /** Avisos dos agentes ligados (#72); relido quando o Personalizar fecha. */
   const [agentAlerts, setAgentAlerts] = useState(true);
   const agentAlertsRef = useRef(true);
@@ -114,32 +116,61 @@ export function OfficePage() {
     [state, statusSender],
   );
   // O aviso dos seus agentes (#72): vem do app (a ponte de cada agente), não do escritório.
+  /** O dono viu o aviso: some aqui, no app e na ponte (não volta ao reabrir). */
+  const markSeen = useCallback(
+    (agentId: string) => {
+      if (!state.attention.has(agentId)) return;
+      state.setAttention(agentId, null);
+      bridge?.agents?.seen(agentId);
+    },
+    [state],
+  );
+  const onViewing = useCallback(
+    (agentId: string | null) => {
+      viewingRef.current = agentId;
+      if (agentId !== null) markSeen(agentId);
+    },
+    [markSeen],
+  );
+  // A preferência primeiro; ligada, os avisos que já estavam no app (ao abrir a página ou ao religar).
+  // Fechar esquece o agente do último clique: o botão "Meus agentes" volta a abrir no primeiro.
+  const closeOwn = useCallback(() => {
+    setOwnOpen(false);
+    setFocusAgent(null);
+  }, []);
   const loadAgentAlerts = useCallback(() => {
     void bridge?.prefs?.agentAlerts
       .get()
-      .then((on) => {
+      .then(async (on) => {
+        agentAlertsRef.current = on;
         setAgentAlerts(on);
-        if (!on) for (const id of [...state.attention.keys()]) state.setAttention(id, null);
+        if (!on) {
+          for (const id of [...state.attention.keys()]) state.setAttention(id, null);
+          return;
+        }
+        const list = (await bridge?.agents?.list()) ?? [];
+        if (!agentAlertsRef.current) return;
+        for (const agent of list) {
+          if (!agent.attention) continue;
+          if (agent.agentId === viewingRef.current) bridge?.agents?.seen(agent.agentId);
+          else state.setAttention(agent.agentId, agent.attention);
+        }
       })
       .catch(() => {});
   }, [state]);
   useEffect(() => {
     if (!bridge?.agents) return;
     loadAgentAlerts();
-    // Os avisos que já estavam ligados quando a página abriu.
-    void bridge.agents
-      .list()
-      .then((list) => {
-        if (!agentAlertsRef.current) return;
-        for (const agent of list) if (agent.attention) state.setAttention(agent.agentId, agent.attention);
-      })
-      .catch(() => {});
     return bridge.agents.onEvent((event) => {
       if (event.type === "attention") {
-        if (event.kind === null || agentAlertsRef.current) state.setAttention(event.agentId, event.kind);
+        if (event.kind === null) state.setAttention(event.agentId, null);
+        else if (!agentAlertsRef.current) return;
+        // Com a aba dele aberta, o dono já está vendo: nada de "!".
+        else if (event.agentId === viewingRef.current) bridge?.agents?.seen(event.agentId);
+        else state.setAttention(event.agentId, event.kind);
       } else if (event.type === "focus") {
         // Clique na notificação: "Meus agentes" aberto naquele agente.
-        setFocusAgent(event.agentId);
+        setFocusAgent((current) => ({ agentId: event.agentId, nonce: (current?.nonce ?? 0) + 1 }));
         setOwnOpen(true);
         setMenu(null);
       }
@@ -534,7 +565,7 @@ export function OfficePage() {
               {t("common.backToOffices")}
             </button>
           </div>
-          {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} focusAgent={focusAgent} onViewing={(id) => state.setAttention(id, null)} />}
+          {ownOpen && <OwnPanel onClose={closeOwn} onFocusChange={setOwnFocused} focusAgent={focusAgent} onViewing={onViewing} />}
         </main>
       </div>
     );
@@ -659,7 +690,7 @@ export function OfficePage() {
                 />
               }
             />
-            {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} focusAgent={focusAgent} onViewing={(id) => state.setAttention(id, null)} />}
+            {ownOpen && <OwnPanel onClose={closeOwn} onFocusChange={setOwnFocused} focusAgent={focusAgent} onViewing={onViewing} />}
             {deskAgents.length > 0 && (
               <DeskPanel
                 ownerName={state.desks.get(zone!)?.ownerName ?? null}

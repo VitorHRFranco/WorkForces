@@ -9,14 +9,23 @@ export class Attention {
   private _kind: AgentAttention = null;
   /** Já parou (idle) desde o aviso: a próxima saída é trabalho novo. */
   private armed = false;
+  private lastInputAt = Number.NEGATIVE_INFINITY;
 
-  constructor(private readonly send: (kind: AgentAttention) => void) {}
+  constructor(
+    private readonly send: (kind: AgentAttention) => void,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   get kind(): AgentAttention {
     return this._kind;
   }
 
-  hook(kind: "done" | "waiting"): void {
+  /**
+   * O hook roda em segundo plano e chega segundos depois do fim da vez. `startedAt` é quando o Claude o rodou: se o dono
+   * digitou depois disso, já começou outra vez, e o aviso atrasado não vale mais.
+   */
+  hook(kind: "done" | "waiting", startedAt: number = this.now()): void {
+    if (this.lastInputAt > startedAt) return;
     this.armed = false;
     this.set(kind);
   }
@@ -28,6 +37,12 @@ export class Attention {
   }
 
   ownerInput(): void {
+    this.lastInputAt = this.now();
+    this.set(null);
+  }
+
+  /** O dono viu o aviso no app (abriu o agente ou clicou na notificação): apaga, sem contar como digitação. */
+  seen(): void {
     this.set(null);
   }
 

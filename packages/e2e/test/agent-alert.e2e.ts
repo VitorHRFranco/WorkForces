@@ -11,6 +11,12 @@ test.afterAll(async () => {
 
 type Hook = { __workforces: { robotAlerts(): string[] } };
 const alerts = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.robotAlerts());
+/** O aviso de cada agente como o app o guarda (o que a página relê ao abrir). */
+const appAttention = (page: Page) =>
+  page.evaluate(async () => {
+    const bridge = (window as unknown as { workforces: { agents: { list(): Promise<{ attention?: string | null }[]> } } }).workforces;
+    return (await bridge.agents.list()).map((agent) => agent.attention ?? null);
+  });
 const notifications = (app: ElectronApplication) =>
   app.evaluate(() => ((globalThis as unknown as { __wfNotifications?: { title: string }[] }).__wfNotifications ?? []).map((n) => n.title));
 
@@ -38,6 +44,8 @@ test("o agente termina: \"!\" no robô do dono e notificação; clicar nela abre
   await app.evaluate(() => (globalThis as unknown as { __wfNotifications: { click(): void }[] }).__wfNotifications[0]!.click());
   await expect(page.getByRole("region", { name: "Meus agentes" })).toBeVisible();
   await expect.poll(() => alerts(page)).toEqual([]);
+  // Visto vale no app também: reabrir a página não traz o "!" de volta.
+  await expect.poll(() => appAttention(page)).toEqual([null]);
 });
 
 test("com \"Avisos dos agentes\" desligado em Personalizar → Preferências, nem \"!\" nem notificação (#72)", async () => {
@@ -54,7 +62,9 @@ test("com \"Avisos dos agentes\" desligado em Personalizar → Preferências, ne
 
   await office.startAgent(bia);
   await finishTurn(page);
-  await page.waitForTimeout(3_000);
+  // O aviso chegou ao app (o hook rodou), e mesmo assim nada aparece.
+  await expect.poll(() => appAttention(page), { timeout: 15_000 }).toEqual(["done"]);
+  await page.waitForTimeout(500);
   expect(await notifications(app)).toEqual([]);
   expect(await alerts(page)).toEqual([]);
 });

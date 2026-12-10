@@ -55,8 +55,8 @@ function newId(): string {
  * Um invólucro de mentira no prefixo do teste. Com `office`, responde como se já tivesse recebido o start; com
  * `confirm: false`, recebe o start e nunca confirma o escritório.
  */
-async function openChannel(id = newId(), options: { office?: string; confirm?: boolean } = {}) {
-  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0 };
+async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean } = {}) {
+  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, seen: 0 };
   const agentId = randomUUID();
   let office: string | null = options.office ?? null;
   let label: string | null = options.office === undefined ? null : "agente";
@@ -69,9 +69,11 @@ async function openChannel(id = newId(), options: { office?: string; confirm?: b
     },
     onInput: (data) => calls.inputs.push(data),
     onWatch: (on) => calls.watch.push(on),
+    onSeen: () => calls.seen++,
     info: () => {
       calls.infos++;
-      return { agentId, label, office, cols: 80, rows: 24, state: "idle" };
+      // `attention` no info: uma ponte que entende o `seen` (#72).
+      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}) };
     },
   };
   const channel = new LocalChannel(join(dir, PREFIX + id), handlers, () => {});
@@ -452,6 +454,22 @@ describe("LocalAgents", () => {
     expect(app.list(OFFICE, USER)[0]?.attention).toBe("done");
     channel.send({ type: "attention", kind: null });
     await waitUntil(() => app.list(OFFICE, USER)[0]?.attention === null, "aviso apagado");
+  });
+
+  it("seen apaga o aviso no app e avisa a ponte que entende; a ponte antiga não recebe a mensagem (#72)", async () => {
+    for (const modern of [true, false]) {
+      const { id, channel, agentId, calls } = await openChannel(newId(), { attention: modern });
+      const { app, events } = newApp();
+      await app.deliver(id, START, OWNER);
+      channel.send({ type: "attention", kind: "done" });
+      await waitUntil(() => app.list(OFFICE, USER)[0]?.attention === "done", "aviso");
+      app.seen(agentId);
+      expect(app.list(OFFICE, USER)[0]?.attention).toBeNull();
+      expect(events.at(-1)).toEqual({ type: "attention", agentId, kind: null });
+      await sleep(100);
+      expect(calls.seen).toBe(modern ? 1 : 0);
+      app.closeAll();
+    }
   });
 
   it("input para agente desconhecido dá false", async () => {
