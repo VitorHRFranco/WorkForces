@@ -77,6 +77,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "update.ready": "versão {version} baixada: ela entra quando o app reiniciar",
   "update.hostOn": ". O seu escritório desliga por alguns segundos e volta sozinho.",
   "update.restart": "Reiniciar agora",
+  "launcher.occupancy": "{online} online · {taken}/{total} mesas",
+  "launcher.full": "Cheio",
   "launcher.reach.checking": "conferindo…",
   "launcher.reach.up": "no ar",
   "launcher.reach.down": "fora do ar",

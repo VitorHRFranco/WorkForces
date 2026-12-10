@@ -1607,6 +1607,22 @@ button.cz-amostra:focus-visible,
   background: #ff6b6b;
 }
 
+/* "Cheio": sem mesa livre no escritório (#70). */
+.office-cheio {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 2px solid var(--wf-ink);
+  border-radius: 3px;
+  background: #f4b41b;
+  color: var(--wf-ink);
+  font-family: var(--wf-font-titulo);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  vertical-align: 1px;
+}
+
 .wf-postit.office-enter,
 .wf-postit.vista-acao {
   font-family: var(--wf-font-titulo);

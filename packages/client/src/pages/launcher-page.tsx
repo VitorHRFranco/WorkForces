@@ -1,4 +1,4 @@
-import type { Appearance, AppRoute, OfficeSummary } from "@workforces/protocol";
+import type { Appearance, AppRoute, Occupancy, OfficeSummary } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { CustomizeModal } from "../customize/customize-modal";
@@ -26,6 +26,8 @@ type View = "inicio" | "escritorios" | "meu";
 export function LauncherPage() {
   const [offices, setOffices] = useState<OfficeSummary[] | null>(null);
   const [reach, setReach] = useState<Record<string, Reach>>({});
+  /** A lotação de cada escritório da lista (#70); ausente ou null: sem informação (fora do ar, escritório antigo). */
+  const [occupancy, setOccupancy] = useState<Record<string, Occupancy | null>>({});
   const [flash, setFlashText] = useState<string | null>(() => takeFlash());
   const [customizing, setCustomizing] = useState(false);
   const [credits, setCredits] = useState(false);
@@ -61,6 +63,7 @@ export function LauncherPage() {
           bridge.offices.reachable(office.id).then(
             (result) => {
               setReach((current) => ({ ...current, [office.id]: result.up ? "up" : "down" }));
+              setOccupancy((current) => ({ ...current, [office.id]: result.up ? result.occupancy : null }));
               // O nome que ele informou agora vale para o que aparece, sem esperar a próxima leitura da lista.
               if (result.up) setOffices((current) => current?.map((entry) => (entry.id === office.id ? { ...entry, name: result.name } : entry)) ?? null);
             },
@@ -213,6 +216,7 @@ export function LauncherPage() {
         <OfficesView
           offices={offices?.filter((office) => !office.hosted) ?? []}
           reach={reach}
+          occupancy={occupancy}
           busy={busy}
           changing={changing}
           changeFields={<AddressFields ip={newIp} port={newPort} onIp={setNewIp} onPort={setNewPort} />}

@@ -1,4 +1,4 @@
-import type { HostStatus, OfficeSummary } from "@workforces/protocol";
+import type { HostStatus, Occupancy, OfficeSummary } from "@workforces/protocol";
 import { hostOf } from "../../address";
 import { t } from "../../i18n";
 
@@ -30,6 +30,9 @@ const reachKey = { checking: "launcher.reach.checking", up: "launcher.reach.up",
 /** A dica de trocar o endereço só vale para escritório com pino: sem ele, o app não deixa trocar. */
 export const reachLine = (reach: Reach, pinned: boolean): string =>
   reach === "down" && pinned ? t("launcher.reach.downChange") : t(reachKey[reach]);
+
+/** "2 online · 6/8 mesas" (#70). */
+export const occupancyLine = (o: Occupancy): string => t("launcher.occupancy", { online: o.online, taken: o.desksTaken, total: o.desksTotal });
 
 /** O post-it do escritório deste computador no menu: "Criar escritório", "Meu escritório" com o estado, ou nenhum. */
 export type MineNote = { kind: "criar" } | { kind: "meu"; line: string };
