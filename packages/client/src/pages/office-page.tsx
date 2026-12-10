@@ -140,6 +140,7 @@ export function OfficePage() {
   const [adminConfirm, setAdminConfirm] = useState<{ kind: "kick" | "ban"; row: PersonRow } | null>(null);
   const [bannedOpen, setBannedOpen] = useState(false);
   const [banned, setBanned] = useState<BannedUser[] | null>(null);
+  const [bannedError, setBannedError] = useState<string | null>(null);
   const [adminToast, setAdminToast] = useState<string | null>(null);
   const adminTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const claimRef = useRef(claimDeskId);
@@ -393,10 +394,14 @@ export function OfficePage() {
   const isAdmin = (state.me?.isAdmin ?? false) && state.features.includes(FEATURE_ADMIN);
   /** A lista de banidos (#71): ao abrir o painel ou o modal, como admin; o rodapé mostra quantos são. */
   const loadBanned = useCallback(() => {
+    setBannedError(null);
     api.admin
       .banned()
       .then((list) => setBanned(list.users))
-      .catch(() => setBanned(null));
+      .catch((failure: unknown) => {
+        setBanned(null);
+        setBannedError(errorText(failure));
+      });
   }, []);
   useEffect(() => {
     if ((peopleOpen || bannedOpen) && isAdmin) loadBanned();
@@ -631,10 +636,11 @@ export function OfficePage() {
         {claimToast && !mentionToast && !noPathToast && (
           <Aviso>{claimToast}</Aviso>
         )}
-        {adminToast && <Aviso>{adminToast}</Aviso>}
+        {adminToast && !mentionToast && !noPathToast && !claimToast && <Aviso>{adminToast}</Aviso>}
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
-      {adminConfirm !== null && (
+      {/* Rebaixada com a confirmação aberta: ela some junto com os botões. */}
+      {adminConfirm !== null && isAdmin && (
         <ConfirmAdminModal
           kind={adminConfirm.kind}
           name={adminConfirm.row.name}
@@ -642,12 +648,13 @@ export function OfficePage() {
           onConfirm={() => {
             const { kind, row } = adminConfirm;
             setAdminConfirm(null);
-            runAdmin(kind === "kick" ? api.admin.kick(row.id) : api.admin.ban(row.id));
+            // Banir muda a contagem de "Banidos (N)" do painel.
+            runAdmin(kind === "kick" ? api.admin.kick(row.id) : api.admin.ban(row.id), kind === "ban" ? loadBanned : undefined);
           }}
         />
       )}
       {bannedOpen && isAdmin && (
-        <BannedModal users={banned} onClose={() => setBannedOpen(false)} onUnban={(user) => runAdmin(api.admin.unban(user.id), loadBanned)} />
+        <BannedModal users={banned} error={bannedError} onRetry={loadBanned} onClose={() => setBannedOpen(false)} onUnban={(user) => runAdmin(api.admin.unban(user.id), loadBanned)} />
       )}
       {claimDeskId !== null && (
         <ClaimDeskModal

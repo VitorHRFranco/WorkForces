@@ -13,8 +13,8 @@ afterEach(async () => {
 });
 
 /** Escritório com a dona da configuração, uma admin promovida (ana) e duas pessoas comuns (bia, caio). */
-async function office() {
-  const server = await startLiveServer();
+async function office(options: Parameters<typeof startLiveServer>[0] = {}) {
+  const server = await startLiveServer(options);
   servers.push(server);
   server.ctx.office.admins.add("dona");
   const make = async (name: string) => {
@@ -91,7 +91,7 @@ describe("administração pelo app (#71)", () => {
     expect((await call(ana.session, "POST", `/api/admin/users/${bia.user.id}/ban`)).statusCode).toBe(204);
     expect(await tab.closed).toBe(4012);
     const login = () => server.app.inject({ method: "POST", url: "/api/login", headers: JSON_HEADERS, payload: { name: "bia", password: "senha-forte-123" } });
-    expect((await login()).statusCode).toBe(401);
+    expect((await login()).statusCode).toBe(403);
     const banned = await call(ana.session, "GET", "/api/admin/banned");
     expect(banned.statusCode).toBe(200);
     expect(banned.json()).toEqual({ users: [{ id: bia.user.id, name: "bia" }] });
@@ -172,9 +172,9 @@ describe("administração pelo app (#71)", () => {
   });
 
   it("o 21º pedido de admin no mesmo minuto dá 429 admin-rate", async () => {
-    const { ana, call } = await office();
-    for (let i = 0; i < 20; i++) expect((await call(ana.session, "GET", "/api/admin/banned")).statusCode).toBe(200);
-    const over = await call(ana.session, "GET", "/api/admin/banned");
+    const { ana, caio, call } = await office();
+    for (let i = 0; i < 20; i++) expect((await call(ana.session, "POST", `/api/admin/users/${caio.user.id}/unban`)).statusCode).toBe(204);
+    const over = await call(ana.session, "POST", `/api/admin/users/${caio.user.id}/unban`);
     expect(over.statusCode).toBe(429);
     expect(code(over)).toBe("admin-rate");
   });
@@ -212,5 +212,77 @@ describe("administração pelo app (#71)", () => {
     } finally {
       await server.app.close();
     }
+  });
+
+  it("ninguém vira dono trocando o nome para o de um dono que ainda não tem conta (revisão #71)", async () => {
+    const { server, bia } = await office();
+    server.ctx.office.admins.add("vitor");
+    const response = await server.app.inject({ method: "PUT", url: "/api/me/name", headers: { ...JSON_HEADERS, authorization: `Bearer ${bia.session}` }, payload: { name: "Vitor" } });
+    expect(response.statusCode).toBe(409);
+    expect(code(response)).toBe("name-taken");
+    expect(server.accounts.users.byId(bia.user.id)).toMatchObject({ name: "bia", isOwner: false });
+  });
+
+  it("op de um nome sem conta avisa que quem criar a conta primeiro vira dono", async () => {
+    const { server } = await office();
+    const deps = { server, json: { admins: [] as string[] } as never, save: () => {}, stop: async () => {} };
+    expect((await runConsoleCommand("op vitor", deps)).reply).toBe("vitor is now an owner (no account yet: whoever creates it first becomes the owner)");
+    expect((await runConsoleCommand("op ana", deps)).reply).toBe("ana is now an owner");
+    expect((await runConsoleCommand("deop ana", deps)).reply).toBe("ana is no longer an owner");
+  });
+
+  it("expulsar: os agentes somem na hora (o token não volta) e a pessoa sai do mapa sem esperar o fechamento", async () => {
+    const { server, ana, bia, call } = await office({ graceMs: 60_000 });
+    const watcher = await online(server, ana.session);
+    const agentId = randomUUID();
+    const bridge = bridgeSocket(server, bia.token.token);
+    await bridge.opened();
+    bridge.send(hello(agentId));
+    await watcher.waitFor((m) => m.type === "agentAdded", "agente da bia");
+    await online(server, bia.session);
+    expect((await call(ana.session, "POST", `/api/admin/users/${bia.user.id}/kick`)).statusCode).toBe(204);
+    expect(server.world.isOnline(bia.user.id)).toBe(false);
+    await watcher.waitFor((m) => m.type === "agentRemoved" && m.agentId === agentId, "agente removido na hora");
+  });
+
+  it("banir tira o admin: desbanido volta como pessoa comum", async () => {
+    const { server, dona, ana, call } = await office();
+    expect((await call(dona.session, "POST", `/api/admin/users/${ana.user.id}/ban`)).statusCode).toBe(204);
+    expect((await call(dona.session, "POST", `/api/admin/users/${ana.user.id}/unban`)).statusCode).toBe(204);
+    expect(server.accounts.users.byId(ana.user.id)).toMatchObject({ isAdmin: false });
+  });
+
+  it("ver os banidos não gasta a cota das ações", async () => {
+    const { ana, caio, call } = await office();
+    for (let i = 0; i < 25; i++) expect((await call(ana.session, "GET", "/api/admin/banned")).statusCode).toBe(200);
+    expect((await call(ana.session, "POST", `/api/admin/users/${caio.user.id}/unban`)).statusCode).toBe(204);
+    for (let i = 25; i < 60; i++) await call(ana.session, "GET", "/api/admin/banned");
+    expect((await call(ana.session, "GET", "/api/admin/banned")).statusCode).toBe(429);
+  });
+
+  it("o console não bane um dono", async () => {
+    const { server, dona } = await office();
+    const deps = { server, json: { admins: [] } as never, save: () => {}, stop: async () => {} };
+    expect((await runConsoleCommand("ban dona", deps)).reply).toBe("dona is an owner: deop them first");
+    expect(server.accounts.users.byId(dona.user.id)).not.toBeNull();
+  });
+
+  it("conta banida com a senha certa ouve que foi desativada; com a errada, só senha errada", async () => {
+    const { server, ana, bia, call } = await office();
+    await call(ana.session, "POST", `/api/admin/users/${bia.user.id}/ban`);
+    for (const url of ["/api/login", "/api/join"]) {
+      const right = await server.app.inject({ method: "POST", url, headers: JSON_HEADERS, payload: { name: "bia", password: "senha-forte-123" } });
+      expect(right.statusCode, url).toBe(403);
+      expect(code(right)).toBe("account-disabled");
+      const wrong = await server.app.inject({ method: "POST", url, headers: JSON_HEADERS, payload: { name: "bia", password: "senha-errada-123" } });
+      expect(wrong.statusCode, url).toBe(401);
+    }
+  });
+
+  it("ao subir, avisa no log os donos que ainda não têm conta", async () => {
+    const logs: string[] = [];
+    const server = createServer(testConfig({ admins: new Set(["vitor"]) }), { dbFile: ":memory:", log: (m) => logs.push(m) });
+    await server.app.close();
+    expect(logs).toContain('owner "vitor" has no account yet: whoever creates it first becomes the owner');
   });
 });

@@ -28,11 +28,11 @@ describe("console do servidor dedicado (#45)", () => {
   it("op e deop gravam o server.json e valem na hora", async () => {
     const { server, json, saved, run } = await setup();
     await createUser(server.accounts, "ana");
-    expect(await run("op ana")).toEqual({ reply: "ana is now an admin" });
+    expect(await run("op ana")).toEqual({ reply: "ana is now an owner" });
     expect(json.admins).toEqual(["ana"]);
     expect(saved.at(-1)).toEqual({ admins: ["ana"] });
     expect((await me(server, "ana")).isAdmin).toBe(true);
-    expect(await run("deop ana")).toEqual({ reply: "ana is no longer an admin" });
+    expect(await run("deop ana")).toEqual({ reply: "ana is no longer an owner" });
     expect(saved.at(-1)!.admins).toEqual([]);
     expect((await me(server, "ana")).isAdmin).toBe(false);
   });
@@ -84,7 +84,7 @@ describe("console do servidor dedicado (#45)", () => {
     const { server, json } = await setup();
     await createUser(server.accounts, "ana");
     const result = await runConsoleCommand("op ana", { server, json, save: () => { throw new Error("disco cheio"); }, stop: async () => {} });
-    expect(result.reply).toBe("ana is now an admin (couldn't save server.json: disco cheio)");
+    expect(result.reply).toBe("ana is now an owner (couldn't save server.json: disco cheio)");
     expect((await me(server, "ana")).isAdmin).toBe(true);
   });
 });

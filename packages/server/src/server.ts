@@ -38,8 +38,6 @@ export interface WorkforcesServer {
   hub: Hub;
   office: LoadedMap;
   world: World;
-  /** Fecha na hora a conexão do mapa de uma pessoa com 4001; devolve se ela estava conectada. */
-  kickUser(userId: number): boolean;
   /** Expulsar, banir, desbanir e promover (#71): o mesmo caminho para o app e para o console. */
   admin: AdminActions;
 }
@@ -100,12 +98,16 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     hub.broadcast({ type: "playerRenamed", playerId: user.id, name: user.name });
   };
   registerApi(app, { ctx, accounts, onTokenRevoked, onAppearanceChanged, onDeskStyleChanged, onRenamed });
+  // O dono é reconhecido pelo nome (#71): um nome de dono sem conta fica para quem a criar primeiro.
+  for (const key of ctx.office.admins) {
+    if (!accounts.users.byNameIncludingDisabled(key)) ctx.log(`owner "${key}" has no account yet: whoever creates it first becomes the owner`);
+  }
   const sockets = registerSockets(app, { ctx, accounts, hub, world }, options.sockets);
   const admin = createAdminActions(accounts, sockets);
   registerAdminRoutes(app, { ctx, accounts, admin });
   registerMapRoutes(app, office);
   app.addHook("onClose", async () => db.close());
-  return { app, ctx, accounts, hub, office, world, kickUser: sockets.kickUser, admin };
+  return { app, ctx, accounts, hub, office, world, admin };
 }
 
 /** Sobe o servidor e escreve no log onde ele está. O servidor não tem conta própria: quem é admin vem do WF_ADMINS (#42). */

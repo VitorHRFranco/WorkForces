@@ -277,6 +277,17 @@ export class Hub {
     }
   }
 
+  /** Fecha as pontes do token e tira os agentes delas na hora, sem o prazo de reconexão: o token não volta (#71). */
+  endBridgesForToken(tokenId: number): void {
+    for (const entry of [...this.agents.values()]) {
+      const link = entry.link;
+      if (link?.tokenId === tokenId) {
+        link.close(CLOSE_CODES.unauthorized, "token revoked");
+        this.agentEnded(link, entry.info.id);
+      }
+    }
+  }
+
   private current(link: BridgeLink, agentId: string): AgentEntry | null {
     const entry = this.agents.get(agentId);
     return entry && entry.link === link ? entry : null;

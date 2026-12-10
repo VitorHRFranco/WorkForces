@@ -31,6 +31,7 @@ const TEXT: Record<ApiErrorCode, string> = {
   "admin-target-self": "you can't do that to yourself",
   "admin-rate": "too many admin actions in a row; wait a little",
   "no-such-user": "no such account",
+  "account-disabled": "this account was disabled",
 };
 
 /** O corpo de uma resposta de erro: o código e o texto em inglês. */
