@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, inZone, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type Point } from "@workforces/protocol";
+import { LIMITS, type Appearance, inZone, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerStatus, type Point } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -10,6 +10,8 @@ export class World {
   private readonly ownerByDesk = new Map<string, Person>();
   private readonly deskByOwner = new Map<number, string>();
   private readonly players = new Map<number, PlayerInfo>();
+  /** Status de sessão de quem não está "available" (#60). */
+  private readonly statuses = new Map<number, PlayerStatus>();
   /** Onde cada um estava ao sair (só enquanto o servidor estiver no ar). */
   private readonly lastSeen = new Map<number, PlayerInfo>();
   private readonly chatLog: ChatEntry[] = [];
@@ -91,7 +93,7 @@ export class World {
   /** Entra no mapa: na última posição conhecida ou na entrada. Quem já está online continua onde está. */
   join(person: Person, appearance: Appearance | null): PlayerInfo {
     const current = this.players.get(person.id);
-    if (current) return current;
+    if (current) return this.withStatus(current);
     const last = this.lastSeen.get(person.id);
     // A aparência do join vale sempre (a gravada no banco é a verdade), inclusive para quem volta pelo lastSeen.
     const player: PlayerInfo = last
@@ -125,11 +127,22 @@ export class World {
     return changed;
   }
 
+  /** Troca o status de sessão de quem está online (#60); devolve true só quando muda. */
+  setStatus(userId: number, status: PlayerStatus): boolean {
+    if (!this.players.has(userId)) return false;
+    const current = this.statuses.get(userId) ?? "available";
+    if (current === status) return false;
+    if (status === "available") this.statuses.delete(userId);
+    else this.statuses.set(userId, status);
+    return true;
+  }
+
   leave(userId: number): void {
     const player = this.players.get(userId);
     if (!player) return;
     this.lastSeen.set(userId, { ...player, moving: false });
     this.players.delete(userId);
+    this.statuses.delete(userId);
   }
 
   /** Nova posição, limitada aos limites do mapa (colisão com paredes é conferida só no navegador). */
@@ -142,7 +155,12 @@ export class World {
   }
 
   online(): PlayerInfo[] {
-    return [...this.players.values()];
+    return [...this.players.values()].map((player) => this.withStatus(player));
+  }
+
+  private withStatus(player: PlayerInfo): PlayerInfo {
+    const status = this.statuses.get(player.id);
+    return status ? { ...player, status } : player;
   }
 
   position(userId: number): Point | null {

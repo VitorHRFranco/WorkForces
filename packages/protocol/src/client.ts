@@ -34,6 +34,10 @@ export type WelcomeMe = z.infer<typeof WelcomeMe>;
 export const Direction = z.enum(["up", "down", "left", "right"]);
 export type Direction = z.infer<typeof Direction>;
 
+/** Status da pessoa no escritório (#60): quem não mandou nada é "available". */
+export const PlayerStatus = z.enum(["available", "busy", "away"]);
+export type PlayerStatus = z.infer<typeof PlayerStatus>;
+
 /** Posição em pixels do mapa (centro do avatar). O servidor limita aos limites do mapa. */
 const position = { x: z.number(), y: z.number(), dir: Direction, moving: z.boolean() };
 
@@ -41,7 +45,13 @@ const position = { x: z.number(), y: z.number(), dir: Direction, moving: z.boole
  * `appearance` é a aparência como o servidor a guardou (null para quem nunca escolheu); o cliente confere com
  * `parseAppearance`. É `unknown` de propósito: uma aparência que este catálogo não entende não derruba o `welcome`.
  */
-export const PlayerInfo = z.object({ id: z.number().int().min(1), name: z.string(), ...position, appearance: z.unknown().optional() });
+export const PlayerInfo = z.object({
+  id: z.number().int().min(1),
+  name: z.string(),
+  ...position,
+  appearance: z.unknown().optional(),
+  status: PlayerStatus.optional(),
+});
 export type PlayerInfo = z.infer<typeof PlayerInfo>;
 
 export const Move = z.object({ type: z.literal("move"), ...position });
@@ -67,8 +77,14 @@ export const ChatSend = z.object({ type: z.literal("chat"), text: ChatText });
 /** O servidor anuncia no `welcome` que entende o `typing` (#57): um servidor antigo derruba quem manda mensagem desconhecida. */
 export const FEATURE_TYPING = "typing";
 
+/** O servidor anuncia no `welcome` que entende o status da pessoa (#60): um servidor antigo derruba quem manda `setStatus`. */
+export const FEATURE_STATUS = "status";
+
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean() });
+
+/** A pessoa trocou o próprio status (ou ficou ausente sozinha). Só vai a um servidor que anunciou `FEATURE_STATUS`. */
+export const SetStatus = z.object({ type: z.literal("setStatus"), status: PlayerStatus });
 
 export const ChatEntry = z.object({
   id: z.number().int().min(1),
@@ -86,7 +102,7 @@ export const Watch = z.object({ type: z.literal("watch"), agentId: z.uuid() });
 export const Unwatch = z.object({ type: z.literal("unwatch") });
 /** Abre ou fecha a própria mesa (vale para a pessoa, não para a mesa: segue com ela se a mesa mudar). */
 export const SetDeskClosed = z.object({ type: z.literal("setDeskClosed"), closed: z.boolean() });
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -97,7 +113,7 @@ export const Welcome = z.object({
   agents: z.array(AgentInfo),
   desks: z.array(DeskInfo),
   chat: z.array(ChatEntry),
-  /** O que este servidor entende além do básico (`FEATURE_TYPING`). Um servidor antigo não manda. */
+  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`). Um servidor antigo não manda. */
   features: z.array(z.string()).optional(),
 });
 export const AgentAdded = z.object({ type: z.literal("agentAdded"), agent: AgentInfo });
@@ -124,5 +140,8 @@ export const PlayerRenamed = z.object({ type: z.literal("playerRenamed"), player
 /** Um jogador começou ou parou de digitar no chat (#57). Um cliente antigo ignora. */
 export const PlayerTyping = z.object({ type: z.literal("playerTyping"), playerId: z.number().int().min(1), active: z.boolean() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping]);
+/** O status de um jogador mudou (#60). Um cliente antigo ignora. */
+export const PlayerStatusChanged = z.object({ type: z.literal("playerStatus"), playerId: z.number().int().min(1), status: PlayerStatus });
+
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

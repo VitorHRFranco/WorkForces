@@ -89,3 +89,27 @@ describe("renamePlayer", () => {
     expect(world.addChat(ana, "oi", 1)).toMatchObject({ name: "Chefe" });
   });
 });
+
+describe("World: status (#60)", () => {
+  it("guarda o status de quem está online, só acusa mudança quando muda e omite available no online()", () => {
+    const world = new World(officeMap(), new Map());
+    expect(world.setStatus(1, "busy")).toBe(false); // offline
+    world.join(ana, null);
+    expect(world.online()[0]!.status).toBeUndefined();
+    expect(world.setStatus(1, "available")).toBe(false);
+    expect(world.setStatus(1, "busy")).toBe(true);
+    expect(world.setStatus(1, "busy")).toBe(false);
+    expect(world.online()[0]!.status).toBe("busy");
+    // Segunda aba da mesma pessoa (já online) mantém o status.
+    expect(world.join(ana, null).status).toBe("busy");
+    expect(world.online()[0]!.status).toBe("busy");
+    // Voltar para available remove o campo status de online().
+    expect(world.setStatus(1, "available")).toBe(true);
+    expect(world.online()[0]!.status).toBeUndefined();
+    // Sair e entrar de novo volta sem status.
+    expect(world.setStatus(1, "away")).toBe(true);
+    world.leave(1);
+    expect(world.join(ana, null).status).toBeUndefined();
+    expect(world.online()[0]!.status).toBeUndefined();
+  });
+});
