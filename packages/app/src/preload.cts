@@ -42,6 +42,7 @@ const bridge: AppBridge = {
     onFailed: (listener) => subscribe<[]>("app:updateFailed", listener),
   },
   attention: { request: () => ipcRenderer.send("app:attentionRequest") },
+  windowState: { onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener) },
   appearance: {
     get: () => ipcRenderer.invoke("app:appearanceGet"),
     set: (appearance) => ipcRenderer.invoke("app:appearanceSet", appearance),

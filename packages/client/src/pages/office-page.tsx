@@ -19,7 +19,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
-import { StatusSignal, statusToResend } from "../office/status-signal";
+import { StatusSender, StatusSignal, statusToResend } from "../office/status-signal";
 import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
@@ -65,6 +65,24 @@ export function OfficePage() {
   const typingSignal = useRef<TypingSignal | null>(null);
   const statusSignal = useMemo(() => new StatusSignal(Date.now()), []);
   const [chosenStatus, setChosenStatus] = useState<PlayerStatus>("available");
+  // O status vai ao servidor sem passar do limite dele: o que vier rápido demais espera e sai o último (#60).
+  const statusFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const statusSender = useMemo(() => new StatusSender((status) => connection.current?.setStatus(status)), []);
+  const sendStatus = useCallback(
+    (status: PlayerStatus) => {
+      if (!state.features.includes(FEATURE_STATUS)) return;
+      const wait = statusSender.push(status, Date.now());
+      if (wait === null || statusFlush.current !== null) return;
+      statusFlush.current = setTimeout(() => {
+        statusFlush.current = null;
+        statusSender.flush(Date.now());
+      }, wait);
+    },
+    [state, statusSender],
+  );
+  useEffect(() => () => {
+    if (statusFlush.current !== null) clearTimeout(statusFlush.current);
+  }, []);
   const endedRef = useRef(false);
   const moves = useMemo(() => new MoveSender((move) => connection.current?.move(move.x, move.y, move.dir, move.moving) ?? false, () => performance.now()), []);
   const typing = useTyping();
@@ -122,7 +140,7 @@ export function OfficePage() {
           const resend = statusToResend(statusSignal, state.features);
           if (resend) {
             state.setMyStatus(resend);
-            conn.setStatus(resend);
+            sendStatus(resend);
           }
           if (watchingRef.current) conn.watch(watchingRef.current);
         } else if (message.type === "watchEnded" && message.agentId === watchingRef.current && message.reason === "left-zone") {
@@ -157,11 +175,16 @@ export function OfficePage() {
     const applyStatus = (next: PlayerStatus | null) => {
       if (!next) return;
       state.setMyStatus(next);
-      if (state.features.includes(FEATURE_STATUS)) conn.setStatus(next);
+      sendStatus(next);
     };
     const onActivity = () => applyStatus(statusSignal.activity(Date.now()));
     const activityEvents = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
     for (const event of activityEvents) document.addEventListener(event, onActivity, { passive: true });
+    // Minimizar o app ou fechá-lo na bandeja deixa a página oculta: ausente na hora; ao voltar, disponível de novo.
+    const onVisibility = () => applyStatus(statusSignal.hidden(document.visibilityState === "hidden", Date.now()));
+    document.addEventListener("visibilitychange", onVisibility);
+    // No app, a janela avisa direto ao minimizar, restaurar, ir para a bandeja e voltar (não depende da visibilidade da página).
+    const offWindow = bridge?.windowState?.onHidden((hidden) => applyStatus(statusSignal.hidden(hidden, Date.now())));
     const signalTick = setInterval(() => {
       const now = Date.now();
       typing.tick(now);
@@ -185,6 +208,8 @@ export function OfficePage() {
       cancelled = true;
       clearInterval(signalTick);
       for (const event of activityEvents) document.removeEventListener(event, onActivity);
+      document.removeEventListener("visibilitychange", onVisibility);
+      offWindow?.();
       typingSignal.current = null;
       conn.stop();
       connection.current = null;
@@ -374,7 +399,7 @@ export function OfficePage() {
                 setChosenStatus(statusSignal.chosen);
                 if (!changed) return;
                 state.setMyStatus(changed);
-                if (state.features.includes(FEATURE_STATUS)) connection.current?.setStatus(changed);
+                sendStatus(changed);
               }}
               onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
               onLeave={() => navigate("/")}

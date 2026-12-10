@@ -11,7 +11,7 @@ import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, pos
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
-import { statusColor } from "./status-dot";
+import { statusAlpha, statusColor } from "./status-dot";
 import { Track, WALK_SPEED } from "./track";
 import { lang, onLangChange, t } from "../i18n";
 
@@ -193,6 +193,7 @@ export class OfficeScene extends Phaser.Scene {
       const meId = this.deps.state.me?.id;
       const mePlayer = meId !== undefined ? this.deps.state.players.get(meId) : undefined;
       this.placeStatusDot(this.myStatusDot, this.nameTag, mePlayer ? (mePlayer.status ?? "available") : undefined);
+      this.player.setAlpha(this.alphaFor(mePlayer?.status));
       if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag);
     });
 
@@ -336,6 +337,7 @@ export class OfficeScene extends Phaser.Scene {
         .play(animKey(remote.textureKey, poseOf(at.walking, at.dir ?? player.dir, seat?.dir ?? null)), true);
       remote.name.setPosition(at.x, at.y - NAME_ABOVE_FEET);
       this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available");
+      remote.sprite.setAlpha(this.alphaFor(player.status));
       this.placeBubble(remote.bubble, id, state.typing.has(id), at.x, remote.name);
     }
   }
@@ -641,6 +643,11 @@ export class OfficeScene extends Phaser.Scene {
 
   private createStatusDot(): Phaser.GameObjects.Arc {
     return this.add.circle(0, 0, 2.5, 0x38d973).setStrokeStyle(1, CLOSED_SIGN_BORDER).setDepth(LABEL_DEPTH).setVisible(false);
+  }
+
+  /** Ausente fica meio transparente (#60); num servidor sem `FEATURE_STATUS`, todo mundo normal. */
+  private alphaFor(status: PlayerStatus | undefined): number {
+    return this.deps.state.features.includes(FEATURE_STATUS) ? statusAlpha(status) : 1;
   }
 
   /** Bolinha de status à esquerda do nome (#60): escondida sem status ou num servidor sem `FEATURE_STATUS`. */
