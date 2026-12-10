@@ -41,6 +41,7 @@ Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes
 - **"Chamar agente" → Claude** abre o seletor de pastas; o agente abre numa janela de terminal, na pasta escolhida (o Windows Terminal, no Windows), e o robô aparece na sua mesa com o nome da pasta (ex.: `Meu Projeto` → `meu-projeto`). É esse nome que o escritório vê. A janela abre minimizada: você continua no app e acompanha o agente em "Meus agentes"; no Linux isso vale para o xterm, o kitty e o xfce4-terminal, e o GNOME Terminal, o Konsole, o Ptyxis e os outros, que não têm essa opção, abrem na frente.
 - **"Meus agentes"** mostra os seus agentes e deixa digitar neles; quem visita a sua mesa só olha.
 - **"Escritório" → "Mesa: aberta"** alterna para "fechada" e esconde o terminal dos seus agentes de quem passa.
+- **"Escritório" → status** alterna entre Disponível, Ocupado e Ausente; todos veem como uma bolinha ao lado do seu nome. Depois de 5 minutos sem mexer no app você aparece como Ausente sozinho (a não ser que tenha escolhido Ocupado), e volta assim que mexe o mouse ou aperta uma tecla. Minimizar o app ou fechá-lo na bandeja deixa você Ausente na hora, e os outros veem seu personagem esmaecido até você voltar.
 - Fechar o app não fecha os agentes. Outras IAs (Codex, Gemini) aparecem como "em breve".
 
 ## Hospedar com o WorkForces Server
