@@ -32,6 +32,7 @@ Each person joins through the desktop app (Windows or Linux) and starts their ow
 ## Getting started
 
 - **Your name:** you pick it in "Customize", with your character, and it is the same in every office. Change it there and it changes in each office the next time you join.
+- **Your desk:** the "Desk" tab in "Customize" picks the desk color, the laptop color and a decoration (bromeliad or flowers). Like your character, the style is yours: the desk you take in any office shows it.
 - **Join an office:** on the start screen, "Join an office": type the IP and port of whoever hosts it, then a password (and the office password, if it has one). The first time, your account is created right there with your name and that password; the app remembers it.
 - **Create your own:** on the start screen, "Create office". Give it a name and choose "Host LAN" (local networks) or "Host WAN" (internet); the app picks the port and runs the office on your computer. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, send them your IP and port (shown in "My office"), and the office password if you set one in "Configure".
 
@@ -44,6 +45,7 @@ Each person joins through the desktop app (Windows or Linux) and starts their ow
 - **"Office" → status** cycles between Available, Busy and Away; everyone sees it as a dot next to your name. After 5 minutes without touching the app you show as Away on your own (unless you picked Busy), and you are back as soon as you move the mouse or press a key. Minimizing the app or closing it to the tray makes you Away right away, and others see your character faded until you come back.
 - **Keys 1 to 5** on the map (or the five buttons above the chat field) show a quick reaction over your character for a few seconds: 👍 ❤️ 😂 🎉 ☕.
 - **"N online"** at the top opens who's here: a thumbnail of each person, how many agents they have and their status. Click a name and your character walks to that person's desk on its own, around walls and furniture (or to the person, if they have no desk); any arrow key stops the walk.
+- **Pick a desk:** click a free desk and confirm to take it; your old desk becomes free and your agents move with you. Someone else's desk can't be taken.
 - Closing the app does not close the agents. Other AIs (Codex, Gemini) show up as "coming soon".
 
 ## Host with the WorkForces Server

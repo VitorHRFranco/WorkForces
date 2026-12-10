@@ -32,6 +32,7 @@ Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes
 ## Começar
 
 - **Seu nome:** você escolhe no "Personalizar", junto com o personagem, e ele é o mesmo em todo escritório. Trocou ali, ele muda em cada escritório na próxima vez que você entrar.
+- **Sua mesa:** a aba "Mesa" do "Personalizar" escolhe a cor da mesa, a do notebook e um enfeite (bromélia ou flores). Como o personagem, o estilo é seu: a mesa que você ocupar, em qualquer escritório, aparece com ele.
 - **Entrar num escritório:** na tela inicial, "Entrar num escritório": digite o IP e a porta de quem hospeda e, depois, uma senha (e a senha do escritório, se ele tiver). Na primeira vez, a conta nasce ali com o seu nome e essa senha; o app lembra dela.
 - **Criar o seu:** na tela inicial, "Criar escritório". Dê um nome e escolha "Hospedar LAN" (redes locais) ou "Hospedar WAN" (internet); o app escolhe a porta e roda o escritório no seu computador. O escritório fica no ar enquanto o app estiver aberto, mesmo com a janela fechada (na bandeja). Para chamar os colegas, mande o seu IP e a porta (aparecem em "Meu escritório") e a senha do escritório, se você definiu uma em "Configurar".
 
@@ -44,6 +45,7 @@ Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes
 - **"Escritório" → status** alterna entre Disponível, Ocupado e Ausente; todos veem como uma bolinha ao lado do seu nome. Depois de 5 minutos sem mexer no app você aparece como Ausente sozinho (a não ser que tenha escolhido Ocupado), e volta assim que mexe o mouse ou aperta uma tecla. Minimizar o app ou fechá-lo na bandeja deixa você Ausente na hora, e os outros veem seu personagem esmaecido até você voltar.
 - **Teclas 1 a 5** no mapa (ou os cinco botões acima do campo do chat) mostram uma reação rápida em cima do seu personagem por alguns segundos: 👍 ❤️ 😂 🎉 ☕.
 - **"N online"**, no alto, abre quem está aqui: a miniatura de cada pessoa, quantos agentes ela tem e o status. Clique num nome e seu personagem anda sozinho até a mesa da pessoa, contornando paredes e móveis (ou até ela, se não tiver mesa); qualquer seta interrompe a caminhada.
+- **Escolher a mesa:** clique numa mesa livre e confirme para ficar com ela; a sua antiga fica livre e seus agentes vão junto. Mesa de outra pessoa não dá para pegar.
 - Fechar o app não fecha os agentes. Outras IAs (Codex, Gemini) aparecem como "em breve".
 
 ## Hospedar com o WorkForces Server
