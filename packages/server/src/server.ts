@@ -72,10 +72,12 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     (viewerId, ownerId) => world.canWatch(viewerId, ownerId),
     (ownerId) => world.isClosed(ownerId),
   );
-  // Só números: o /api/health é público (#70).
-  const app = buildApp(ctx, https, () => {
+  // Só números: o /api/health é público (#70). Quantas pessoas estão online só vai a quem tem sessão aqui, para ninguém de
+  // fora acompanhar quem está presente; olhar a lotação não renova a sessão.
+  const app = buildApp(ctx, https, (sessionId) => {
     const desks = world.desks();
-    return { online: world.online().length, desksTaken: desks.filter((desk) => desk.ownerId !== null).length, desksTotal: desks.length };
+    const lotacao = { desksTaken: desks.filter((desk) => desk.ownerId !== null).length, desksTotal: desks.length };
+    return accounts.sessions.lookup(sessionId, { renew: false }) ? { online: world.online().length, ...lotacao } : lotacao;
   });
   const onTokenRevoked = (tokenId: number) => hub.closeBridgesForToken(tokenId);
   const onAppearanceChanged = (userId: number, appearance: Appearance) => {

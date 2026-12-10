@@ -246,6 +246,15 @@ describe("checkReachable", () => {
     }
   });
 
+  it("manda a sessão guardada, se houver, e aceita a lotação sem o número de pessoas online (#70)", async () => {
+    const occupancy = { desksTaken: 6, desksTotal: 8 };
+    const office = await fakeOffice({ status: 200, body: JSON.stringify({ ok: true, name: "Loja", occupancy }) });
+    expect(await checkReachable(office.base)).toEqual({ up: true, name: "Loja", occupancy });
+    expect(office.seen[0].headers.authorization).toBeUndefined();
+    await checkReachable(office.base, undefined, "wf_sessao");
+    expect(office.seen[1].headers.authorization).toBe("Bearer wf_sessao");
+  });
+
   it("checkReachable não segue redirecionamento", async () => {
     const { base } = await fakeOffice({ status: 302, headers: { location: "http://127.0.0.1:1/" } });
     expect(await checkReachable(base)).toEqual({ up: false, name: null, occupancy: null });

@@ -32,7 +32,11 @@ export const reachLine = (reach: Reach, pinned: boolean): string =>
   reach === "down" && pinned ? t("launcher.reach.downChange") : t(reachKey[reach]);
 
 /** "2 online · 6/8 mesas" (#70). */
-export const occupancyLine = (o: Occupancy): string => t("launcher.occupancy", { online: o.online, taken: o.desksTaken, total: o.desksTotal });
+/** Sem o número de pessoas online (quem não tem conta no escritório, #70), só as mesas. */
+export const occupancyLine = (o: Occupancy): string =>
+  o.online === undefined
+    ? t("launcher.occupancyDesks", { taken: o.desksTaken, total: o.desksTotal })
+    : t("launcher.occupancy", { online: o.online, taken: o.desksTaken, total: o.desksTotal });
 
 /** O post-it do escritório deste computador no menu: "Criar escritório", "Meu escritório" com o estado, ou nenhum. */
 export type MineNote = { kind: "criar" } | { kind: "meu"; line: string };

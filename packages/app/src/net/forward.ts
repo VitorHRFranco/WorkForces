@@ -206,10 +206,14 @@ function healthFrom(body: ArrayBuffer | null): { name: string | null; occupancy:
   }
 }
 
-/** O escritório responde, e com que nome? Só pergunta `/api/health`, sem sessão. */
-export async function checkReachable(url: string, fetchImpl: typeof fetch = officeFetch(null)): Promise<OfficeReach> {
+/**
+ * O escritório responde, e com que nome e lotação? Só pergunta `/api/health`. Com a sessão guardada da conta, o escritório
+ * diz também quantas pessoas estão online (#70); sem ela, só as mesas.
+ */
+export async function checkReachable(url: string, fetchImpl: typeof fetch = officeFetch(null), session: string | null = null): Promise<OfficeReach> {
   try {
-    const response = await fetchImpl(new URL("/api/health", url), { redirect: "manual", signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+    const headers: Record<string, string> = session !== null ? { authorization: `Bearer ${session}` } : {};
+    const response = await fetchImpl(new URL("/api/health", url), { redirect: "manual", headers, signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
     if (!response.ok) {
       await response.body?.cancel();
       return { up: false, name: null, occupancy: null };

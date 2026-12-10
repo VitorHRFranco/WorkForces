@@ -90,7 +90,7 @@ describe("AppState", () => {
     const saved = state.list()[0]!;
     expect(OfficeStore.load(file, box).get(saved.id)).toMatchObject({ pin, anchor: "PEM" });
     expect(state.agentOffice()).toMatchObject({ anchor: "PEM" });
-    expect(state.reachTarget(saved.id)).toEqual({ url: "https://192.168.0.10:4600", anchor: "PEM" });
+    expect(state.reachTarget(saved.id)).toEqual({ url: "https://192.168.0.10:4600", anchor: "PEM", session: "s1" });
     expect(state.reachTarget("nao-existe")).toBeNull();
     const next = fresh();
     next.startup();

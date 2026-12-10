@@ -204,10 +204,10 @@ export class AppState {
     return { officeId: office.id, from: office.userName, urls: office.urls };
   }
 
-  /** Para o teste de rede de um escritório da lista: o endereço e a âncora que ele exige. */
-  reachTarget(id: string): { url: string; anchor: string | null } | null {
+  /** Para o teste de rede de um escritório da lista: o endereço, a âncora que ele exige e a sessão guardada (lotação, #70). */
+  reachTarget(id: string): { url: string; anchor: string | null; session: string | null } | null {
     const entry = this.store.get(id);
-    return entry ? { url: entry.url, anchor: entry.anchor } : null;
+    return entry ? { url: entry.url, anchor: entry.anchor, session: entry.session } : null;
   }
 
   /**

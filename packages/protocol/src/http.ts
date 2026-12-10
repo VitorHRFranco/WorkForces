@@ -95,7 +95,8 @@ export interface ApiErrorBody {
  */
 export const Occupancy = z
   .object({
-    online: z.number().int().min(0).max(10_000),
+    // Só vai a quem tem sessão no escritório: sem conta, o /api/health diz só as mesas.
+    online: z.number().int().min(0).max(10_000).optional(),
     desksTaken: z.number().int().min(0).max(10_000),
     desksTotal: z.number().int().min(0).max(10_000),
   })
