@@ -48,6 +48,14 @@ export type LocalInput = z.infer<typeof LocalInput>;
 export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput]);
 export type AppToAgent = z.infer<typeof AppToAgent>;
 
+/** O aviso de um agente (#72): terminou a vez, espera você, ou nada. */
+export const AgentAttention = z.enum(["done", "waiting"]).nullable();
+export type AgentAttention = z.infer<typeof AgentAttention>;
+
+/** O aviso mudou (#72). Só o dono vê: vai ao app pelo canal local, nunca ao escritório. */
+export const LocalAttention = z.object({ type: z.literal("attention"), kind: AgentAttention });
+export type LocalAttention = z.infer<typeof LocalAttention>;
+
 /** Resposta ao `hello` e a cada `start`; `label` e `office` ficam nulos até o `start`. */
 export const LocalInfo = z.object({
   type: z.literal("info"),
@@ -57,6 +65,8 @@ export const LocalInfo = z.object({
   cols: frameShape.cols,
   rows: frameShape.rows,
   state: AgentState,
+  /** O aviso de agora (#72); ausente numa ponte antiga. */
+  attention: AgentAttention.optional(),
 });
 export type LocalInfo = z.infer<typeof LocalInfo>;
 
@@ -64,5 +74,5 @@ export type LocalInfo = z.infer<typeof LocalInfo>;
 export const LocalRefused = z.object({ type: z.literal("refused"), reason: z.literal("protocol"), protocol: z.number().int() });
 export type LocalRefused = z.infer<typeof LocalRefused>;
 
-export const AgentToApp = z.discriminatedUnion("type", [LocalInfo, AgentFrame, AgentStatus, LocalRefused]);
+export const AgentToApp = z.discriminatedUnion("type", [LocalInfo, AgentFrame, AgentStatus, LocalRefused, LocalAttention]);
 export type AgentToApp = z.infer<typeof AgentToApp>;

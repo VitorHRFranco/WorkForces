@@ -11,6 +11,7 @@ const fakeToken = "ghp_" + "a".repeat(36);
 process.stdout.write(`\x1b[1;32mOLÁ_DO_FALSO\x1b[0m token=${fakeToken}\r\n`);
 process.stdout.write(`args=${args.map((arg) => arg.replaceAll(" ", "_")).join("|")}\r\n`);
 process.stdout.write(`agent=${process.env.WORKFORCES_AGENT_ID ?? "-"}\r\n`);
+process.stdout.write(`hook=${process.env.WORKFORCES_HOOK ?? "-"}\r\n`);
 
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {

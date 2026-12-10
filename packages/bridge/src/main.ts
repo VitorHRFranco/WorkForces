@@ -1,6 +1,11 @@
 import { LIMITS } from "@workforces/protocol";
 import { z } from "zod";
 import { LocalChannel, channelPath, isChannelId } from "./channel/index.js";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Attention } from "./claude/attention.js";
+import { HOOK_ENV, hookSettings, hookSocketPath, runHookCommand, startHookListener } from "./claude/hooks.js";
 import { resolveClaude } from "./claude/resolve.js";
 import { runDirect, shouldUsePty, startPty, type WrapperIO } from "./claude/wrapper.js";
 import { configDir } from "./config.js";
@@ -25,11 +30,18 @@ export interface MainContext {
   cwd: string;
   io: WrapperIO;
   platform: NodeJS.Platform;
+  /** O Node e o cli.js desta ponte: os hooks do Claude chamam `node cli.js hook <evento>` (#72). */
+  self?: { node: string; cli: string };
 }
 
 export async function main(ctx: MainContext): Promise<number> {
   const [command, ...rest] = ctx.argv;
   if (command === "claude") return runClaudeCommand(rest, ctx);
+  // Chamado pelos hooks do Claude (#72): sempre 0 e calado, com ou sem a ponte do outro lado.
+  if (command === "hook") {
+    await runHookCommand(rest[0] ?? "", ctx.env);
+    return 0;
+  }
   if (command === undefined || command === "--help" || command === "-h") {
     ctx.io.stdout.write(USAGE);
     return 0;
@@ -71,12 +83,26 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
   const { agentId } = parsed;
   const log = fileLogger(configDir(ctx.env));
 
-  const resolved = resolveClaude(parsed.claudeArgs, { env: ctx.env, platform: ctx.platform });
+  if (!shouldUsePty(ctx.io)) {
+    const direct = resolveClaude(parsed.claudeArgs, { env: ctx.env, platform: ctx.platform });
+    if (!direct) {
+      ctx.io.stderr.write("workforces: couldn't find `claude` on the PATH\n");
+      return 127;
+    }
+    return runDirect(direct, ctx.cwd, ctx.env);
+  }
+
+  // O aviso de terminou / esperando (#72): os hooks do Claude falam com a ponte por um canal só desta sessão.
+  let channel: LocalChannel | null = null;
+  const attention = new Attention((kind) => channel?.send({ type: "attention", kind }));
+  const hooks = await setUpHooks(parsed.claudeArgs, ctx, (kind) => attention.hook(kind), log);
+  const env = hooks ? { ...ctx.env, [HOOK_ENV]: hooks.listener.path } : ctx.env;
+  const resolved = resolveClaude(hooks ? [...parsed.claudeArgs, "--settings", hooks.settingsFile] : parsed.claudeArgs, { env: ctx.env, platform: ctx.platform });
   if (!resolved) {
+    hooks?.close();
     ctx.io.stderr.write("workforces: couldn't find `claude` on the PATH\n");
     return 127;
   }
-  if (!shouldUsePty(ctx.io)) return runDirect(resolved, ctx.cwd, ctx.env);
 
   // Durante a sessão, a ponte não escreve no terminal: os avisos vão para o log e aparecem depois que o Claude sai.
   const warnings: string[] = [];
@@ -87,17 +113,20 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
   const state = { fatal: null as string | null };
 
   const code = await withSessionGuard(log, async () => {
-    let channel: LocalChannel | null = null;
     // Só os padrões embutidos até o app mandar os extras no `start`.
     const session = startPty({
       command: resolved,
       cwd: ctx.cwd,
-      env: ctx.env,
+      env,
       io: ctx.io,
       agentId,
       patterns: BUILTIN_PATTERNS,
-      local: (message) => channel?.send(message) ?? false,
+      local: (message) => {
+        if (message.type === "status") attention.status(message.state);
+        return channel?.send(message) ?? false;
+      },
       log,
+      onOwnerInput: () => attention.ownerInput(),
     });
 
     let label: string | null = null;
@@ -138,7 +167,10 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             return connection;
           }, []);
         },
-        onInput: (data, paste) => session.input(data, paste),
+        onInput: (data, paste) => {
+          attention.ownerInput();
+          session.input(data, paste);
+        },
         onWatch: (on) => session.watchLocal(on),
         info: () => {
           const size = session.size();
@@ -149,6 +181,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             cols: Math.max(1, Math.min(size.cols, LIMITS.maxCols)),
             rows: Math.max(1, Math.min(size.rows, LIMITS.maxRows)),
             state: session.state(),
+            attention: attention.kind,
           };
         },
       },
@@ -165,10 +198,51 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
       return await session.exit;
     } finally {
       await channel?.close();
+      hooks?.close();
     }
   });
   // No Windows o ConPTY limpa a tela ao iniciar: os avisos só aparecem ao sair.
   for (const warning of warnings) ctx.io.stderr.write(`workforces: ${warning}\n`);
   if (state.fatal) ctx.io.stderr.write(`workforces: ${state.fatal}\n`);
   return code;
+}
+
+/** Quem passa o próprio `--settings` ao Claude fica sem os avisos: o nosso não deve competir com o dele. */
+function hasOwnSettings(args: readonly string[]): boolean {
+  return args.some((arg) => arg === "--settings" || arg.startsWith("--settings="));
+}
+
+/**
+ * Prepara os hooks do aviso (#72): o canal que os escuta e o arquivo do `--settings`. Qualquer falha só deixa a sessão
+ * sem avisos, nunca sem o Claude.
+ */
+async function setUpHooks(
+  claudeArgs: readonly string[],
+  ctx: MainContext,
+  onEvent: (kind: "done" | "waiting") => void,
+  log: (message: string) => void,
+): Promise<{ listener: { path: string }; settingsFile: string; close(): void } | null> {
+  if (hasOwnSettings(claudeArgs)) return null;
+  const self = ctx.self ?? { node: process.execPath, cli: process.argv[1] ?? "" };
+  if (!self.cli) return null;
+  let dir: string | null = null;
+  try {
+    const listener = await startHookListener(hookSocketPath(undefined, ctx.platform), onEvent);
+    dir = mkdtempSync(join(tmpdir(), "workforces-hooks-"));
+    const settingsFile = join(dir, "settings.json");
+    writeFileSync(settingsFile, hookSettings(self.node, self.cli, ctx.platform), { mode: 0o600 });
+    const owned = dir;
+    return {
+      listener,
+      settingsFile,
+      close: () => {
+        listener.close();
+        rmSync(owned, { recursive: true, force: true });
+      },
+    };
+  } catch (err) {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    log(`couldn't set up the agent alerts (${err instanceof Error ? err.message : String(err)}); running without them`);
+    return null;
+  }
 }
