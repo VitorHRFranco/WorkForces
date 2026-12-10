@@ -141,7 +141,7 @@ export interface AppBridge {
   /** O estilo da mesa do perfil local (#63), o mesmo em todos os escritórios; o `set` só grava (mandar ao escritório aberto é com a página). */
   deskStyle: {
     get(): Promise<DeskStyle | null>;
-    set(style: DeskStyle): Promise<void>;
+    set(style: DeskStyle): Promise<{ ok: true } | { ok: false; error: string }>;
   };
   /** O nome do perfil local, o mesmo em todos os escritórios: é o nome da conta em cada um. O `set` só grava. */
   name: {

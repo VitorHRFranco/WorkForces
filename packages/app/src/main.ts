@@ -20,7 +20,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
+import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
@@ -769,6 +769,13 @@ async function start(): Promise<void> {
     const parsed = Appearance.safeParse(value);
     if (!parsed.success) return { ok: false, error: tr("app.main.invalidAppearance") };
     profile.setAppearance(parsed.data);
+    return { ok: true };
+  });
+  handle("app:deskStyleGet", () => profile.deskStyle());
+  handle("app:deskStyleSet", (value) => {
+    const parsed = DeskStyle.safeParse(value);
+    if (!parsed.success) return { ok: false, error: tr("app.main.invalidDeskStyle") };
+    profile.setDeskStyle(parsed.data);
     return { ok: true };
   });
   handle("app:nameGet", () => profile.name());

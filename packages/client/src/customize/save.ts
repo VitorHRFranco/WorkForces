@@ -1,4 +1,4 @@
-import type { Appearance } from "@workforces/protocol";
+import type { Appearance, DeskStyle } from "@workforces/protocol";
 import { ApiError } from "../api";
 import { t } from "../i18n";
 
@@ -7,15 +7,18 @@ export const OFFICE_TIMEOUT_MS = 10_000;
 
 export type SaveResult = "saved" | "office-refused" | "office-unreachable" | "invalid" | "name-taken";
 
-/** O que o Personalizar salva: o personagem e o nome, os dois do perfil e válidos em todo escritório. */
+/** O que o Personalizar salva: o personagem, o nome e o estilo da mesa, todos do perfil e válidos em todo escritório. */
 export interface ProfileInput {
   appearance: Appearance;
   name: string;
+  /** O estilo da mesa (#63); ausente quando a pessoa não mexeu na aba Mesa (quem nunca escolheu segue sem estilo). */
+  deskStyle?: DeskStyle;
 }
 
 export interface SaveDeps {
   setProfile(appearance: Appearance): Promise<{ ok: true } | { ok: false; error: string }>;
   setName(name: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  setDeskStyle?(style: DeskStyle): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Manda ao escritório aberto (a aparência e depois o nome; rejeita com o erro do pedido que falhou); null fora de um escritório. */
   putOffice: ((input: ProfileInput) => Promise<void>) | null;
 }
@@ -30,6 +33,10 @@ export async function saveProfile(input: ProfileInput, deps: SaveDeps): Promise<
     if (!saved.ok) return "invalid";
     const named = await deps.setName(input.name);
     if (!named.ok) return "invalid";
+    if (input.deskStyle && deps.setDeskStyle) {
+      const styled = await deps.setDeskStyle(input.deskStyle);
+      if (!styled.ok) return "invalid";
+    }
   } catch {
     return "invalid";
   }
