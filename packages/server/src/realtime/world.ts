@@ -127,7 +127,7 @@ export class World {
     return true;
   }
 
-  private nameOf(person: Person): string {
+  nameOf(person: Person): string {
     return this.renamed.get(person.id) ?? person.name;
   }
 
