@@ -12,6 +12,8 @@ export class World {
   private readonly players = new Map<number, PlayerInfo>();
   /** Status de sessão de quem não está "available" (#60). */
   private readonly statuses = new Map<number, PlayerStatus>();
+  /** O recado de quem está online (#77): só em memória, some quando a pessoa sai. */
+  private readonly notes = new Map<number, string>();
   /** Onde cada um estava ao sair (só enquanto o servidor estiver no ar). */
   private readonly lastSeen = new Map<number, PlayerInfo>();
   private readonly chatLog: ChatEntry[] = [];
@@ -149,6 +151,15 @@ export class World {
     return changed;
   }
 
+  /** Escreve ou apaga (null) o recado de quem está online (#77); devolve true só quando muda. */
+  setStatusNote(userId: number, note: string | null): boolean {
+    if (!this.players.has(userId)) return false;
+    if ((this.notes.get(userId) ?? null) === note) return false;
+    if (note === null) this.notes.delete(userId);
+    else this.notes.set(userId, note);
+    return true;
+  }
+
   /** Troca o status de sessão de quem está online (#60); devolve true só quando muda. */
   setStatus(userId: number, status: PlayerStatus): boolean {
     if (!this.players.has(userId)) return false;
@@ -165,6 +176,7 @@ export class World {
     this.lastSeen.set(userId, { ...player, moving: false });
     this.players.delete(userId);
     this.statuses.delete(userId);
+    this.notes.delete(userId);
   }
 
   /** Nova posição, limitada aos limites do mapa (colisão com paredes é conferida só no navegador). */
@@ -180,9 +192,11 @@ export class World {
     return [...this.players.values()].map((player) => this.withStatus(player));
   }
 
+  /** O jogador com o status e o recado de agora (#60, #77). */
   private withStatus(player: PlayerInfo): PlayerInfo {
     const status = this.statuses.get(player.id);
-    return status ? { ...player, status } : player;
+    const statusNote = this.notes.get(player.id);
+    return { ...player, ...(status ? { status } : {}), ...(statusNote !== undefined ? { statusNote } : {}) };
   }
 
   position(userId: number): Point | null {
