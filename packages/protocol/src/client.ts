@@ -15,7 +15,8 @@ export const AgentInfo = z.object({
 });
 export type AgentInfo = z.infer<typeof AgentInfo>;
 
-export const Me = z.object({ id: z.number().int().min(1), name: z.string(), isAdmin: z.boolean() });
+/** `isOwner`: admin da configuração do escritório, intocável pelos outros admins (#71). Servidor antigo não manda: false. */
+export const Me = z.object({ id: z.number().int().min(1), name: z.string(), isAdmin: z.boolean(), isOwner: z.boolean().default(false) });
 export type Me = z.infer<typeof Me>;
 
 /**
@@ -55,12 +56,18 @@ const position = { x: z.number(), y: z.number(), dir: Direction, moving: z.boole
  * `appearance` é a aparência como o servidor a guardou (null para quem nunca escolheu); o cliente confere com
  * `parseAppearance`. É `unknown` de propósito: uma aparência que este catálogo não entende não derruba o `welcome`.
  */
+/** O papel de alguém no escritório (#71): o dono (admin da configuração) ou um admin promovido pelo app. */
+export const PlayerRole = z.enum(["owner", "admin"]);
+export type PlayerRole = z.infer<typeof PlayerRole>;
+
 export const PlayerInfo = z.object({
   id: z.number().int().min(1),
   name: z.string(),
   ...position,
   appearance: z.unknown().optional(),
   status: PlayerStatus.optional(),
+  /** Dono ou admin do escritório (#71); ausente = pessoa comum. */
+  role: PlayerRole.optional(),
 });
 export type PlayerInfo = z.infer<typeof PlayerInfo>;
 
@@ -95,6 +102,8 @@ export const FEATURE_REACTIONS = "reactions";
 
 /** O servidor anuncia no `welcome` que entende o `claimDesk` (#63): um servidor antigo derruba quem manda mensagem desconhecida. */
 export const FEATURE_CLAIM_DESK = "claimDesk";
+/** O servidor tem a administração pelo app (#71): `/api/admin/*` e o `playerRole`. */
+export const FEATURE_ADMIN = "admin";
 
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean() });
@@ -134,7 +143,7 @@ export const Welcome = z.object({
   agents: z.array(AgentInfo),
   desks: z.array(DeskInfo),
   chat: z.array(ChatEntry),
-  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`). Um servidor antigo não manda. */
+  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`, `FEATURE_ADMIN`). Um servidor antigo não manda. */
   features: z.array(z.string()).optional(),
   /**
    * A pessoa ainda escolhe a mesa (#68): ela vê o escritório mas não está nele (não está em `players`, os outros não a
@@ -175,5 +184,8 @@ export const PlayerReacted = z.object({ type: z.literal("playerReacted"), player
 /** O `claimDesk` foi recusado: outra pessoa tem a mesa, ou ela não existe no mapa; a mesa de quem pediu não muda (#63). Um cliente antigo ignora. */
 export const DeskClaimFailed = z.object({ type: z.literal("deskClaimFailed"), deskId: z.string().regex(DESK_ID_PATTERN), reason: z.enum(["taken", "unknown"]) });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed]);
+/** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
+export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
+
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

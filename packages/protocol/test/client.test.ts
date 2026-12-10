@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient } from "../src/index.js";
+import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient, Me, FEATURE_ADMIN, API_ERROR_CODES, BannedList } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
 const agent = { id: agentId, ownerId: 1, ownerName: "ana", label: "loja", status: "idle", connected: true, ownerAway: false };
@@ -227,5 +227,30 @@ describe("escolher e personalizar a mesa (#63)", () => {
     expect(parsed.success).toBe(true);
     if (parsed.success && parsed.data.type === "welcome") expect(parsed.data.desks[0]?.style).toEqual({ cor: "rosa", v: 9 });
     expect(ServerToClient.safeParse({ ...welcome, desks: [desk] }).success).toBe(true);
+  });
+});
+
+describe("papéis e administração (#71)", () => {
+  it("playerRole aceita owner, admin e null; recusa outros papéis", () => {
+    for (const role of ["owner", "admin", null]) expect(ServerToClient.safeParse({ type: "playerRole", playerId: 3, role }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "playerRole", playerId: 3, role: "chefe" }).success).toBe(false);
+  });
+
+  it("PlayerInfo sem role é pessoa comum, e com role inválido não vale", () => {
+    const base = { id: 1, name: "ana", x: 10, y: 20, dir: "down", moving: false };
+    expect(PlayerInfo.parse(base).role).toBeUndefined();
+    expect(PlayerInfo.parse({ ...base, role: "admin" }).role).toBe("admin");
+    expect(PlayerInfo.safeParse({ ...base, role: "chefe" }).success).toBe(false);
+  });
+
+  it("Me de servidor antigo, sem isOwner, vira isOwner false", () => {
+    expect(Me.parse({ id: 1, name: "ana", isAdmin: true })).toEqual({ id: 1, name: "ana", isAdmin: true, isOwner: false });
+    expect(Me.parse({ id: 1, name: "ana", isAdmin: true, isOwner: true }).isOwner).toBe(true);
+  });
+
+  it("FEATURE_ADMIN e os erros novos", () => {
+    expect(FEATURE_ADMIN).toBe("admin");
+    for (const code of ["not-admin", "admin-target-owner", "admin-target-self", "admin-rate", "no-such-user"]) expect(API_ERROR_CODES).toContain(code);
+    expect(BannedList.parse({ users: [{ id: 2, name: "bia" }] }).users[0]!.name).toBe("bia");
   });
 });

@@ -18,7 +18,7 @@ const A3 = "2d3e4f5a-6b7c-4d8e-9f0a-1b2c3d4e5f6a";
 const welcome = (): ServerToClient => ({
   type: "welcome",
   protocol: 2,
-  me: { id: 1, name: "ana", isAdmin: true, deskId: "mesa-1" },
+  me: { id: 1, name: "ana", isAdmin: true, isOwner: false, deskId: "mesa-1" },
   players: [{ id: 1, name: "ana", x: 232, y: 184, dir: "down", moving: false }],
   agents: [agent(A1, 1, "loja"), agent(A2, 1, "api"), agent(A3, 2, "site")],
   desks: [
@@ -107,7 +107,7 @@ describe("OfficeState — playerRenamed", () => {
     state.apply({
       type: "welcome",
       protocol: 2,
-      me: { id: 1, name: "ana", isAdmin: false, deskId: "mesa-1" },
+      me: { id: 1, name: "ana", isAdmin: false, isOwner: false, deskId: "mesa-1" },
       players: [{ id: 1, name: "ana", x: 0, y: 0, dir: "down", moving: false }, { id: 2, name: "bia", x: 0, y: 0, dir: "down", moving: false }],
       agents: [{ id: agentId, ownerId: 1, ownerName: "ana", label: "teste", status: "idle", connected: true, ownerAway: false }],
       desks: [{ id: "mesa-1", ownerId: 1, ownerName: "ana", closed: false }, { id: "mesa-2", ownerId: 2, ownerName: "bia", closed: false }],
