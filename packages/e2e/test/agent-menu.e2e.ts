@@ -22,9 +22,12 @@ const foldersOf = (dataDir: string): Folders => {
 };
 const WAITING = "Claude: escolha a pasta na janela que abriu…";
 const pickedCount = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __wfPicked?: number }).__wfPicked ?? 0);
-/** No Linux (#16) o agente abre no xterm do runner, com o agente de brinquedo no lugar do Claude Code. */
-const agentEnv = (name: string): Record<string, string> | undefined =>
-  process.platform === "linux" ? { WF_TERMINAL: "xterm", WORKFORCES_CLAUDE_BIN: office.fakeClaude(name) } : undefined;
+/**
+ * O agente de brinquedo no lugar do Claude Code, em todo sistema: no Windows, rodando local, o Claude de verdade abria e
+ * parava perguntando se confia na pasta temporária. No Linux (#16) ele abre no xterm do runner.
+ */
+const agentEnv = (name: string): Record<string, string> =>
+  process.platform === "linux" ? { WF_TERMINAL: "xterm", WORKFORCES_CLAUDE_BIN: office.fakeClaude(name) } : { WORKFORCES_CLAUDE_BIN: office.fakeClaude(name) };
 
 test("Chamar agente: cancelar o seletor não faz nada", async () => {
   const ana = await office.account("ana");

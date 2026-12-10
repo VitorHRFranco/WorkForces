@@ -454,10 +454,23 @@ export async function stubPicker(app: ElectronApplication, path: string | null):
 }
 
 /**
- * As janelas de agente que o app abriu pelo "Chamar agente" no Linux (#16): o terminal fica aberto depois do teste, e
- * a janela do agente que saiu com erro espera um Enter. O título delas começa com "WorkForces · ".
+ * As janelas de agente que o app abriu pelo "Chamar agente": o terminal fica aberto depois do teste, e a janela do agente
+ * que saiu com erro espera um Enter. No Linux (#16) o título delas começa com "WorkForces · ". No Windows são abas do
+ * Windows Terminal: encerra só a ponte que roda um agente de brinquedo do e2e (e a árvore dela), o que fecha a aba e solta
+ * a pasta do agente; as outras janelas do terminal ficam.
  */
 export function closeAgentTerminals(): void {
+  if (process.platform === "win32") {
+    const script =
+      "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*\\wf-e2e-*\\agente-*.cmd*' } | " +
+      "ForEach-Object { taskkill /T /F /PID $_.ParentProcessId | Out-Null }";
+    try {
+      execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { stdio: "ignore" });
+    } catch {
+      // Nenhuma aberta.
+    }
+    return;
+  }
   if (process.platform !== "linux") return;
   try {
     execFileSync("pkill", ["-f", "WorkForces · "], { stdio: "ignore" });
