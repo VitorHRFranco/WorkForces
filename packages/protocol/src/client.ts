@@ -68,6 +68,8 @@ export const PlayerInfo = z.object({
   status: PlayerStatus.optional(),
   /** Dono ou admin do escritório (#71); ausente = pessoa comum. */
   role: PlayerRole.optional(),
+  /** O recado junto do status (#77); ausente = sem recado. Texto de fora: mostrado só como texto. */
+  statusNote: z.string().max(400).optional(),
 });
 export type PlayerInfo = z.infer<typeof PlayerInfo>;
 
@@ -91,6 +93,27 @@ export const ChatText = z
 
 export const ChatSend = z.object({ type: z.literal("chat"), text: ChatText });
 
+/** Até quantos caracteres (code points) cabe o recado do status (#77). */
+export const STATUS_NOTE_MAX = 60;
+
+/** Recado junto do status (#77): uma linha curta, com as mesmas regras do chat (texto puro, sem controle nem invisível só). */
+export const StatusNote = z
+  .string()
+  .min(1)
+  .refine((text) => Array.from(text).length <= STATUS_NOTE_MAX, "até 60 caracteres")
+  .refine((text) => text === text.trim(), "sem espaços nas pontas")
+  .refine((text) => !CHAT_FORBIDDEN.test(text) && !LONE_SURROGATE.test(text), "sem caracteres de controle")
+  .refine((text) => CHAT_VISIBLE.test(text), "precisa de algum caractere visível");
+
+/** O que a pessoa digitou, pronto para mandar: sem os espaços das pontas; vazio vira null (apagar o recado). */
+export function normalizeStatusNote(text: string): string | null {
+  const trimmed = text.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+/** Escreve ou apaga (null) o recado (#77). Só vai a um servidor que anunciou `FEATURE_STATUS_NOTE`. */
+export const SetStatusNote = z.object({ type: z.literal("setStatusNote"), note: StatusNote.nullable() });
+
 /** O servidor anuncia no `welcome` que entende o `typing` (#57): um servidor antigo derruba quem manda mensagem desconhecida. */
 export const FEATURE_TYPING = "typing";
 
@@ -104,6 +127,8 @@ export const FEATURE_REACTIONS = "reactions";
 export const FEATURE_CLAIM_DESK = "claimDesk";
 /** O servidor tem a administração pelo app (#71): `/api/admin/*` e o `playerRole`. */
 export const FEATURE_ADMIN = "admin";
+/** O servidor entende o recado no status (#77): um servidor antigo derruba quem manda `setStatusNote`. */
+export const FEATURE_STATUS_NOTE = "statusNote";
 
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean() });
@@ -132,7 +157,7 @@ export const Unwatch = z.object({ type: z.literal("unwatch") });
 export const SetDeskClosed = z.object({ type: z.literal("setDeskClosed"), closed: z.boolean() });
 /** A pessoa fica com uma mesa livre do mapa no lugar da sua (#63). Só vai a um servidor que anunciou `FEATURE_CLAIM_DESK`. */
 export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.string().regex(DESK_ID_PATTERN) });
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -143,7 +168,7 @@ export const Welcome = z.object({
   agents: z.array(AgentInfo),
   desks: z.array(DeskInfo),
   chat: z.array(ChatEntry),
-  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`, `FEATURE_ADMIN`). Um servidor antigo não manda. */
+  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`, `FEATURE_ADMIN`, `FEATURE_STATUS_NOTE`). Um servidor antigo não manda. */
   features: z.array(z.string()).optional(),
   /**
    * A pessoa ainda escolhe a mesa (#68): ela vê o escritório mas não está nele (não está em `players`, os outros não a
@@ -184,8 +209,11 @@ export const PlayerReacted = z.object({ type: z.literal("playerReacted"), player
 /** O `claimDesk` foi recusado: outra pessoa tem a mesa, ou ela não existe no mapa; a mesa de quem pediu não muda (#63). Um cliente antigo ignora. */
 export const DeskClaimFailed = z.object({ type: z.literal("deskClaimFailed"), deskId: z.string().regex(DESK_ID_PATTERN), reason: z.enum(["taken", "unknown"]) });
 
+/** O recado de um jogador mudou (#77), também para quem escreveu. Um cliente antigo ignora. */
+export const PlayerStatusNoteChanged = z.object({ type: z.literal("playerStatusNote"), playerId: z.number().int().min(1), note: z.string().max(400).nullable() });
+
 /** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
 export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged]);
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

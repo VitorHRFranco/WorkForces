@@ -4,6 +4,7 @@ import {
   BridgeHello,
   CLOSE_CODES,
   FEATURE_ADMIN,
+  FEATURE_STATUS_NOTE,
   FEATURE_CLAIM_DESK,
   PICK_DESK_PARAM,
   FEATURE_REACTIONS,
@@ -57,6 +58,8 @@ const TYPINGS_PER_SECOND = 2;
 const STATUS_PER_SECOND = 2;
 /** Reações rápidas no mapa: no máximo 2 por segundo por pessoa (#59). */
 const REACTIONS_PER_SECOND = 2;
+/** Recados por segundo (#77): o mesmo limite do status, numa cota própria (um não descarta o outro). */
+const NOTES_PER_SECOND = STATUS_PER_SECOND;
 const CONNECTIONS_PER_MINUTE = 20;
 /** Por que o `watch` foi recusado, do jeito que o navegador entende. */
 const WATCH_END_REASON = { gone: "agent-gone", denied: "left-zone", closed: "desk-closed" } as const satisfies Record<Exclude<WatchResult, "ok">, string>;
@@ -117,7 +120,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; connect: MessageRate }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; connect: MessageRate }>();
   const typing = new TypingTracker(ctx.now);
   const ratesFor = (userId: number) => {
     let rates = ratesByUser.get(userId);
@@ -130,6 +133,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         typing: new MessageRate(TYPINGS_PER_SECOND, 1000, ctx.now),
         status: new MessageRate(STATUS_PER_SECOND, 1000, ctx.now),
         reaction: new MessageRate(REACTIONS_PER_SECOND, 1000, ctx.now),
+        note: new MessageRate(NOTES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
       };
       ratesByUser.set(userId, rates);
@@ -309,7 +313,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         agents: choosing ? agents : hub.agentInfos(),
         desks: world.desks(),
         chat: world.chat(),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -338,7 +342,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -376,6 +380,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         // Trocar o status além do limite é só descartado, sem derrubar a conexão (#60).
         if (!statusRate.allow()) return;
         if (world.setStatus(user.id, message.status)) hub.broadcast({ type: "playerStatus", playerId: user.id, status: message.status }, link);
+        return;
+      }
+      if (message.type === "setStatusNote") {
+        // Recados além do limite são descartados sem derrubar a conexão (#77). Vai também a quem escreveu: é a confirmação.
+        if (!noteRate.allow()) return;
+        if (world.setStatusNote(user.id, message.note)) hub.broadcast({ type: "playerStatusNote", playerId: user.id, note: message.note });
         return;
       }
       if (message.type === "react") {

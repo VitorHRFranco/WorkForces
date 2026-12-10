@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient, Me, FEATURE_ADMIN, API_ERROR_CODES, BannedList } from "../src/index.js";
+import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient, Me, FEATURE_ADMIN, API_ERROR_CODES, BannedList, FEATURE_STATUS_NOTE, normalizeStatusNote } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
 const agent = { id: agentId, ownerId: 1, ownerName: "ana", label: "loja", status: "idle", connected: true, ownerAway: false };
@@ -252,5 +252,28 @@ describe("papéis e administração (#71)", () => {
     expect(FEATURE_ADMIN).toBe("admin");
     for (const code of ["not-admin", "admin-target-owner", "admin-target-self", "admin-rate", "no-such-user"]) expect(API_ERROR_CODES).toContain(code);
     expect(BannedList.parse({ users: [{ id: 2, name: "bia" }] }).users[0]!.name).toBe("bia");
+  });
+});
+
+describe("recado no status (#77)", () => {
+  it("aceita um recado curto de uma linha e null; recusa quebra de linha, invisíveis, RTL e mais de 60 caracteres", () => {
+    const ok = (note: unknown) => ClientToServer.safeParse({ type: "setStatusNote", note }).success;
+    expect(ok("almoçando, volto 14h")).toBe(true);
+    expect(ok(null)).toBe(true);
+    expect(ok("é".repeat(60))).toBe(true);
+    expect(ok("😀".repeat(60))).toBe(true);
+    for (const bad of ["a\nb", "​", "abc‮", "a".repeat(61), " a", "", 5]) expect(ok(bad), JSON.stringify(bad)).toBe(false);
+  });
+
+  it("normalizeStatusNote: tira os espaços das pontas e vazio vira null", () => {
+    expect(normalizeStatusNote("  em reunião  ")).toBe("em reunião");
+    expect(normalizeStatusNote("   ")).toBeNull();
+  });
+
+  it("playerStatusNote e o recado no PlayerInfo", () => {
+    expect(ServerToClient.safeParse({ type: "playerStatusNote", playerId: 2, note: "almoço" }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "playerStatusNote", playerId: 2, note: null }).success).toBe(true);
+    expect(PlayerInfo.parse({ id: 1, name: "ana", x: 0, y: 0, dir: "down", moving: false, statusNote: "almoço" }).statusNote).toBe("almoço");
+    expect(FEATURE_STATUS_NOTE).toBe("statusNote");
   });
 });
