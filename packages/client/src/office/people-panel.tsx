@@ -33,12 +33,15 @@ export function PeoplePanel({
   appearanceOf,
   showStatus,
   onPick,
+  onMessage,
   admin,
 }: {
   rows: PersonRow[];
   appearanceOf(id: number): Appearance;
   showStatus: boolean;
   onPick(personId: number): void;
+  /** Abre a conversa privada com a pessoa (#76); ausente num servidor que não entende privadas. */
+  onMessage?(personId: number): void;
   /** Só para admins (#71): os botões em cada linha e os banidos no rodapé. */
   admin?: PeopleAdmin;
 }) {
@@ -77,6 +80,7 @@ export function PeoplePanel({
             </>
           );
           const buttons = admin?.buttonsFor(row) ?? [];
+          const messageLabel = t("people.message", { name: row.name });
           return (
             <li key={row.id} class="person-line">
               {row.me ? (
@@ -84,6 +88,11 @@ export function PeoplePanel({
               ) : (
                 <button type="button" class="person-row" title={t("people.goTo", { name: row.name })} onClick={() => onPick(row.id)}>
                   {content}
+                </button>
+              )}
+              {onMessage && !row.me && (
+                <button type="button" class="person-message" title={messageLabel} aria-label={messageLabel} onClick={() => onMessage(row.id)}>
+                  <Icon name="chat" size={16} />
                 </button>
               )}
               {buttons.length > 0 && (

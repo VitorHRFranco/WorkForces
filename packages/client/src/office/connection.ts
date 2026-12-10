@@ -76,6 +76,11 @@ export class OfficeConnection {
     return this.send({ type: "chat", text });
   }
 
+  /** Mensagem só para uma pessoa (#76). Só vai a um servidor que anunciou `FEATURE_PRIVATE_CHAT`: quem chama confere. */
+  privateChat(toId: number, text: string): boolean {
+    return this.send({ type: "privateChat", toId, text });
+  }
+
   /** Começou ou parou de digitar no chat (#57). Só vai a um servidor que anunciou `FEATURE_TYPING`: quem chama confere. */
   typing(active: boolean): boolean {
     return this.send({ type: "typing", active });
