@@ -60,6 +60,11 @@ export class UserStore {
     return row ? this.toUser(row) : null;
   }
 
+  byIdIncludingDisabled(id: number): (User & { disabled: boolean }) | null {
+    const row = this.db.prepare("select * from users where id = ?").get(id) as UserRow | undefined;
+    return row ? { ...this.toUser(row), disabled: row.disabled_at !== null } : null;
+  }
+
   byNameIncludingDisabled(name: string): (User & { disabled: boolean }) | null {
     const row = this.db.prepare("select * from users where name_key = ?").get(nameKeyOf(name)) as UserRow | undefined;
     return row ? { ...this.toUser(row), disabled: row.disabled_at !== null } : null;

@@ -3,6 +3,7 @@ import {
   AgentToServer,
   BridgeHello,
   CLOSE_CODES,
+  FEATURE_ADMIN,
   FEATURE_CLAIM_DESK,
   PICK_DESK_PARAM,
   FEATURE_REACTIONS,
@@ -12,8 +13,10 @@ import {
   LIMITS,
   PROTOCOL_VERSION,
   parseJson,
+  type PlayerRole,
   type ServerToClient,
 } from "@workforces/protocol";
+import { roleOf } from "../accounts/users.js";
 import type { FastifyInstance } from "fastify";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { AccountServices } from "../accounts/index.js";
@@ -61,6 +64,20 @@ const WATCH_END_REASON = { gone: "agent-gone", denied: "left-zone", closed: "des
 interface BridgeConnection {
   ws: WebSocket;
   tokenId: number;
+  userId: number;
+}
+
+/** O que o resto do servidor pode fazer com as conexões (o console e a administração pelo app, #71). */
+export interface SocketControl {
+  /** Fecha na hora a aba de uma pessoa com 4001 (sessão encerrada); devolve se ela estava conectada. */
+  kickUser(userId: number): boolean;
+  /**
+   * Tira a pessoa do escritório (#71): fecha a aba dela com `code` (quem estava no mapa sai como numa saída comum; quem
+   * escolhia a mesa só fecha), fecha as pontes dela e libera a mesa na tela. O banco (sessões, tokens, mesa) é de quem chama.
+   */
+  removeUser(userId: number, code: number): void;
+  /** O papel da pessoa mudou (#71): o mapa passa a mostrar o novo e todos recebem `playerRole`. */
+  setRole(userId: number, role: PlayerRole | null): void;
 }
 
 interface ClientConnection {
@@ -68,7 +85,7 @@ interface ClientConnection {
   sessionId: string;
 }
 
-export function registerSockets(app: FastifyInstance, deps: SocketDeps, options: SocketOptions = {}): { kickUser(userId: number): boolean } {
+export function registerSockets(app: FastifyInstance, deps: SocketDeps, options: SocketOptions = {}): SocketControl {
   const { ctx, accounts, hub, world } = deps;
   const origin = ctx.config.publicUrl.origin;
   const helloTimeoutMs = options.helloTimeoutMs ?? 10_000;
@@ -197,7 +214,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     // Fecha depois do upgrade: a ponte entende 4001 como fatal e para de tentar.
     if (!auth) return ws.close(CLOSE_CODES.unauthorized, "invalid token");
     accounts.tokens.touch(auth.tokenId);
-    const connection: BridgeConnection = { ws, tokenId: auth.tokenId };
+    const connection: BridgeConnection = { ws, tokenId: auth.tokenId, userId: auth.user.id };
     bridges.add(connection);
     const link: BridgeLink = {
       tokenId: auth.tokenId,
@@ -284,18 +301,20 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       link.send({
         type: "welcome",
         protocol: PROTOCOL_VERSION,
-        me: { ...toMe(user), deskId: world.deskIdOf(user.id) },
+        // A conta lida agora: o papel pode ter mudado enquanto a pessoa escolhia a mesa (#71).
+        me: { ...toMe(accounts.users.byId(user.id) ?? user), deskId: world.deskIdOf(user.id) },
         players: world.online(),
         agents: choosing ? agents : hub.agentInfos(),
         desks: world.desks(),
         chat: world.chat(),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
     const enter = () => {
       const firstTab = !world.isOnline(user.id);
-      const player = world.join(user, accounts.appearances.get(user.id));
+      // O papel lido agora, e não o da conexão: pode ter mudado enquanto a pessoa escolhia a mesa (#71).
+      const player = world.join(user, accounts.appearances.get(user.id), roleOf(accounts.users.byId(user.id) ?? user));
       return () => {
         if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
       };
@@ -438,6 +457,24 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (!client) return false;
       client.ws.close(CLOSE_CODES.unauthorized, "kicked");
       return true;
+    },
+    removeUser(userId: number, code: number): void {
+      clients.get(userId)?.ws.close(code, code === CLOSE_CODES.banned ? "banned" : "kicked");
+      for (const bridge of [...bridges]) {
+        if (bridge.userId !== userId) continue;
+        hub.closeBridgesForToken(bridge.tokenId);
+        bridge.ws.close(CLOSE_CODES.unauthorized, "token revoked");
+      }
+      const deskId = world.deskIdOf(userId);
+      if (deskId === null) return;
+      const owner = world.desks().find((desk) => desk.id === deskId);
+      for (const desk of world.setDesk({ id: userId, name: owner?.ownerName ?? "" }, null)) hub.broadcast({ type: "deskUpdated", desk });
+      settleChoosers();
+    },
+    setRole(userId: number, role: PlayerRole | null): void {
+      world.setRole(userId, role);
+      // Vai a todos mesmo se a pessoa ainda escolhe a mesa: é por aqui que o app dela sabe que virou (ou deixou de ser) admin.
+      hub.broadcast({ type: "playerRole", playerId: userId, role });
     },
   };
 }
