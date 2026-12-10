@@ -1,7 +1,7 @@
-import { FEATURE_STATUS, PARTS, deskAt, type Appearance, type Direction, type OfficeMap, type PlayerStatus, type Point, type Seat } from "@workforces/protocol";
+import { FEATURE_STATUS, PARTS, REACTIONS, deskAt, type Appearance, type Direction, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
-import { BubbleView } from "./bubble-view";
+import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, robotLook } from "./desk-layout";
@@ -10,6 +10,7 @@ import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
+import { reactionForKey } from "./reaction-keys";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
 import { statusAlpha, statusColor } from "./status-dot";
 import { Track, WALK_SPEED } from "./track";
@@ -61,6 +62,8 @@ export interface OfficeSceneDeps {
   onZone(deskId: string | null): void;
   /** Clique no mapa, em coordenadas do mapa (a página decide se foi na própria mesa). Não move o avatar. */
   onDeskClick(point: Point): void;
+  /** Reação rápida pelas teclas 1 a 5 no mapa (#59). */
+  onReact(reaction: Reaction): void;
 }
 
 interface Remote {
@@ -145,6 +148,7 @@ export class OfficeScene extends Phaser.Scene {
     for (const file of PART_FILES) this.load.image(PART_PREFIX + file, `${SPRITES_URL}/parts/${file}`);
     this.load.spritesheet(ROBOT_KEY, `${SPRITES_URL}/robot.png`, { frameWidth: ROBOT_SIZE.width, frameHeight: ROBOT_SIZE.height });
     this.load.image(PROPS_KEY, `${SPRITES_URL}/props.png`);
+    for (const id of REACTIONS) this.load.image(`${REACTION_TEXTURE_PREFIX}${id}`, `${SPRITES_URL}/reactions/${id}.png`);
   }
 
   create(): void {
@@ -207,6 +211,12 @@ export class OfficeScene extends Phaser.Scene {
     this.cursors = keyboard.addKeys({ up: UP, down: DOWN, left: LEFT, right: RIGHT }) as ArrowKeys;
     // false: as letras não são capturadas pelo jogo e continuam chegando aos campos de texto.
     this.wasd = keyboard.addKeys("W,A,S,D", false) as WasdKeys;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      const reaction = reactionForKey(event.key, event.code, event.repeat, this.input.keyboard?.enabled === true);
+      if (reaction) this.deps.onReact(reaction);
+    };
+    keyboard.on("keydown", onKeyDown);
     this.setKeyboardEnabled(this.keyboardWanted);
 
     // O clique só avisa a página (abrir "Meus agentes" na própria mesa): não anda, e não tira o foco de nenhum campo.
@@ -217,6 +227,7 @@ export class OfficeScene extends Phaser.Scene {
 
     const unsubscribe = state.subscribe(() => this.sync());
     const offLiveChat = state.onLiveChat((entry) => this.bubbles.showMessage(entry.fromId, entry.text, performance.now()));
+    const offLiveReaction = state.onLiveReaction((playerId, reaction) => this.bubbles.showReaction(playerId, reaction, performance.now()));
     // Trocar de idioma não chega pelo estado do escritório: redesenha as etiquetas do mapa ("livre", "fechada"…) na hora.
     const offLang = onLangChange(() => this.sync());
     // Para os testes E2E: só lê o que já vai para todo mundo (a posição, pelo `move`) ou está na tela (a aparência).
@@ -233,7 +244,9 @@ export class OfficeScene extends Phaser.Scene {
     const cleanup = () => {
       unsubscribe();
       offLiveChat();
+      offLiveReaction();
       offLang();
+      keyboard.off("keydown", onKeyDown);
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       if ((window as WindowWithHook).__workforces === hook) delete (window as WindowWithHook).__workforces;
     };
@@ -292,6 +305,12 @@ export class OfficeScene extends Phaser.Scene {
   setPanelOpen(open: boolean): void {
     this.panelOpen = open;
     this.applyCamera();
+  }
+
+  /** Mostra a própria reação na hora, sem esperar o servidor (ele não devolve `playerReacted` a quem reagiu, #59). */
+  showOwnReaction(reaction: Reaction): void {
+    const meId = this.deps.state.me?.id;
+    if (meId !== undefined) this.bubbles.showReaction(meId, reaction, performance.now());
   }
 
   update(time: number, delta: number): void {

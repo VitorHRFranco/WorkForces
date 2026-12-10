@@ -1,4 +1,4 @@
-import type { ChatEntry } from "@workforces/protocol";
+import { REACTIONS, type ChatEntry, type Reaction } from "@workforces/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { isTypingTarget } from "../game/typing";
 import { Icon } from "../theme/icon";
@@ -22,6 +22,7 @@ export function ChatBox({
   onOpen,
   onOpenChange,
   onTypingInput,
+  onReact,
 }: {
   messages: ChatEntry[];
   myName: string | null;
@@ -32,6 +33,8 @@ export function ChatBox({
   onOpenChange?: (open: boolean) => void;
   /** O campo mudou (foco, texto, enviado, fechado): a página decide se a pessoa está digitando (#57). */
   onTypingInput?: (focused: boolean, draft: string) => void;
+  /** Reações rápidas acima do campo (#59): ausente quando o servidor não anunciou `FEATURE_REACTIONS`. */
+  onReact?: (reaction: Reaction) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLOListElement>(null);
@@ -167,6 +170,18 @@ export function ChatBox({
               );
             })}
           </ol>
+          {onReact && (
+            <div class="chat-reactions" role="group" aria-label={t("reactions.label")}>
+              {REACTIONS.map((id) => {
+                const label = t(`reactions.${id}`);
+                return (
+                  <button key={id} type="button" class="chat-reaction" aria-label={label} title={label} onClick={() => onReact(id)}>
+                    <img src={`/sprites/reactions/${id}.png`} alt="" width={18} height={18} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <form class="chat-form" onSubmit={submit}>
             {suggestions && (
               <ul class="chat-sugestoes" role="listbox" aria-label={t("chat.suggestions")}>

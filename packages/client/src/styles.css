@@ -776,6 +776,41 @@ code {
   font-weight: 700;
 }
 
+.chat-reactions {
+  display: flex;
+  gap: 6px;
+}
+
+.chat-reaction {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0;
+  background: var(--wf-bg);
+  border: 1px solid #3b4243;
+  border-radius: 8px;
+  color: var(--wf-text);
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
+}
+
+.chat-reaction:hover,
+.chat-reaction:focus-visible {
+  background: var(--wf-panel-2);
+  border-color: var(--wf-verde);
+  outline: none;
+}
+
+.chat-reaction:active {
+  transform: scale(0.94);
+}
+
+.chat-reaction img {
+  display: block;
+  image-rendering: pixelated;
+}
+
 .chat-form {
   position: relative;
 }
