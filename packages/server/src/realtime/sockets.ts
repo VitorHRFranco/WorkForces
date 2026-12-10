@@ -4,6 +4,7 @@ import {
   BridgeHello,
   CLOSE_CODES,
   FEATURE_ADMIN,
+  FEATURE_PRIVATE_CHAT,
   FEATURE_STATUS_NOTE,
   FEATURE_CLAIM_DESK,
   PICK_DESK_PARAM,
@@ -15,6 +16,7 @@ import {
   PROTOCOL_VERSION,
   parseJson,
   type PlayerRole,
+  type PrivateEntry,
   type ServerToClient,
 } from "@workforces/protocol";
 import { roleOf } from "../accounts/users.js";
@@ -25,6 +27,7 @@ import type { AppContext } from "../context.js";
 import { bearerToken, originAllowed, sessionIdOf } from "../http/cookies.js";
 import { toMe } from "../http/routes.js";
 import type { BridgeLink, ClientLink, Hub, WatchResult } from "./hub.js";
+import { PrivateLog } from "./private-log.js";
 import { MessageRate } from "./rate.js";
 import { TypingTracker } from "./typing.js";
 import type { Person, World } from "./world.js";
@@ -88,6 +91,7 @@ export interface SocketControl {
 interface ClientConnection {
   ws: WebSocket;
   sessionId: string;
+  link: ClientLink;
 }
 
 export function registerSockets(app: FastifyInstance, deps: SocketDeps, options: SocketOptions = {}): SocketControl {
@@ -122,6 +126,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
   const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; connect: MessageRate }>();
   const typing = new TypingTracker(ctx.now);
+  const privateLog = new PrivateLog();
+  let nextPrivateId = 1;
   const ratesFor = (userId: number) => {
     let rates = ratesByUser.get(userId);
     if (!rates) {
@@ -289,11 +295,6 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     if (picks && world.deskIdOf(user.id) === null && !hasFreeDesk()) return ws.close(CLOSE_CODES.officeFull, "office full");
 
     clients.get(user.id)?.ws.close(CLOSE_CODES.replacedByNewTab, "opened in another tab");
-    const connection: ClientConnection = { ws, sessionId };
-    clients.set(user.id, connection);
-    if (!picks) ensureDesk(user);
-    /** Ainda escolhendo: vê o escritório e recebe as novidades, mas não está no mapa (os outros não a veem). */
-    let entered = world.deskIdOf(user.id) !== null || !picks;
     const link: ClientLink = {
       userId: user.id,
       send: (message: ServerToClient) => {
@@ -302,6 +303,11 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       bufferedAmount: () => ws.bufferedAmount,
       close: (code, reason) => ws.close(code, reason),
     };
+    const connection: ClientConnection = { ws, sessionId, link };
+    clients.set(user.id, connection);
+    if (!picks) ensureDesk(user);
+    /** Ainda escolhendo: vê o escritório e recebe as novidades, mas não está no mapa (os outros não a veem). */
+    let entered = world.deskIdOf(user.id) !== null || !picks;
     const agents = hub.addClient(link);
     const sendWelcome = (choosing: boolean) =>
       link.send({
@@ -313,7 +319,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         agents: choosing ? agents : hub.agentInfos(),
         desks: world.desks(),
         chat: world.chat(),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE],
+        privateChats: privateLog.forUser(user.id),
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -367,6 +374,21 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         // Quem manda a mensagem parou de digitar: o app apaga os pontinhos quando a mensagem chega, sem outro aviso.
         typing.stop(user.id);
         hub.broadcast({ type: "chat", ...world.addChat(user, message.text, ctx.now()) });
+        return;
+      }
+      if (message.type === "privateChat") {
+        // Mesma cota do chat geral; não mexe no "digitando" do chat geral (#76).
+        if (!chatRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many chat messages");
+        const target = message.toId !== user.id && world.isOnline(message.toId) ? clients.get(message.toId) : undefined;
+        if (!target) {
+          link.send({ type: "privateFailed", toId: message.toId, reason: "offline" });
+          return;
+        }
+        const entry: PrivateEntry = { id: nextPrivateId++, fromId: user.id, toId: message.toId, name: world.nameOf(user), text: message.text, at: ctx.now() };
+        privateLog.add(entry);
+        const posted: ServerToClient = { type: "privateChat", ...entry };
+        target.link.send(posted);
+        link.send(posted);
         return;
       }
       if (message.type === "typing") {
