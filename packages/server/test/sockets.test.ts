@@ -93,6 +93,20 @@ describe("conexão da ponte", () => {
     expect(await bridgeSocket(server, "wf_errado").closed).toBe(4001);
   });
 
+  it("o /api/health diz a lotação: online no mapa e mesas com dono, mesmo offline (#70)", async () => {
+    const server = await live();
+    const total = server.world.map.desks.length;
+    const health = async () => (await server.app.inject({ method: "GET", url: "/api/health" })).json().occupancy;
+    expect(await health()).toEqual({ online: 0, desksTaken: 0, desksTotal: total });
+    const ana = await person(server, "ana");
+    const tab = clientSocket(server, ana.session);
+    await tab.waitFor((m) => m.type === "welcome", "ana entrou");
+    expect(await health()).toEqual({ online: 1, desksTaken: 1, desksTotal: total });
+    tab.ws.close();
+    await waitUntil(() => server.world.online().length === 0, 5000, "ana saiu");
+    expect(await health()).toEqual({ online: 0, desksTaken: 1, desksTotal: total });
+  });
+
   it("recusa agentId de outra pessoa", async () => {
     const server = await live();
     const ana = await person(server, "ana");

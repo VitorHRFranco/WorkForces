@@ -1,7 +1,7 @@
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from "fastify";
 import type { AppContext } from "./context.js";
 import { apiError } from "./http/api-errors.js";
-import type { ApiErrorCode } from "@workforces/protocol";
+import type { ApiErrorCode, Occupancy } from "@workforces/protocol";
 
 /** Erros que o próprio Fastify gera (JSON quebrado, corpo grande demais…), no formato das outras respostas. */
 const ERROR_CODE: Record<number, ApiErrorCode> = {
@@ -12,7 +12,8 @@ const ERROR_CODE: Record<number, ApiErrorCode> = {
   415: "json-only",
 };
 
-export function buildApp(ctx: AppContext, https?: { key: string; cert: string }): FastifyInstance {
+/** `occupancy`: a lotação do escritório para o `/api/health` (#70); sem ela (testes só da API), o campo não vai. */
+export function buildApp(ctx: AppContext, https?: { key: string; cert: string }, occupancy?: () => Occupancy): FastifyInstance {
   // logger desligado: o do Fastify registraria cada URL e cabeçalho; o servidor tem o log dele, com o que importa.
   // trustProxy: confia só no proxy imediatamente à frente (1 salto).
   const options: FastifyServerOptions = { logger: false, trustProxy: ctx.config.trustProxy ? (_address, hop) => hop < 1 : false, bodyLimit: 64 * 1024 };
@@ -26,6 +27,11 @@ export function buildApp(ctx: AppContext, https?: { key: string; cert: string })
   });
   // Rota que não existe responde no formato da API, como os outros erros.
   app.setNotFoundHandler((_request, reply) => reply.code(404).send(apiError("not-found")));
-  app.get("/api/health", async () => ({ ok: true, name: ctx.config.officeName, passwordRequired: ctx.office.officePassword !== null }));
+  app.get("/api/health", async () => ({
+    ok: true,
+    name: ctx.config.officeName,
+    passwordRequired: ctx.office.officePassword !== null,
+    ...(occupancy ? { occupancy: occupancy() } : {}),
+  }));
   return app;
 }
