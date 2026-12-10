@@ -4,6 +4,7 @@ import {
   BridgeHello,
   CLOSE_CODES,
   FEATURE_CLAIM_DESK,
+  PICK_DESK_PARAM,
   FEATURE_REACTIONS,
   FEATURE_STATUS,
   FEATURE_TYPING,
@@ -83,6 +84,14 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     ws.on("message", () => alive.set(ws, true));
   };
   const clients = new Map<number, ClientConnection>();
+  /** Quem ainda escolhe a mesa ao entrar (#68): fechados com `officeFull` se a última mesa livre acabar. */
+  const choosers = new Set<WebSocket>();
+  const hasFreeDesk = () => world.desks().some((desk) => desk.ownerId === null);
+  /** Sem mesa livre, quem ainda escolhe não tem mais o que escolher. */
+  function closeChoosersIfFull(): void {
+    if (hasFreeDesk()) return;
+    for (const ws of [...choosers]) ws.close(CLOSE_CODES.officeFull, "office full");
+  }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
   const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; connect: MessageRate }>();
   const typing = new TypingTracker(ctx.now);
@@ -127,7 +136,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   function ensureDesk(person: Person): string | null {
     try {
       const { deskId } = accounts.desks.ensure(person.id, world.map.desks.map((desk) => desk.id));
-      for (const desk of world.setDesk(person, deskId)) hub.broadcast({ type: "deskUpdated", desk });
+      const changed = world.setDesk(person, deskId);
+      for (const desk of changed) hub.broadcast({ type: "deskUpdated", desk });
+      if (changed.length > 0) closeChoosersIfFull();
       return deskId;
     } catch (error) {
       // Nunca derruba a conexão: a pessoa segue com a mesa que o servidor já conhecia (ou sem mesa).
@@ -140,7 +151,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
    * Trocar de mesa (#63): grava antes (é o banco que decide quem fica com a mesa disputada), depois avisa todo mundo das
    * duas mesas e encerra quem assistia os agentes da pessoa e ficou fora da zona nova. A mesa fechada segue a pessoa.
    */
-  function claimDesk(person: Person, link: ClientLink, deskId: string): void {
+  function claimDesk(person: Person, link: ClientLink, deskId: string, onDesk?: () => void): void {
     let result: ReturnType<typeof accounts.desks.claim>;
     try {
       result = accounts.desks.claim(person.id, deskId, world.map.desks.map((desk) => desk.id));
@@ -149,10 +160,16 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       ctx.log(`couldn't change the desk: ${(error as Error).message}`);
       result = "taken";
     }
-    if (result === "same") return;
-    if (result !== "ok") return link.send({ type: "deskClaimFailed", deskId, reason: result });
+    // "same" só acontece para quem escolhe se uma ponte já lhe deu essa mesa: entra do mesmo jeito.
+    if (result === "same") return onDesk?.();
+    if (result !== "ok") {
+      link.send({ type: "deskClaimFailed", deskId, reason: result });
+      return closeChoosersIfFull();
+    }
     for (const desk of world.setDesk(person, deskId)) hub.broadcast({ type: "deskUpdated", desk });
+    onDesk?.();
     hub.recheckOwner(person.id);
+    closeChoosersIfFull();
   }
 
   /** Mesa fechada (spec 9, regra 3): fecha em memória antes de tudo, encerra quem assiste e avisa todo mundo. */
@@ -238,12 +255,18 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     const rates = ratesFor(user.id);
     if (!rates.connect.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many connections");
 
+    // O app novo escolhe a mesa ao entrar (#68); o antigo (sem o parâmetro) recebe a primeira livre, como antes.
+    const picks = pickDeskRequested(request.url);
+    // Sem mesa e sem mesa livre: o escritório está cheio para quem chega. Antes de derrubar a outra aba da pessoa.
+    if (picks && world.deskIdOf(user.id) === null && !hasFreeDesk()) return ws.close(CLOSE_CODES.officeFull, "office full");
+
     clients.get(user.id)?.ws.close(CLOSE_CODES.replacedByNewTab, "opened in another tab");
     const connection: ClientConnection = { ws, sessionId };
     clients.set(user.id, connection);
-    const deskId = ensureDesk(user);
-    const firstTab = !world.isOnline(user.id);
-    const player = world.join(user, accounts.appearances.get(user.id));
+    if (!picks) ensureDesk(user);
+    /** Ainda escolhendo: vê o escritório e recebe as novidades, mas não está no mapa (os outros não a veem). */
+    let entered = world.deskIdOf(user.id) !== null || !picks;
+    if (!entered) choosers.add(ws);
     const link: ClientLink = {
       userId: user.id,
       send: (message: ServerToClient) => {
@@ -252,17 +275,34 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       bufferedAmount: () => ws.bufferedAmount,
       close: (code, reason) => ws.close(code, reason),
     };
-    link.send({
-      type: "welcome",
-      protocol: PROTOCOL_VERSION,
-      me: { ...toMe(user), deskId },
-      players: world.online(),
-      agents: hub.addClient(link),
-      desks: world.desks(),
-      chat: world.chat(),
-      features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK],
-    });
-    if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
+    const agents = hub.addClient(link);
+    const sendWelcome = (choosing: boolean) =>
+      link.send({
+        type: "welcome",
+        protocol: PROTOCOL_VERSION,
+        me: { ...toMe(user), deskId: world.deskIdOf(user.id) },
+        players: world.online(),
+        agents: choosing ? agents : hub.agentInfos(),
+        desks: world.desks(),
+        chat: world.chat(),
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK],
+        ...(choosing ? { choosing: true } : {}),
+      });
+    /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
+    const enter = () => {
+      const firstTab = !world.isOnline(user.id);
+      const player = world.join(user, accounts.appearances.get(user.id));
+      return () => {
+        if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
+      };
+    };
+    if (entered) {
+      const announce = enter();
+      sendWelcome(false);
+      announce();
+    } else {
+      sendWelcome(true);
+    }
     const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate } = rates;
 
     ws.on("message", (data, isBinary) => {
@@ -270,6 +310,18 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (!rate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
       const message = isBinary ? null : parseJson(ClientToServer, data.toString());
       if (!message) return ws.close(CLOSE_CODES.invalidMessage, "invalid message");
+      if (!entered) {
+        // Escolhendo a mesa (#68): só a escolha vale; o resto (andar, chat, reações) é ignorado sem derrubar.
+        if (message.type !== "claimDesk") return;
+        if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
+        return claimDesk(user, link, message.deskId, () => {
+          entered = true;
+          choosers.delete(ws);
+          const announce = enter();
+          sendWelcome(false);
+          announce();
+        });
+      }
       if (message.type === "move") {
         if (!moveRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too much movement");
         const moved = world.move(user.id, message.x, message.y, message.dir, message.moving);
@@ -312,9 +364,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     });
 
     ws.on("close", () => {
+      choosers.delete(ws);
       hub.removeClient(link);
       if (clients.get(user.id) !== connection) return; // trocado por outra aba: a pessoa continua no mapa
       clients.delete(user.id);
+      // Saiu ainda escolhendo a mesa: nunca esteve no mapa, não há o que avisar.
+      if (!entered) return;
       world.leave(user.id);
       typing.stop(user.id); // os apps apagam os pontinhos com o playerLeft
       hub.broadcast({ type: "playerLeft", playerId: user.id });
@@ -376,4 +431,13 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       return true;
     },
   };
+}
+
+/** O app pediu para escolher a mesa ao entrar (#68): `/ws/client?pickDesk=1`. */
+function pickDeskRequested(url: string | undefined): boolean {
+  try {
+    return new URL(url ?? "/", "http://localhost").searchParams.get(PICK_DESK_PARAM) === "1";
+  } catch {
+    return false;
+  }
 }

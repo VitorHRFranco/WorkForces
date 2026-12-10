@@ -58,3 +58,7 @@ export const clientSocket = (server: LiveServer, sessionId: string, origin = ORI
   new TestSocket(`${server.wsBase}/ws/client`, { headers: { cookie: `wf_session=${sessionId}` }, origin });
 
 export const hello = (agentId: string, label = "loja") => ({ type: "hello", protocol: 2, kind: "agent", agentId, label, cols: 20, rows: 2 });
+
+/** O app que sabe escolher a mesa ao entrar (#68): o mesmo socket, com `?pickDesk=1`. */
+export const pickerSocket = (server: LiveServer, sessionId: string, origin = ORIGIN) =>
+  new TestSocket(`${server.wsBase}/ws/client?pickDesk=1`, { headers: { cookie: `wf_session=${sessionId}` }, origin });

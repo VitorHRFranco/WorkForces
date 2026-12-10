@@ -3,7 +3,7 @@ import { connect } from "node:net";
 import { LEGACY } from "@workforces/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { disableUser } from "../src/accounts/index.js";
-import { TestSocket, bridgeSocket, clientSocket, hello, startLiveServer, type LiveServer, type Message } from "./helpers/live.js";
+import { TestSocket, bridgeSocket, clientSocket, hello, pickerSocket, startLiveServer, type LiveServer, type Message } from "./helpers/live.js";
 import { JSON_HEADERS, ORIGIN, createUser } from "./helpers/setup.js";
 import { sleep, waitUntil } from "./helpers/wait.js";
 
@@ -940,5 +940,110 @@ describe("trocar de mesa (#63)", () => {
     await biaTab.waitFor((m) => m.type === "deskUpdated" && (m.desk as Message).id === "mesa-8" && (m.desk as Message).closed === true, "mesa-8 fechada");
     anaTab.send({ type: "claimDesk", deskId: "mesa-6" });
     await biaTab.waitFor((m) => m.type === "deskUpdated" && (m.desk as Message).id === "mesa-6" && (m.desk as Message).closed === true, "mesa-6 fechada também");
+  });
+});
+
+describe("escolher a mesa ao entrar (#68)", () => {
+  const welcomes = (tab: TestSocket) => tab.messages.filter((m) => m.type === "welcome");
+  /** Ocupa as mesas do mapa com contas que entram pelo app antigo (primeira mesa livre). */
+  async function fill(server: LiveServer, count: number) {
+    for (let i = 0; i < count; i++) {
+      const someone = await person(server, `p${i}`);
+      const tab = clientSocket(server, someone.session);
+      await tab.waitFor((m) => m.type === "welcome", `welcome de p${i}`);
+    }
+  }
+
+  it("quem não tem mesa escolhe antes de entrar: ninguém a vê até a claimDesk; depois, welcome completo e playerJoined", async () => {
+    const server = await live();
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const biaTab = clientSocket(server, bia.session);
+    await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    const anaTab = pickerSocket(server, ana.session);
+    const first = await anaTab.waitFor((m) => m.type === "welcome", "welcome da ana");
+    expect(first.choosing).toBe(true);
+    expect((first.me as Message).deskId).toBeNull();
+    expect((first.players as Message[]).some((p) => p.id === ana.user.id)).toBe(false);
+    expect(server.world.isOnline(ana.user.id)).toBe(false);
+    expect(server.world.deskIdOf(ana.user.id)).toBeNull();
+
+    // Mensagens além da claimDesk são ignoradas sem derrubar a conexão, e ela continua invisível.
+    anaTab.send({ type: "move", x: 100, y: 100, dir: "down", moving: false });
+    anaTab.send({ type: "chat", text: "oi" });
+    await sleep(100);
+    expect(biaTab.messages.some((m) => m.type === "playerMoved" || m.type === "chat" || m.type === "playerJoined")).toBe(false);
+
+    anaTab.send({ type: "claimDesk", deskId: "mesa-4" });
+    await waitUntil(() => welcomes(anaTab).length === 2, 5000, "segundo welcome");
+    const second = welcomes(anaTab)[1]!;
+    expect(second.choosing).toBeUndefined();
+    expect((second.me as Message).deskId).toBe("mesa-4");
+    expect((second.players as Message[]).some((p) => p.id === ana.user.id)).toBe(true);
+    await biaTab.waitFor((m) => m.type === "playerJoined" && (m.player as Message).id === ana.user.id, "playerJoined da ana");
+    await biaTab.waitFor((m) => m.type === "deskUpdated" && (m.desk as Message).id === "mesa-4" && (m.desk as Message).ownerId === ana.user.id, "mesa-4 da ana");
+
+    // Quem já tem mesa entra direto da próxima vez.
+    anaTab.ws.close();
+    await anaTab.closed;
+    const again = pickerSocket(server, ana.session);
+    const back = await again.waitFor((m) => m.type === "welcome", "welcome de volta");
+    expect(back.choosing).toBeUndefined();
+    expect((back.me as Message).deskId).toBe("mesa-4");
+  });
+
+  it("fechar no meio da escolha não manda playerLeft; a mesa pedida que já tem dono dá taken e a pessoa continua escolhendo", async () => {
+    const server = await live();
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const biaTab = clientSocket(server, bia.session);
+    await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    const anaTab = pickerSocket(server, ana.session);
+    await anaTab.waitFor((m) => m.type === "welcome", "welcome da ana");
+    anaTab.send({ type: "claimDesk", deskId: "mesa-1" });
+    await anaTab.waitFor((m) => m.type === "deskClaimFailed" && m.reason === "taken", "taken");
+    expect(anaTab.ws.readyState).toBe(anaTab.ws.OPEN);
+    anaTab.ws.close();
+    await anaTab.closed;
+    await sleep(100);
+    expect(biaTab.messages.some((m) => m.type === "playerLeft")).toBe(false);
+  });
+
+  it("escritório cheio: quem não tem mesa é fechado com 4010; quem tem mesa entra; sem o parâmetro, o app antigo entra sem mesa", async () => {
+    const server = await live();
+    await fill(server, server.world.map.desks.length);
+    const zeca = await person(server, "zeca");
+    expect(await pickerSocket(server, zeca.session).closed).toBe(4010);
+    const old = clientSocket(server, zeca.session);
+    const welcome = await old.waitFor((m) => m.type === "welcome", "welcome do app antigo");
+    expect((welcome.me as Message).deskId).toBeNull();
+  });
+
+  it("dois escolhendo e uma mesa livre: quem pega primeiro entra; o outro é fechado com 4010 na hora", async () => {
+    const server = await live();
+    await fill(server, server.world.map.desks.length - 1);
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const anaTab = pickerSocket(server, ana.session);
+    const biaTab = pickerSocket(server, bia.session);
+    await anaTab.waitFor((m) => m.type === "welcome", "welcome da ana");
+    await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    const free = server.world.desks().find((d) => d.ownerId === null)!.id;
+    anaTab.send({ type: "claimDesk", deskId: free });
+    await waitUntil(() => welcomes(anaTab).length === 2, 5000, "ana entrou");
+    expect(await biaTab.closed).toBe(4010);
+  });
+
+  it("quem já tem mesa entra direto, sem choosing", async () => {
+    const server = await live();
+    const ana = await person(server, "ana");
+    const old = clientSocket(server, ana.session);
+    await old.waitFor((m) => m.type === "welcome", "primeira entrada pelo app antigo");
+    old.ws.close();
+    await old.closed;
+    const tab = pickerSocket(server, ana.session);
+    const welcome = await tab.waitFor((m) => m.type === "welcome", "welcome");
+    expect(welcome.choosing).toBeUndefined();
+    expect((welcome.me as Message).deskId).toBe("mesa-1");
   });
 });
