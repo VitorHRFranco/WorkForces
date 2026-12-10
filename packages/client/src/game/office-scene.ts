@@ -13,7 +13,7 @@ import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, pos
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
-import { stopsWalk, walkTick, type AutoWalk } from "./route";
+import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
 import { statusAlpha, statusColor } from "./status-dot";
 import { Track, WALK_SPEED } from "./track";
@@ -140,6 +140,8 @@ export class OfficeScene extends Phaser.Scene {
   private panelOpen = false;
   /** O create já rodou: a câmera e o avatar existem. */
   private ready = false;
+  /** O "ir até a pessoa" pedido antes de a cena ficar pronta (#67). */
+  private readonly walkGate = new UntilReady<{ personId: number; onFailed?: () => void }>();
   /** O contorno branco da mesa livre sob o ponteiro (#68), e qual zona ele mostra agora ("" = nenhuma). */
   private deskHighlight!: Phaser.GameObjects.Graphics;
   private highlightKey = "";
@@ -294,6 +296,8 @@ export class OfficeScene extends Phaser.Scene {
     this.ready = true;
     this.applyCamera();
     this.sync();
+    const early = this.walkGate.ready();
+    if (early && !this.tryWalkToPerson(early.personId)) early.onFailed?.();
   }
 
   private deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null {
@@ -372,7 +376,16 @@ export class OfficeScene extends Phaser.Scene {
    * Vai até a pessoa (#62): à mesa dela (dentro da zona, fora dos assentos, para o painel da mesa abrir ao chegar) ou, sem
    * mesa, para perto de onde ela está agora. False se ela não está no escritório, se é você, ou se não há caminho.
    */
-  walkToPerson(personId: number): boolean {
+  /**
+   * Ir até a pessoa (#62). Pedido antes de a cena ficar pronta: guardado e feito no fim do `create` (#67), sem o aviso
+   * falso de "sem caminho". `onFailed`: não há caminho, ou a pessoa já saiu.
+   */
+  walkToPerson(personId: number, onFailed?: () => void): void {
+    if (!this.walkGate.offer({ personId, onFailed })) return;
+    if (!this.tryWalkToPerson(personId)) onFailed?.();
+  }
+
+  private tryWalkToPerson(personId: number): boolean {
     const { state, map } = this.deps;
     const person = state.players.get(personId);
     if (!this.grid || !person || personId === state.me?.id) return false;

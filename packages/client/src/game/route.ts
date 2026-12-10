@@ -57,3 +57,26 @@ const WALK_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "K
 export function stopsWalk(code: string): boolean {
   return WALK_KEYS.has(code);
 }
+
+/**
+ * Um pedido feito antes de a cena ficar pronta (#67): clicar num nome logo ao abrir o escritório. Guarda só o último;
+ * `ready()` devolve ele uma vez, para a cena executar no fim do `create`. Pronta, `offer` diz para executar na hora.
+ */
+export class UntilReady<T> {
+  private pending: T | null = null;
+  private isReady = false;
+
+  /** true: execute agora; false: guardado para quando a cena ficar pronta. */
+  offer(value: T): boolean {
+    if (this.isReady) return true;
+    this.pending = value;
+    return false;
+  }
+
+  ready(): T | null {
+    this.isReady = true;
+    const value = this.pending;
+    this.pending = null;
+    return value;
+  }
+}

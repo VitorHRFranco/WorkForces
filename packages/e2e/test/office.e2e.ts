@@ -17,6 +17,13 @@ test("A visita a mesa de B: vê o terminal com o token mascarado, conversa no ch
   const biaPage = await office.login(bia);
   await office.startAgent(bia);
 
+  // No painel de pessoas, o nome acessível da linha é o que se vê, mais o status; "Ir até" vai como descrição (#67).
+  await anaPage.locator(".office-online").click();
+  const biaRow = anaPage.getByRole("button", { name: "bia 1 agente Disponível" });
+  await expect(biaRow).toBeVisible();
+  await expect(biaRow).toHaveAccessibleDescription("Ir até bia");
+  await anaPage.locator(".office-online").click();
+
   const panel = anaPage.getByRole("region", { name: "Terminal da mesa" });
   const screen = panel.locator(".xterm-rows");
   await walkTo(anaPage, deskSpot(office.map, "mesa-2"));

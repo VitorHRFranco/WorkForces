@@ -56,7 +56,7 @@ export function GameView({
   useEffect(() => scene.current?.setPanelOpen(panelOpen), [panelOpen]);
   useEffect(() => {
     if (!walkTo) return;
-    if (!(scene.current?.walkToPerson(walkTo.personId) ?? false)) onWalkFailed?.();
+    scene.current?.walkToPerson(walkTo.personId, onWalkFailed);
   }, [walkTo?.nonce]);
 
   return <div class="game" ref={host} />;
