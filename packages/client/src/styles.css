@@ -742,6 +742,56 @@ code {
   margin-right: 6px;
 }
 
+.chat-log li.is-mencao {
+  background: rgba(255, 226, 74, 0.14);
+  border-left: 3px solid var(--wf-amarelo);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+.chat-mention {
+  background: transparent;
+  color: var(--wf-amarelo);
+  font-weight: 700;
+}
+
+.chat-form {
+  position: relative;
+}
+
+.chat-sugestoes {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 4;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--wf-panel-2);
+  border: 1px solid var(--wf-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-sugestoes li {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-family: var(--wf-font-titulo);
+  font-size: 15px;
+  color: var(--wf-text);
+  cursor: pointer;
+}
+
+.chat-sugestoes li:hover,
+.chat-sugestoes li.is-ativo {
+  background: var(--wf-amarelo);
+  color: var(--wf-ink);
+}
+
 .chat input {
   height: 44px;
   border: 2px solid #3b4243;

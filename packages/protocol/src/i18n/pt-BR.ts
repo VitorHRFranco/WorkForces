@@ -197,6 +197,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "chat.notSent": "Mensagem não enviada: espere um pouco (ou confira a conexão).",
   "chat.unreadOne": "1 mensagem nova",
   "chat.unreadMany": "{count} mensagens novas",
+  "chat.mentionedYou": "{name} mencionou você",
+  "chat.suggestions": "Nomes",
   "panel.desk": "Terminal da mesa",
   "panel.deskOf": "Mesa de {owner}",
   "panel.deskNoOwner": "Mesa",

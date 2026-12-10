@@ -195,6 +195,8 @@ export const en = {
   "chat.notSent": "Message not sent: wait a moment (or check the connection).",
   "chat.unreadOne": "1 new message",
   "chat.unreadMany": "{count} new messages",
+  "chat.mentionedYou": "{name} mentioned you",
+  "chat.suggestions": "Names",
   "panel.desk": "Desk terminal",
   "panel.deskOf": "{owner}'s desk",
   "panel.deskNoOwner": "Desk",

@@ -41,6 +41,7 @@ const bridge: AppBridge = {
     restart: () => ipcRenderer.invoke("app:restartToUpdate"),
     onFailed: (listener) => subscribe<[]>("app:updateFailed", listener),
   },
+  attention: { request: () => ipcRenderer.send("app:attentionRequest") },
   appearance: {
     get: () => ipcRenderer.invoke("app:appearanceGet"),
     set: (appearance) => ipcRenderer.invoke("app:appearanceSet", appearance),
