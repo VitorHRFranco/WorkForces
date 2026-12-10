@@ -5,6 +5,7 @@ import { CHANNEL_PREFIX, channelPath, isChannelId } from "@workforces/bridge/cha
 import {
   LOCAL_INPUT_MAX,
   LOCAL_PROTOCOL_VERSION,
+  type AgentAttention,
   type AgentState,
   type AgentToApp,
   type LocalAgentEvent,
@@ -37,6 +38,8 @@ interface Entry {
   record: AgentRecord;
   state: AgentState;
   watched: boolean;
+  /** O aviso de agora (#72). */
+  attention: AgentAttention;
 }
 
 const RETRY_MS = 250;
@@ -152,11 +155,11 @@ export class LocalAgents {
   list(office: string | readonly string[], user: string, pin?: string | null): LocalAgentInfo[] {
     const urls = typeof office === "string" ? [office] : office;
     const agents: LocalAgentInfo[] = [];
-    for (const { client, record, state } of this.entries.values()) {
+    for (const { client, record, state, attention } of this.entries.values()) {
       const { info } = client;
       if (!urls.includes(record.office) || record.user !== user || info.office !== record.office) continue;
       if (pin !== undefined && record.pin !== undefined && record.pin !== pin) continue;
-      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows });
+      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention });
     }
     return agents;
   }
@@ -307,7 +310,7 @@ export class LocalAgents {
 
   private register(channelId: string, client: AgentChannelClient, record: AgentRecord): void {
     this.entries.get(channelId)?.client.close();
-    const entry: Entry = { client, record, state: client.info.state, watched: false };
+    const entry: Entry = { client, record, state: client.info.state, watched: false, attention: client.info.attention ?? null };
     this.entries.set(channelId, entry);
     client.onMessage = (message) => this.handle(entry, message);
     // O `closeAll` (sair do app) tira este aviso antes de fechar: os registros ficam para o próximo início.
@@ -336,7 +339,16 @@ export class LocalAgents {
         return;
       case "info":
         entry.state = message.state;
+        if (message.attention !== undefined && message.attention !== entry.attention) {
+          entry.attention = message.attention;
+          this.deps.emit({ type: "attention", agentId, kind: message.attention });
+        }
         this.deps.emit({ type: "changed" });
+        return;
+      case "attention":
+        if (message.kind === entry.attention) return;
+        entry.attention = message.kind;
+        this.deps.emit({ type: "attention", agentId, kind: message.kind });
         return;
     }
   }

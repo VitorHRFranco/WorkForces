@@ -283,3 +283,22 @@ describe("OfficeState: recado (#77)", () => {
     expect(state.myStatusNote).toBeNull();
   });
 });
+
+describe("OfficeState: aviso dos agentes (#72)", () => {
+  it("setAttention liga e apaga o aviso de um agente e avisa quem assina; o agente que sai leva o aviso junto", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    let calls = 0;
+    state.subscribe(() => calls++);
+    state.setAttention(A1, "done");
+    expect(state.attention.get(A1)).toBe("done");
+    expect(calls).toBe(1);
+    state.setAttention(A1, "done");
+    expect(calls).toBe(1);
+    state.setAttention(A1, null);
+    expect(state.attention.has(A1)).toBe(false);
+    state.setAttention(A2, "waiting");
+    state.apply({ type: "agentRemoved", agentId: A2 });
+    expect(state.attention.has(A2)).toBe(false);
+  });
+});

@@ -43,6 +43,12 @@ const bridge: AppBridge = {
   },
   attention: { request: () => ipcRenderer.send("app:attentionRequest") },
   windowState: { onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener) },
+  prefs: {
+    agentAlerts: {
+      get: () => ipcRenderer.invoke("app:agentAlertsGet"),
+      set: (on) => ipcRenderer.invoke("app:agentAlertsSet", on),
+    },
+  },
   appearance: {
     get: () => ipcRenderer.invoke("app:appearanceGet"),
     set: (appearance) => ipcRenderer.invoke("app:appearanceSet", appearance),

@@ -30,7 +30,7 @@ export interface CustomizeScreenProps {
   onBusyChange?(busy: boolean): void;
 }
 
-type Aba = "corpo" | "cabelo" | "rosto" | "roupa" | "extras" | "mesa";
+type Aba = "corpo" | "cabelo" | "rosto" | "roupa" | "extras" | "mesa" | "preferencias";
 type Roupa = "cima" | "baixo" | "pes";
 type Extra = "oculos" | "cardiga" | "suspensorio" | "gravata";
 
@@ -41,6 +41,8 @@ const ABAS: { id: Aba; label: MessageKey; paper: "amarelo" | "rosa" | "azul" | "
   { id: "roupa", label: "cz.tab.roupa", paper: "verde" },
   { id: "extras", label: "cz.tab.extras", paper: "laranja" },
   { id: "mesa", label: "cz.tab.desk", paper: "laranja" },
+  // Preferências deste computador (#72): valem na hora, sem o "Pronto".
+  { id: "preferencias", label: "prefs.tab", paper: "azul" },
 ];
 const ROUPAS: { id: Roupa; label: MessageKey; paper: "verde" }[] = [
   { id: "cima", label: "cz.outfit.cima", paper: "verde" },
@@ -124,12 +126,41 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
   useEffect(() => () => thumbPace.cancel(), []);
 
   const [aba, setAba] = useState<Aba>("corpo");
+  /** Avisos dos agentes (#72); null até o app responder. */
+  const [agentAlerts, setAgentAlerts] = useState<boolean | null>(null);
+  useEffect(() => {
+    void bridge?.prefs?.agentAlerts
+      .get()
+      .then(setAgentAlerts)
+      .catch(() => setAgentAlerts(true));
+  }, []);
   const [roupa, setRoupa] = useState<Roupa>("cima");
   const [extra, setExtra] = useState<Extra>("oculos");
   const paper = ABAS.find((item) => item.id === aba)!.paper;
 
   const conteudo = () => {
     switch (aba) {
+      case "preferencias":
+        return (
+          <div class="cz-prefs">
+            <label class="cz-pref">
+              <input
+                type="checkbox"
+                checked={agentAlerts ?? true}
+                disabled={agentAlerts === null}
+                onChange={(event) => {
+                  const on = event.currentTarget.checked;
+                  setAgentAlerts(on);
+                  void bridge.prefs.agentAlerts.set(on).catch(() => setAgentAlerts(!on));
+                }}
+              />
+              <span>
+                {t("prefs.agentAlerts")}
+                <small class="campo-regra">{t("prefs.agentAlertsHint")}</small>
+              </span>
+            </label>
+          </div>
+        );
       case "mesa": {
         const row = <K extends "desk" | "laptop" | "plant">(kind: K, title: MessageKey, values: readonly DeskStyle[K][]) => (
           <>

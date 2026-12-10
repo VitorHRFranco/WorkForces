@@ -4,7 +4,7 @@ import type { DeskStyle } from "./desk-style.js";
 import type { AgentState } from "./bridge.js";
 import type { FrameBody } from "./frame.js";
 import type { HostConfigResult, HostSettingsInput, HostStatus } from "./host.js";
-import type { PastePart } from "./local.js";
+import type { AgentAttention, PastePart } from "./local.js";
 import type { Occupancy } from "./http.js";
 
 /** Um escritório salvo no app. */
@@ -174,6 +174,11 @@ export interface AppBridge {
     input(agentId: string, data: string, paste?: PastePart): void;
     onEvent(listener: (event: LocalAgentEvent) => void): () => void;
   };
+  /** Preferências deste computador (#72): valem na hora, sem o "Concluir" do Personalizar. */
+  prefs: {
+    /** Avisos dos agentes: o "!" no robô e a notificação do sistema; ligado por padrão. */
+    agentAlerts: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
+  };
   /** Junta os logs do app e da ponte num arquivo que o usuário escolhe onde salvar (cancelar não faz nada). */
   diagnostic: { export(): Promise<void> };
   /** Os erros da página vão para o log do app (só de ida; o app limita quantos e de que tamanho). */
@@ -188,9 +193,15 @@ export interface LocalAgentInfo {
   state: AgentState;
   cols: number;
   rows: number;
+  /** O aviso de agora (#72): terminou, esperando você, ou nada. */
+  attention: AgentAttention;
 }
 
 export type LocalAgentEvent =
   | { type: "changed" }
   | { type: "frame"; agentId: string; frame: FrameBody }
-  | { type: "status"; agentId: string; state: AgentState };
+  | { type: "status"; agentId: string; state: AgentState }
+  /** O aviso do agente mudou (#72): o "!" no robô dele. */
+  | { type: "attention"; agentId: string; kind: AgentAttention }
+  /** A pessoa clicou na notificação do agente (#72): abrir "Meus agentes" nele. */
+  | { type: "focus"; agentId: string };

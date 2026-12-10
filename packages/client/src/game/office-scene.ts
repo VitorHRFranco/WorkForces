@@ -109,6 +109,8 @@ export interface WorkforcesHook {
   deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null;
   /** O ponto da página (clientX/clientY) no meio do corpo da pessoa com esse nome (#77); null se ela não está na cena. */
   personScreenPoint(name: string): Point | null;
+  /** Os agentes cujo robô mostra o "!" agora (#72). */
+  robotAlerts(): string[];
   /** O recado que a dica ao passar o mouse mostra agora (#77); null sem dica. */
   hoverTip(): string | null;
   /** O resumo da folha que a página monta para a aparência, com as peças lidas pelo navegador (#21). */
@@ -294,6 +296,7 @@ export class OfficeScene extends Phaser.Scene {
         const at = this.positionOf(name);
         return at ? this.toPage(at.x, at.y - HOVER_BODY.height / 2) : null;
       },
+      robotAlerts: () => [...this.deps.state.attention.keys()].filter((id) => this.deps.state.agents.has(id)),
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       sheetDigest: (appearance) => sheetDigest(composeSheet(appearance, (file) => this.partRgba(file))),
     };
@@ -788,7 +791,7 @@ export class OfficeScene extends Phaser.Scene {
     const { state, map } = this.deps;
     // Só redesenha quando agentes ou mesas mudam (o estado também muda a cada passo dos outros jogadores).
     // O idioma entra na assinatura: trocar de idioma redesenha "livre" e "fechada".
-    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()]]);
+    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention.keys()]]);
     if (signature === this.deskSignature) return;
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
@@ -800,7 +803,7 @@ export class OfficeScene extends Phaser.Scene {
       this.deskObjects.push(this.smallText(view.plate.x, view.plate.y, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2"));
       if (view.closed) this.deskObjects.push(...this.closedSign(view.plate.x, view.plate.y + CLOSED_SIGN_BELOW));
       for (const { agent, at } of view.robots) {
-        const look = robotLook(agent);
+        const look = robotLook(agent, state.attention.has(agent.id));
         const robot = this.add
           .sprite(at.x, at.y, ROBOT_KEY, 0)
           .setDisplayOrigin(ROBOT_SIZE.width / 2, ROBOT_SIZE.height)
@@ -814,6 +817,15 @@ export class OfficeScene extends Phaser.Scene {
           .setDepth(SMALL_TEXT_DEPTH);
         this.deskObjects.push(robot, dot, this.smallText(at.x, at.y - ROBOT_SIZE.height - 1, agent.label.slice(0, 14), "#e6e8ec"));
         if (look.note) this.deskObjects.push(this.smallText(at.x, at.y + 9, look.note, "#f4b41b"));
+        // O aviso (#72): um "!" amarelo acima do rótulo, para o dono ver de longe.
+        if (look.alert) {
+          this.deskObjects.push(
+            this.add
+              .text(at.x, at.y - ROBOT_SIZE.height - 9, "!", { fontFamily: "monospace", fontSize: "14px", fontStyle: "bold", color: "#f4b41b", resolution: 4, ...OUTLINE })
+              .setOrigin(0.5, 1)
+              .setDepth(SMALL_TEXT_DEPTH),
+          );
+        }
       }
       if (view.extra > 0) this.deskObjects.push(this.smallText(view.extraAt.x, view.extraAt.y, `+${view.extra}`, "#f4b41b"));
     }

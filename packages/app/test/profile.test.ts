@@ -54,3 +54,15 @@ describe("ProfileStore — nome", () => {
     expect(new ProfileStore(join(dir, "nao-existe.json")).name()).toBeNull();
   });
 });
+
+describe("ProfileStore — avisos dos agentes (#72)", () => {
+  it("ligados por padrão; desligar fica gravado sem apagar o resto", () => {
+    const store = new ProfileStore(file);
+    expect(store.agentAlerts()).toBe(true);
+    store.setAppearance(LEGACY[1]!);
+    store.setAgentAlerts(false);
+    const again = new ProfileStore(file);
+    expect(again.agentAlerts()).toBe(false);
+    expect(again.appearance()).toEqual(LEGACY[1]);
+  });
+});

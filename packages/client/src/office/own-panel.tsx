@@ -11,9 +11,24 @@ import { t } from "../i18n";
 const REWATCH_MS = 300;
 
 /** "Meus agentes": os agentes deste computador no escritório aberto, com digitação. Só lê o canal local. */
-export function OwnPanel({ onClose, onFocusChange }: { onClose: () => void; onFocusChange: (focused: boolean) => void }) {
+export function OwnPanel({
+  onClose,
+  onFocusChange,
+  focusAgent = null,
+  onViewing,
+}: {
+  onClose: () => void;
+  onFocusChange: (focused: boolean) => void;
+  /** Abrir já neste agente (o clique na notificação dele, #72); trocar o valor troca a aba. */
+  focusAgent?: string | null;
+  /** O agente da aba aberta: quem o está vendo já viu o aviso dele (#72). */
+  onViewing?: (agentId: string) => void;
+}) {
   const [agents, setAgents] = useState<LocalAgentInfo[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(focusAgent);
+  useEffect(() => {
+    if (focusAgent !== null) setSelected(focusAgent);
+  }, [focusAgent]);
   const handle = useRef<TerminalHandle | null>(null);
   const activeRef = useRef<string | null>(null);
 
@@ -62,6 +77,7 @@ export function OwnPanel({ onClose, onFocusChange }: { onClose: () => void; onFo
   // Trocar de aba ou fechar o painel para de receber quadros daquele agente.
   useEffect(() => {
     if (active === null) return;
+    onViewing?.(active);
     return () => bridge.agents.unwatch(active);
   }, [active]);
 

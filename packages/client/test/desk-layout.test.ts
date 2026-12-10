@@ -79,10 +79,10 @@ describe("layoutDesks", () => {
 
 describe("robotLook", () => {
   it("esmaece quando a ponte caiu ou o dono saiu, e a cor do ponto segue o status", () => {
-    expect(robotLook(agent(1, "a", { status: "working" }))).toEqual({ alpha: 1, dot: 0x38d973, note: null });
-    expect(robotLook(agent(1, "a"))).toEqual({ alpha: 1, dot: 0x9aa3b2, note: null });
-    expect(robotLook(agent(1, "a", { ownerAway: true }))).toEqual({ alpha: 0.5, dot: 0x9aa3b2, note: "dono fora" });
-    expect(robotLook(agent(1, "a", { connected: false, ownerAway: true }))).toEqual({ alpha: 0.5, dot: 0xf4b41b, note: "reconectando" });
+    expect(robotLook(agent(1, "a", { status: "working" }))).toMatchObject({ alpha: 1, dot: 0x38d973, note: null });
+    expect(robotLook(agent(1, "a"))).toMatchObject({ alpha: 1, dot: 0x9aa3b2, note: null });
+    expect(robotLook(agent(1, "a", { ownerAway: true }))).toMatchObject({ alpha: 0.5, dot: 0x9aa3b2, note: "dono fora" });
+    expect(robotLook(agent(1, "a", { connected: false, ownerAway: true }))).toMatchObject({ alpha: 0.5, dot: 0xf4b41b, note: "reconectando" });
   });
 
   it("as etiquetas do robô seguem o idioma (#39)", () => {
@@ -93,5 +93,12 @@ describe("robotLook", () => {
     } finally {
       setLang("pt-BR");
     }
+  });
+});
+
+describe("robotLook: o aviso do agente (#72)", () => {
+  it("com aviso, o robô ganha o \"!\"; sem aviso, não", () => {
+    expect(robotLook(agent(1, "a", { status: "working" }), true).alert).toBe(true);
+    expect(robotLook(agent(1, "a", { status: "working" })).alert).toBe(false);
   });
 });
