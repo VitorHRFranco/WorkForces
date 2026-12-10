@@ -2053,3 +2053,9 @@ button.launcher-link:hover {
 .claim-desk-body {
   margin: 0 0 16px;
 }
+
+/* A prévia da mesa na aba Mesa (#63): pixels inteiros. */
+.cz-mesa-previa {
+  image-rendering: pixelated;
+  max-width: 100%;
+}

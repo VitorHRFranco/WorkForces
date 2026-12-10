@@ -1,4 +1,4 @@
-import type { Appearance } from "@workforces/protocol";
+import type { Appearance, DeskStyle } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { Modal } from "../office/modal";
@@ -21,7 +21,7 @@ export function CustomizeModal({
   /** Sem aparência salva, começa desta (a tela inicial passa a mesma do palco); sem ela, uma aleatória. */
   fallback?: Appearance;
 }) {
-  const [initial, setInitial] = useState<{ appearance: Appearance; name: string } | null>(null);
+  const [initial, setInitial] = useState<{ appearance: Appearance; name: string; deskStyle: DeskStyle | null } | null>(null);
   /** Salvando: o modal não fecha até o resultado chegar (o escritório tem no máximo 10 s). */
   const [busy, setBusy] = useState(false);
 
@@ -29,8 +29,9 @@ export function CustomizeModal({
     let alive = true;
     const appearance = bridge.appearance.get().catch(() => null);
     const name = bridge.name.get().catch(() => null);
-    void Promise.all([appearance, name]).then(([saved, savedName]) => {
-      if (alive) setInitial({ appearance: saved ?? fallback ?? randomAppearance(), name: savedName ?? "" });
+    const deskStyle = bridge.deskStyle.get().catch(() => null);
+    void Promise.all([appearance, name, deskStyle]).then(([saved, savedName, savedDesk]) => {
+      if (alive) setInitial({ appearance: saved ?? fallback ?? randomAppearance(), name: savedName ?? "", deskStyle: savedDesk });
     });
     return () => {
       alive = false;
@@ -40,7 +41,7 @@ export function CustomizeModal({
   return (
     <Modal title={t("cz.title")} onClose={onClose} locked={busy} wide>
       {initial && (
-        <CustomizeScreen mode="edit" initial={initial.appearance} initialName={initial.name} officeName={officeName} putOffice={putOffice} onDone={onClose} onBusyChange={setBusy} />
+        <CustomizeScreen mode="edit" initial={initial.appearance} initialDeskStyle={initial.deskStyle} initialName={initial.name} officeName={officeName} putOffice={putOffice} onDone={onClose} onBusyChange={setBusy} />
       )}
     </Modal>
   );
