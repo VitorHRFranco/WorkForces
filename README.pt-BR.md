@@ -43,6 +43,7 @@ Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes
 - **"Escritório" → "Mesa: aberta"** alterna para "fechada" e esconde o terminal dos seus agentes de quem passa.
 - **"Escritório" → status** alterna entre Disponível, Ocupado e Ausente; todos veem como uma bolinha ao lado do seu nome. Depois de 5 minutos sem mexer no app você aparece como Ausente sozinho (a não ser que tenha escolhido Ocupado), e volta assim que mexe o mouse ou aperta uma tecla. Minimizar o app ou fechá-lo na bandeja deixa você Ausente na hora, e os outros veem seu personagem esmaecido até você voltar.
 - **Teclas 1 a 5** no mapa (ou os cinco botões acima do campo do chat) mostram uma reação rápida em cima do seu personagem por alguns segundos: 👍 ❤️ 😂 🎉 ☕.
+- **"N online"**, no alto, abre quem está aqui: a miniatura de cada pessoa, quantos agentes ela tem e o status. Clique num nome e seu personagem anda sozinho até a mesa da pessoa, contornando paredes e móveis (ou até ela, se não tiver mesa); qualquer seta interrompe a caminhada.
 - Fechar o app não fecha os agentes. Outras IAs (Codex, Gemini) aparecem como "em breve".
 
 ## Hospedar com o WorkForces Server
