@@ -72,7 +72,11 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     (viewerId, ownerId) => world.canWatch(viewerId, ownerId),
     (ownerId) => world.isClosed(ownerId),
   );
-  const app = buildApp(ctx, https);
+  // Só números: o /api/health é público (#70).
+  const app = buildApp(ctx, https, () => {
+    const desks = world.desks();
+    return { online: world.online().length, desksTaken: desks.filter((desk) => desk.ownerId !== null).length, desksTotal: desks.length };
+  });
   const onTokenRevoked = (tokenId: number) => hub.closeBridgesForToken(tokenId);
   const onAppearanceChanged = (userId: number, appearance: Appearance) => {
     // A própria pessoa também recebe o aviso: é por ele que ela atualiza o boneco.

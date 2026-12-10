@@ -88,3 +88,19 @@ export interface ApiErrorBody {
   /** Servidores de antes do #39 não mandam. */
   code?: ApiErrorCode;
 }
+
+/**
+ * A lotação que o `/api/health` informa (#70): pessoas no mapa e mesas com dono. A mesa fica com a conta mesmo offline,
+ * então dá para ter pouca gente online e o escritório cheio para quem é novo. Vem de fora: só números coerentes valem.
+ */
+export const Occupancy = z
+  .object({
+    online: z.number().int().min(0).max(10_000),
+    desksTaken: z.number().int().min(0).max(10_000),
+    desksTotal: z.number().int().min(0).max(10_000),
+  })
+  .refine((o) => o.desksTaken <= o.desksTotal, "mais mesas ocupadas que mesas");
+export type Occupancy = z.infer<typeof Occupancy>;
+
+/** Sem mesa livre. Um escritório sem mesas nunca está "cheio". */
+export const officeFull = (o: Occupancy): boolean => o.desksTotal > 0 && o.desksTaken >= o.desksTotal;
