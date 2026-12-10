@@ -1,6 +1,6 @@
 import { FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, type Reaction } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { canSendReactions, dispatchReaction, reactionForKey } from "../src/game/reaction-keys";
+import { canSendReactions, dispatchReaction, reactionForKey, ReactionGate } from "../src/game/reaction-keys";
 
 describe("teclas das reações (#59)", () => {
   it("mapeia 1 a 5 (topo e teclado numérico) na ordem das reações", () => {
@@ -34,5 +34,18 @@ describe("teclas das reações (#59)", () => {
     expect(dispatchReaction([FEATURE_REACTIONS], "heart", (r) => shown.push(r), (r) => sent.push(r))).toBe(true);
     expect(shown).toEqual(["heart"]);
     expect(sent).toEqual(["heart"]);
+  });
+});
+
+describe("limite de reações no próprio app (#59)", () => {
+  it("deixa 2 por segundo, como o servidor, para a sua tela mostrar o mesmo que a dos outros", () => {
+    const gate = new ReactionGate();
+    expect(gate.allow(0)).toBe(true);
+    expect(gate.allow(100)).toBe(true);
+    expect(gate.allow(200)).toBe(false);
+    expect(gate.allow(999)).toBe(false);
+    expect(gate.allow(1000)).toBe(true);
+    expect(gate.allow(1100)).toBe(true);
+    expect(gate.allow(1150)).toBe(false);
   });
 });

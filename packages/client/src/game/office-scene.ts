@@ -208,6 +208,8 @@ export class OfficeScene extends Phaser.Scene {
     const keyboard = this.input.keyboard!;
     // Só as setas são capturadas: Espaço e Shift continuam livres para os botões da página.
     const { UP, DOWN, LEFT, RIGHT } = Phaser.Input.Keyboard.KeyCodes;
+    // As reações são imagens de 72 px reduzidas no mapa: suavizar só elas (o resto é pixel-art e fica sem filtro).
+    for (const id of REACTIONS) this.textures.get(`${REACTION_TEXTURE_PREFIX}${id}`).setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.cursors = keyboard.addKeys({ up: UP, down: DOWN, left: LEFT, right: RIGHT }) as ArrowKeys;
     // false: as letras não são capturadas pelo jogo e continuam chegando aos campos de texto.
     this.wasd = keyboard.addKeys("W,A,S,D", false) as WasdKeys;
@@ -216,7 +218,9 @@ export class OfficeScene extends Phaser.Scene {
       const reaction = reactionForKey(event.key, event.code, event.repeat, this.input.keyboard?.enabled === true);
       if (reaction) this.deps.onReact(reaction);
     };
-    keyboard.on("keydown", onKeyDown);
+    // Direto no documento, e não pelo `keydown` do Phaser: o dele sai de uma fila processada por quadro e, com teclas
+    // rápidas, chegou a entregar a mesma tecla duas vezes (1, 2, 3 viravam duas reações "thumbs").
+    document.addEventListener("keydown", onKeyDown);
     this.setKeyboardEnabled(this.keyboardWanted);
 
     // O clique só avisa a página (abrir "Meus agentes" na própria mesa): não anda, e não tira o foco de nenhum campo.
@@ -246,7 +250,7 @@ export class OfficeScene extends Phaser.Scene {
       offLiveChat();
       offLiveReaction();
       offLang();
-      keyboard.off("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown);
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       if ((window as WindowWithHook).__workforces === hook) delete (window as WindowWithHook).__workforces;
     };
