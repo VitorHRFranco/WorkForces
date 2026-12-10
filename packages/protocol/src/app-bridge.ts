@@ -169,6 +169,8 @@ export interface AppBridge {
     pickAndSpawn(ai: "claude"): Promise<PickOutcome>;
     list(): Promise<LocalAgentInfo[]>;
     watch(agentId: string): void;
+    /** O dono viu o aviso do agente (#72): apaga no app e na ponte. */
+    seen(agentId: string): void;
     unwatch(agentId: string): void;
     /** `paste`: esta mensagem é (parte de) uma colagem, para a ponte pôr as marcas do bracketed paste (#19). */
     input(agentId: string, data: string, paste?: PastePart): void;

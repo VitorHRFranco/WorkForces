@@ -43,5 +43,6 @@ function runStopHook() {
   const at = process.argv.indexOf("--settings");
   if (at < 0) return;
   const settings = JSON.parse(readFileSync(process.argv[at + 1], "utf8"));
-  exec(settings.hooks.Stop[0].hooks[0].command);
+  // Como o Claude: o comando do hook roda no bash (no Windows, o do Git), não no cmd.
+  exec(settings.hooks.Stop[0].hooks[0].command, { shell: process.platform === "win32" ? "bash" : "/bin/sh" });
 }

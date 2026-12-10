@@ -95,7 +95,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
   // O aviso de terminou / esperando (#72): os hooks do Claude falam com a ponte por um canal só desta sessão.
   let channel: LocalChannel | null = null;
   const attention = new Attention((kind) => channel?.send({ type: "attention", kind }));
-  const hooks = await setUpHooks(parsed.claudeArgs, ctx, (kind) => attention.hook(kind), log);
+  const hooks = await setUpHooks(parsed.claudeArgs, ctx, (kind, startedAt) => attention.hook(kind, startedAt), log);
   const env = hooks ? { ...ctx.env, [HOOK_ENV]: hooks.listener.path } : ctx.env;
   const resolved = resolveClaude(hooks ? [...parsed.claudeArgs, "--settings", hooks.settingsFile] : parsed.claudeArgs, { env: ctx.env, platform: ctx.platform });
   if (!resolved) {
@@ -112,7 +112,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
   };
   const state = { fatal: null as string | null };
 
-  const code = await withSessionGuard(log, async () => {
+  const runSession = () => withSessionGuard(log, async () => {
     // Só os padrões embutidos até o app mandar os extras no `start`.
     const session = startPty({
       command: resolved,
@@ -167,6 +167,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             return connection;
           }, []);
         },
+        onSeen: () => attention.seen(),
         onInput: (data, paste) => {
           attention.ownerInput();
           session.input(data, paste);
@@ -198,9 +199,15 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
       return await session.exit;
     } finally {
       await channel?.close();
-      hooks?.close();
     }
   });
+  // Os hooks saem com a sessão, também se o Claude nem chegar a abrir (o arquivo e o socket não sobram).
+  let code: number;
+  try {
+    code = await runSession();
+  } finally {
+    hooks?.close();
+  }
   // No Windows o ConPTY limpa a tela ao iniciar: os avisos só aparecem ao sair.
   for (const warning of warnings) ctx.io.stderr.write(`workforces: ${warning}\n`);
   if (state.fatal) ctx.io.stderr.write(`workforces: ${state.fatal}\n`);
@@ -219,7 +226,7 @@ function hasOwnSettings(args: readonly string[]): boolean {
 async function setUpHooks(
   claudeArgs: readonly string[],
   ctx: MainContext,
-  onEvent: (kind: "done" | "waiting") => void,
+  onEvent: (kind: "done" | "waiting", startedAt?: number) => void,
   log: (message: string) => void,
 ): Promise<{ listener: { path: string }; settingsFile: string; close(): void } | null> {
   if (hasOwnSettings(claudeArgs)) return null;

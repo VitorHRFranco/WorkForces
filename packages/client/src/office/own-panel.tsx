@@ -19,15 +19,15 @@ export function OwnPanel({
 }: {
   onClose: () => void;
   onFocusChange: (focused: boolean) => void;
-  /** Abrir já neste agente (o clique na notificação dele, #72); trocar o valor troca a aba. */
-  focusAgent?: string | null;
-  /** O agente da aba aberta: quem o está vendo já viu o aviso dele (#72). */
-  onViewing?: (agentId: string) => void;
+  /** Abrir já neste agente (o clique na notificação dele, #72); cada clique tem o seu `nonce`, também para o mesmo agente. */
+  focusAgent?: { agentId: string; nonce: number } | null;
+  /** O agente da aba aberta, ou null ao fechar: quem o está vendo já viu o aviso dele (#72). */
+  onViewing?: (agentId: string | null) => void;
 }) {
   const [agents, setAgents] = useState<LocalAgentInfo[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(focusAgent);
+  const [selected, setSelected] = useState<string | null>(focusAgent?.agentId ?? null);
   useEffect(() => {
-    if (focusAgent !== null) setSelected(focusAgent);
+    if (focusAgent) setSelected(focusAgent.agentId);
   }, [focusAgent]);
   const handle = useRef<TerminalHandle | null>(null);
   const activeRef = useRef<string | null>(null);
@@ -78,7 +78,10 @@ export function OwnPanel({
   useEffect(() => {
     if (active === null) return;
     onViewing?.(active);
-    return () => bridge.agents.unwatch(active);
+    return () => {
+      onViewing?.(null);
+      bridge.agents.unwatch(active);
+    };
   }, [active]);
 
   // Painel fechado com o terminal em foco devolve o teclado ao jogo.

@@ -76,6 +76,7 @@ const bridge: AppBridge = {
         : Promise.reject(new Error("argumento inválido")),
     list: () => ipcRenderer.invoke("agents:list"),
     watch: (agentId) => ipcRenderer.send("agents:watch", agentId),
+    seen: (agentId) => ipcRenderer.send("agents:seen", agentId),
     unwatch: (agentId) => ipcRenderer.send("agents:unwatch", agentId),
     input: (agentId, data, paste) => ipcRenderer.send("agents:input", agentId, data, paste),
     onEvent: (listener) => subscribe<[LocalAgentEvent]>("agents:event", listener),

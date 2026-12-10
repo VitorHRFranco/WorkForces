@@ -143,9 +143,11 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
       case "preferencias":
         return (
           <div class="cz-prefs">
+            <h3 class="cz-titulo">{t("prefs.tab")}</h3>
             <label class="cz-pref">
               <input
                 type="checkbox"
+                aria-describedby="cz-pref-alerts-hint"
                 checked={agentAlerts ?? true}
                 disabled={agentAlerts === null}
                 onChange={(event) => {
@@ -154,11 +156,11 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
                   void bridge.prefs.agentAlerts.set(on).catch(() => setAgentAlerts(!on));
                 }}
               />
-              <span>
-                {t("prefs.agentAlerts")}
-                <small class="campo-regra">{t("prefs.agentAlertsHint")}</small>
-              </span>
+              <span>{t("prefs.agentAlerts")}</span>
             </label>
+            <small id="cz-pref-alerts-hint" class="campo-regra">
+              {t("prefs.agentAlertsHint")}
+            </small>
           </div>
         );
       case "mesa": {
@@ -344,7 +346,7 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
         </PostIt>
       </div>
       <div class="cz-direita">
-        <Tabs label={t("cz.parts")} items={translated(ABAS)} active={aba} onChange={setAba} />
+        <Tabs label={t("cz.sections")} items={translated(ABAS)} active={aba} onChange={setAba} />
         {/* Um <fieldset> desabilitado desabilita tudo o que está dentro: trava enquanto salva (o que vai ao perfil é o que está na tela) e depois do aviso do escritório. */}
         <fieldset class="cz-painel" disabled={settled || busy}>
           {conteudo()}

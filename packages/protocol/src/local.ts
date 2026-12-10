@@ -45,7 +45,14 @@ export type PastePart = z.infer<typeof PastePart>;
 export const LocalInput = z.object({ type: z.literal("input"), data: z.string().min(1).max(LOCAL_INPUT_MAX), paste: PastePart.optional() });
 export type LocalInput = z.infer<typeof LocalInput>;
 
-export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput]);
+/**
+ * O dono viu o aviso no app (abriu o agente, clicou na notificação) (#72). Só vai a uma ponte que manda `attention` no
+ * `info`: uma ponte antiga fecharia o canal com uma mensagem que não conhece.
+ */
+export const LocalSeen = z.object({ type: z.literal("seen") });
+export type LocalSeen = z.infer<typeof LocalSeen>;
+
+export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput, LocalSeen]);
 export type AppToAgent = z.infer<typeof AppToAgent>;
 
 /** O aviso de um agente (#72): terminou a vez, espera você, ou nada. */

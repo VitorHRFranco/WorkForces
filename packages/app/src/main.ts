@@ -410,10 +410,13 @@ async function start(): Promise<void> {
   const attentionGate = new AttentionGate();
   /** Notificações de verdade só fora do E2E: lá elas ficam numa lista que o teste lê e "clica". */
   const recordNotifications = process.env.WF_E2E_NOTIFICATIONS === "1";
+  /** As notificações na tela: sem uma referência viva, o coletor de lixo leva o objeto e o clique não chega. */
+  const shown = new Set<Notification>();
   const notifyAttention = (agentId: string, kind: "done" | "waiting" | null): void => {
-    if (attentionGate.decide(agentId, kind, Date.now()) !== "notify" || kind === null || !profile.agentAlerts()) return;
+    // A preferência antes do prazo: com os avisos desligados, nada conta para os 30 s de quem religa.
+    if (kind === null || !profile.agentAlerts() || attentionGate.decide(agentId, kind, Date.now()) !== "notify") return;
     // Só o apelido e o tipo, nunca o que está no terminal.
-    const name = myAgents().find((agent) => agent.agentId === agentId)?.label ?? "";
+    const name = myAgents().find((agent) => agent.agentId === agentId)?.label || tr("agent.unnamed");
     const body = { title: tr(kind === "done" ? "agent.done" : "agent.waiting", { name }), body: tr("agent.alertBody") };
     const click = (): void => {
       showWindow();
@@ -426,7 +429,16 @@ async function start(): Promise<void> {
     }
     if (!Notification.isSupported()) return;
     const notification = new Notification({ ...body, icon: nativeImage.createFromPath(join(clientDir, "brand", "logo-48.png")) });
-    notification.on("click", click);
+    shown.add(notification);
+    const forget = (): void => {
+      shown.delete(notification);
+    };
+    notification.on("click", () => {
+      forget();
+      click();
+    });
+    notification.on("close", forget);
+    notification.on("failed", forget);
     notification.show();
   };
   void agents.scan();
@@ -695,6 +707,9 @@ async function start(): Promise<void> {
   handle("agents:list", async () => {
     await agents.scan();
     return myAgents();
+  });
+  on("agents:seen", (agentId) => {
+    if (knownAgent(agentId)) agents.seen(agentId);
   });
   on("agents:watch", (agentId) => {
     if (!knownAgent(agentId)) return;

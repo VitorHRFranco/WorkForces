@@ -14,13 +14,15 @@ export interface LocalChannelHandlers {
   onStart(start: LocalStart): void;
   onInput(data: string, paste?: PastePart): void;
   onWatch(on: boolean): void;
+  /** O dono viu o aviso no app (#72). */
+  onSeen?(): void;
   info(): Omit<LocalInfo, "type">;
 }
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Socket Unix fora do Windows: a pasta é só deste usuário, ou o canal não abre. */
-function preparePrivateDir(dir: string): void {
+export function preparePrivateDir(dir: string): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const stat = lstatSync(dir);
   if (!stat.isDirectory() || stat.uid !== process.getuid?.()) throw new Error(`the folder ${dir} doesn't belong to this user`);
@@ -167,6 +169,9 @@ export class LocalChannel {
       case "input":
         this.call("onInput", () => this.handlers.onInput(message.data, message.paste));
         return;
+      case "seen":
+        this.call("onSeen", () => this.handlers.onSeen?.());
+        return;
     }
   }
 
@@ -190,7 +195,7 @@ export class LocalChannel {
 }
 
 /** Apaga o socket que sobrou de um processo morto; um arquivo comum, link ou pasta no caminho faz o `listen` falhar. */
-function removeStaleSocket(path: string): void {
+export function removeStaleSocket(path: string): void {
   let stat;
   try {
     stat = lstatSync(path);
