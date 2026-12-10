@@ -1,4 +1,4 @@
-import { LIMITS, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
+import { LIMITS, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -13,7 +13,7 @@ export class OfficeState {
   readonly agents = new Map<string, AgentInfo>();
   readonly desks = new Map<string, DeskInfo>();
   chat: ChatEntry[] = [];
-  /** O que o servidor entende além do básico (`FEATURE_TYPING`); vazio num servidor antigo. */
+  /** O que o servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`); vazio num servidor antigo. */
   features: readonly string[] = [];
   /** Quem está digitando no chat agora (#57). */
   readonly typing = new Set<number>();
@@ -73,6 +73,12 @@ export class OfficeState {
         this.players.set(player.id, { ...player, appearance: message.appearance });
         break;
       }
+      case "playerStatus": {
+        const player = this.players.get(message.playerId);
+        if (!player) return;
+        this.players.set(player.id, { ...player, status: message.status });
+        break;
+      }
       case "playerRenamed": {
         // A conta é a mesma: jogador, o próprio me, as mesas e os agentes dele passam ao nome novo (o chat guarda o de quando foi escrito).
         const { playerId, name } = message;
@@ -107,6 +113,17 @@ export class OfficeState {
       default:
         return; // frame e watchEnded são tratados pela página
     }
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Atualiza o próprio status na hora (o servidor não devolve `playerStatus` para quem mudou, #60). */
+  setMyStatus(status: PlayerStatus): void {
+    const meId = this.me?.id;
+    if (meId === undefined) return;
+    const player = this.players.get(meId);
+    if (!player || player.status === status) return;
+    this.players.set(meId, { ...player, status });
     this.version++;
     for (const listener of this.listeners) listener();
   }

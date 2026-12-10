@@ -1,4 +1,4 @@
-import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction } from "@workforces/protocol";
+import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus } from "@workforces/protocol";
 import { SendBudget, type SendKind } from "./send-budget";
 
 /** O que a conexão precisa de um socket; o app entrega um `IpcSocket`. */
@@ -79,6 +79,11 @@ export class OfficeConnection {
   /** Começou ou parou de digitar no chat (#57). Só vai a um servidor que anunciou `FEATURE_TYPING`: quem chama confere. */
   typing(active: boolean): boolean {
     return this.send({ type: "typing", active });
+  }
+
+  /** Troca o próprio status (#60). Só vai a um servidor que anunciou `FEATURE_STATUS`: quem chama confere. */
+  setStatus(status: PlayerStatus): void {
+    this.send({ type: "setStatus", status });
   }
 
   private send(message: ClientToServer): boolean {
