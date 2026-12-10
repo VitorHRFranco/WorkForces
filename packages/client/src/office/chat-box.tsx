@@ -1,13 +1,31 @@
-import { REACTIONS, type ChatEntry, type Reaction } from "@workforces/protocol";
+import { REACTIONS, type ChatEntry, type PrivateEntry, type Reaction } from "@workforces/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { isTypingTarget } from "../game/typing";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { chatDraft, countUnread, formatChatTime, msUntilNextDay, unreadLabel } from "./chat-format";
 import { completeMention, splitMentions, suggestNames } from "./mention";
+import { chatTabs, type ChatTabId } from "./chat-tabs";
 import { t } from "../i18n";
 
 const lastId = (messages: readonly ChatEntry[]): number | null => messages.at(-1)?.id ?? null;
+
+/** As conversas privadas (#76): ausente num servidor sem `FEATURE_PRIVATE_CHAT`, e aí o chat é só o geral. */
+export interface ChatPrivates {
+  conversations: ReadonlyMap<number, readonly PrivateEntry[]>;
+  /** As abas privadas abertas, na ordem. */
+  open: readonly number[];
+  active: ChatTabId;
+  onActivate(id: ChatTabId): void;
+  onCloseTab(id: number): void;
+  nameOf(personId: number): string;
+  isOnline(personId: number): boolean;
+  /** Clicou no nome de quem escreveu: abre a conversa com essa pessoa. */
+  onPick(personId: number): void;
+  myId: number;
+  /** Cada número novo abre o chat (a página abriu uma conversa pelo painel de pessoas). */
+  openNonce: number;
+}
 
 /** Id da lista de sugestões de @menção, para o campo apontar para ela (aria-controls, #64). Há um chat só por página. */
 const SUGGESTIONS_ID = "chat-sugestoes";
@@ -27,8 +45,10 @@ export function ChatBox({
   onOpenChange,
   onTypingInput,
   onReact,
+  privates,
 }: {
   messages: ChatEntry[];
+  privates?: ChatPrivates;
   myName: string | null;
   names: readonly string[];
   onSend: (text: string) => boolean;
@@ -48,8 +68,14 @@ export function ChatBox({
   const [dismissed, setDismissed] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [warning, setWarning] = useState<string | null>(null);
-  // Quem entra não vê selo pelo que aconteceu antes: o histórico que já veio conta como visto.
-  const [seenId, setSeenId] = useState<number | null>(() => lastId(messages));
+  const active: ChatTabId = privates?.active ?? "office";
+  const shown: readonly ChatEntry[] = active === "office" ? messages : (privates?.conversations.get(active) ?? []);
+  // Quem entra não vê selo pelo que aconteceu antes: o histórico que já veio conta como visto (de cada aba).
+  const [seen, setSeen] = useState<ReadonlyMap<ChatTabId, number | null>>(() => {
+    const initial = new Map<ChatTabId, number | null>([["office", lastId(messages)]]);
+    for (const [id, entries] of privates?.conversations ?? []) initial.set(id, lastId(entries));
+    return initial;
+  });
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
   const onOpenChangeRef = useRef(onOpenChange);
@@ -87,16 +113,33 @@ export function ChatBox({
     if (open) input.current?.focus();
   }, [open]);
 
-  // Aberto, o visto acompanha a última mensagem; fechado, fica parado e as novas viram selo.
+  // Aberto, o visto da aba ativa acompanha a última mensagem; fechado (ou noutra aba), fica parado e as novas viram selo.
   useEffect(() => {
-    if (open) setSeenId(lastId(messages));
-  }, [open, messages]);
+    if (!open) return;
+    const last = lastId(shown);
+    setSeen((current) => (current.get(active) === last && current.has(active) ? current : new Map(current).set(active, last)));
+  }, [open, shown, active]);
 
   // O OfficeState troca o array a cada mensagem; o tamanho para em 200.
   useEffect(() => {
     const element = log.current;
     if (element) element.scrollTop = element.scrollHeight;
-  }, [messages, open]);
+  }, [shown, open]);
+
+  // A página pediu para abrir (uma conversa escolhida no painel de pessoas).
+  const openNonce = privates?.openNonce ?? 0;
+  useEffect(() => {
+    if (openNonce > 0) show();
+  }, [openNonce]);
+
+  // O "digitando…" é só do chat geral: numa conversa privada ninguém mais vê.
+  const onTypingRef = useRef(onTypingInput);
+  onTypingRef.current = onTypingInput;
+  const typingInput = (focused: boolean, value: string) => onTypingRef.current?.(active === "office" && focused, active === "office" ? value : "");
+  useEffect(() => {
+    if (active !== "office") onTypingRef.current?.(false, "");
+    else if (open && document.activeElement === input.current) onTypingRef.current?.(true, draft);
+  }, [active]);
 
   // O "hoje" das horas: na meia-noite muda, e as mensagens de ontem ganham a data mesmo com o chat parado (#64).
   const [today, setToday] = useState(() => Date.now());
@@ -116,7 +159,7 @@ export function ChatBox({
     setCaret(completed.caret);
     setActiveSuggestion(0);
     setDismissed(false);
-    onTypingInput?.(true, completed.text);
+    typingInput(true, completed.text);
     requestAnimationFrame(() => {
       input.current?.focus();
       input.current?.setSelectionRange(completed.caret, completed.caret);
@@ -141,14 +184,17 @@ export function ChatBox({
       setActiveSuggestion(0);
       setDismissed(false);
       setWarning(null);
-      onTypingInput?.(true, "");
+      typingInput(true, "");
     } else {
       setWarning(t("chat.notSent"));
     }
   };
 
-  const unread = open ? 0 : countUnread(messages, seenId);
+  const tabs = privates ? chatTabs({ office: messages, privates: privates.conversations, nameOf: privates.nameOf, isOnline: privates.isOnline }, privates.open, seen) : null;
+  const unread = open ? 0 : tabs ? tabs.reduce((sum, tab) => sum + tab.unread, 0) : countUnread(messages, seen.get("office") ?? null);
   const myLower = myName?.toLocaleLowerCase() ?? null;
+  /** A pessoa da aba ativa saiu do escritório: o histórico fica, o envio não. */
+  const awayName = privates && active !== "office" && !privates.isOnline(active) ? privates.nameOf(active) : null;
 
   return (
     <>
@@ -160,14 +206,41 @@ export function ChatBox({
               <Icon name="fechar" size={16} />
             </PostIt>
           </header>
+          {privates && tabs && tabs.length > 1 && (
+            <div class="chat-tabs" role="group" aria-label={t("chat.tabs")}>
+              {tabs.map((tab) => (
+                <span key={tab.id} class={`chat-tab${tab.id === active ? " is-ativa" : ""}${tab.offline ? " is-fora" : ""}`}>
+                  <button type="button" class="chat-tab-button" aria-pressed={tab.id === active} onClick={() => privates.onActivate(tab.id)}>
+                    {tab.label}
+                    {tab.unread > 0 && tab.id !== active && (
+                      <span class="chat-tab-selo" aria-label={tab.unread === 1 ? t("chat.unreadOne") : t("chat.unreadMany", { count: tab.unread })}>
+                        {unreadLabel(tab.unread)}
+                      </span>
+                    )}
+                  </button>
+                  {tab.id !== "office" && (
+                    <button type="button" class="chat-tab-close" aria-label={t("chat.closeTab", { name: tab.label })} title={t("chat.closeTab", { name: tab.label })} onClick={() => privates.onCloseTab(tab.id as number)}>
+                      <Icon name="fechar" size={12} />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
           <ol class="chat-log" ref={log}>
-            {messages.map((message) => {
+            {shown.map((message) => {
               const parts = splitMentions(message.text, names);
               const mentionsMe = myLower !== null && parts.some((part) => part.kind === "mention" && part.name.toLocaleLowerCase() === myLower);
               return (
                 <li key={message.id} class={mentionsMe ? "is-mencao" : undefined}>
                   <time>{formatChatTime(message.at, Math.max(today, message.at))}</time>
-                  <strong>{message.name}</strong>{" "}
+                  {privates && message.fromId !== privates.myId && privates.isOnline(message.fromId) ? (
+                    <button type="button" class="chat-name" title={t("people.message", { name: message.name })} onClick={() => privates.onPick(message.fromId)}>
+                      {message.name}
+                    </button>
+                  ) : (
+                    <strong>{message.name}</strong>
+                  )}{" "}
                   {parts.map((part, index) =>
                     part.kind === "mention" ? (
                       <mark key={index} class="chat-mention">
@@ -181,7 +254,7 @@ export function ChatBox({
               );
             })}
           </ol>
-          {onReact && (
+          {onReact && active === "office" && (
             <div class="chat-reactions" role="group" aria-label={t("reactions.label")}>
               {REACTIONS.map((id) => {
                 const label = t(`reactions.${id}`);
@@ -226,7 +299,8 @@ export function ChatBox({
               ref={input}
               value={draft}
               maxLength={1000}
-              placeholder={t("chat.placeholder")}
+              disabled={awayName !== null}
+              placeholder={awayName !== null ? t("chat.personLeft", { name: awayName }) : t("chat.placeholder")}
               aria-label={t("chat.input")}
               role="combobox"
               aria-autocomplete="list"
@@ -239,15 +313,15 @@ export function ChatBox({
                 setCaret(event.currentTarget.selectionStart ?? value.length);
                 setDismissed(false);
                 setActiveSuggestion(0);
-                onTypingInput?.(true, value);
+                typingInput(true, value);
               }}
               onKeyUp={(event) => {
                 if (event.key === "ArrowUp" || event.key === "ArrowDown" || event.key === "Enter" || event.key === "Tab" || event.key === "Escape") return;
                 syncCaret(event.currentTarget);
               }}
               onClick={(event) => syncCaret(event.currentTarget)}
-              onFocus={() => onTypingInput?.(true, draft)}
-              onBlur={() => onTypingInput?.(false, draft)}
+              onFocus={() => typingInput(true, draft)}
+              onBlur={() => typingInput(false, draft)}
               onKeyDown={(event) => {
                 // As teclas são do campo: o jogo (que escuta a janela) não as vê, nem para travar o espaço antes de o foco chegar a ele.
                 event.stopPropagation();

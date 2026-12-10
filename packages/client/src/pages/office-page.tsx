@@ -1,4 +1,4 @@
-import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
+import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -15,6 +15,7 @@ import { OfficeConnection } from "../office/connection";
 import { IpcSocket } from "../office/ipc-socket";
 import { ChatBox } from "../office/chat-box";
 import { shouldAlert } from "../office/mention-alert";
+import type { ChatTabId } from "../office/chat-tabs";
 import { AgentMenu } from "../office/agent-menu";
 import { ComputersModal } from "../office/computers-modal";
 import { CornerStack } from "../office/corner-stack";
@@ -212,6 +213,31 @@ export function OfficePage() {
   const [mentionToast, setMentionToast] = useState<string | null>(null);
   const mentionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatOpenRef = useRef(false);
+  /** Aviso curto do chat (menção, privada nova, privada não entregue), some sozinho. */
+  const showChatToast = useCallback((text: string) => {
+    if (mentionTimer.current) clearTimeout(mentionTimer.current);
+    setMentionToast(text);
+    mentionTimer.current = setTimeout(() => setMentionToast(null), MENTION_TOAST_MS);
+  }, []);
+  /** As conversas privadas abertas no chat (#76): as escolhidas, mais as que têm mensagens, menos as que a pessoa fechou. */
+  const [chosenTabs, setChosenTabs] = useState<number[]>([]);
+  const [closedTabs, setClosedTabs] = useState<ReadonlySet<number>>(() => new Set());
+  const [activeTab, setActiveTab] = useState<ChatTabId>("office");
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const [chatOpenNonce, setChatOpenNonce] = useState(0);
+  const openPrivate = useCallback((personId: number) => {
+    setChosenTabs((tabs) => (tabs.includes(personId) ? tabs : [...tabs, personId]));
+    setClosedTabs((closed) => (closed.has(personId) ? new Set([...closed].filter((id) => id !== personId)) : closed));
+    setActiveTab(personId);
+    setChatOpenNonce((nonce) => nonce + 1);
+    setPeopleOpen(false);
+  }, []);
+  const closeTab = useCallback((personId: number) => {
+    setClosedTabs((closed) => new Set(closed).add(personId));
+    setChosenTabs((tabs) => tabs.filter((id) => id !== personId));
+    setActiveTab((tab) => (tab === personId ? "office" : tab));
+  }, []);
   /** A lista "Quem está aqui" aberta pelo "N online" (#62). */
   const [peopleOpen, setPeopleOpen] = useState(false);
   /** O último pedido de ir até alguém: cada `nonce` novo a cena anda de novo. */
@@ -253,18 +279,24 @@ export function OfficePage() {
   useEffect(() => {
     const off = state.onLiveChat((entry) => {
       if (!shouldAlert(entry, state.me)) return;
-      if (!chatOpenRef.current) {
-        if (mentionTimer.current) clearTimeout(mentionTimer.current);
-        setMentionToast(t("chat.mentionedYou", { name: entry.name }));
-        mentionTimer.current = setTimeout(() => setMentionToast(null), MENTION_TOAST_MS);
-      }
+      if (!chatOpenRef.current) showChatToast(t("chat.mentionedYou", { name: entry.name }));
       if (!document.hasFocus()) bridge?.attention?.request();
     });
+    // Privada nova de outra pessoa (#76): a aba dela volta, e o aviso aparece se o chat não está nela.
+    const offPrivate = state.onLivePrivate((entry) => {
+      if (entry.fromId === state.me?.id) return;
+      setClosedTabs((closed) => (closed.has(entry.fromId) ? new Set([...closed].filter((id) => id !== entry.fromId)) : closed));
+      if (!chatOpenRef.current || activeTabRef.current !== entry.fromId) showChatToast(t("chat.privateFrom", { name: entry.name }));
+      if (!document.hasFocus()) bridge?.attention?.request();
+    });
+    const offFailed = state.onPrivateFailed((toId) => showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) })));
     return () => {
       off();
+      offPrivate();
+      offFailed();
       if (mentionTimer.current) clearTimeout(mentionTimer.current);
     };
-  }, [state]);
+  }, [state, showChatToast]);
 
   useEffect(() => {
     setLoadError(null);
@@ -579,6 +611,10 @@ export function OfficePage() {
   }
 
   const myDesk = state.me.deskId === null ? undefined : state.desks.get(state.me.deskId);
+  const hasPrivateChat = state.features.includes(FEATURE_PRIVATE_CHAT);
+  const openTabs = [...new Set([...chosenTabs, ...state.privates.keys()])].filter((id) => !closedTabs.has(id) && id !== state.me!.id);
+  /** A aba fechada (ou sem conversa) volta para a geral. */
+  const chatTab: ChatTabId = activeTab !== "office" && openTabs.includes(activeTab) ? activeTab : "office";
   const panelOpen = ownOpen || deskAgents.length > 0;
 
   return (
@@ -628,6 +664,7 @@ export function OfficePage() {
               rows={peopleRows(state)}
               appearanceOf={(id) => appearanceOf(state.players.get(id) ?? { id })}
               showStatus={state.features.includes(FEATURE_STATUS)}
+              onMessage={hasPrivateChat ? openPrivate : undefined}
               onPick={(personId) => {
                 if (noPathTimer.current) clearTimeout(noPathTimer.current);
                 setNoPathToast(false);
@@ -711,7 +748,7 @@ export function OfficePage() {
               messages={state.chat}
               myName={state.me.name}
               names={[...state.players.values()].map((player) => player.name)}
-              onSend={(text) => connection.current?.chat(text) ?? false}
+              onSend={(text) => (chatTab === "office" ? connection.current?.chat(text) : connection.current?.privateChat(chatTab, text)) ?? false}
               onOpen={() => setMenu(null)}
               onOpenChange={(isOpen) => {
                 chatOpenRef.current = isOpen;
@@ -722,6 +759,22 @@ export function OfficePage() {
               }}
               onTypingInput={(focused, draft) => typingSignal.current?.input(focused, draft, Date.now())}
               onReact={canSendReactions(state.features) ? sendReaction : undefined}
+              privates={
+                hasPrivateChat
+                  ? {
+                      conversations: state.privates,
+                      open: openTabs,
+                      active: chatTab,
+                      onActivate: setActiveTab,
+                      onCloseTab: closeTab,
+                      nameOf: (id) => state.privateName(id),
+                      isOnline: (id) => state.players.has(id),
+                      onPick: openPrivate,
+                      myId: state.me.id,
+                      openNonce: chatOpenNonce,
+                    }
+                  : undefined
+              }
             />
           </>
         )}

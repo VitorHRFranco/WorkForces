@@ -302,3 +302,53 @@ describe("OfficeState: aviso dos agentes (#72)", () => {
     expect(state.attention.has(A2)).toBe(false);
   });
 });
+
+describe("OfficeState: mensagens privadas (#76)", () => {
+  const bia = { id: 2, name: "bia", x: 0, y: 0, dir: "down" as const, moving: false };
+  const pm = (id: number, fromId: number, toId: number, text: string) => ({ id, fromId, toId, name: fromId === 1 ? "ana" : "bia", text, at: id });
+
+  it("o welcome separa as privadas por pessoa, fora do chat geral, e guarda o nome de quem está do outro lado", () => {
+    const state = new OfficeState();
+    state.apply({ ...welcome(), privateChats: [pm(1, 2, 1, "oi"), pm(2, 1, 2, "olá")] } as ServerToClient);
+    expect(state.privates.get(2)?.map((entry) => entry.text)).toEqual(["oi", "olá"]);
+    expect(state.chat.map((entry) => entry.text)).toEqual(["oi"]);
+    expect(state.privateName(2)).toBe("bia");
+  });
+
+  it("a privada ao vivo vai para a conversa certa e avisa os ouvintes; a sua para quem você mandou", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    state.apply({ type: "playerJoined", player: bia });
+    const heard: number[] = [];
+    state.onLivePrivate((entry) => heard.push(entry.id));
+    state.apply({ type: "privateChat", ...pm(5, 2, 1, "segredo") });
+    state.apply({ type: "privateChat", ...pm(6, 1, 2, "ok") });
+    expect(state.privates.get(2)?.map((entry) => entry.text)).toEqual(["segredo", "ok"]);
+    expect(heard).toEqual([5, 6]);
+    expect(state.chat).toHaveLength(1);
+  });
+
+  it("guarda no máximo 50 por conversa", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    for (let id = 1; id <= 51; id++) state.apply({ type: "privateChat", ...pm(id, 2, 1, `m${id}`) });
+    expect(state.privates.get(2)).toHaveLength(50);
+    expect(state.privates.get(2)?.[0]?.text).toBe("m2");
+  });
+
+  it("depois de playerRenamed, a conversa mostra o nome novo, também com a pessoa fora", () => {
+    const state = new OfficeState();
+    state.apply({ ...welcome(), privateChats: [pm(1, 2, 1, "oi")] } as ServerToClient);
+    state.apply({ type: "playerRenamed", playerId: 2, name: "beatriz" });
+    expect(state.privateName(2)).toBe("beatriz");
+  });
+
+  it("privateFailed chega aos ouvintes com o destinatário", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    const failed: number[] = [];
+    state.onPrivateFailed((toId) => failed.push(toId));
+    state.apply({ type: "privateFailed", toId: 2, reason: "offline" });
+    expect(failed).toEqual([2]);
+  });
+});

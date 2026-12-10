@@ -248,6 +248,7 @@ button.person-row:focus-visible {
   gap: 2px;
 }
 
+.person-message,
 .person-admin-button {
   display: grid;
   place-items: center;
@@ -259,6 +260,8 @@ button.person-row:focus-visible {
   color: var(--wf-text-2);
 }
 
+.person-message:hover,
+.person-message:focus-visible,
 .person-admin-button:hover,
 .person-admin-button:focus-visible {
   background: rgb(255 255 255 / 10%);
@@ -972,6 +975,98 @@ button.person-row:focus-visible {
   font-weight: 600;
   font-size: 16px;
   color: var(--wf-amarelo);
+}
+
+/* O nome de quem escreveu abre a conversa privada com a pessoa (#76): parece o nome, com sublinhado ao passar. */
+.chat-name {
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--wf-amarelo);
+  cursor: pointer;
+}
+
+.chat-name:hover,
+.chat-name:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
+/* As abas do chat (#76): a geral e uma por conversa privada, com o selo das não lidas. */
+.chat-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  flex: none;
+  padding-bottom: 2px;
+}
+
+.chat-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid #3b4243;
+  border-radius: 8px;
+  background: var(--wf-bg);
+}
+
+.chat-tab.is-ativa {
+  border-color: var(--wf-verde);
+  background: var(--wf-panel-2);
+}
+
+.chat-tab.is-fora .chat-tab-button {
+  color: var(--wf-text-3);
+}
+
+.chat-tab-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 140px;
+  padding: 3px 8px;
+  border: none;
+  background: none;
+  color: var(--wf-text);
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-tab-selo {
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--wf-rosa);
+  color: var(--wf-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.chat-tab-close {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 3px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--wf-text-2);
+}
+
+.chat-tab-close:hover,
+.chat-tab-close:focus-visible {
+  background: rgb(255 255 255 / 10%);
+  color: var(--wf-text);
+  outline: none;
 }
 
 .chat-log time {

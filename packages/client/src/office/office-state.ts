@@ -1,4 +1,5 @@
-import { LIMITS, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
+import { conversationOf } from "./chat-tabs";
+import { LIMITS, PRIVATE_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -15,6 +16,10 @@ export class OfficeState {
   readonly attention = new Map<string, "done" | "waiting">();
   readonly desks = new Map<string, DeskInfo>();
   chat: ChatEntry[] = [];
+  /** As conversas privadas (#76), pela outra pessoa; cada array é trocado a cada mensagem. */
+  readonly privates = new Map<number, PrivateEntry[]>();
+  /** O último nome conhecido de quem está numa conversa (para a aba de quem saiu do escritório). */
+  private readonly privateNames = new Map<number, string>();
   /** O que o servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`); vazio num servidor antigo. */
   features: readonly string[] = [];
   /** Ainda escolhendo a mesa ao entrar (#68): vê o escritório, mas não está nele. */
@@ -27,6 +32,8 @@ export class OfficeState {
   private readonly liveChatListeners = new Set<(entry: ChatEntry) => void>();
   private readonly claimFailedListeners = new Set<(deskId: string, reason: "taken" | "unknown") => void>();
   private readonly liveReactionListeners = new Set<(playerId: number, reaction: Reaction) => void>();
+  private readonly livePrivateListeners = new Set<(entry: PrivateEntry) => void>();
+  private readonly privateFailedListeners = new Set<(toId: number) => void>();
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -43,6 +50,36 @@ export class OfficeState {
   onLiveReaction(listener: (playerId: number, reaction: Reaction) => void): () => void {
     this.liveReactionListeners.add(listener);
     return () => this.liveReactionListeners.delete(listener);
+  }
+
+  /** Cada privada que chega ao vivo, sua ou da outra pessoa (#76). O histórico do welcome não passa aqui. */
+  onLivePrivate(listener: (entry: PrivateEntry) => void): () => void {
+    this.livePrivateListeners.add(listener);
+    return () => this.livePrivateListeners.delete(listener);
+  }
+
+  /** A privada não foi entregue: a pessoa não está no escritório (#76). Não altera o `version`. */
+  onPrivateFailed(listener: (toId: number) => void): () => void {
+    this.privateFailedListeners.add(listener);
+    return () => this.privateFailedListeners.delete(listener);
+  }
+
+  /** O nome de quem está do outro lado de uma conversa: o de agora, ou o último conhecido se saiu. */
+  privateName(personId: number): string {
+    return this.players.get(personId)?.name ?? this.privateNames.get(personId) ?? "?";
+  }
+
+  private addPrivate(entry: PrivateEntry): number | null {
+    const meId = this.me?.id;
+    if (meId === undefined) return null;
+    const other = conversationOf(entry, meId);
+    if (entry.fromId === other) this.privateNames.set(other, entry.name);
+    else {
+      const name = this.players.get(other)?.name;
+      if (name) this.privateNames.set(other, name);
+    }
+    this.privates.set(other, [...(this.privates.get(other) ?? []), entry].slice(-PRIVATE_HISTORY));
+    return other;
   }
 
   /** O servidor recusou a troca de mesa (#63): alguém pegou antes, ou a mesa não existe mais. Não altera o `version`. */
@@ -62,6 +99,9 @@ export class OfficeState {
         this.desks.clear();
         for (const desk of message.desks) this.desks.set(desk.id, desk);
         this.chat = message.chat.slice(-LIMITS.chatHistory);
+        // O servidor manda de novo todas as conversas da pessoa (as últimas de cada par): substitui as de antes.
+        this.privates.clear();
+        for (const entry of message.privateChats ?? []) this.addPrivate(entry);
         this.features = message.features ?? [];
         this.choosing = message.choosing === true;
         this.typing.clear();
@@ -120,6 +160,7 @@ export class OfficeState {
         const { playerId, name } = message;
         const player = this.players.get(playerId);
         if (player) this.players.set(playerId, { ...player, name });
+        if (this.privateNames.has(playerId)) this.privateNames.set(playerId, name);
         if (this.me?.id === playerId) this.me = { ...this.me, name };
         for (const desk of this.desks.values()) if (desk.ownerId === playerId) this.desks.set(desk.id, { ...desk, ownerName: name });
         for (const agent of this.agents.values()) if (agent.ownerId === playerId) this.agents.set(agent.id, { ...agent, ownerName: name });
@@ -147,6 +188,15 @@ export class OfficeState {
         for (const listener of this.liveChatListeners) listener(entry);
         break;
       }
+      case "privateChat": {
+        const { type: _type, ...entry } = message;
+        if (this.addPrivate(entry) === null) return;
+        for (const listener of this.livePrivateListeners) listener(entry);
+        break;
+      }
+      case "privateFailed":
+        for (const listener of this.privateFailedListeners) listener(message.toId);
+        return;
       case "deskClaimFailed":
         for (const listener of this.claimFailedListeners) listener(message.deskId, message.reason);
         return;
