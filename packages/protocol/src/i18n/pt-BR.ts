@@ -48,6 +48,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "app.main.pickFolderTitle": "Escolha a pasta do projeto",
   "app.main.quitting": "o WorkForces está fechando; abra de novo para mudar o escritório",
   "app.main.invalidAppearance": "aparência inválida",
+  "app.main.invalidDeskStyle": "estilo de mesa inválido",
   "app.tray.open": "Abrir o WorkForces",
   "app.tray.export": "Exportar diagnóstico…",
   "app.tray.logs": "Abrir pasta de logs",

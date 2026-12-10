@@ -46,6 +46,7 @@ export const en = {
   "app.main.pickFolderTitle": "Choose the project folder",
   "app.main.quitting": "WorkForces is closing; open it again to change the office",
   "app.main.invalidAppearance": "invalid appearance",
+  "app.main.invalidDeskStyle": "invalid desk style",
   "app.tray.open": "Open WorkForces",
   "app.tray.export": "Export diagnostics…",
   "app.tray.logs": "Open logs folder",

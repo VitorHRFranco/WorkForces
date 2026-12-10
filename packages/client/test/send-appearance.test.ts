@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { LEGACY, type Appearance } from "@workforces/protocol";
 import { ApiError } from "../src/api";
-import { sendProfileAppearance } from "../src/office/send-appearance";
+import { sendProfileAppearance, sendProfileDeskStyle } from "../src/office/send-appearance";
 import { setLang } from "../src/i18n";
 
 // Os textos esperados aqui estão em português.
@@ -71,6 +71,29 @@ describe("sendProfileAppearance", () => {
       }),
     ).resolves.toBeUndefined();
     expect(put).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("sendProfileDeskStyle (#63)", () => {
+  const style = { v: 1, desk: "gray", laptop: "dark", plant: "none" } as const;
+
+  it("sem estilo no perfil, não manda nada", async () => {
+    const put = vi.fn(async () => {});
+    await sendProfileDeskStyle({ get: async () => null, put, log: () => {} });
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("com estilo, manda uma vez", async () => {
+    const put = vi.fn(async () => {});
+    await sendProfileDeskStyle({ get: async () => style, put, log: () => {} });
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledWith(style);
+  });
+
+  it("o envio que falha (servidor antigo, 404) não lança e vai ao log", async () => {
+    const log = vi.fn();
+    await expect(sendProfileDeskStyle({ get: async () => style, put: async () => Promise.reject(new Error("404")), log })).resolves.toBeUndefined();
     expect(log).toHaveBeenCalledTimes(1);
   });
 });

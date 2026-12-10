@@ -28,7 +28,7 @@ import { OwnPanel } from "../office/own-panel";
 import { PeoplePanel } from "../office/people-panel";
 import { peopleRows } from "../office/people-list";
 import { appearanceOf } from "../game/people";
-import { sendProfileAppearance } from "../office/send-appearance";
+import { sendProfileAppearance, sendProfileDeskStyle } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
 import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
@@ -228,6 +228,8 @@ export function OfficePage() {
       put: (appearance) => api.setAppearance(appearance),
       log: (message) => console.warn(message),
     })
+      // O estilo da mesa também (#63): o welcome já traz a mesa da pessoa com ele.
+      .then(() => sendProfileDeskStyle({ get: () => bridge.deskStyle.get(), put: (style) => api.setDeskStyle(style), log: (message) => console.warn(message) }))
       .then(() => sendProfileName({ get: () => bridge.name.get(), current: me.name, put: (name) => api.setName(name), log: (message) => console.warn(message) }))
       .then(({ result, name }) => {
         if (cancelled) return;
@@ -519,8 +521,12 @@ export function OfficePage() {
       {modal === "customize" && (
         <CustomizeModal
           officeName={state.me.name}
-          putOffice={async ({ appearance, name }) => {
+          putOffice={async ({ appearance, name, deskStyle }) => {
             await api.setAppearance(appearance);
+            // Escritório de antes do estilo da mesa (#63) responde 404: ignorado, como na entrada.
+            if (deskStyle) await api.setDeskStyle(deskStyle).catch((error: unknown) => {
+              if (!(error instanceof ApiError && error.status === 404)) throw error;
+            });
             if (name !== state.me?.name) await api.setName(name);
           }}
           onClose={closeModal}

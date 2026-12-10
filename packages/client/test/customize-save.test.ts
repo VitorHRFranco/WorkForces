@@ -106,3 +106,27 @@ describe("saveProfile — nome", () => {
     expect(setName).toHaveBeenCalledWith("Bia");
   });
 });
+
+describe("saveProfile: estilo da mesa (#63)", () => {
+  const style = { v: 1, desk: "white", laptop: "dark", plant: "flowers" } as const;
+
+  it("com estilo, grava no perfil e manda ao escritório junto", async () => {
+    const setDeskStyle = okProfile();
+    const putOffice = vi.fn(async () => {});
+    const withStyle = { ...input, deskStyle: style };
+    expect(await saveProfile(withStyle, { setName: okProfile(), setProfile: okProfile(), setDeskStyle, putOffice })).toBe("saved");
+    expect(setDeskStyle).toHaveBeenCalledWith(style);
+    expect(putOffice).toHaveBeenCalledWith(withStyle);
+  });
+
+  it("sem estilo (a pessoa não mexeu na aba Mesa), não grava estilo", async () => {
+    const setDeskStyle = okProfile();
+    expect(await saveProfile(input, { setName: okProfile(), setProfile: okProfile(), setDeskStyle, putOffice: null })).toBe("saved");
+    expect(setDeskStyle).not.toHaveBeenCalled();
+  });
+
+  it("estilo recusado pelo perfil dá invalid", async () => {
+    const setDeskStyle = vi.fn(async () => ({ ok: false as const, error: "x" }));
+    expect(await saveProfile({ ...input, deskStyle: style }, { setName: okProfile(), setProfile: okProfile(), setDeskStyle, putOffice: null })).toBe("invalid");
+  });
+});
