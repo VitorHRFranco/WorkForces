@@ -9,13 +9,14 @@ import { t } from "../i18n";
 
 const lastId = (messages: readonly ChatEntry[]): number | null => messages.at(-1)?.id ?? null;
 
+/** Id da lista de sugestões de @menção, para o campo apontar para ela (aria-controls, #64). Há um chat só por página. */
+const SUGGESTIONS_ID = "chat-sugestoes";
+
 /**
  * Chat do escritório (spec 8): fechado, é um post-it verde no canto inferior esquerdo, com o selo das não lidas; aberto, um painel
  * por cima. Enter (fora de um campo, sem modal) abre e foca o campo; Esc no campo fecha e devolve as setas ao jogo. Texto puro, sem links.
  * `onOpen` avisa a página, que fecha o menu da pilha (o Enter não passa pelo clique fora).
  */
-/** Id da lista de sugestões de @menção, para o campo apontar para ela (aria-controls, #64). Há um chat só por página. */
-const SUGGESTIONS_ID = "chat-sugestoes";
 
 export function ChatBox({
   messages,

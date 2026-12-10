@@ -1,5 +1,6 @@
 import { inZone, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { feetBlocked } from "./props";
+import { ARRIVE_PX } from "./route";
 import { SIT_RADIUS } from "./seating";
 
 /** Lado de cada célula da grade de passagem, em px do mapa. */
@@ -307,8 +308,9 @@ export function deskTarget(grid: WalkGrid, desk: DeskSpot, seats: readonly Seat[
       if (!grid.free({ cx, cy })) continue;
       if (avoided.has(cy * grid.cols + cx)) continue;
       const point = grid.center({ cx, cy });
-      // Parado até SIT_RADIUS de um assento, o sentar automático puxaria para ele: seria o lugar do dono (#67).
-      if (seats.some((seat) => Math.hypot(seat.x - point.x, seat.y - point.y) <= SIT_RADIUS)) continue;
+      // Parado até SIT_RADIUS de um assento, o sentar automático puxaria para ele: seria o lugar do dono (#67). A caminhada
+      // para até ARRIVE_PX antes do alvo, então a folga conta isso também.
+      if (seats.some((seat) => Math.hypot(seat.x - point.x, seat.y - point.y) <= SIT_RADIUS + ARRIVE_PX)) continue;
       if (!inZone(zone, point)) continue;
       const dx = point.x - centerX;
       const dy = point.y - centerY;
