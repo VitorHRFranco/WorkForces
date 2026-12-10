@@ -4,6 +4,11 @@ import type { BubbleContent } from "./chat-bubble";
 
 /** Prefixo das texturas de reação carregadas no preload (`reaction-thumbs`, …) (#59). */
 export const REACTION_TEXTURE_PREFIX = "reaction-";
+/**
+ * Tamanho da reação no mapa, em pixels do mapa. A imagem é a original de 72 px, reduzida aqui com suavização (a cena
+ * troca o filtro dessas texturas): com o zoom da câmera, ela sai nítida em vez de um borrão de 18 px ampliado.
+ */
+export const REACTION_SIZE = 20;
 
 /** Fundo escuro e um pouco transparente, sem borda, com letra clara: discreto sobre o piso e os móveis (#57). */
 const PAPER = 0x1d2027;
@@ -111,10 +116,12 @@ export class BubbleView {
     this.paper.setVisible(false);
     this.text.setVisible(false);
     for (const dot of this.dots) dot.setVisible(false);
-    this.reaction.setTexture(`${REACTION_TEXTURE_PREFIX}${reaction}`).setScale(POP_FROM).setVisible(true);
+    this.reaction.setTexture(`${REACTION_TEXTURE_PREFIX}${reaction}`);
+    const scale = REACTION_SIZE / this.reaction.width;
+    this.reaction.setScale(scale * POP_FROM).setVisible(true);
     this.popping = this.scene.tweens.add({
       targets: this.reaction,
-      scale: 1,
+      scale,
       duration: POP_MS,
       onComplete: () => {
         this.popping = null;

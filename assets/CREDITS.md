@@ -85,7 +85,7 @@ As fontes ficam em `packages/client/public/fonts/`, junto com a licença de cada
 
 ## Emojis das reações (CC-BY 4.0)
 
-Os cinco emojis das reações (`packages/client/public/sprites/reactions/`) são do [Twemoji](https://github.com/jdecked/twemoji) 15.1.0, © Twitter, Inc. (X) e colaboradores, sob a licença [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). Foram reduzidos para 18×18 por `tools/art/reactions.py`; fora isso, não foram modificados.
+Os cinco emojis das reações (`packages/client/public/sprites/reactions/`) são do [Twemoji](https://github.com/jdecked/twemoji) 15.1.0, © Twitter, Inc. (X) e colaboradores, sob a licença [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). São baixados por `tools/art/reactions.py`, sem modificação.
 
 ## Logos das IAs
 
