@@ -1,5 +1,6 @@
 import type { Db } from "../db.js";
 import { AppearanceStore } from "./appearances.js";
+import { DeskStyleStore } from "./desk-styles.js";
 import { DeskStore } from "./desks.js";
 import { SessionStore } from "./sessions.js";
 import { TokenStore } from "./tokens.js";
@@ -11,6 +12,7 @@ export interface AccountServices {
   tokens: TokenStore;
   desks: DeskStore;
   appearances: AppearanceStore;
+  deskStyles: DeskStyleStore;
 }
 
 /** `admins`: as chaves dos nomes de quem é administrador (WF_ADMINS); o servidor não tem conta própria (#42). */
@@ -19,7 +21,7 @@ export function createAccountServices(db: Db, now: () => number, admins: Readonl
   const users = new UserStore(db, now, isAdmin);
   return {
     users, sessions: new SessionStore(db, now, isAdmin), tokens: new TokenStore(db, now, isAdmin), desks: new DeskStore(db),
-    appearances: new AppearanceStore(db),
+    appearances: new AppearanceStore(db), deskStyles: new DeskStyleStore(db),
   };
 }
 

@@ -24,6 +24,23 @@ export class DeskStore {
     }).immediate();
   }
 
+  /**
+   * Trocar de mesa (#63): fica com `deskId` se ela existe no mapa (`deskIds`) e nenhuma outra conta ativa a tem; a antiga
+   * fica livre. Numa transação `immediate`, com o índice único de `desk_id` de garantia: de duas pessoas que pedem a
+   * mesma mesa ao mesmo tempo, só uma fica.
+   */
+  claim(userId: number, deskId: string, deskIds: readonly string[]): "ok" | "same" | "taken" | "unknown" {
+    if (!deskIds.includes(deskId)) return "unknown";
+    return this.db.transaction((): "ok" | "same" | "taken" => {
+      const row = this.db.prepare("select desk_id from users where id = ?").get(userId) as { desk_id: string | null } | undefined;
+      if (row?.desk_id === deskId) return "same";
+      const owner = this.db.prepare("select id from users where desk_id = ? and disabled_at is null").get(deskId) as { id: number } | undefined;
+      if (owner) return "taken";
+      this.db.prepare("update users set desk_id = ? where id = ?").run(deskId, userId);
+      return "ok";
+    }).immediate();
+  }
+
   /** Dono de cada mesa, entre as contas ativas. */
   owners(): Map<string, Person> {
     const rows = this.db.prepare("select id, name, desk_id from users where desk_id is not null and disabled_at is null").all() as {

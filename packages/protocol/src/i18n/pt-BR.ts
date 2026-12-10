@@ -374,6 +374,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "server.office-password": "senha do escritório errada ou faltando",
   "server.bad-appearance": "aparência inválida",
   "server.appearance-rate": "mudanças demais na aparência; espere um pouco",
+  "server.bad-desk-style": "estilo de mesa inválido",
+  "server.desk-style-rate": "mudanças demais no estilo da mesa; espere um pouco",
   "server.pin-unavailable": "o certificado da rede interna ainda não está disponível; tente de novo em instantes",
   "server.bad-token-name": "dê um nome de 1 a 40 caracteres ao token",
   "server.token-not-found": "token não encontrado",

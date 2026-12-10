@@ -226,6 +226,13 @@ export class Hub {
     link.send({ type: "watchEnded", agentId, reason: "left-zone" });
   }
 
+  /** O dono trocou de mesa (#63): quem assiste um agente dele e ficou fora da zona nova deixa de assistir (`left-zone`). */
+  recheckOwner(ownerId: number): void {
+    for (const [link, agentId] of [...this.watching]) {
+      if (this.agents.get(agentId)?.info.ownerId === ownerId) this.recheckWatch(link);
+    }
+  }
+
   unwatch(link: ClientLink): void {
     const agentId = this.watching.get(link);
     if (agentId === undefined) return;

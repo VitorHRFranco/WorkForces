@@ -463,3 +463,44 @@ describe("Bearer com cookie de outra origem", () => {
     expect(response.json()).toMatchObject({ code: "origin" });
   });
 });
+
+describe("PUT /api/me/desk-style (#63)", () => {
+  const style = { v: 1, desk: "gray", laptop: "light", plant: "flowers" } as const;
+
+  async function ana() {
+    const env = await setupApi();
+    const user = await createUser(env.accounts, "ana");
+    const cookie = `wf_session=${env.accounts.sessions.create(user.id)}`;
+    const put = (payload: unknown, headers: Record<string, string> = { ...JSON_HEADERS, cookie }) =>
+      env.app.inject({ method: "PUT", url: "/api/me/desk-style", headers, payload: payload as object });
+    return { ...env, user, put };
+  }
+
+  it("estilo válido: grava, avisa uma vez e responde 204; o mesmo de novo responde 204 sem avisar", async () => {
+    const { put, accounts, user, deskStyleChanges } = await ana();
+    expect((await put(style)).statusCode).toBe(204);
+    expect(accounts.deskStyles.get(user.id)).toEqual(style);
+    expect((await put({ plant: "flowers", laptop: "light", desk: "gray", v: 1 })).statusCode).toBe(204);
+    expect(deskStyleChanges).toEqual([{ userId: user.id, style }]);
+  });
+
+  it("sem sessão dá 401; estilo inválido dá 400 bad-desk-style e nada é gravado", async () => {
+    const { put, accounts, user, deskStyleChanges } = await ana();
+    expect((await put(style, JSON_HEADERS)).statusCode).toBe(401);
+    for (const bad of [{ ...style, desk: "pink" }, { ...style, v: 2 }, {}]) {
+      const response = await put(bad);
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code: "bad-desk-style" });
+    }
+    expect(accounts.deskStyles.get(user.id)).toBeNull();
+    expect(deskStyleChanges).toHaveLength(0);
+  });
+
+  it("muitas trocas seguidas dão 429 desk-style-rate", async () => {
+    const { put } = await ana();
+    const colors = ["wood", "white", "black", "gray"] as const;
+    let last = 0;
+    for (let i = 0; i < 31; i++) last = (await put({ ...style, desk: colors[i % 4] })).statusCode;
+    expect(last).toBe(429);
+  });
+});

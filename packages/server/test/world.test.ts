@@ -113,3 +113,19 @@ describe("World: status (#60)", () => {
     expect(world.online()[0]!.status).toBeUndefined();
   });
 });
+
+describe("World: estilo da mesa (#63)", () => {
+  const style = { v: 1, desk: "black", laptop: "dark", plant: "bromeliad" } as const;
+
+  it("a mesa leva o estilo do dono; quem não tem mesa não muda nada", () => {
+    const world = new World(officeMap(), new Map([["mesa-1", { id: 1, name: "ana" }]]), new Set(), new Map([[1, style]]));
+    expect(world.desks()[0]).toMatchObject({ id: "mesa-1", ownerId: 1, style });
+    expect(world.desks()[1]!.style).toBeUndefined();
+    const other = { v: 1, desk: "white", laptop: "light", plant: "none" } as const;
+    expect(world.setDeskStyle(1, other)).toEqual([expect.objectContaining({ id: "mesa-1", style: other })]);
+    expect(world.setDeskStyle(2, other)).toEqual([]);
+    // O estilo segue a pessoa: trocar de mesa leva junto.
+    world.setDesk({ id: 2, name: "bia" }, "mesa-2");
+    expect(world.desks()[1]!.style).toEqual(other);
+  });
+});

@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import type { Appearance } from "@workforces/protocol";
+import type { Appearance, DeskStyle } from "@workforces/protocol";
 import type { LightMyRequestResponse } from "fastify";
 import { createAccountServices, type AccountServices } from "../../src/accounts/index.js";
 import { hashPassword } from "../../src/accounts/passwords.js";
@@ -45,13 +45,15 @@ export async function setupApi(config: ServerConfig = testConfig(), pin: PinSour
   const revoked: number[] = [];
   const appearanceChanges: { userId: number; appearance: Appearance }[] = [];
   const renames: { userId: number; from: string; to: string }[] = [];
+  const deskStyleChanges: { userId: number; style: DeskStyle }[] = [];
   const app = buildApp(ctx);
   registerApi(app, { ctx, accounts, onTokenRevoked: (id) => revoked.push(id),
     onAppearanceChanged: (userId, appearance) => appearanceChanges.push({ userId, appearance }),
     onRenamed: (user, from) => renames.push({ userId: user.id, from, to: user.name }),
+    onDeskStyleChanged: (userId, style) => deskStyleChanges.push({ userId, style }),
   });
   await app.ready();
-  return { app, ctx, accounts, clock, logs, revoked, appearanceChanges, renames };
+  return { app, ctx, accounts, clock, logs, revoked, appearanceChanges, renames, deskStyleChanges };
 }
 
 /** Cria a conta direto no banco (o admin vem da configuração do servidor, `admins`, e não daqui). */

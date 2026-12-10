@@ -41,6 +41,8 @@ const MIGRATIONS: readonly string[] = [
   `alter table users add column desk_closed integer not null default 0;`,
   // Personagem (plano 2): aparência escolhida no app; null = a de hoje, pelo id.
   `alter table users add column appearance text;`,
+  // Estilo da mesa (#63): cor da mesa, do notebook e um enfeite, escolhidos no app; null = a mesa como no mapa.
+  `alter table users add column desk_style text;`,
 ];
 
 export function openDb(file: string): Db {
