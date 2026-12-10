@@ -78,7 +78,7 @@ export function OfficePage() {
         state.features,
         reaction,
         (value) => scene.current?.showOwnReaction(value),
-        (value) => connection.current?.react(value),
+        (value) => connection.current?.react(value) ?? false,
       );
     },
     [state, reactionGate],
