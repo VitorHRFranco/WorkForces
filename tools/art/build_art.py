@@ -115,9 +115,17 @@ def build_props():
     paint = lpc("Objects/Wall Items/Paintings, Abstract.png")
     posters = lpc("Objects/Wall Items/Posters.png")
     table_left, table_mid, table_right = (card.crop((x, 128, x + 32, 189)) for x in (0, 32, 64))
+    # Estilos da mesa (DeskStyle do protocolo): a cor da mesa, a do notebook e um enfeite no chão ao lado.
+    desk_colors = {"black": (0, 64, 64, 128), "white": (64, 64, 128, 128), "wood": (128, 64, 192, 128), "gray": (0, 128, 64, 192)}
+    laptop_colors = {"dark": (32, 0, 64, 32), "light": (96, 0, 128, 32)}
+    plants = {"bromeliad": (96, 0, 128, 34), "flowers": (128, 0, 160, 34)}
+
+    def styled_desk(color, laptop_color):
+        return composite((64, 64), [(desk.crop(desk_colors[color]), (0, 0)), (laptop.crop(laptop_colors[laptop_color]), (16, 2))])
+
     props = {
-        "desk-wood": (composite((64, 64), [(desk.crop((128, 64, 192, 128)), (0, 0)), (laptop.crop((32, 0, 64, 32)), (16, 2))]), [-29, -21, 58, 21]),
-        "desk-white": (composite((64, 64), [(desk.crop((64, 64, 128, 128)), (0, 0)), (laptop.crop((96, 0, 128, 32)), (16, 2))]), [-29, -21, 58, 21]),
+        "desk-wood": (styled_desk("wood", "dark"), [-29, -21, 58, 21]),  # as duas do mapa
+        "desk-white": (styled_desk("white", "light"), [-29, -21, 58, 21]),
         "chair-back": (trim(chair.crop((0, 0, 32, 34))), None),  # vista de costas: quem senta olha para cima
         "chair-front": (trim(chair.crop((0, 40, 32, 82))), None),  # vista de frente, com o assento à mostra
         "plant-tree": (trim(planter.crop((64, 0, 96, 84))), [-10, -12, 20, 12]),
@@ -137,6 +145,11 @@ def build_props():
         "poster-b": (trim(posters.crop((67, 35, 94, 75))), None),
         "meeting-table": (composite((160, 61), [(piece, (32 * i, 0)) for i, piece in enumerate([table_left, table_mid, table_mid, table_mid, table_right])]), [-80, -23, 160, 23]),
     }
+    for color in desk_colors:
+        for laptop_color in laptop_colors:
+            props[f"desk-{color}-{laptop_color}"] = (styled_desk(color, laptop_color), [-29, -21, 58, 21])
+    for name, box in plants.items():
+        props[f"deco-{name}"] = (trim(planter.crop(box)), None)  # no chão, sem bloquear a passagem
     return props
 
 
