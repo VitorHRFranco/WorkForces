@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "../src/accounts/passwords.js";
-import { UserStore } from "../src/accounts/users.js";
+import { roleOf, UserStore } from "../src/accounts/users.js";
 import { openDb, type Db } from "../src/db.js";
 
 let db: Db;
@@ -40,7 +40,7 @@ describe("UserStore", () => {
   it("autentica por nome sem diferenciar maiúsculas e recusa conta desativada", async () => {
     const user = users.create("Ana", await hashPassword("senha-forte-123"))!;
     const result = { user };
-    expect(await users.authenticate("ana", "senha-forte-123")).toEqual({ id: user.id, name: "Ana", isAdmin: false });
+    expect(await users.authenticate("ana", "senha-forte-123")).toEqual({ id: user.id, name: "Ana", isAdmin: false, isOwner: false });
     expect(await users.authenticate("ana", "senha-errada-123")).toBeNull();
     expect(await users.authenticate("ninguem", "senha-forte-123")).toBeNull();
     users.disable(result.user.id);
@@ -72,5 +72,43 @@ describe("UserStore.rename", () => {
     expect(users.rename(ana.id, "Chefe")).toMatchObject({ id: ana.id, name: "Chefe" });
     expect(users.nameTaken("ana")).toBe(false);
     expect(await users.authenticate("chefe", "senha-forte-123")).toMatchObject({ id: ana.id, name: "Chefe" });
+  });
+});
+
+describe("donos e admins promovidos (#71)", () => {
+  const owners = (name: string) => name.toLowerCase() === "dona";
+
+  it("conta da configuração é dona e admin; promovida fica admin sem ser dona, mesmo reabrindo o banco", async () => {
+    const store = new UserStore(db, () => clock.now, owners);
+    const dona = store.insert("dona", await hashPassword("senha-forte-123"));
+    const ana = store.insert("ana", await hashPassword("senha-forte-123"));
+    expect(dona).toMatchObject({ isOwner: true, isAdmin: true });
+    expect(ana).toMatchObject({ isOwner: false, isAdmin: false });
+    store.setAdmin(ana.id, true);
+    expect(new UserStore(db, () => clock.now, owners).byId(ana.id)).toMatchObject({ isOwner: false, isAdmin: true });
+    expect((await store.authenticate("ana", "senha-forte-123"))!.isAdmin).toBe(true);
+    store.setAdmin(ana.id, false);
+    expect(store.byId(ana.id)).toMatchObject({ isOwner: false, isAdmin: false });
+  });
+
+  it("enable reativa a conta, e disabled() lista só as desativadas, por nome", async () => {
+    const store = new UserStore(db, () => clock.now, owners);
+    const hash = await hashPassword("senha-forte-123");
+    const bia = store.insert("bia", hash);
+    const ana = store.insert("ana", hash);
+    store.insert("caio", hash);
+    store.disable(bia.id);
+    store.disable(ana.id);
+    expect(store.disabled()).toEqual([{ id: ana.id, name: "ana" }, { id: bia.id, name: "bia" }]);
+    expect(await store.authenticate("bia", "senha-forte-123")).toBeNull();
+    store.enable(bia.id);
+    expect((await store.authenticate("bia", "senha-forte-123"))!.id).toBe(bia.id);
+    expect(store.disabled()).toEqual([{ id: ana.id, name: "ana" }]);
+  });
+
+  it("roleOf: dono, admin ou nada", () => {
+    expect(roleOf({ isOwner: true, isAdmin: true })).toBe("owner");
+    expect(roleOf({ isOwner: false, isAdmin: true })).toBe("admin");
+    expect(roleOf({ isOwner: false, isAdmin: false })).toBeNull();
   });
 });
