@@ -34,6 +34,7 @@ Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes
 - **Seu nome:** você escolhe no "Personalizar", junto com o personagem, e ele é o mesmo em todo escritório. Trocou ali, ele muda em cada escritório na próxima vez que você entrar.
 - **Sua mesa:** a aba "Mesa" do "Personalizar" escolhe a cor da mesa, a do notebook e um enfeite (bromélia ou flores). Como o personagem, o estilo é seu: a mesa que você ocupar, em qualquer escritório, aparece com ele.
 - **Entrar num escritório:** na tela inicial, "Entrar num escritório": digite o IP e a porta de quem hospeda e, depois, uma senha (e a senha do escritório, se ele tiver). Na primeira vez, a conta nasce ali com o seu nome e essa senha; o app lembra dela.
+- **Primeira vez num escritório:** o app mostra o escritório inteiro e pede que você escolha a mesa: passe o mouse numa livre para ver a área dela contornada de branco, e clique nela. Só então você entra de fato e os outros te veem. O escritório comporta uma pessoa por mesa (8 no mapa padrão): sem mesa livre, ele avisa que está cheio.
 - **Criar o seu:** na tela inicial, "Criar escritório". Dê um nome e escolha "Hospedar LAN" (redes locais) ou "Hospedar WAN" (internet); o app escolhe a porta e roda o escritório no seu computador. O escritório fica no ar enquanto o app estiver aberto, mesmo com a janela fechada (na bandeja). Para chamar os colegas, mande o seu IP e a porta (aparecem em "Meu escritório") e a senha do escritório, se você definiu uma em "Configurar".
 
 ## No escritório

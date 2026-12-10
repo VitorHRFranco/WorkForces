@@ -34,6 +34,7 @@ Each person joins through the desktop app (Windows or Linux) and starts their ow
 - **Your name:** you pick it in "Customize", with your character, and it is the same in every office. Change it there and it changes in each office the next time you join.
 - **Your desk:** the "Desk" tab in "Customize" picks the desk color, the laptop color and a decoration (bromeliad or flowers). Like your character, the style is yours: the desk you take in any office shows it.
 - **Join an office:** on the start screen, "Join an office": type the IP and port of whoever hosts it, then a password (and the office password, if it has one). The first time, your account is created right there with your name and that password; the app remembers it.
+- **Your first time in an office:** the app shows the whole office and asks you to pick a desk: hover a free one to see its area outlined in white, and click it. Only then do you actually walk in and the others see you. An office holds one person per desk (8 on the default map): when there's no free desk, it says the office is full.
 - **Create your own:** on the start screen, "Create office". Give it a name and choose "Host LAN" (local networks) or "Host WAN" (internet); the app picks the port and runs the office on your computer. The office stays up while the app is open, even with the window closed (in the tray). To bring your colleagues in, send them your IP and port (shown in "My office"), and the office password if you set one in "Configure".
 
 ## In the office

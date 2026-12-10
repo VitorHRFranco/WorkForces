@@ -502,8 +502,8 @@ export class OfficeScene extends Phaser.Scene {
     this.deskHighlight.clear();
     this.input.setDefaultCursor(zone ? "pointer" : "default");
     if (!zone) return;
-    this.deskHighlight.fillStyle(0xffffff, 0.12).fillRect(zone.x, zone.y, zone.width, zone.height);
-    this.deskHighlight.lineStyle(1, 0xffffff, 0.9).strokeRect(zone.x + 0.5, zone.y + 0.5, zone.width - 1, zone.height - 1);
+    this.deskHighlight.fillStyle(0xffffff, 0.2).fillRect(zone.x, zone.y, zone.width, zone.height);
+    this.deskHighlight.lineStyle(2, 0xffffff, 1).strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2);
   }
 
   /**
