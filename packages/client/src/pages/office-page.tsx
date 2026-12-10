@@ -1,4 +1,4 @@
-import { FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_TYPING, parseOfficeMap, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
+import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -28,6 +28,10 @@ import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
 import { PeoplePanel } from "../office/people-panel";
+import { adminButtons, type AdminButton } from "../office/admin-actions";
+import { ConfirmAdminModal } from "../office/confirm-admin-modal";
+import { BannedModal } from "../office/banned-modal";
+import type { PersonRow } from "../office/people-list";
 import { peopleRows } from "../office/people-list";
 import { appearanceOf } from "../game/people";
 import { sendProfileAppearance, sendProfileDeskStyle } from "../office/send-appearance";
@@ -130,8 +134,14 @@ export function OfficePage() {
   }, []);
   /** A mesa livre clicada, esperando a confirmação para ficar com ela (#63). */
   const [claimDeskId, setClaimDeskId] = useState<string | null>(null);
-  /** O escritório recusou a entrada por não ter mesa livre (#68). */
-  const [full, setFull] = useState(false);
+  /** O escritório acabou para você sem volta automática: cheio (#68), expulsa ou banida por um admin (#71). */
+  const [endScreen, setEndScreen] = useState<"full" | "kicked" | "banned" | null>(null);
+  /** Administração (#71): a confirmação de expulsar/banir, a lista de banidos e o aviso de erro de uma ação. */
+  const [adminConfirm, setAdminConfirm] = useState<{ kind: "kick" | "ban"; row: PersonRow } | null>(null);
+  const [bannedOpen, setBannedOpen] = useState(false);
+  const [banned, setBanned] = useState<BannedUser[] | null>(null);
+  const [adminToast, setAdminToast] = useState<string | null>(null);
+  const adminTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const claimRef = useRef(claimDeskId);
   claimRef.current = claimDeskId;
   /** O servidor recusou a troca (alguém pegou antes, ou a mesa saiu do mapa): aviso curto (#63). */
@@ -215,9 +225,9 @@ export function OfficePage() {
         if (reason === "unauthorized") navigate("/login", { replace: true });
         else if (reason === "outdated") end(t("office.end.outdated"));
         else if (reason === "origin") end(t("office.end.origin"));
-        else if (reason === "full") {
+        else if (reason === "full" || reason === "kicked" || reason === "banned") {
           endedRef.current = true;
-          setFull(true);
+          setEndScreen(reason);
         }
         else end(t("office.end.elsewhere"));
       },
@@ -380,6 +390,33 @@ export function OfficePage() {
     setStageWidth(element.clientWidth);
   }, []);
 
+  const isAdmin = (state.me?.isAdmin ?? false) && state.features.includes(FEATURE_ADMIN);
+  /** A lista de banidos (#71): ao abrir o painel ou o modal, como admin; o rodapé mostra quantos são. */
+  const loadBanned = useCallback(() => {
+    api.admin
+      .banned()
+      .then((list) => setBanned(list.users))
+      .catch(() => setBanned(null));
+  }, []);
+  useEffect(() => {
+    if ((peopleOpen || bannedOpen) && isAdmin) loadBanned();
+  }, [peopleOpen, bannedOpen, isAdmin, loadBanned]);
+  /** Uma ação de admin: o servidor confere tudo; se recusar, o motivo aparece num aviso curto. */
+  const runAdmin = (action: Promise<void>, after?: () => void) => {
+    action.then(after, (failure: unknown) => {
+      if (adminTimer.current) clearTimeout(adminTimer.current);
+      setAdminToast(errorText(failure));
+      adminTimer.current = setTimeout(() => setAdminToast(null), MENTION_TOAST_MS);
+    });
+  };
+  useEffect(() => () => {
+    if (adminTimer.current) clearTimeout(adminTimer.current);
+  }, []);
+  const onAdminAction = (button: AdminButton, row: PersonRow) => {
+    if (button === "kick" || button === "ban") setAdminConfirm({ kind: button, row });
+    else runAdmin(api.admin.setAdmin(row.id, button === "promote"));
+  };
+
   /** Um modal aberto pelo teclado a partir do menu Escritório: ao fechar, o foco volta ao "Escritório" (o mini sumiu com o menu). */
   const returnToOffice = useRef(false);
   const closeModal = () => {
@@ -391,13 +428,13 @@ export function OfficePage() {
     }
   };
 
-  if (full) {
+  if (endScreen !== null) {
     return (
       <div class="office">
         <main class="stage">
           <div class="card">
             <p class="error" role="alert">
-              {t("office.end.full")}
+              {t(`office.end.${endScreen}`)}
             </p>
             <button type="button" onClick={() => navigate("/")}>
               {t("common.backToOffices")}
@@ -496,6 +533,19 @@ export function OfficePage() {
                 setWalkTo((previous) => ({ personId, nonce: (previous?.nonce ?? 0) + 1 }));
                 setPeopleOpen(false);
               }}
+              admin={
+                isAdmin && state.me
+                  ? {
+                      buttonsFor: (row) => adminButtons(state.me!, row, state.features),
+                      onAction: onAdminAction,
+                      bannedCount: banned === null ? null : banned.length,
+                      onOpenBanned: () => {
+                        setPeopleOpen(false);
+                        setBannedOpen(true);
+                      },
+                    }
+                  : undefined
+              }
             />
           )}
         </div>
@@ -581,8 +631,24 @@ export function OfficePage() {
         {claimToast && !mentionToast && !noPathToast && (
           <Aviso>{claimToast}</Aviso>
         )}
+        {adminToast && <Aviso>{adminToast}</Aviso>}
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
+      {adminConfirm !== null && (
+        <ConfirmAdminModal
+          kind={adminConfirm.kind}
+          name={adminConfirm.row.name}
+          onClose={() => setAdminConfirm(null)}
+          onConfirm={() => {
+            const { kind, row } = adminConfirm;
+            setAdminConfirm(null);
+            runAdmin(kind === "kick" ? api.admin.kick(row.id) : api.admin.ban(row.id));
+          }}
+        />
+      )}
+      {bannedOpen && isAdmin && (
+        <BannedModal users={banned} onClose={() => setBannedOpen(false)} onUnban={(user) => runAdmin(api.admin.unban(user.id), loadBanned)} />
+      )}
       {claimDeskId !== null && (
         <ClaimDeskModal
           onClose={() => setClaimDeskId(null)}

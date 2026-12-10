@@ -1,12 +1,26 @@
 import type { Appearance, PlayerStatus } from "@workforces/protocol";
 import { statusColor } from "../game/status-dot";
 import { t } from "../i18n";
+import { Icon } from "../theme/icon";
+import type { IconName } from "../theme/icons";
+import type { AdminButton } from "./admin-actions";
 import type { PersonRow } from "./people-list";
 import { PersonThumb } from "./person-thumb";
 
 /** A cor da bolinha de status em CSS (as mesmas do mapa, #60). */
 function dotColor(status: PlayerStatus): string {
   return `#${(statusColor(status) ?? 0).toString(16).padStart(6, "0")}`;
+}
+
+const ADMIN_ICON: Record<AdminButton, IconName> = { kick: "expulsar", ban: "banir", promote: "promover", demote: "rebaixar" };
+
+/** A administração no painel (#71): só para admins. */
+export interface PeopleAdmin {
+  buttonsFor(row: PersonRow): AdminButton[];
+  onAction(button: AdminButton, row: PersonRow): void;
+  /** Quantas contas estão banidas (null enquanto carrega). */
+  bannedCount: number | null;
+  onOpenBanned(): void;
 }
 
 /**
@@ -19,11 +33,14 @@ export function PeoplePanel({
   appearanceOf,
   showStatus,
   onPick,
+  admin,
 }: {
   rows: PersonRow[];
   appearanceOf(id: number): Appearance;
   showStatus: boolean;
   onPick(personId: number): void;
+  /** Só para admins (#71): os botões em cada linha e os banidos no rodapé. */
+  admin?: PeopleAdmin;
 }) {
   return (
     <div class="people-panel" role="dialog" aria-label={t("people.title")}>
@@ -38,6 +55,7 @@ export function PeoplePanel({
                 <span class="person-name">
                   {row.name}
                   {row.me && <span class="person-you"> ({t("people.you")})</span>}
+                  {row.role && <span class={`person-role role-${row.role}`}>{t(row.role === "owner" ? "people.owner" : "people.admin")}</span>}
                 </span>
                 {row.agents > 0 && (
                   <span class="person-agents">{row.agents === 1 ? t("people.agentsOne", { count: 1 }) : t("people.agentsMany", { count: row.agents })}</span>
@@ -51,8 +69,9 @@ export function PeoplePanel({
               )}
             </>
           );
+          const buttons = admin?.buttonsFor(row) ?? [];
           return (
-            <li key={row.id}>
+            <li key={row.id} class="person-line">
               {row.me ? (
                 <div class="person-row is-me">{content}</div>
               ) : (
@@ -60,10 +79,27 @@ export function PeoplePanel({
                   {content}
                 </button>
               )}
+              {buttons.length > 0 && (
+                <span class="person-admin">
+                  {buttons.map((button) => {
+                    const label = t(`admin.${button}Name`, { name: row.name });
+                    return (
+                      <button key={button} type="button" class={`person-admin-button admin-${button}`} title={label} aria-label={label} onClick={() => admin?.onAction(button, row)}>
+                        <Icon name={ADMIN_ICON[button]} size={16} />
+                      </button>
+                    );
+                  })}
+                </span>
+              )}
             </li>
           );
         })}
       </ul>
+      {admin && (
+        <button type="button" class="people-banned" onClick={admin.onOpenBanned}>
+          {admin.bannedCount === null ? t("admin.banned") : t("admin.bannedCount", { count: admin.bannedCount })}
+        </button>
+      )}
     </div>
   );
 }

@@ -57,3 +57,13 @@ describe("peopleRows (#62)", () => {
     expect(rows.some((row) => row.me)).toBe(false);
   });
 });
+
+describe("peopleRows: papéis (#71)", () => {
+  it("leva o papel de cada um (ausente = pessoa comum)", () => {
+    const base = scenario();
+    base.players.set(1, player(1, "Carlos", { role: "owner" }));
+    const rows = peopleRows(base);
+    expect(rows.find((row) => row.id === 1)?.role).toBe("owner");
+    expect(rows.find((row) => row.id === 3)?.role).toBeNull();
+  });
+});

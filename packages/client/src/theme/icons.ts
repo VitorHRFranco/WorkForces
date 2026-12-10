@@ -21,6 +21,11 @@ export const ICONS = {
   fechar: "<path d=\"M6.2 4.1 12 9.9l5.8-5.8 2.1 2.1-5.8 5.8 5.8 5.8-2.1 2.1-5.8-5.8-5.8 5.8-2.1-2.1 5.8-5.8-5.8-5.8z\"></path>",
   dado: "<rect x=\"2.5\" y=\"2.5\" width=\"19\" height=\"19\" rx=\"4\"></rect><circle cx=\"8\" cy=\"8\" r=\"1.9\" style=\"fill: var(--paper)\"></circle><circle cx=\"16\" cy=\"8\" r=\"1.9\" style=\"fill: var(--paper)\"></circle><circle cx=\"12\" cy=\"12\" r=\"1.9\" style=\"fill: var(--paper)\"></circle><circle cx=\"8\" cy=\"16\" r=\"1.9\" style=\"fill: var(--paper)\"></circle><circle cx=\"16\" cy=\"16\" r=\"1.9\" style=\"fill: var(--paper)\"></circle>",
   check: "<path d=\"M9.2 16.6 4.6 12l-2.1 2.1 6.7 6.7L21.5 8.5l-2.1-2.1z\"></path>",
+  /* Administração (#71): porta com seta saindo, círculo cortado, estrela e seta para baixo. */
+  expulsar: "<path d=\"M11 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-8v-2.5h7.5v-13H11z\"></path><path d=\"M2.5 12 8 6.5V10h7v4H8v3.5z\"></path>",
+  banir: "<path fill-rule=\"evenodd\" d=\"M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 0 0-5.6 11.2l9.8-9.8A7 7 0 0 0 12 5zm5.6 2.8-9.8 9.8A7 7 0 0 0 17.6 7.8z\"></path>",
+  promover: "<path d=\"m12 2 3 6.4 7 .9-5.1 4.8 1.3 6.9L12 17.6 5.8 21l1.3-6.9L2 9.3l7-.9z\"></path>",
+  rebaixar: "<path d=\"M10.5 3h3v11.4l4-4 2.1 2.1L12 20.1l-7.6-7.6 2.1-2.1 4 4z\"></path>",
 } as const;
 
 export type IconName = keyof typeof ICONS;

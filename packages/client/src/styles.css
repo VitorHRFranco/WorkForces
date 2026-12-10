@@ -220,6 +220,104 @@ button.person-row:focus-visible {
   font-size: 13px;
 }
 
+/* Administração (#71): a linha leva a pessoa e, para admins, os botões pequenos à direita. */
+.person-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.person-line > .person-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.person-admin {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.person-admin-button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--wf-text-2);
+}
+
+.person-admin-button:hover,
+.person-admin-button:focus-visible {
+  background: rgb(255 255 255 / 10%);
+  color: var(--wf-text);
+}
+
+.person-admin-button.admin-ban:hover,
+.person-admin-button.admin-ban:focus-visible {
+  color: #f08a7e;
+}
+
+.person-role {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 12%);
+  color: var(--wf-text-2);
+  font-weight: 600;
+  font-size: 11px;
+  vertical-align: 2px;
+}
+
+.person-role.role-owner {
+  background: #f4b41b;
+  color: #1d2027;
+}
+
+.people-banned {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 0 0 6px 6px;
+  background: none;
+  color: var(--wf-text-2);
+  text-align: left;
+  font-size: 13px;
+}
+
+.people-banned:hover,
+.people-banned:focus-visible {
+  background: rgb(255 255 255 / 8%);
+  color: var(--wf-text);
+}
+
+.banned-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.banned-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.banned-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Bolinha de status (#60): a cor vem de statusColor, a mesma do mapa. */
 .person-status {
   flex: none;

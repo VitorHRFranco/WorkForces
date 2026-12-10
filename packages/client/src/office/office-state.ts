@@ -96,6 +96,16 @@ export class OfficeState {
         this.players.set(player.id, { ...player, status: message.status });
         break;
       }
+      case "playerRole": {
+        // O seu também: é por aqui que você vira (ou deixa de ser) admin sem precisar reentrar (#71).
+        if (this.me && message.playerId === this.me.id) this.me = { ...this.me, isAdmin: message.role !== null, isOwner: message.role === "owner" };
+        const player = this.players.get(message.playerId);
+        if (player) {
+          const { role: _old, ...rest } = player;
+          this.players.set(player.id, message.role ? { ...rest, role: message.role } : rest);
+        }
+        break;
+      }
       case "playerRenamed": {
         // A conta é a mesma: jogador, o próprio me, as mesas e os agentes dele passam ao nome novo (o chat guarda o de quando foi escrito).
         const { playerId, name } = message;

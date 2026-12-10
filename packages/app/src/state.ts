@@ -267,12 +267,12 @@ export class AppState {
     if (open.officeId !== null) this.store.setSession(open.officeId, null);
   }
 
-  /** O servidor recusou a sessão guardada (401): apaga e faz o login avisar. */
-  unauthorized(): void {
+  /** O servidor recusou a sessão guardada (401): apaga e faz o login avisar. Sem `expired` (expulsa ou banida, #71), só apaga. */
+  unauthorized(expired = true): void {
     const open = this.open_;
     if (!open || open.session === null) return;
     open.session = null;
-    open.sessionExpired = true;
+    open.sessionExpired = expired;
     if (open.officeId !== null) this.store.setSession(open.officeId, null);
   }
 }

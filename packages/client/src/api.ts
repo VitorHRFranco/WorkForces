@@ -1,4 +1,4 @@
-import { API_ERROR_CODES, type ApiErrorBody, type ApiErrorCode, type Appearance, type DeskStyle, type Me, type TokenCreated, type TokenInfo } from "@workforces/protocol";
+import { API_ERROR_CODES, type ApiErrorBody, type BannedList, type ApiErrorCode, type Appearance, type DeskStyle, type Me, type TokenCreated, type TokenInfo } from "@workforces/protocol";
 import { t } from "./i18n";
 
 export class ApiError extends Error {
@@ -51,6 +51,14 @@ export const api = {
   setAppearance: (appearance: Appearance) => request<void>("PUT", "/api/me/appearance", appearance),
   setDeskStyle: (style: DeskStyle) => request<void>("PUT", "/api/me/desk-style", style),
   setName: (name: string) => request<Me>("PUT", "/api/me/name", { name }),
+  /** Administração (#71): o servidor confere se quem pede é admin e se o alvo não é o dono nem a própria pessoa. */
+  admin: {
+    kick: (userId: number) => request<void>("POST", `/api/admin/users/${userId}/kick`),
+    ban: (userId: number) => request<void>("POST", `/api/admin/users/${userId}/ban`),
+    unban: (userId: number) => request<void>("POST", `/api/admin/users/${userId}/unban`),
+    setAdmin: (userId: number, admin: boolean) => request<void>("PUT", `/api/admin/users/${userId}/admin`, { admin }),
+    banned: () => request<BannedList>("GET", "/api/admin/banned"),
+  },
   /** O .tmj do escritório (o mesmo que o servidor usa para as mesas). */
   map: () => request<unknown>("GET", "/map/map.tmj"),
 };
