@@ -223,3 +223,19 @@ describe("reações (#59)", () => {
     expect(heard).toEqual([[2, "party"]]);
   });
 });
+
+describe("trocar de mesa (#63)", () => {
+  it("deskClaimFailed chama o ouvinte com (deskId, reason) e não toca no version", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    const version = state.version;
+    const heard: Array<[string, string]> = [];
+    const off = state.onDeskClaimFailed((deskId, reason) => heard.push([deskId, reason]));
+    state.apply({ type: "deskClaimFailed", deskId: "mesa-3", reason: "taken" });
+    expect(heard).toEqual([["mesa-3", "taken"]]);
+    expect(state.version).toBe(version);
+    off();
+    state.apply({ type: "deskClaimFailed", deskId: "mesa-3", reason: "unknown" });
+    expect(heard).toHaveLength(1);
+  });
+});
