@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARRIVE_PX, STUCK_MS, STUCK_PX, routeStep, walkTick, type AutoWalk, stopsWalk } from "../src/game/route";
+import { ARRIVE_PX, STUCK_MS, STUCK_PX, routeStep, walkTick, type AutoWalk, stopsWalk, UntilReady } from "../src/game/route";
 
 describe("routeStep", () => {
   it("anda rumo ao próximo ponto na velocidade pedida", () => {
@@ -103,5 +103,16 @@ describe("teclas que interrompem a caminhada (#62)", () => {
   it("setas e WASD interrompem; outras teclas não", () => {
     for (const code of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]) expect(stopsWalk(code)).toBe(true);
     for (const code of ["Digit1", "Enter", "Space", "KeyQ", "Escape"]) expect(stopsWalk(code)).toBe(false);
+  });
+});
+
+describe("UntilReady (#67)", () => {
+  it("antes de pronto guarda só o último pedido; ao ficar pronto devolve ele uma vez; depois, executa na hora", () => {
+    const gate = new UntilReady<number>();
+    expect(gate.offer(1)).toBe(false);
+    expect(gate.offer(2)).toBe(false);
+    expect(gate.ready()).toBe(2);
+    expect(gate.ready()).toBeNull();
+    expect(gate.offer(3)).toBe(true);
   });
 });

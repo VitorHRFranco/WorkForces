@@ -43,7 +43,12 @@ export function PeoplePanel({
                   <span class="person-agents">{row.agents === 1 ? t("people.agentsOne", { count: 1 }) : t("people.agentsMany", { count: row.agents })}</span>
                 )}
               </span>
-              {showStatus && <span class="person-status" style={{ background: dotColor(status) }} title={t(`status.${status}`)} />}
+              {showStatus && (
+                <>
+                  <span class="person-status" style={{ background: dotColor(status) }} title={t(`status.${status}`)} aria-hidden="true" />
+                  <span class="sr-only">{t(`status.${status}`)}</span>
+                </>
+              )}
             </>
           );
           return (
@@ -51,7 +56,7 @@ export function PeoplePanel({
               {row.me ? (
                 <div class="person-row is-me">{content}</div>
               ) : (
-                <button type="button" class="person-row" aria-label={t("people.goTo", { name: row.name })} onClick={() => onPick(row.id)}>
+                <button type="button" class="person-row" title={t("people.goTo", { name: row.name })} onClick={() => onPick(row.id)}>
                   {content}
                 </button>
               )}

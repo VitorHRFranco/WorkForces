@@ -2,6 +2,7 @@ import { inZone, parseOfficeMap, type DeskSpot, type Point, type Rect, type Seat
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
 import { solidRect } from "../src/game/props";
+import { SIT_RADIUS } from "../src/game/seating";
 import { WALK_CELL, WalkGrid, deskTarget, findPath, personTarget } from "../src/game/walk-grid";
 
 /** Retângulos de colisão do mapa real (móveis sólidos + tiles das camadas com `collides`). */
@@ -151,8 +152,8 @@ describe("grade de passagem e caminho", () => {
 
   it("deskTarget fica dentro da zona e nunca devolve o ponto (nem a célula) de um assento", () => {
     const grid = new WalkGrid(80, 80, []);
-    const desk: DeskSpot = { id: "mesa-1", zone: { x: 24, y: 24, width: 24, height: 24 }, slots: [] };
-    // Centro da zona é (36, 36), que é o centro exato da célula (4, 4).
+    const desk: DeskSpot = { id: "mesa-1", zone: { x: 12, y: 12, width: 48, height: 48 }, slots: [] };
+    // Centro da zona é (36, 36), que é o centro exato da célula (4, 4). Larga o bastante para sobrar lugar fora do raio de sentar.
     const centerSeat: Seat = { x: 36, y: 36, dir: "up" };
     const target = deskTarget(grid, desk, [centerSeat]);
     expect(target).not.toBeNull();
@@ -167,6 +168,16 @@ describe("grade de passagem e caminho", () => {
     expect(target2).not.toBeNull();
     expect(inZone(desk.zone, target2!)).toBe(true);
     expect(sameCell(grid, target2!, offCenterSeat)).toBe(false);
+  });
+
+  it("deskTarget não para a até SIT_RADIUS de um assento: chegar ali faria sentar no lugar do dono (#67)", () => {
+    const grid = new WalkGrid(80, 80, []);
+    const desk: DeskSpot = { id: "mesa-1", zone: { x: 24, y: 24, width: 24, height: 24 }, slots: [] };
+    // Assento a 8 px do centro da zona: a célula do centro (36, 36) está fora da célula do assento, mas dentro do raio de sentar.
+    const seat: Seat = { x: 44, y: 36, dir: "up" };
+    const target = deskTarget(grid, desk, [seat]);
+    expect(target).not.toBeNull();
+    expect(Math.hypot(target!.x - seat.x, target!.y - seat.y)).toBeGreaterThan(SIT_RADIUS);
   });
 
   it("deskTarget devolve null quando não há célula livre fora dos assentos na zona", () => {

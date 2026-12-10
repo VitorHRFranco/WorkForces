@@ -2066,3 +2066,13 @@ button.launcher-link:hover {
   align-items: center;
   gap: 12px;
 }
+
+/* Só para leitor de tela: fora da vista, mas no nome acessível. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
