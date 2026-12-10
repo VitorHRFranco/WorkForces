@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient } from "../src/index.js";
+import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
 const agent = { id: agentId, ownerId: 1, ownerName: "ana", label: "loja", status: "idle", connected: true, ownerAway: false };
@@ -198,5 +198,31 @@ describe("reações (#59)", () => {
   it("anuncia FEATURE_REACTIONS e mantém as cinco reações na ordem das teclas", () => {
     expect(FEATURE_REACTIONS).toBe("reactions");
     expect(REACTIONS).toEqual(["thumbs", "heart", "laugh", "party", "coffee"]);
+  });
+});
+
+describe("escolher e personalizar a mesa (#63)", () => {
+  const welcome = { type: "welcome", protocol: 2, me: { id: 1, name: "ana", isAdmin: false, deskId: "mesa-1" }, agents: [], players: [], chat: [] };
+  const desk = { id: "mesa-1", ownerId: 1, ownerName: "ana", closed: false };
+
+  it("claimDesk aceita um id de mesa e recusa um fora do padrão", () => {
+    expect(FEATURE_CLAIM_DESK).toBe("claimDesk");
+    expect(ClientToServer.safeParse({ type: "claimDesk", deskId: "mesa-1" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "claimDesk", deskId: "Mesa 1" }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "claimDesk" }).success).toBe(false);
+  });
+
+  it("deskClaimFailed traz a mesa e o motivo", () => {
+    expect(ServerToClient.safeParse({ type: "deskClaimFailed", deskId: "mesa-2", reason: "taken" }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "deskClaimFailed", deskId: "mesa-2", reason: "unknown" }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "deskClaimFailed", deskId: "mesa-2", reason: "longe" }).success).toBe(false);
+    expect(ServerToClient.safeParse({ type: "deskClaimFailed", deskId: "Mesa 2", reason: "taken" }).success).toBe(false);
+  });
+
+  it("o welcome vale com a mesa trazendo um style qualquer e sem style", () => {
+    const parsed = ServerToClient.safeParse({ ...welcome, desks: [{ ...desk, style: { cor: "rosa", v: 9 } }] });
+    expect(parsed.success).toBe(true);
+    if (parsed.success && parsed.data.type === "welcome") expect(parsed.data.desks[0]?.style).toEqual({ cor: "rosa", v: 9 });
+    expect(ServerToClient.safeParse({ ...welcome, desks: [desk] }).success).toBe(true);
   });
 });
