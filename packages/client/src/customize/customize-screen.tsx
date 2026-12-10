@@ -4,7 +4,7 @@ import { bridge } from "../bridge";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { CharacterPreview } from "./character-preview";
-import { DEFAULT_DESK_STYLE, deskChoiceLabel } from "./desk-options";
+import { DEFAULT_DESK_STYLE, deskChoiceLabel, randomDeskStyle } from "./desk-options";
 import { DeskPreview } from "./desk-preview";
 import { t } from "../i18n";
 import { bodyLabel, pieceLabel, randomAppearance, withBody } from "./options";
@@ -307,7 +307,7 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
         <div class="cz-palco">
           {aba === "mesa" ? <DeskPreview style={deskStyle} /> : <CharacterPreview appearance={look} pose="palco" />}
         </div>
-        <PostIt paper="roxo" size="grande" class="cz-aleatorio" label={t("cz.random")} hint={null} disabled={busy || settled} onClick={() => setLook(randomAppearance())}>
+        <PostIt paper="roxo" size="grande" class="cz-aleatorio" label={t("cz.random")} hint={null} disabled={busy || settled} onClick={() => (aba === "mesa" ? pickDesk(randomDeskStyle()) : setLook(randomAppearance()))}>
           <Icon name="dado" size={24} />
           {t("cz.random")}
         </PostIt>

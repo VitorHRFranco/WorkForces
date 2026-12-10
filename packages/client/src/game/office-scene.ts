@@ -5,7 +5,7 @@ import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, robotLook } from "./desk-layout";
-import { deskPropOf, deskSprites } from "./desk-style-view";
+import { decoBase, deskPropOf, deskSprites } from "./desk-style-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
@@ -24,8 +24,6 @@ const TILES_KEY = "tiles";
 const PART_PREFIX = "part:";
 const ROBOT_KEY = "robot";
 const PROPS_KEY = "props";
-/** O enfeite da mesa (#63) fica no chão, encostado à direita dela: a base a 36 px do centro da mesa. */
-const DECO_OFFSET_X = 36;
 const MAP_KEY = "office";
 const ROBOT_WORKING = "robot-working";
 /** Imagens de packages/client/public/sprites (geradas por tools/art/build_art.py). */
@@ -619,8 +617,8 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /**
-   * Cada mesa com o estilo do dono (#63): a cor da mesa e do notebook trocam o quadro do móvel; o enfeite vai no chão, à
-   * direita da mesa, sem bloquear a passagem. Sem estilo (ou num mapa sem móvel de mesa na zona), fica como no mapa.
+   * Cada mesa com o estilo do dono (#63): a cor da mesa e do notebook trocam o quadro do móvel; o enfeite vai no chão, na
+   * frente da mesa (`decoBase`), sem bloquear a passagem. Sem estilo (ou num mapa sem móvel de mesa na zona), fica como no mapa.
    * Os enfeites entram em `deskObjects` e são refeitos junto com o resto das mesas.
    */
   private applyDeskStyles(): void {
@@ -637,8 +635,8 @@ export class OfficeScene extends Phaser.Scene {
       }
       if (sprites.deco && this.ensurePropFrame(sprites.deco)) {
         const origin = propOrigin(propDef(sprites.deco)!);
-        const x = prop.x + DECO_OFFSET_X;
-        this.deskObjects.push(this.add.image(x, prop.y, PROPS_KEY, sprites.deco).setDisplayOrigin(origin.x, origin.y).setDepth(SPRITE_DEPTH + prop.y));
+        const at = decoBase(prop);
+        this.deskObjects.push(this.add.image(at.x, at.y, PROPS_KEY, sprites.deco).setDisplayOrigin(origin.x, origin.y).setDepth(SPRITE_DEPTH + at.y));
       }
     }
   }
