@@ -11,7 +11,7 @@ function agent(id: string, ownerId: number): AgentInfo {
 }
 
 function scenario() {
-  const me: WelcomeMe = { id: 2, name: "bia", isAdmin: false, deskId: null };
+  const me: WelcomeMe = { id: 2, name: "bia", isAdmin: false, isOwner: false, deskId: null };
   const players = new Map<number, PlayerInfo>([
     [1, player(1, "Carlos")],
     [2, player(2, "bia")],

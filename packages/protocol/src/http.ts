@@ -80,6 +80,11 @@ export const API_ERROR_CODES = [
   "bad-token",
   "bad-name",
   "name-rate",
+  "not-admin",
+  "admin-target-owner",
+  "admin-target-self",
+  "admin-rate",
+  "no-such-user",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
@@ -105,3 +110,9 @@ export type Occupancy = z.infer<typeof Occupancy>;
 
 /** Sem mesa livre. Um escritório sem mesas nunca está "cheio". */
 export const officeFull = (o: Occupancy): boolean => o.desksTotal > 0 && o.desksTaken >= o.desksTotal;
+
+/** Resposta de `GET /api/admin/banned` (#71): as contas banidas, por nome. */
+export const BannedUser = z.object({ id: z.number().int().min(1), name: z.string() });
+export type BannedUser = z.infer<typeof BannedUser>;
+export const BannedList = z.object({ users: z.array(BannedUser) });
+export type BannedList = z.infer<typeof BannedList>;

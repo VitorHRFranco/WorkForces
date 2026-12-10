@@ -20,6 +20,10 @@ export const CLOSE_CODES = {
   replacedByNewTab: 4009,
   /** Sem mesa livre para quem ainda não tem mesa (#68): o escritório comporta uma pessoa por mesa. */
   officeFull: 4010,
+  /** Um admin tirou a pessoa do escritório (#71): ela perde a mesa e pode entrar de novo com a senha. */
+  kicked: 4011,
+  /** Um admin baniu a pessoa (#71): a conta fica desativada. */
+  banned: 4012,
 } as const;
 
 /** Query do `/ws/client` com que o app diz que sabe escolher a mesa ao entrar (#68), com o valor "1". */

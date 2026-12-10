@@ -13,6 +13,8 @@ describe("constantes do protocolo", () => {
       rateLimited: 4008,
       replacedByNewTab: 4009,
       officeFull: 4010,
+      kicked: 4011,
+      banned: 4012,
     });
     expect(PICK_DESK_PARAM).toBe("pickDesk");
   });

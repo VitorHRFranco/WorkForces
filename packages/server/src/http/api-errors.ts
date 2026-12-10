@@ -26,6 +26,11 @@ const TEXT: Record<ApiErrorCode, string> = {
   "bad-token": "invalid token",
   "bad-name": "invalid name: 2 to 32 letters, numbers, dot, _ or -",
   "name-rate": "too many name changes in a row; wait a little",
+  "not-admin": "only office admins can do that",
+  "admin-target-owner": "the office owner can't be changed by admins",
+  "admin-target-self": "you can't do that to yourself",
+  "admin-rate": "too many admin actions in a row; wait a little",
+  "no-such-user": "no such account",
 };
 
 /** O corpo de uma resposta de erro: o código e o texto em inglês. */

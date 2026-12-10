@@ -4,7 +4,7 @@ import { ApiError } from "../src/api";
 import { SEND_APPEARANCE_TIMEOUT_MS } from "../src/office/send-appearance";
 import { sendProfileName } from "../src/office/send-name";
 
-const me = (name: string): Me => ({ id: 1, name, isAdmin: false });
+const me = (name: string): Me => ({ id: 1, name, isAdmin: false, isOwner: false });
 
 describe("sendProfileName", () => {
   it("perfil com outro nome: manda e devolve o nome novo", async () => {
