@@ -194,6 +194,7 @@ export const en = {
   "office.noteSave": "Save note",
   "office.noteClear": "Clear note",
   "office.noteCount": "{count}/{max}",
+  "office.noteTooLong": "A note fits up to {max} characters.",
   "office.noteInvalid": "Use one line of visible text.",
   "office.computers": "Computers",
   "office.deskOpen": "Desk: open",

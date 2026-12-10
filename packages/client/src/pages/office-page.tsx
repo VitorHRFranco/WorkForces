@@ -22,7 +22,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
-import { StatusSender, StatusSignal, noteToResend, statusToResend } from "../office/status-signal";
+import { StatusSender, StatusSignal, NoteKeeper, statusToResend } from "../office/status-signal";
 import { StatusNoteField } from "../office/status-note-field";
 import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
@@ -108,7 +108,7 @@ export function OfficePage() {
     [state, statusSender],
   );
   // O recado (#77): o que a pessoa escolheu (o servidor esquece ao reconectar), enviado no mesmo ritmo do status.
-  const chosenNote = useRef<string | null>(null);
+  const noteKeeper = useMemo(() => new NoteKeeper(), []);
   const noteFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noteSender = useMemo(() => new StatusSender<string | null>((note) => connection.current?.setStatusNote(note)), []);
   const sendNote = useCallback(
@@ -225,9 +225,11 @@ export function OfficePage() {
             state.setMyStatus(resend);
             sendStatus(resend);
           }
-          const note = noteToResend(chosenNote.current, state.features, state.players.get(state.me?.id ?? -1)?.statusNote);
+          const note = noteKeeper.welcome(state.features, state.players.get(state.me?.id ?? -1)?.statusNote);
           if (note) sendNote(note.note);
           if (watchingRef.current) conn.watch(watchingRef.current);
+        } else if (message.type === "playerStatusNote" && message.playerId === state.me?.id) {
+          noteKeeper.heard(message.note);
         } else if (message.type === "watchEnded" && message.agentId === watchingRef.current && message.reason === "left-zone") {
           setBlocked(message.agentId);
         } else if (
@@ -668,7 +670,7 @@ export function OfficePage() {
           current={state.myStatusNote}
           onClose={closeModal}
           onSave={(note) => {
-            chosenNote.current = note;
+            noteKeeper.choose(note);
             sendNote(note);
           }}
         />

@@ -41,22 +41,27 @@ describe("recado no status (#77)", () => {
     const { server, session, tab } = await setup();
     const anaSession = await session("ana");
     const ana = await tab(anaSession);
+    const bia = await tab(await session("bia"));
     ana.send({ type: "setStatusNote", note: "volto já" });
     await ana.waitFor((m) => m.type === "playerStatusNote", "recado");
-    ana.ws.close();
     const anaId = server.accounts.users.byNameIncludingDisabled("ana")!.id;
-    await sleep(100);
+    ana.ws.close();
+    // Só reconecta depois que o servidor tirou ana do mapa (senão a aba nova substituiria a antiga, com o recado).
+    await bia.waitFor((m) => m.type === "playerLeft" && m.playerId === anaId, "ana saiu");
     const back = await tab(anaSession);
     const welcome = back.messages.find((m) => m.type === "welcome")!;
     expect((welcome.players as { id: number; statusNote?: string }[]).find((p) => p.id === anaId)!.statusNote).toBeUndefined();
   });
 
-  it("recado inválido derruba com 4000", async () => {
-    const { session, tab } = await setup();
-    const ana = await tab(await session("ana"));
-    ana.send({ type: "setStatusNote", note: "a".repeat(500) });
-    expect(await ana.closed).toBe(4000);
-  });
+  it.each([["quebra de linha", "a\nb"], ["só invisível", "\u200b"], ["RTL override", "abc\u202e"], ["500 caracteres", "a".repeat(500)]])(
+    "recado inválido (%s) derruba com 4000",
+    async (_case, note) => {
+      const { session, tab } = await setup();
+      const ana = await tab(await session("ana"));
+      ana.send({ type: "setStatusNote", note });
+      expect(await ana.closed).toBe(4000);
+    },
+  );
 
   it("rajada de recados: só os do limite chegam, sem derrubar", async () => {
     const { session, tab } = await setup();

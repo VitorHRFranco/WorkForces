@@ -21,7 +21,7 @@ export function menuAfterStackClick(current: OpenMenu, clicked: "own" | "customi
 
 export type OfficeItem = "computadores" | "status" | "recado" | "mesa" | "sair";
 
-/** Os minis do menu Escritório, na ordem: status quando o servidor entende (#60), mesa só para quem tem mesa; Sair para todos. Idioma e Créditos ficam no menu inicial (#40); convites não existem mais (#42). */
+/** Os minis do menu Escritório, na ordem: status quando o servidor entende (#60), o recado idem (#77), mesa só para quem tem mesa; Sair para todos. Idioma e Créditos ficam no menu inicial (#40); convites não existem mais (#42). */
 export function officeItems({ desk, status, note = false }: { desk: { closed: boolean } | null; status: boolean; note?: boolean }): OfficeItem[] {
   const items: OfficeItem[] = [];
   items.push("computadores");

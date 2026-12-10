@@ -60,6 +60,7 @@ export function PeoplePanel({
                 {/* O recado (#77): texto puro de outra pessoa, numa linha (o resto fica nas reticências e no title). */}
                 {row.note && (
                   <span class="person-note" title={row.note}>
+                    <span class="sr-only">{t("office.note")}: </span>
                     {row.note}
                   </span>
                 )}

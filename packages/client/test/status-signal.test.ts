@@ -1,6 +1,6 @@
 import { FEATURE_STATUS, FEATURE_TYPING } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { AWAY_AFTER_MS, STATUS_SEND_GAP_MS, StatusSender, StatusSignal, noteToResend, statusToResend } from "../src/office/status-signal";
+import { AWAY_AFTER_MS, STATUS_SEND_GAP_MS, StatusSender, StatusSignal, NoteKeeper, noteToResend, statusToResend } from "../src/office/status-signal";
 
 describe("o sinal de status e ausente automático (#60)", () => {
   it("começa disponível, vira ausente depois de 5 min parado e volta ao mexer", () => {
@@ -122,5 +122,27 @@ describe("recado: reenvio e envio no limite (#77)", () => {
     expect(sender.push(null, 200)).toBe(STATUS_SEND_GAP_MS - 200);
     sender.flush(STATUS_SEND_GAP_MS);
     expect(sent).toEqual(["um", null]);
+  });
+});
+
+describe("NoteKeeper: o recado que é seu (#77)", () => {
+  const both = ["status", "statusNote"];
+  it("no primeiro welcome adota o recado que o servidor ainda guarda, sem reenviar nem apagar", () => {
+    const keeper = new NoteKeeper();
+    expect(keeper.welcome(both, "antigo")).toBeNull();
+    expect(keeper.note).toBe("antigo");
+    // Depois de uma queda que o servidor percebeu (leave), o recado volta.
+    expect(keeper.welcome(both, undefined)).toEqual({ note: "antigo" });
+  });
+  it("acompanha o eco do servidor e a escolha da pessoa", () => {
+    const keeper = new NoteKeeper();
+    keeper.welcome(both, undefined);
+    keeper.choose("almoço");
+    expect(keeper.welcome(both, undefined)).toEqual({ note: "almoço" });
+    keeper.heard(null);
+    expect(keeper.note).toBeNull();
+    // O servidor não percebeu a queda e ainda tem o antigo: apagar de novo.
+    keeper.choose(null);
+    expect(keeper.welcome(both, "almoço")).toEqual({ note: null });
   });
 });
