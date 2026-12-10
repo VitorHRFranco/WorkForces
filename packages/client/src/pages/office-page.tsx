@@ -129,6 +129,8 @@ export function OfficePage() {
   }, []);
   /** A mesa livre clicada, esperando a confirmação para ficar com ela (#63). */
   const [claimDeskId, setClaimDeskId] = useState<string | null>(null);
+  /** O escritório recusou a entrada por não ter mesa livre (#68). */
+  const [full, setFull] = useState(false);
   const claimRef = useRef(claimDeskId);
   claimRef.current = claimDeskId;
   /** O servidor recusou a troca (alguém pegou antes, ou a mesa saiu do mapa): aviso curto (#63). */
@@ -212,6 +214,10 @@ export function OfficePage() {
         if (reason === "unauthorized") navigate("/login", { replace: true });
         else if (reason === "outdated") end(t("office.end.outdated"));
         else if (reason === "origin") end(t("office.end.origin"));
+        else if (reason === "full") {
+          endedRef.current = true;
+          setFull(true);
+        }
         else end(t("office.end.elsewhere"));
       },
     }, () => new IpcSocket(bridge.socket));
@@ -280,6 +286,12 @@ export function OfficePage() {
         // Os deps são criados uma vez: o estado de agora vem de refs.
         onDeskClick: (point) => {
           if (modalRef.current !== null || claimRef.current !== null) return;
+          // Escolhendo a mesa ao entrar (#68): o clique numa mesa livre já é a escolha, sem confirmação.
+          if (state.choosing) {
+            const free = freeDeskClicked(office.map, state.desks, point);
+            if (free !== null) connection.current?.claimDesk(free);
+            return;
+          }
           if (ownDeskClicked(office.map, point, state.me?.deskId ?? null)) setOwnOpen(true);
           // Mesa livre: oferece ficar com ela (#63), só num servidor que entende a troca.
           else if (state.features.includes(FEATURE_CLAIM_DESK)) setClaimDeskId(freeDeskClicked(office.map, state.desks, point));
@@ -378,6 +390,23 @@ export function OfficePage() {
     }
   };
 
+  if (full) {
+    return (
+      <div class="office">
+        <main class="stage">
+          <div class="card">
+            <p class="error" role="alert">
+              {t("office.end.full")}
+            </p>
+            <button type="button" onClick={() => navigate("/")}>
+              {t("common.backToOffices")}
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   if (loadError !== null) {
     // Com o escritório fora do ar, os agentes deste computador continuam rodando: "Meus agentes" segue ao alcance (#19).
     return (
@@ -418,7 +447,7 @@ export function OfficePage() {
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
-          keyboardEnabled={!typing && !ownFocused && modal === null && claimDeskId === null && !endedRef.current}
+          keyboardEnabled={!typing && !ownFocused && modal === null && claimDeskId === null && !state.choosing && !endedRef.current}
           panelOpen={panelOpen}
           sceneRef={scene}
           walkTo={walkTo}
@@ -441,7 +470,12 @@ export function OfficePage() {
               {localize(notice)}
             </p>
           )}
-          {state.me.deskId === null && (
+          {state.choosing && (
+            <p class="notice choose-desk" role="status">
+              {t("office.choose")}
+            </p>
+          )}
+          {state.me.deskId === null && !state.choosing && (
             <p class="notice" role="status">
               {t("office.noDesk")}
             </p>
@@ -460,74 +494,79 @@ export function OfficePage() {
             />
           )}
         </div>
-        <CornerStack
-          right={cornerRight(stageWidth, panelOpen)}
-          ownOpen={ownOpen}
-          onToggleOwn={() => {
-            setMenu(menuAfterStackClick(menu, "own"));
-            setOwnOpen(!ownOpen);
-          }}
-          onCustomize={() => {
-            setMenu(menuAfterStackClick(menu, "customize"));
-            setModal("customize");
-          }}
-          agentMenu={<AgentMenu open={menu === "agent"} onToggle={() => setMenu(toggleMenu(menu, "agent"))} onClose={() => setMenu(null)} />}
-          officeMenu={
-            <OfficeMenu
-              open={menu === "office"}
-              onToggle={() => setMenu(toggleMenu(menu, "office"))}
-              onClose={() => setMenu(null)}
-              desk={myDesk ?? null}
-              status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
-              onComputers={() => setModal("computers")}
-              onStatus={(next) => {
-                const changed = statusSignal.choose(next, Date.now());
-                setChosenStatus(statusSignal.chosen);
-                if (!changed) return;
-                state.setMyStatus(changed);
-                sendStatus(changed);
+        {/* Escolhendo a mesa ao entrar (#68): ainda fora do escritório, sem menus, painéis nem chat. */}
+        {!state.choosing && (
+          <>
+            <CornerStack
+              right={cornerRight(stageWidth, panelOpen)}
+              ownOpen={ownOpen}
+              onToggleOwn={() => {
+                setMenu(menuAfterStackClick(menu, "own"));
+                setOwnOpen(!ownOpen);
               }}
-              onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
-              onLeave={() => navigate("/")}
-              onKeyboardChoice={() => {
-                returnToOffice.current = true;
+              onCustomize={() => {
+                setMenu(menuAfterStackClick(menu, "customize"));
+                setModal("customize");
               }}
+              agentMenu={<AgentMenu open={menu === "agent"} onToggle={() => setMenu(toggleMenu(menu, "agent"))} onClose={() => setMenu(null)} />}
+              officeMenu={
+                <OfficeMenu
+                  open={menu === "office"}
+                  onToggle={() => setMenu(toggleMenu(menu, "office"))}
+                  onClose={() => setMenu(null)}
+                  desk={myDesk ?? null}
+                  status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
+                  onComputers={() => setModal("computers")}
+                  onStatus={(next) => {
+                    const changed = statusSignal.choose(next, Date.now());
+                    setChosenStatus(statusSignal.chosen);
+                    if (!changed) return;
+                    state.setMyStatus(changed);
+                    sendStatus(changed);
+                  }}
+                  onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
+                  onLeave={() => navigate("/")}
+                  onKeyboardChoice={() => {
+                    returnToOffice.current = true;
+                  }}
+                />
+              }
             />
-          }
-        />
-        {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} />}
-        {deskAgents.length > 0 && (
-          <DeskPanel
-            ownerName={state.desks.get(zone!)?.ownerName ?? null}
-            agents={deskAgents}
-            watched={watched}
-            blocked={isBlocked}
-            handle={terminal}
-            onSelect={(agentId) => {
-              setSelected(agentId);
-              setBlocked(null);
-            }}
-            onReady={startWatching}
-            onRetry={() => setBlocked(null)}
-            onClose={() => setDismissed(zone)}
-          />
+            {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} />}
+            {deskAgents.length > 0 && (
+              <DeskPanel
+                ownerName={state.desks.get(zone!)?.ownerName ?? null}
+                agents={deskAgents}
+                watched={watched}
+                blocked={isBlocked}
+                handle={terminal}
+                onSelect={(agentId) => {
+                  setSelected(agentId);
+                  setBlocked(null);
+                }}
+                onReady={startWatching}
+                onRetry={() => setBlocked(null)}
+                onClose={() => setDismissed(zone)}
+              />
+            )}
+            <ChatBox
+              messages={state.chat}
+              myName={state.me.name}
+              names={[...state.players.values()].map((player) => player.name)}
+              onSend={(text) => connection.current?.chat(text) ?? false}
+              onOpen={() => setMenu(null)}
+              onOpenChange={(isOpen) => {
+                chatOpenRef.current = isOpen;
+                if (isOpen) {
+                  if (mentionTimer.current) clearTimeout(mentionTimer.current);
+                  setMentionToast(null);
+                }
+              }}
+              onTypingInput={(focused, draft) => typingSignal.current?.input(focused, draft, Date.now())}
+              onReact={canSendReactions(state.features) ? sendReaction : undefined}
+            />
+          </>
         )}
-        <ChatBox
-          messages={state.chat}
-          myName={state.me.name}
-          names={[...state.players.values()].map((player) => player.name)}
-          onSend={(text) => connection.current?.chat(text) ?? false}
-          onOpen={() => setMenu(null)}
-          onOpenChange={(isOpen) => {
-            chatOpenRef.current = isOpen;
-            if (isOpen) {
-              if (mentionTimer.current) clearTimeout(mentionTimer.current);
-              setMentionToast(null);
-            }
-          }}
-          onTypingInput={(focused, draft) => typingSignal.current?.input(focused, draft, Date.now())}
-          onReact={canSendReactions(state.features) ? sendReaction : undefined}
-        />
         {mentionToast && (
           <p class="wf-aviso" role="status">
             {mentionToast}

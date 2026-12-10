@@ -1,6 +1,6 @@
 import type { DeskInfo, OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { freeDeskClicked, ownDeskClicked } from "../src/game/desk-click";
+import { freeDeskClicked, highlightedDesk, ownDeskClicked } from "../src/game/desk-click";
 
 const map: OfficeMap = {
   tileSize: 16,
@@ -52,5 +52,22 @@ describe("freeDeskClicked (#63)", () => {
   it("mesa com dono, ou fora de qualquer mesa: null", () => {
     expect(freeDeskClicked(map, desks, { x: 40, y: 30 })).toBeNull();
     expect(freeDeskClicked(map, desks, { x: 300, y: 150 })).toBeNull();
+  });
+});
+
+describe("highlightedDesk (#68)", () => {
+  const desks = new Map<string, DeskInfo>([
+    ["mesa-1", { id: "mesa-1", ownerId: 1, ownerName: "ana", closed: false }],
+    ["mesa-2", { id: "mesa-2", ownerId: null, ownerName: null, closed: false }],
+  ]);
+
+  it("a zona da mesa livre sob o ponto", () => {
+    expect(highlightedDesk(map, desks, { x: 150, y: 30 }, true)).toEqual({ x: 112, y: 0, width: 96, height: 64 });
+  });
+
+  it("mesa com dono, fora de mesa, ou desligado: null", () => {
+    expect(highlightedDesk(map, desks, { x: 40, y: 30 }, true)).toBeNull();
+    expect(highlightedDesk(map, desks, { x: 300, y: 150 }, true)).toBeNull();
+    expect(highlightedDesk(map, desks, { x: 150, y: 30 }, false)).toBeNull();
   });
 });

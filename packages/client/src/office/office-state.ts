@@ -15,6 +15,8 @@ export class OfficeState {
   chat: ChatEntry[] = [];
   /** O que o servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`); vazio num servidor antigo. */
   features: readonly string[] = [];
+  /** Ainda escolhendo a mesa ao entrar (#68): vê o escritório, mas não está nele. */
+  choosing = false;
   /** Quem está digitando no chat agora (#57). */
   readonly typing = new Set<number>();
   /** Muda a cada atualização (a interface usa para saber que precisa redesenhar). */
@@ -59,6 +61,7 @@ export class OfficeState {
         for (const desk of message.desks) this.desks.set(desk.id, desk);
         this.chat = message.chat.slice(-LIMITS.chatHistory);
         this.features = message.features ?? [];
+        this.choosing = message.choosing === true;
         this.typing.clear();
         break;
       case "playerJoined":

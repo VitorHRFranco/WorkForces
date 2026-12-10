@@ -78,3 +78,17 @@ describe("OfficeConnection: watch descartado pelo limite", () => {
     expect(watches()).toEqual([]);
   });
 });
+
+describe("OfficeConnection: escritório cheio (#68)", () => {
+  it("4010 encerra com full, sem religar", () => {
+    const ends: string[] = [];
+    const connection = new OfficeConnection({ ...handlers, onEnd: (reason) => ends.push(reason) }, () => new FakeSocket());
+    connection.start();
+    const first = FakeSocket.last!;
+    first.onclose?.({ code: 4010 });
+    expect(ends).toEqual(["full"]);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.last).toBe(first);
+    connection.stop();
+  });
+});

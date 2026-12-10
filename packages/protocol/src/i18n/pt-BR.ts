@@ -173,6 +173,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "office.nameTaken": "Neste escritório, esse nome já é de outra pessoa. Aqui você continua como {old}.",
   "office.end.outdated": "Este app e o escritório estão em versões diferentes. Atualize o WorkForces ou peça para atualizarem o servidor.",
   "office.end.origin": "O escritório recusou a conexão deste app. Volte aos escritórios e entre de novo.",
+  "office.choose": "Escolha sua mesa: clique numa mesa livre.",
+  "office.end.full": "Escritório cheio: não há mesa livre.",
   "office.end.elsewhere": "Você abriu este escritório em outro lugar. Volte aos escritórios para entrar de novo aqui.",
   "office.noDesk": "Não há mesa livre para você: peça a quem administra o escritório para ampliar o mapa. Seus agentes não aparecem no mapa.",
   "office.onlineOne": "1 pessoa online",
