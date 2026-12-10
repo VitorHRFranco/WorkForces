@@ -18,12 +18,17 @@ export type AgentInfo = z.infer<typeof AgentInfo>;
 export const Me = z.object({ id: z.number().int().min(1), name: z.string(), isAdmin: z.boolean() });
 export type Me = z.infer<typeof Me>;
 
-/** Mesa do mapa e quem é o dono (null = livre). Fechada: ninguém assiste os agentes dela (spec 9, regra 3). */
+/**
+ * Mesa do mapa e quem é o dono (null = livre). Fechada: ninguém assiste os agentes dela (spec 9, regra 3).
+ * `style` é o estilo da mesa do dono (#63), ausente para quem nunca escolheu; o cliente confere com `parseDeskStyle`. É
+ * `unknown` de propósito: um estilo que este app não entende não derruba o `welcome`.
+ */
 export const DeskInfo = z.object({
   id: z.string().regex(DESK_ID_PATTERN),
   ownerId: z.number().int().min(1).nullable(),
   ownerName: z.string().nullable(),
   closed: z.boolean(),
+  style: z.unknown().optional(),
 });
 export type DeskInfo = z.infer<typeof DeskInfo>;
 
@@ -88,6 +93,9 @@ export const FEATURE_STATUS = "status";
 /** O servidor anuncia no `welcome` que entende reações rápidas (#59): um servidor antigo derruba quem manda `react`. */
 export const FEATURE_REACTIONS = "reactions";
 
+/** O servidor anuncia no `welcome` que entende o `claimDesk` (#63): um servidor antigo derruba quem manda mensagem desconhecida. */
+export const FEATURE_CLAIM_DESK = "claimDesk";
+
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean() });
 
@@ -113,7 +121,9 @@ export const Watch = z.object({ type: z.literal("watch"), agentId: z.uuid() });
 export const Unwatch = z.object({ type: z.literal("unwatch") });
 /** Abre ou fecha a própria mesa (vale para a pessoa, não para a mesa: segue com ela se a mesa mudar). */
 export const SetDeskClosed = z.object({ type: z.literal("setDeskClosed"), closed: z.boolean() });
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React]);
+/** A pessoa fica com uma mesa livre do mapa no lugar da sua (#63). Só vai a um servidor que anunciou `FEATURE_CLAIM_DESK`. */
+export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.string().regex(DESK_ID_PATTERN) });
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -124,7 +134,7 @@ export const Welcome = z.object({
   agents: z.array(AgentInfo),
   desks: z.array(DeskInfo),
   chat: z.array(ChatEntry),
-  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`). Um servidor antigo não manda. */
+  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`). Um servidor antigo não manda. */
   features: z.array(z.string()).optional(),
 });
 export const AgentAdded = z.object({ type: z.literal("agentAdded"), agent: AgentInfo });
@@ -157,5 +167,8 @@ export const PlayerStatusChanged = z.object({ type: z.literal("playerStatus"), p
 /** Um jogador mandou uma reação rápida (#59). Um cliente antigo ignora. */
 export const PlayerReacted = z.object({ type: z.literal("playerReacted"), playerId: z.number().int().min(1), reaction: Reaction });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted]);
+/** O `claimDesk` foi recusado: outra pessoa tem a mesa, ou ela não existe no mapa; a mesa de quem pediu não muda (#63). Um cliente antigo ignora. */
+export const DeskClaimFailed = z.object({ type: z.literal("deskClaimFailed"), deskId: z.string().regex(DESK_ID_PATTERN), reason: z.enum(["taken", "unknown"]) });
+
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

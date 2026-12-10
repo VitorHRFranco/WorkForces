@@ -286,6 +286,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
       if (message.type === "setDeskClosed") return setDeskClosed(user, message.closed);
       if (message.type === "unwatch") return hub.unwatch(link);
+      if (message.type === "claimDesk") return; // trocar de mesa: Task 3
       const result = hub.watch(link, message.agentId);
       if (result !== "ok") link.send({ type: "watchEnded", agentId: message.agentId, reason: WATCH_END_REASON[result] });
     });
