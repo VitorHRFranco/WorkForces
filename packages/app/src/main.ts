@@ -618,6 +618,11 @@ async function start(): Promise<void> {
     return officeHost.status();
   });
 
+  // Menção no chat com a janela fora de foco: pisca na barra de tarefas até a pessoa voltar (#61).
+  on("app:attentionRequest", () => {
+    if (window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+  });
+
   // Os erros da página (só de ida): o portão limita quantos e de que tamanho, para uma página em laço não encher o disco.
   const pageLog = new PageLogGate();
   on("app:pageLog", (message) => {
@@ -702,6 +707,7 @@ async function start(): Promise<void> {
     fail(error);
   });
   win.once("ready-to-show", () => win.show());
+  win.on("focus", () => win.flashFrame(false));
   win.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();
