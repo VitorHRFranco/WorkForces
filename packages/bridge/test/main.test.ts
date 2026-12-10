@@ -209,12 +209,12 @@ describe("main", () => {
       platform: process.platform,
       self: { node: process.execPath, cli: "/caminho/do/cli.js" },
     });
-    await waitUntil(() => /hook=\S+\r?\n/.test(stripAnsi(out)), 15_000, "saída do falso");
+    await waitUntil(() => /hook=\S+\s/.test(stripAnsi(out)), 15_000, "saída do falso");
     const text = stripAnsi(out);
-    const hookPath = /hook=(\S+)\r?\n/.exec(text)![1]!;
+    const hookPath = /hook=(\S+)\s/.exec(text)![1]!;
     expect(hookPath).not.toBe("-");
     // O --settings vai no fim dos argumentos, com o arquivo dos hooks.
-    const settingsFile = /args=(?:.*\|)?--settings\|(\S+?)\r?\n/.exec(text)![1]!.replaceAll("_", " ");
+    const settingsFile = /args=(?:.*\|)?--settings\|(\S+)\s/.exec(text)![1]!.replaceAll("_", " ");
     expect(JSON.parse(readFileSync(settingsFile, "utf8")).hooks.Stop[0].hooks[0].command).toContain('"/caminho/do/cli.js" hook stop');
 
     const app = await channelClient(channelPath(channel));
