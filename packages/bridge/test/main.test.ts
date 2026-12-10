@@ -11,6 +11,7 @@ import { LOCAL_PROTOCOL_VERSION } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import { channelPath } from "../src/channel/index.js";
+import { runHookCommand } from "../src/claude/hooks.js";
 import { main } from "../src/main.js";
 import { stripAnsi } from "./helpers/ansi.js";
 import { sleep, waitUntil } from "./helpers/wait.js";
@@ -189,6 +190,51 @@ describe("main", () => {
     const written = filesUnder(homeDir).map((file) => readFileSync(file, "utf8"));
     expect(written.length).toBeGreaterThan(0);
     for (const text of written) expect(text).not.toContain(token);
+  });
+
+  it("os hooks do Claude avisam o app pelo canal (terminou), e digitar no agente apaga o aviso (#72)", async () => {
+    const stdin = Object.assign(new PassThrough(), { isTTY: true });
+    const stdout = Object.assign(new PassThrough(), { isTTY: true, columns: 100, rows: 30 });
+    let out = "";
+    stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+    });
+    const channel = channelId();
+    const env = { ...process.env, WORKFORCES_HOME: home(), WORKFORCES_CLAUDE_BIN: process.execPath };
+    const done = main({
+      argv: ["claude", ...agentArgs(randomUUID(), channel), FAKE],
+      env,
+      cwd: process.cwd(),
+      io: { stdin, stdout, stderr: new PassThrough() },
+      platform: process.platform,
+      self: { node: process.execPath, cli: "/caminho/do/cli.js" },
+    });
+    await waitUntil(() => /hook=\S+\r?\n/.test(stripAnsi(out)), 15_000, "saída do falso");
+    const text = stripAnsi(out);
+    const hookPath = /hook=(\S+)\r?\n/.exec(text)![1]!;
+    expect(hookPath).not.toBe("-");
+    // O --settings vai no fim dos argumentos, com o arquivo dos hooks.
+    const settingsFile = /args=(?:.*\|)?--settings\|(\S+?)\r?\n/.exec(text)![1]!.replaceAll("_", " ");
+    expect(JSON.parse(readFileSync(settingsFile, "utf8")).hooks.Stop[0].hooks[0].command).toContain('"/caminho/do/cli.js" hook stop');
+
+    const app = await channelClient(channelPath(channel));
+    app.send({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
+    await waitUntil(() => app.messages().length >= 1, 5000, "info");
+    expect(app.messages()[0]).toMatchObject({ type: "info", attention: null });
+
+    await runHookCommand("stop", { WORKFORCES_HOOK: hookPath });
+    const attentions = () => app.messages().filter((message) => message.type === "attention");
+    await waitUntil(() => attentions().length >= 1, 5000, "aviso");
+    expect(attentions()[0]).toEqual({ type: "attention", kind: "done" });
+
+    app.send({ type: "input", data: "x" });
+    await waitUntil(() => attentions().length >= 2, 5000, "aviso apagado");
+    expect(attentions()[1]).toEqual({ type: "attention", kind: null });
+
+    stdin.write("\rsair\r");
+    expect(await done).toBe(7);
+    // O arquivo dos hooks some com a sessão.
+    expect(() => readFileSync(settingsFile)).toThrow();
   });
 
   it("a âncora do start chega à conexão com o escritório: com ela, o hello passa pelo TLS próprio (#22)", async () => {

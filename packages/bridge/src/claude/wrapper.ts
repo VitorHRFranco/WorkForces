@@ -41,7 +41,12 @@ export interface PtyRunOptions {
   local: (message: MirrorMessage) => boolean;
   /** Log em arquivo da ponte; nunca escreve no terminal. */
   log?: (message: string) => void;
+  /** O dono digitou no terminal (não conta o aviso de foco que o terminal manda sozinho) (#72). */
+  onOwnerInput?: () => void;
 }
+
+/** O terminal avisa sozinho quando a janela ganha ou perde o foco (CSI I / CSI O): isso não é o dono digitando. */
+const FOCUS_REPORT = /^(?:\x1b\[[IO])+$/;
 
 /** O Claude rodando num PTY. Até o `connect`, nada vai ao escritório. */
 export interface PtySession {
@@ -101,7 +106,11 @@ export function startPty(options: PtyRunOptions): PtySession {
   });
 
   // Regra de entrada: o PTY só recebe o stdin local e a digitação do painel do app, pelo canal local do mesmo usuário.
-  const onInput = (chunk: string | Buffer) => child.write(typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+  const onInput = (chunk: string | Buffer) => {
+    const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    if (!FOCUS_REPORT.test(text)) options.onOwnerInput?.();
+    child.write(text);
+  };
   if (io.stdin.isTTY) io.stdin.setRawMode?.(true);
   io.stdin.setEncoding("utf8");
   io.stdin.on("data", onInput);
