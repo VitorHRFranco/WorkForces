@@ -1,7 +1,11 @@
+import type { Reaction } from "@workforces/protocol";
+
 /** A bolha da mensagem fica pelo menos 4 s, mais 50 ms por caractere, e no máximo 10 s (#57). */
 export const BUBBLE_MIN_MS = 4000;
 export const BUBBLE_PER_CHAR_MS = 50;
 export const BUBBLE_MAX_MS = 10000;
+/** Quanto tempo uma reação rápida fica no lugar da bolha (#59). */
+export const REACTION_MS = 3000;
 /** Caracteres por linha: a fonte é monospace, então contar caracteres basta para a largura. */
 export const BUBBLE_LINE_CHARS = 24;
 /** Linhas na bolha; o resto da mensagem fica só no chat. */
@@ -41,25 +45,35 @@ export function bubbleLines(text: string): string[] {
   return kept;
 }
 
-export type BubbleContent = { kind: "message"; lines: string[] } | { kind: "typing" } | null;
+export type BubbleContent = { kind: "reaction"; reaction: Reaction } | { kind: "message"; lines: string[] } | { kind: "typing" } | null;
 
 /**
- * O que a bolha de cada pessoa mostra (#57): a mensagem, enquanto dura, ganha dos pontinhos (os outros ainda estão lendo);
- * depois, os pontinhos se ela estiver digitando, ou nada. Não sabe nada de tela.
+ * O que a bolha de cada pessoa mostra (#57, #59): a reação rápida ganha de tudo enquanto dura; depois, a mensagem do chat
+ * (os outros ainda estão lendo); por fim, os pontinhos se ela estiver digitando, ou nada. Não sabe nada de tela.
  */
 export class BubbleBoard {
   private readonly messages = new Map<number, { lines: string[]; until: number }>();
+  private readonly reactions = new Map<number, { reaction: Reaction; until: number }>();
 
   /** Uma mensagem nova substitui a anterior da mesma pessoa e recomeça o tempo. */
   showMessage(playerId: number, text: string, now: number): void {
     this.messages.set(playerId, { lines: bubbleLines(text), until: now + bubbleDurationMs(text) });
   }
 
+  /** Uma reação nova substitui a anterior da mesma pessoa e recomeça os 3 s (#59). */
+  showReaction(playerId: number, reaction: Reaction, now: number): void {
+    this.reactions.set(playerId, { reaction, until: now + REACTION_MS });
+  }
+
   forget(playerId: number): void {
     this.messages.delete(playerId);
+    this.reactions.delete(playerId);
   }
 
   content(playerId: number, typing: boolean, now: number): BubbleContent {
+    const reaction = this.reactions.get(playerId);
+    if (reaction && now < reaction.until) return { kind: "reaction", reaction: reaction.reaction };
+    if (reaction) this.reactions.delete(playerId);
     const message = this.messages.get(playerId);
     if (message && now < message.until) return { kind: "message", lines: message.lines };
     if (message) this.messages.delete(playerId);

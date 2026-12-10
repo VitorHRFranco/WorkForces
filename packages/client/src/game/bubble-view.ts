@@ -1,5 +1,9 @@
+import { REACTIONS, type Reaction } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { BubbleContent } from "./chat-bubble";
+
+/** Prefixo das texturas de reação carregadas no preload (`reaction-thumbs`, …) (#59). */
+export const REACTION_TEXTURE_PREFIX = "reaction-";
 
 /** Fundo escuro e um pouco transparente, sem borda, com letra clara: discreto sobre o piso e os móveis (#57). */
 const PAPER = 0x1d2027;
@@ -20,19 +24,24 @@ const TYPING_SIZE = { width: 18, height: 7 };
 /** Um ciclo dos três pontinhos, cada um defasado em um terço. */
 const DOT_CYCLE_MS = 1200;
 const FADE_MS = 300;
+/** Entrada da reação: um pulo curto de escala 0.6 → 1 (#59). */
+const POP_FROM = 0.6;
+const POP_MS = 120;
 
 /**
- * A bolha em cima de uma pessoa (#57): a mensagem do chat, ou os três pontinhos enquanto ela digita. O desenho só refaz
- * quando o conteúdo muda; os pontinhos piscam a cada quadro pelo tempo da cena.
+ * A bolha em cima de uma pessoa (#57, #59): uma reação rápida, a mensagem do chat ou os três pontinhos enquanto ela digita.
+ * O desenho só refaz quando o conteúdo muda; os pontinhos piscam a cada quadro pelo tempo da cena.
  */
 export class BubbleView {
   private readonly container: Phaser.GameObjects.Container;
   private readonly paper: Phaser.GameObjects.Graphics;
   private readonly text: Phaser.GameObjects.Text;
   private readonly dots: Phaser.GameObjects.Arc[];
+  private readonly reaction: Phaser.GameObjects.Image;
   /** O que está desenhado agora ("" = nada). */
   private shown = "";
   private fading: Phaser.Tweens.Tween | null = null;
+  private popping: Phaser.Tweens.Tween | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -41,11 +50,12 @@ export class BubbleView {
     this.paper = scene.add.graphics();
     this.text = scene.add.text(0, 0, "", { fontFamily: "monospace", fontSize: "7px", color: INK_CSS, resolution: 4 }).setOrigin(0.5, 1);
     this.dots = [0, 1, 2].map((i) => scene.add.circle((i - 1) * DOT_SPACING, 0, DOT_RADIUS, INK));
-    this.container = scene.add.container(0, 0, [this.paper, this.text, ...this.dots]).setDepth(depth).setVisible(false);
+    this.reaction = scene.add.image(0, 0, `${REACTION_TEXTURE_PREFIX}${REACTIONS[0]}`).setOrigin(0.5, 1).setVisible(false);
+    this.container = scene.add.container(0, 0, [this.paper, this.text, ...this.dots, this.reaction]).setDepth(depth).setVisible(false);
   }
 
   show(content: Exclude<BubbleContent, null>, time: number): void {
-    const key = content.kind === "typing" ? "\u0000typing" : content.lines.join("\n");
+    const key = content.kind === "typing" ? "\u0000typing" : content.kind === "reaction" ? `\u0000reaction:${content.reaction}` : content.lines.join("\n");
     if (this.fading || !this.container.visible) {
       this.fading?.stop();
       this.fading = null;
@@ -54,6 +64,7 @@ export class BubbleView {
     if (key !== this.shown) {
       this.shown = key;
       if (content.kind === "typing") this.drawTyping();
+      else if (content.kind === "reaction") this.drawReaction(content.reaction);
       else this.drawMessage(content.lines);
     }
     if (content.kind === "typing") {
@@ -86,10 +97,34 @@ export class BubbleView {
 
   destroy(): void {
     this.fading?.stop();
+    this.stopPop();
     this.container.destroy();
   }
 
+  private stopPop(): void {
+    this.popping?.stop();
+    this.popping = null;
+  }
+
+  private drawReaction(reaction: Reaction): void {
+    this.stopPop();
+    this.paper.setVisible(false);
+    this.text.setVisible(false);
+    for (const dot of this.dots) dot.setVisible(false);
+    this.reaction.setTexture(`${REACTION_TEXTURE_PREFIX}${reaction}`).setScale(POP_FROM).setVisible(true);
+    this.popping = this.scene.tweens.add({
+      targets: this.reaction,
+      scale: 1,
+      duration: POP_MS,
+      onComplete: () => {
+        this.popping = null;
+      },
+    });
+  }
+
   private drawMessage(lines: string[]): void {
+    this.stopPop();
+    this.reaction.setVisible(false);
     this.text.setText(lines).setVisible(true);
     for (const dot of this.dots) dot.setVisible(false);
     const width = Math.ceil(this.text.width) + PADDING_X * 2;
@@ -99,6 +134,8 @@ export class BubbleView {
   }
 
   private drawTyping(): void {
+    this.stopPop();
+    this.reaction.setVisible(false);
     this.text.setVisible(false);
     this.drawPaper(TYPING_SIZE.width, TYPING_SIZE.height);
     const middle = -TAIL_HEIGHT - TYPING_SIZE.height / 2;
@@ -110,6 +147,7 @@ export class BubbleView {
     const left = -Math.round(width / 2);
     const top = -TAIL_HEIGHT - height;
     this.paper
+      .setVisible(true)
       .clear()
       .fillStyle(PAPER, PAPER_ALPHA)
       .fillRoundedRect(left, top, width, height, RADIUS)
