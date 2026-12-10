@@ -458,7 +458,7 @@ export function OfficePage() {
           }}
         />
         <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
-          <OfficeStatus name={state.me.name} online={state.players.size} peopleOpen={peopleOpen} onTogglePeople={() => setPeopleOpen(!peopleOpen)} />
+          <OfficeStatus name={state.me.name} online={state.players.size} peopleOpen={peopleOpen && !state.choosing} onTogglePeople={() => setPeopleOpen(!peopleOpen)} disabled={state.choosing} />
           <UpdateNotice />
           {nameNotice && (
             <p class="notice" role="status">
@@ -484,7 +484,7 @@ export function OfficePage() {
               {t("office.noDesk")}
             </p>
           )}
-          {peopleOpen && (
+          {peopleOpen && !state.choosing && (
             <PeoplePanel
               rows={peopleRows(state)}
               appearanceOf={(id) => appearanceOf(state.players.get(id) ?? { id })}

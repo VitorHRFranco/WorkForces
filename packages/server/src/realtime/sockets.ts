@@ -85,12 +85,17 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   };
   const clients = new Map<number, ClientConnection>();
   /** Quem ainda escolhe a mesa ao entrar (#68): fechados com `officeFull` se a última mesa livre acabar. */
-  const choosers = new Set<WebSocket>();
+  const choosers = new Map<WebSocket, { userId: number; enter(): void }>();
   const hasFreeDesk = () => world.desks().some((desk) => desk.ownerId === null);
-  /** Sem mesa livre, quem ainda escolhe não tem mais o que escolher. */
-  function closeChoosersIfFull(): void {
-    if (hasFreeDesk()) return;
-    for (const ws of [...choosers]) ws.close(CLOSE_CODES.officeFull, "office full");
+  /**
+   * Depois de uma mesa mudar de dono: quem escolhia e já ganhou mesa (pela própria ponte, por exemplo) entra com ela; quem
+   * continua sem mesa, sem mesa livre, não tem mais o que escolher.
+   */
+  function settleChoosers(): void {
+    for (const [ws, chooser] of [...choosers]) {
+      if (world.deskIdOf(chooser.userId) !== null) chooser.enter();
+      else if (!hasFreeDesk()) ws.close(CLOSE_CODES.officeFull, "office full");
+    }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
   const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; connect: MessageRate }>();
@@ -138,7 +143,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       const { deskId } = accounts.desks.ensure(person.id, world.map.desks.map((desk) => desk.id));
       const changed = world.setDesk(person, deskId);
       for (const desk of changed) hub.broadcast({ type: "deskUpdated", desk });
-      if (changed.length > 0) closeChoosersIfFull();
+      if (changed.length > 0) settleChoosers();
       return deskId;
     } catch (error) {
       // Nunca derruba a conexão: a pessoa segue com a mesa que o servidor já conhecia (ou sem mesa).
@@ -164,12 +169,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     if (result === "same") return onDesk?.();
     if (result !== "ok") {
       link.send({ type: "deskClaimFailed", deskId, reason: result });
-      return closeChoosersIfFull();
+      return settleChoosers();
     }
     for (const desk of world.setDesk(person, deskId)) hub.broadcast({ type: "deskUpdated", desk });
     onDesk?.();
     hub.recheckOwner(person.id);
-    closeChoosersIfFull();
+    settleChoosers();
   }
 
   /** Mesa fechada (spec 9, regra 3): fecha em memória antes de tudo, encerra quem assiste e avisa todo mundo. */
@@ -266,7 +271,6 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     if (!picks) ensureDesk(user);
     /** Ainda escolhendo: vê o escritório e recebe as novidades, mas não está no mapa (os outros não a veem). */
     let entered = world.deskIdOf(user.id) !== null || !picks;
-    if (!entered) choosers.add(ws);
     const link: ClientLink = {
       userId: user.id,
       send: (message: ServerToClient) => {
@@ -296,11 +300,21 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
       };
     };
+    /** A escolha terminou (a mesa escolhida, ou uma que a ponte da pessoa ganhou): entra de fato. */
+    const finishEntry = () => {
+      if (entered) return;
+      entered = true;
+      choosers.delete(ws);
+      const announce = enter();
+      sendWelcome(false);
+      announce();
+    };
     if (entered) {
       const announce = enter();
       sendWelcome(false);
       announce();
     } else {
+      choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
     const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate } = rates;
@@ -314,13 +328,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         // Escolhendo a mesa (#68): só a escolha vale; o resto (andar, chat, reações) é ignorado sem derrubar.
         if (message.type !== "claimDesk") return;
         if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
-        return claimDesk(user, link, message.deskId, () => {
-          entered = true;
-          choosers.delete(ws);
-          const announce = enter();
-          sendWelcome(false);
-          announce();
-        });
+        return claimDesk(user, link, message.deskId, finishEntry);
       }
       if (message.type === "move") {
         if (!moveRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too much movement");
