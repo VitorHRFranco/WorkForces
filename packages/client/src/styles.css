@@ -2100,3 +2100,25 @@ button.launcher-link:hover {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* A lotação na tela de entrar e o aviso de escritório cheio antes da senha (#70). */
+.login-lotacao {
+  margin: 4px 0 0;
+  color: var(--wf-text-2);
+  font-size: 14px;
+}
+
+.login-cheio strong {
+  color: #f4b41b;
+  font-family: var(--wf-font-titulo);
+  font-size: 18px;
+}
+
+.login-tenho-mesa {
+  border: none;
+  background: none;
+  color: var(--wf-text-2);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

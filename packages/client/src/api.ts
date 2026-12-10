@@ -38,7 +38,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const api = {
   me: () => request<Me>("GET", "/api/me"),
   /** O nome do escritório aberto (texto de fora: a página só o mostra como texto). */
-  health: () => request<{ ok: boolean; name?: string | null; passwordRequired?: boolean }>("GET", "/api/health"),
+  health: () => request<{ ok: boolean; name?: string | null; passwordRequired?: boolean; occupancy?: unknown }>("GET", "/api/health"),
   login: (name: string, password: string) => request<Me>("POST", "/api/login", { name, password }),
   logout: () => request<void>("POST", "/api/logout"),
   /** Entrar num escritório (#42): nome que existe entra; nome novo cria a conta (com a senha do escritório, se pedida). */
