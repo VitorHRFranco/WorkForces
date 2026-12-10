@@ -843,3 +843,45 @@ describe("status da pessoa (#60)", () => {
     expect(anaTab.ws.readyState).toBe(anaTab.ws.OPEN);
   });
 });
+
+describe("reações (#59)", () => {
+  const reactionsOf = (tab: TestSocket, playerId: number) => tab.messages.filter((m) => m.type === "playerReacted" && m.playerId === playerId);
+
+  async function twoPeople(options?: Parameters<typeof startLiveServer>[0]) {
+    const server = await live(options);
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const anaTab = clientSocket(server, ana.session);
+    await anaTab.waitFor((m) => m.type === "welcome", "welcome da ana");
+    const biaTab = clientSocket(server, bia.session);
+    const welcome = await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    return { server, ana, bia, anaTab, biaTab, welcome };
+  }
+
+  it("o welcome anuncia que o servidor entende reações", async () => {
+    const { welcome } = await twoPeople();
+    expect(welcome.features).toContain("reactions");
+  });
+
+  it("repassa playerReacted aos outros e não devolve a quem reagiu", async () => {
+    const { ana, anaTab, biaTab } = await twoPeople();
+    anaTab.send({ type: "react", reaction: "thumbs" });
+    await waitUntil(() => reactionsOf(biaTab, ana.user.id).length === 1, 5000, "playerReacted na bia");
+    anaTab.send({ type: "chat", text: "marca" });
+    await biaTab.waitFor((m) => m.type === "chat", "a marca na bia");
+    await anaTab.waitFor((m) => m.type === "chat", "a marca na ana");
+    expect(reactionsOf(biaTab, ana.user.id)).toEqual([{ type: "playerReacted", playerId: ana.user.id, reaction: "thumbs" }]);
+    expect(reactionsOf(anaTab, ana.user.id)).toEqual([]);
+  });
+
+  it("excesso de reações é descartado (2 por segundo) sem derrubar a conexão", async () => {
+    const clock = { now: Date.now() };
+    const { ana, anaTab, biaTab } = await twoPeople({ now: () => clock.now });
+    for (let i = 0; i < 5; i++) anaTab.send({ type: "react", reaction: "heart" });
+    anaTab.send({ type: "chat", text: "ainda aqui" });
+    const chat = await biaTab.waitFor((m) => m.type === "chat", "o chat depois das reações");
+    expect(chat).toMatchObject({ text: "ainda aqui" });
+    expect(reactionsOf(biaTab, ana.user.id)).toHaveLength(2);
+    expect(anaTab.ws.readyState).toBe(anaTab.ws.OPEN);
+  });
+});

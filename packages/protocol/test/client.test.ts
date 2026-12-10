@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, ServerToClient } from "../src/index.js";
+import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
 const agent = { id: agentId, ownerId: 1, ownerName: "ana", label: "loja", status: "idle", connected: true, ownerAway: false };
@@ -183,5 +183,20 @@ describe("status da pessoa (#60)", () => {
     expect(PlayerInfo.safeParse({ ...base, status: "busy" }).success).toBe(true);
     expect(PlayerInfo.safeParse({ ...base, status: "dormindo" }).success).toBe(false);
     expect(FEATURE_STATUS).toBe("status");
+  });
+});
+
+describe("reações (#59)", () => {
+  it("react e playerReacted passam pela validação e recusam valores desconhecidos", () => {
+    expect(ClientToServer.safeParse({ type: "react", reaction: "heart" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "react", reaction: "skull" }).success).toBe(false);
+    expect(ServerToClient.safeParse({ type: "playerReacted", playerId: 3, reaction: "party" }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "playerReacted", playerId: 0, reaction: "party" }).success).toBe(false);
+    expect(ServerToClient.safeParse({ type: "playerReacted", playerId: 3, reaction: "skull" }).success).toBe(false);
+  });
+
+  it("anuncia FEATURE_REACTIONS e mantém as cinco reações na ordem das teclas", () => {
+    expect(FEATURE_REACTIONS).toBe("reactions");
+    expect(REACTIONS).toEqual(["thumbs", "heart", "laugh", "party", "coffee"]);
   });
 });
