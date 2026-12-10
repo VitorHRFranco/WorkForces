@@ -38,6 +38,11 @@ export type Direction = z.infer<typeof Direction>;
 export const PlayerStatus = z.enum(["available", "busy", "away"]);
 export type PlayerStatus = z.infer<typeof PlayerStatus>;
 
+/** Reações rápidas no mapa (#59), na ordem das teclas 1 a 5. */
+export const REACTIONS = ["thumbs", "heart", "laugh", "party", "coffee"] as const;
+export const Reaction = z.enum(REACTIONS);
+export type Reaction = z.infer<typeof Reaction>;
+
 /** Posição em pixels do mapa (centro do avatar). O servidor limita aos limites do mapa. */
 const position = { x: z.number(), y: z.number(), dir: Direction, moving: z.boolean() };
 
@@ -80,11 +85,17 @@ export const FEATURE_TYPING = "typing";
 /** O servidor anuncia no `welcome` que entende o status da pessoa (#60): um servidor antigo derruba quem manda `setStatus`. */
 export const FEATURE_STATUS = "status";
 
+/** O servidor anuncia no `welcome` que entende reações rápidas (#59): um servidor antigo derruba quem manda `react`. */
+export const FEATURE_REACTIONS = "reactions";
+
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean() });
 
 /** A pessoa trocou o próprio status (ou ficou ausente sozinha). Só vai a um servidor que anunciou `FEATURE_STATUS`. */
 export const SetStatus = z.object({ type: z.literal("setStatus"), status: PlayerStatus });
+
+/** A pessoa mandou uma reação rápida (#59). Só vai a um servidor que anunciou `FEATURE_REACTIONS`. */
+export const React = z.object({ type: z.literal("react"), reaction: Reaction });
 
 export const ChatEntry = z.object({
   id: z.number().int().min(1),
@@ -102,7 +113,7 @@ export const Watch = z.object({ type: z.literal("watch"), agentId: z.uuid() });
 export const Unwatch = z.object({ type: z.literal("unwatch") });
 /** Abre ou fecha a própria mesa (vale para a pessoa, não para a mesa: segue com ela se a mesa mudar). */
 export const SetDeskClosed = z.object({ type: z.literal("setDeskClosed"), closed: z.boolean() });
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -113,7 +124,7 @@ export const Welcome = z.object({
   agents: z.array(AgentInfo),
   desks: z.array(DeskInfo),
   chat: z.array(ChatEntry),
-  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`). Um servidor antigo não manda. */
+  /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`). Um servidor antigo não manda. */
   features: z.array(z.string()).optional(),
 });
 export const AgentAdded = z.object({ type: z.literal("agentAdded"), agent: AgentInfo });
@@ -143,5 +154,8 @@ export const PlayerTyping = z.object({ type: z.literal("playerTyping"), playerId
 /** O status de um jogador mudou (#60). Um cliente antigo ignora. */
 export const PlayerStatusChanged = z.object({ type: z.literal("playerStatus"), playerId: z.number().int().min(1), status: PlayerStatus });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged]);
+/** Um jogador mandou uma reação rápida (#59). Um cliente antigo ignora. */
+export const PlayerReacted = z.object({ type: z.literal("playerReacted"), playerId: z.number().int().min(1), reaction: Reaction });
+
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted]);
 export type ServerToClient = z.infer<typeof ServerToClient>;
