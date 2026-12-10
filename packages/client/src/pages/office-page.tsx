@@ -25,6 +25,9 @@ import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
+import { PeoplePanel } from "../office/people-panel";
+import { peopleRows } from "../office/people-list";
+import { appearanceOf } from "../game/people";
 import { sendProfileAppearance } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
 import { watchTarget } from "../office/watch-target";
@@ -39,6 +42,8 @@ interface LoadedMap {
 }
 
 const MENTION_TOAST_MS = 8_000;
+/** O aviso de "sem caminho" ao escolher alguém na lista (#62) fica o mesmo tempo. */
+const NO_PATH_TOAST_MS = 8_000;
 
 export function OfficePage() {
   const [me, setMe] = useState<Me | null>(null);
@@ -111,6 +116,16 @@ export function OfficePage() {
   const [mentionToast, setMentionToast] = useState<string | null>(null);
   const mentionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chatOpenRef = useRef(false);
+  /** A lista "Quem está aqui" aberta pelo "N online" (#62). */
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  /** O último pedido de ir até alguém: cada `nonce` novo a cena anda de novo. */
+  const [walkTo, setWalkTo] = useState<{ personId: number; nonce: number } | null>(null);
+  /** Aviso curto quando não há caminho até quem foi escolhido na lista (#62). */
+  const [noPathToast, setNoPathToast] = useState(false);
+  const noPathTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (noPathTimer.current) clearTimeout(noPathTimer.current);
+  }, []);
 
   useEffect(() => {
     const off = state.onLiveChat((entry) => {
@@ -294,21 +309,28 @@ export function OfficePage() {
     connection.current?.watch(agentId);
   };
 
-  // Os menus da pilha: um clique fora da pilha fecha; Esc fecha, menos com o foco num campo (ali o Esc é do campo).
+  // Os menus da pilha e a lista "Quem está aqui": um clique fora fecha; Esc fecha, menos com o foco num campo (ali o Esc é do campo).
   useEffect(() => {
-    if (menu === null) return;
+    if (menu === null && !peopleOpen) return;
     const onPointer = (event: PointerEvent) => {
-      if (!(event.target instanceof Element && event.target.closest(".corner-stack"))) setMenu(null);
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest(".corner-stack")) setMenu(null);
+      // O "N online" fica de fora: o clique dele alterna a lista (fechar aqui e reabrir no clique deixaria sempre aberta).
+      if (!target?.closest(".people-panel, .office-online")) setPeopleOpen(false);
     };
     // Olha o alvo do evento, não o foco de depois: o Esc do chat tira o foco do campo antes de o evento chegar aqui.
-    const onKey = (event: KeyboardEvent) => setMenu((current) => menuAfterKey(current, event.key, isTypingTarget(event.target as HTMLElement | null)));
+    const onKey = (event: KeyboardEvent) => {
+      const typingInField = isTypingTarget(event.target as HTMLElement | null);
+      setMenu((current) => menuAfterKey(current, event.key, typingInField));
+      if (event.key === "Escape" && !typingInField) setPeopleOpen(false);
+    };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [menu]);
+  }, [menu, peopleOpen]);
 
   // O palco só existe depois de carregar: a ref de callback liga e desliga a medição junto com ele.
   const stageRef = useCallback((element: HTMLElement | null) => {
@@ -370,9 +392,20 @@ export function OfficePage() {
   return (
     <div class="office">
       <main class="stage" ref={stageRef}>
-        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !endedRef.current} panelOpen={panelOpen} sceneRef={scene} />
+        <GameView
+          deps={sceneDeps}
+          keyboardEnabled={!typing && !ownFocused && modal === null && !endedRef.current}
+          panelOpen={panelOpen}
+          sceneRef={scene}
+          walkTo={walkTo}
+          onWalkFailed={() => {
+            if (noPathTimer.current) clearTimeout(noPathTimer.current);
+            setNoPathToast(true);
+            noPathTimer.current = setTimeout(() => setNoPathToast(false), NO_PATH_TOAST_MS);
+          }}
+        />
         <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
-          <OfficeStatus name={state.me.name} online={state.players.size} />
+          <OfficeStatus name={state.me.name} online={state.players.size} peopleOpen={peopleOpen} onTogglePeople={() => setPeopleOpen(!peopleOpen)} />
           <UpdateNotice />
           {nameNotice && (
             <p class="notice" role="status">
@@ -388,6 +421,19 @@ export function OfficePage() {
             <p class="notice" role="status">
               {t("office.noDesk")}
             </p>
+          )}
+          {peopleOpen && (
+            <PeoplePanel
+              rows={peopleRows(state)}
+              appearanceOf={(id) => appearanceOf(state.players.get(id) ?? { id })}
+              showStatus={state.features.includes(FEATURE_STATUS)}
+              onPick={(personId) => {
+                if (noPathTimer.current) clearTimeout(noPathTimer.current);
+                setNoPathToast(false);
+                setWalkTo((previous) => ({ personId, nonce: (previous?.nonce ?? 0) + 1 }));
+                setPeopleOpen(false);
+              }}
+            />
           )}
         </div>
         <CornerStack
@@ -461,6 +507,11 @@ export function OfficePage() {
         {mentionToast && (
           <p class="wf-aviso" role="status">
             {mentionToast}
+          </p>
+        )}
+        {noPathToast && !mentionToast && (
+          <p class="wf-aviso" role="status">
+            {t("people.noPath")}
           </p>
         )}
       </main>
