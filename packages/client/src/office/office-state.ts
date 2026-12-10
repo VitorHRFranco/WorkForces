@@ -96,6 +96,13 @@ export class OfficeState {
         this.players.set(player.id, { ...player, status: message.status });
         break;
       }
+      case "playerStatusNote": {
+        const player = this.players.get(message.playerId);
+        if (!player) return;
+        const { statusNote: _old, ...rest } = player;
+        this.players.set(player.id, message.note === null ? rest : { ...rest, statusNote: message.note });
+        break;
+      }
       case "playerRole": {
         // O seu também: é por aqui que você vira (ou deixa de ser) admin sem precisar reentrar (#71).
         if (this.me && message.playerId === this.me.id) this.me = { ...this.me, isAdmin: message.role !== null, isOwner: message.role === "owner" };
@@ -148,6 +155,11 @@ export class OfficeState {
     }
     this.version++;
     for (const listener of this.listeners) listener();
+  }
+
+  /** O seu recado como o servidor guarda (#77); null sem recado. */
+  get myStatusNote(): string | null {
+    return (this.me && this.players.get(this.me.id)?.statusNote) ?? null;
   }
 
   /** Atualiza o próprio status na hora (o servidor não devolve `playerStatus` para quem mudou, #60). */

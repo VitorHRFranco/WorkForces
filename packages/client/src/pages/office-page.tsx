@@ -1,4 +1,4 @@
-import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
+import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -22,7 +22,8 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
-import { StatusSender, StatusSignal, statusToResend } from "../office/status-signal";
+import { StatusSender, StatusSignal, noteToResend, statusToResend } from "../office/status-signal";
+import { StatusNoteField } from "../office/status-note-field";
 import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
@@ -60,7 +61,7 @@ export function OfficePage() {
   const [notice, setNotice] = useState<string | null>(null);
   /** O nome do perfil é de outra pessoa neste escritório: aqui a conta continua com o nome de antes (#49). */
   const [nameNotice, setNameNotice] = useState<string | null>(null);
-  const [modal, setModal] = useState<"computers" | "customize" | null>(null);
+  const [modal, setModal] = useState<"computers" | "customize" | "note" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
@@ -106,6 +107,25 @@ export function OfficePage() {
     },
     [state, statusSender],
   );
+  // O recado (#77): o que a pessoa escolheu (o servidor esquece ao reconectar), enviado no mesmo ritmo do status.
+  const chosenNote = useRef<string | null>(null);
+  const noteFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noteSender = useMemo(() => new StatusSender<string | null>((note) => connection.current?.setStatusNote(note)), []);
+  const sendNote = useCallback(
+    (note: string | null) => {
+      if (!state.features.includes(FEATURE_STATUS_NOTE)) return;
+      const wait = noteSender.push(note, Date.now());
+      if (wait === null || noteFlush.current !== null) return;
+      noteFlush.current = setTimeout(() => {
+        noteFlush.current = null;
+        noteSender.flush(Date.now());
+      }, wait);
+    },
+    [state, noteSender],
+  );
+  useEffect(() => () => {
+    if (noteFlush.current !== null) clearTimeout(noteFlush.current);
+  }, []);
   useEffect(() => () => {
     if (statusFlush.current !== null) clearTimeout(statusFlush.current);
   }, []);
@@ -205,6 +225,8 @@ export function OfficePage() {
             state.setMyStatus(resend);
             sendStatus(resend);
           }
+          const note = noteToResend(chosenNote.current, state.features, state.players.get(state.me?.id ?? -1)?.statusNote);
+          if (note) sendNote(note.note);
           if (watchingRef.current) conn.watch(watchingRef.current);
         } else if (message.type === "watchEnded" && message.agentId === watchingRef.current && message.reason === "left-zone") {
           setBlocked(message.agentId);
@@ -584,6 +606,8 @@ export function OfficePage() {
                     state.setMyStatus(changed);
                     sendStatus(changed);
                   }}
+                  note={state.features.includes(FEATURE_STATUS_NOTE) ? state.myStatusNote : undefined}
+                  onNote={() => setModal("note")}
                   onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
                   onLeave={() => navigate("/")}
                   onKeyboardChoice={() => {
@@ -639,6 +663,16 @@ export function OfficePage() {
         {adminToast && !mentionToast && !noPathToast && !claimToast && <Aviso>{adminToast}</Aviso>}
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
+      {modal === "note" && (
+        <StatusNoteField
+          current={state.myStatusNote}
+          onClose={closeModal}
+          onSave={(note) => {
+            chosenNote.current = note;
+            sendNote(note);
+          }}
+        />
+      )}
       {/* Rebaixada com a confirmação aberta: ela some junto com os botões. */}
       {adminConfirm !== null && isAdmin && (
         <ConfirmAdminModal

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { adminButtons } from "../src/office/admin-actions";
 import type { PersonRow } from "../src/office/people-list";
 
-const row = (id: number, role: PersonRow["role"] = null): PersonRow => ({ id, name: `p${id}`, me: false, agents: 0, deskId: null, status: undefined, role });
+const row = (id: number, role: PersonRow["role"] = null): PersonRow => ({ id, name: `p${id}`, me: false, agents: 0, deskId: null, status: undefined, role, note: null });
 const admin = { id: 1, isAdmin: true, isOwner: false };
 const owner = { id: 1, isAdmin: true, isOwner: true };
 const features = [FEATURE_ADMIN];

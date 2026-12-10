@@ -213,6 +213,16 @@ button.person-row:focus-visible {
   white-space: nowrap;
 }
 
+/* O recado junto do status (#77): uma linha, em itálico, cortada com reticências. */
+.person-note {
+  overflow: hidden;
+  color: var(--wf-text-2);
+  font-style: italic;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .person-you,
 .person-agents {
   color: var(--wf-text-2);
@@ -2230,4 +2240,23 @@ button.launcher-link:hover {
 
 .login-avisos p {
   margin: 0;
+}
+
+/* Recado (#77): o campo no modal, com a contagem embaixo. */
+.status-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: min(360px, 80vw);
+}
+
+.status-note-count {
+  margin: 0;
+  color: var(--wf-text-2);
+  font-size: 13px;
+  text-align: right;
+}
+
+.status-note-count.is-invalid {
+  color: var(--error);
 }

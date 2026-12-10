@@ -57,6 +57,12 @@ export function PeoplePanel({
                   {row.me && <span class="person-you"> ({t("people.you")})</span>}
                   {row.role && <span class={`person-role role-${row.role}`}>{t(row.role === "owner" ? "people.owner" : "people.admin")}</span>}
                 </span>
+                {/* O recado (#77): texto puro de outra pessoa, numa linha (o resto fica nas reticências e no title). */}
+                {row.note && (
+                  <span class="person-note" title={row.note}>
+                    {row.note}
+                  </span>
+                )}
                 {row.agents > 0 && (
                   <span class="person-agents">{row.agents === 1 ? t("people.agentsOne", { count: 1 }) : t("people.agentsMany", { count: row.agents })}</span>
                 )}

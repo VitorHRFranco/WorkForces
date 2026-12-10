@@ -19,13 +19,15 @@ export function menuAfterStackClick(current: OpenMenu, clicked: "own" | "customi
   return clicked === "own" || clicked === "customize" ? null : toggleMenu(current, clicked);
 }
 
-export type OfficeItem = "computadores" | "status" | "mesa" | "sair";
+export type OfficeItem = "computadores" | "status" | "recado" | "mesa" | "sair";
 
 /** Os minis do menu Escritório, na ordem: status quando o servidor entende (#60), mesa só para quem tem mesa; Sair para todos. Idioma e Créditos ficam no menu inicial (#40); convites não existem mais (#42). */
-export function officeItems({ desk, status }: { desk: { closed: boolean } | null; status: boolean }): OfficeItem[] {
+export function officeItems({ desk, status, note = false }: { desk: { closed: boolean } | null; status: boolean; note?: boolean }): OfficeItem[] {
   const items: OfficeItem[] = [];
   items.push("computadores");
   if (status) items.push("status");
+  // O recado (#77) logo depois do status, quando o servidor entende.
+  if (note) items.push("recado");
   if (desk) items.push("mesa");
   items.push("sair");
   return items;

@@ -86,6 +86,11 @@ export class OfficeConnection {
     this.send({ type: "setStatus", status });
   }
 
+  /** Escreve ou apaga (null) o recado (#77). Só para um servidor que anunciou `FEATURE_STATUS_NOTE`. */
+  setStatusNote(note: string | null): void {
+    this.send({ type: "setStatusNote", note });
+  }
+
   /** Pede para ficar com uma mesa livre (#63). Só vai a um servidor que anunciou `FEATURE_CLAIM_DESK`: quem chama confere. */
   claimDesk(deskId: string): void {
     this.send({ type: "claimDesk", deskId });
