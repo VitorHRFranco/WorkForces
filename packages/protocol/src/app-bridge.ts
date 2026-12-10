@@ -5,6 +5,7 @@ import type { AgentState } from "./bridge.js";
 import type { FrameBody } from "./frame.js";
 import type { HostConfigResult, HostSettingsInput, HostStatus } from "./host.js";
 import type { PastePart } from "./local.js";
+import type { Occupancy } from "./http.js";
 
 /** Um escritório salvo no app. */
 export interface OfficeSummary {
@@ -29,8 +30,11 @@ export interface OfficeSummary {
   pinHint?: string;
 }
 
-/** Um escritório salvo respondeu? E o nome que ele informou (null: sem nome, ou não respondeu). */
-export type OfficeReach = { up: boolean; name: string | null };
+/**
+ * Um escritório salvo respondeu? E o nome que ele informou (null: sem nome, ou não respondeu), e a lotação (#70; null:
+ * escritório antigo, fora do ar ou resposta incoerente).
+ */
+export type OfficeReach = { up: boolean; name: string | null; occupancy: Occupancy | null };
 
 /** O escritório aberto agora; `id` é null até a conta ser criada ou o login ser feito. */
 export interface CurrentOffice {

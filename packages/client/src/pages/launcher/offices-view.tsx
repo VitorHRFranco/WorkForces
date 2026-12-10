@@ -1,10 +1,10 @@
-import type { OfficeSummary } from "@workforces/protocol";
+import { officeFull, type Occupancy, type OfficeSummary } from "@workforces/protocol";
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../../theme/icon";
 import { PostIt } from "../../theme/postit";
 import { displayName } from "../../address";
-import { reachLine, type Reach } from "./launcher-menu";
+import { occupancyLine, reachLine, type Reach } from "./launcher-menu";
 import { t } from "../../i18n";
 
 /** O "…" de um escritório: abre Trocar endereço (só com pino) e Esquecer; clique fora ou Esc fecha. */
@@ -68,6 +68,8 @@ function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; 
 export function OfficesView(props: {
   offices: OfficeSummary[];
   reach: Record<string, Reach>;
+  /** A lotação de cada escritório (#70). */
+  occupancy: Record<string, Occupancy | null>;
   busy: boolean;
   changing: string | null;
   /** Os campos IP e Porta do "Trocar endereço" aberto. */
@@ -93,6 +95,7 @@ export function OfficesView(props: {
       <ul class="office-list">
         {props.offices.map((office) => {
           const reach = props.reach[office.id] ?? "checking";
+          const occupancy = reach === "up" ? (props.occupancy[office.id] ?? null) : null;
           return (
             <li key={office.id} class="office-item">
               <div class="office-info">
@@ -102,6 +105,8 @@ export function OfficesView(props: {
                 <span>
                   {office.userName ? t("launcher.as", { user: office.userName }) : t("launcher.noAccount")} · <span class={`office-reach ${reach}`} aria-hidden="true" />
                   {reachLine(reach, office.pinned)}
+                  {occupancy && ` · ${occupancyLine(occupancy)}`}
+                  {occupancy && officeFull(occupancy) && <span class="office-cheio">{t("launcher.full")}</span>}
                 </span>
               </div>
               <PostIt

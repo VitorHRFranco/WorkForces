@@ -1,4 +1,4 @@
-import { OfficeName, type OfficeReach } from "@workforces/protocol";
+import { Occupancy, OfficeName, type OfficeReach } from "@workforces/protocol";
 import type { AuthChange, ForwardTarget } from "../state.js";
 import { officeFetch } from "./pinned.js";
 import { readCapped } from "./read-capped.js";
@@ -189,16 +189,20 @@ export async function forwardToOffice(target: ForwardTarget, request: Request, f
   };
 }
 
-/** O nome no corpo do `/api/health`: texto de fora, então só vale um nome válido (uma linha, até 40 caracteres). */
-function nameFrom(body: ArrayBuffer | null): string | null {
-  if (body === null) return null;
+/**
+ * O nome e a lotação no corpo do `/api/health`: texto de fora, então só vale um nome válido (uma linha, até 40
+ * caracteres) e uma lotação coerente (#70).
+ */
+function healthFrom(body: ArrayBuffer | null): { name: string | null; occupancy: Occupancy | null } {
+  if (body === null) return { name: null, occupancy: null };
   try {
     const data: unknown = JSON.parse(new TextDecoder().decode(body));
-    const name = typeof data === "object" && data !== null ? (data as { name?: unknown }).name : undefined;
-    const parsed = OfficeName.safeParse(name);
-    return parsed.success ? parsed.data : null;
+    const fields = typeof data === "object" && data !== null ? (data as { name?: unknown; occupancy?: unknown }) : {};
+    const name = OfficeName.safeParse(fields.name);
+    const occupancy = Occupancy.safeParse(fields.occupancy);
+    return { name: name.success ? name.data : null, occupancy: occupancy.success ? occupancy.data : null };
   } catch {
-    return null;
+    return { name: null, occupancy: null };
   }
 }
 
@@ -208,10 +212,10 @@ export async function checkReachable(url: string, fetchImpl: typeof fetch = offi
     const response = await fetchImpl(new URL("/api/health", url), { redirect: "manual", signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
     if (!response.ok) {
       await response.body?.cancel();
-      return { up: false, name: null };
+      return { up: false, name: null, occupancy: null };
     }
-    return { up: true, name: nameFrom(await readCapped(response, HEALTH_MAX_BYTES).catch(() => null)) };
+    return { up: true, ...healthFrom(await readCapped(response, HEALTH_MAX_BYTES).catch(() => null)) };
   } catch {
-    return { up: false, name: null };
+    return { up: false, name: null, occupancy: null };
   }
 }

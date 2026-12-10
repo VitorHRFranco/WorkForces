@@ -1,7 +1,7 @@
 import type { OfficeSummary } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import type { HostStatus } from "@workforces/protocol";
-import { launcherMenu, mineInfo, mineNote, stageName } from "../src/pages/launcher/launcher-menu";
+import { launcherMenu, mineInfo, mineNote, occupancyLine, stageName } from "../src/pages/launcher/launcher-menu";
 import { setLang } from "../src/i18n";
 
 // Os textos esperados aqui estão em português.
@@ -118,5 +118,15 @@ describe("as informações de Meu escritório", () => {
 
   it("desligado: nenhuma linha", () => {
     expect(mineInfo(host({ state: "off", settings: lan }))).toEqual([]);
+  });
+});
+
+describe("occupancyLine (#70)", () => {
+  it("diz online e mesas ocupadas do total", () => {
+    setLang("pt-BR");
+    expect(occupancyLine({ online: 2, desksTaken: 6, desksTotal: 8 })).toBe("2 online · 6/8 mesas");
+    setLang("en");
+    expect(occupancyLine({ online: 2, desksTaken: 6, desksTotal: 8 })).toBe("2 online · 6/8 desks");
+    setLang("pt-BR");
   });
 });
