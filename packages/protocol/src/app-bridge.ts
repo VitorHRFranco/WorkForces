@@ -124,6 +124,10 @@ export interface AppBridge {
     /** O "Reiniciar agora" não conseguiu fechar o app no prazo: o app continua de pé, como antes. */
     onFailed(listener: () => void): () => void;
   };
+  /** Pede atenção ao sistema com a janela fora de foco (ex.: menção no chat, #61). */
+  attention: {
+    request(): void;
+  };
   /** A aparência do perfil local, a mesma em todos os escritórios; o `set` só grava (mandar ao escritório aberto é com a página). */
   appearance: {
     get(): Promise<Appearance | null>;

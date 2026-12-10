@@ -11,6 +11,7 @@ import { isTypingTarget, useTyping } from "../game/typing";
 import { OfficeConnection } from "../office/connection";
 import { IpcSocket } from "../office/ipc-socket";
 import { ChatBox } from "../office/chat-box";
+import { shouldAlert } from "../office/mention-alert";
 import { AgentMenu } from "../office/agent-menu";
 import { ComputersModal } from "../office/computers-modal";
 import { CornerStack } from "../office/corner-stack";
@@ -34,6 +35,8 @@ interface LoadedMap {
   map: OfficeMap;
   json: unknown;
 }
+
+const MENTION_TOAST_MS = 8_000;
 
 export function OfficePage() {
   const [me, setMe] = useState<Me | null>(null);
@@ -68,6 +71,26 @@ export function OfficePage() {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const terminal = useRef<TerminalHandle | null>(null);
   const watchingRef = useRef<string | null>(null);
+  /** Aviso curto quando outra pessoa menciona o usuário com o chat fechado (#61). */
+  const [mentionToast, setMentionToast] = useState<string | null>(null);
+  const mentionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chatOpenRef = useRef(false);
+
+  useEffect(() => {
+    const off = state.onLiveChat((entry) => {
+      if (!shouldAlert(entry, state.me)) return;
+      if (!chatOpenRef.current) {
+        if (mentionTimer.current) clearTimeout(mentionTimer.current);
+        setMentionToast(t("chat.mentionedYou", { name: entry.name }));
+        mentionTimer.current = setTimeout(() => setMentionToast(null), MENTION_TOAST_MS);
+      }
+      if (!document.hasFocus()) bridge?.attention?.request();
+    });
+    return () => {
+      off();
+      if (mentionTimer.current) clearTimeout(mentionTimer.current);
+    };
+  }, [state]);
 
   useEffect(() => {
     setLoadError(null);
@@ -349,7 +372,26 @@ export function OfficePage() {
             onClose={() => setDismissed(zone)}
           />
         )}
-        <ChatBox messages={state.chat} onSend={(text) => connection.current?.chat(text) ?? false} onOpen={() => setMenu(null)} onTypingInput={(focused, draft) => typingSignal.current?.input(focused, draft, Date.now())} />
+        <ChatBox
+          messages={state.chat}
+          myName={state.me.name}
+          names={[...state.players.values()].map((player) => player.name)}
+          onSend={(text) => connection.current?.chat(text) ?? false}
+          onOpen={() => setMenu(null)}
+          onOpenChange={(isOpen) => {
+            chatOpenRef.current = isOpen;
+            if (isOpen) {
+              if (mentionTimer.current) clearTimeout(mentionTimer.current);
+              setMentionToast(null);
+            }
+          }}
+          onTypingInput={(focused, draft) => typingSignal.current?.input(focused, draft, Date.now())}
+        />
+        {mentionToast && (
+          <p class="wf-aviso" role="status">
+            {mentionToast}
+          </p>
+        )}
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
       {modal === "customize" && (
