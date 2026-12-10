@@ -373,10 +373,6 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /**
-   * Vai até a pessoa (#62): à mesa dela (dentro da zona, fora dos assentos, para o painel da mesa abrir ao chegar) ou, sem
-   * mesa, para perto de onde ela está agora. False se ela não está no escritório, se é você, ou se não há caminho.
-   */
-  /**
    * Ir até a pessoa (#62). Pedido antes de a cena ficar pronta: guardado e feito no fim do `create` (#67), sem o aviso
    * falso de "sem caminho". `onFailed`: não há caminho, ou a pessoa já saiu.
    */
@@ -385,6 +381,10 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.tryWalkToPerson(personId)) onFailed?.();
   }
 
+  /**
+   * Vai até a pessoa (#62): à mesa dela (dentro da zona, fora dos assentos, para o painel da mesa abrir ao chegar) ou, sem
+   * mesa, para perto de onde ela está agora. False se ela não está no escritório, se é você, ou se não há caminho.
+   */
   private tryWalkToPerson(personId: number): boolean {
     const { state, map } = this.deps;
     const person = state.players.get(personId);

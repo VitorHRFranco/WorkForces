@@ -2,6 +2,7 @@ import { inZone, parseOfficeMap, type DeskSpot, type Point, type Rect, type Seat
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
 import { solidRect } from "../src/game/props";
+import { ARRIVE_PX } from "../src/game/route";
 import { SIT_RADIUS } from "../src/game/seating";
 import { WALK_CELL, WalkGrid, deskTarget, findPath, personTarget } from "../src/game/walk-grid";
 
@@ -178,6 +179,11 @@ describe("grade de passagem e caminho", () => {
     const target = deskTarget(grid, desk, [seat]);
     expect(target).not.toBeNull();
     expect(Math.hypot(target!.x - seat.x, target!.y - seat.y)).toBeGreaterThan(SIT_RADIUS);
+
+    // A caminhada para a até ARRIVE_PX antes do alvo: um alvo a 16 px do assento ainda deixaria sentar nele.
+    const near: Seat = { x: 52, y: 36, dir: "up" };
+    const target2 = deskTarget(grid, desk, [near]);
+    expect(Math.hypot(target2!.x - near.x, target2!.y - near.y)).toBeGreaterThan(SIT_RADIUS + ARRIVE_PX);
   });
 
   it("deskTarget devolve null quando não há célula livre fora dos assentos na zona", () => {
@@ -208,6 +214,7 @@ describe("grade de passagem e caminho", () => {
       expect(grid.free(grid.cellOf(target!)), `${desk.id} célula livre`).toBe(true);
       for (const seat of map.seats) {
         expect(sameCell(grid, target!, seat), `${desk.id} fora do assento`).toBe(false);
+        expect(Math.hypot(target!.x - seat.x, target!.y - seat.y), `${desk.id} longe o bastante para não sentar`).toBeGreaterThan(SIT_RADIUS + ARRIVE_PX);
       }
 
       const path = findPath(grid, map.spawn, target!);
