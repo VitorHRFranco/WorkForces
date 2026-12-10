@@ -349,7 +349,7 @@ jobs:
           echo "stop" >&3
           for i in $(seq 1 20); do [ -f "$WORK/exit" ] && break; sleep 1; done
           test "$(cat "$WORK/exit")" = 0
-          grep -q "ana is now an admin" "$WORK/server.log"
+          grep -q "ana is now an owner" "$WORK/server.log"
       - uses: actions/upload-artifact@v7
         with:
           name: servidor-linux
