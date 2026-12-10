@@ -175,6 +175,7 @@ export const en = {
   "office.end.full": "This office is full: there's no free desk.",
   "office.end.elsewhere": "You opened this office somewhere else. Go back to the offices to join again here.",
   "office.noDesk": "There's no free desk for you: ask the office admin to enlarge the map. Your agents don't show up on the map.",
+  "office.onlineNone": "no one online",
   "office.onlineOne": "1 person online",
   "office.onlineMany": "{count} people online",
   "office.myAgents": "My agents",

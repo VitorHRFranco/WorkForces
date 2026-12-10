@@ -177,6 +177,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "office.end.full": "Escritório cheio: não há mesa livre.",
   "office.end.elsewhere": "Você abriu este escritório em outro lugar. Volte aos escritórios para entrar de novo aqui.",
   "office.noDesk": "Não há mesa livre para você: peça a quem administra o escritório para ampliar o mapa. Seus agentes não aparecem no mapa.",
+  "office.onlineNone": "ninguém online",
   "office.onlineOne": "1 pessoa online",
   "office.onlineMany": "{count} pessoas online",
   "office.myAgents": "Meus agentes",

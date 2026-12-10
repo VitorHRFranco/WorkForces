@@ -16,6 +16,10 @@ test("a primeira entrada pede a mesa; dá para voltar sem escolher, e escolher e
   const page = await office.login(ana, undefined, undefined, { pickDesk: false });
   await expect(page.getByText("Escolha sua mesa: clique numa mesa livre.")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as Hook).__workforces.choosing())).toBe(true);
+  // Escolhendo, o painel de pessoas fica desligado (#69), e sozinha a linha não diz "0 pessoas online".
+  const online = page.locator(".office-online");
+  await expect(online).toBeDisabled();
+  await expect(online).toHaveText("ninguém online");
 
   // Sem escolher, volta aos escritórios.
   await page.getByRole("button", { name: "Voltar aos escritórios" }).click();
@@ -28,4 +32,6 @@ test("a primeira entrada pede a mesa; dá para voltar sem escolher, e escolher e
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => page.evaluate(() => (window as unknown as Hook).__workforces.myDeskId())).toBe("mesa-3");
   await expect(page.getByText("Escolha sua mesa: clique numa mesa livre.")).toBeHidden();
+  await expect(online).toBeEnabled();
+  await expect(online).toHaveText("1 pessoa online");
 });

@@ -524,6 +524,8 @@ export class OfficeScene extends Phaser.Scene {
     this.myStatusDot.setVisible(visible);
     this.player.body.enable = visible;
     if (visible) {
+      // Uma caminhada pedida antes de entrar não vale: o personagem começa parado onde o servidor o pôs.
+      this.walk = null;
       const mine = state.me ? state.players.get(state.me.id) : undefined;
       if (mine) this.player.setPosition(mine.x, mine.y);
       this.cameras.main.setZoom(ZOOM).startFollow(this.player, true);

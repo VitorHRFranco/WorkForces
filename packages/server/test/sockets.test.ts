@@ -1058,6 +1058,24 @@ describe("escolher a mesa ao entrar (#68)", () => {
     expect(server.world.isOnline(zeca.user.id)).toBe(false);
   });
 
+  it("a ponte da própria pessoa ganha a última mesa no meio da escolha: ela entra com essa mesa, sem ser fechada", async () => {
+    const server = await live();
+    const [, p1] = await fill(server, server.world.map.desks.length - 1);
+    const ana = await person(server, "ana");
+    const tab = pickerSocket(server, ana.session);
+    await tab.waitFor((m) => m.type === "welcome" && m.choosing === true, "ana escolhendo");
+    const free = server.world.desks().find((d) => d.ownerId === null)!.id;
+    const bridge = bridgeSocket(server, ana.token.token);
+    await bridge.opened();
+    bridge.send(hello(randomUUID()));
+    await waitUntil(() => tab.messages.filter((m) => m.type === "welcome").length === 2, 5000, "ana entrou pela mesa da ponte");
+    const second = tab.messages.filter((m) => m.type === "welcome")[1]!;
+    expect((second.me as Message).deskId).toBe(free);
+    expect(second.choosing).toBeUndefined();
+    await p1!.tab.waitFor((m) => m.type === "playerJoined" && (m.player as Message).id === ana.user.id, "os outros a veem");
+    expect(tab.ws.readyState).toBe(tab.ws.OPEN);
+  });
+
   it("quem já tem mesa entra direto, sem choosing", async () => {
     const server = await live();
     const ana = await person(server, "ana");
