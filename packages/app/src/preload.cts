@@ -47,7 +47,6 @@ const bridge: AppBridge = {
     get: () => ipcRenderer.invoke("app:appearanceGet"),
     set: (appearance) => ipcRenderer.invoke("app:appearanceSet", appearance),
   },
-  // Os canais do estilo da mesa (#63) ganham o tratador no main.ts na Task 4 do plano; até lá ninguém os chama.
   deskStyle: {
     get: () => ipcRenderer.invoke("app:deskStyleGet"),
     set: (style) => ipcRenderer.invoke("app:deskStyleSet", style),

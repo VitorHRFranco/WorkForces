@@ -1,7 +1,7 @@
 import { parseOfficeMap, type OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
-import { deskPropOf, deskSprites } from "../src/game/desk-style-view";
+import { decoBase, deskPropOf, deskSprites } from "../src/game/desk-style-view";
 
 const map = parseOfficeMap(JSON.parse(officeTmj));
 
@@ -20,5 +20,22 @@ describe("mesa com o estilo do dono (#63)", () => {
     expect(deskSprites(null, "desk-wood")).toEqual({ desk: "desk-wood", deco: null });
     expect(deskSprites({ v: 1, desk: "gray", laptop: "light", plant: "flowers" }, "desk-wood")).toEqual({ desk: "desk-gray-light", deco: "deco-flowers" });
     expect(deskSprites({ v: 1, desk: "black", laptop: "dark", plant: "none" }, "desk-white")).toEqual({ desk: "desk-black-dark", deco: null });
+  });
+});
+
+describe("onde fica o enfeite (#63)", () => {
+  const overlaps = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeof a) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+  it("em toda mesa do mapa padrão, o enfeite fica na zona e não fica embaixo de nenhum robô", () => {
+    for (const desk of map.desks) {
+      const prop = deskPropOf(map, desk.id)!;
+      const base = decoBase(prop);
+      for (const [w, h] of [[30, 32], [28, 24]]) {
+        const deco = { x0: base.x - w / 2, x1: base.x + w / 2, y0: base.y - h, y1: base.y };
+        expect(deco.x0).toBeGreaterThanOrEqual(desk.zone.x);
+        expect(deco.x1).toBeLessThanOrEqual(desk.zone.x + desk.zone.width);
+        for (const slot of desk.slots) expect(overlaps(deco, { x0: slot.x - 12, x1: slot.x + 12, y0: slot.y - 28, y1: slot.y })).toBe(false);
+      }
+    }
   });
 });
