@@ -113,6 +113,8 @@ export interface WorkforcesHook {
   robotAlerts(): string[];
   /** O recado que a dica ao passar o mouse mostra agora (#77); null sem dica. */
   hoverTip(): string | null;
+  /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
+  bubbleOf(name: string): string | null;
   /** O resumo da folha que a página monta para a aparência, com as peças lidas pelo navegador (#21). */
   sheetDigest(appearance: Appearance): string;
 }
@@ -298,6 +300,11 @@ export class OfficeScene extends Phaser.Scene {
       },
       robotAlerts: () => [...this.deps.state.attention.keys()].filter((id) => this.deps.state.agents.has(id)),
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
+      bubbleOf: (name) => {
+        const person = [...this.deps.state.players.values()].find((player) => player.name === name);
+        const content = person ? this.bubbles.content(person.id, false, performance.now()) : null;
+        return content?.kind === "message" ? content.lines.join(" ") : null;
+      },
       sheetDigest: (appearance) => sheetDigest(composeSheet(appearance, (file) => this.partRgba(file))),
     };
     (window as WindowWithHook).__workforces = hook;
