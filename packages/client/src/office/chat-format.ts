@@ -35,3 +35,9 @@ export function countUnread(messages: readonly { id: number }[], seenId: number 
 export function unreadLabel(count: number): string {
   return count > 99 ? "99+" : String(count);
 }
+
+/** Quanto falta até a próxima meia-noite local: o chat parado redesenha as datas na virada do dia (#64). */
+export function msUntilNextDay(now: number): number {
+  const date = new Date(now);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime() - now;
+}

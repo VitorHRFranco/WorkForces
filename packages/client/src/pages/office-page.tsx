@@ -4,6 +4,7 @@ import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
 import { cornerRight, topWidth } from "../game/camera";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
+import { Aviso } from "../office/aviso";
 import { ClaimDeskModal } from "../office/claim-desk-modal";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
@@ -572,19 +573,13 @@ export function OfficePage() {
           </>
         )}
         {mentionToast && (
-          <p class="wf-aviso" role="status">
-            {mentionToast}
-          </p>
+          <Aviso>{mentionToast}</Aviso>
         )}
         {noPathToast && !mentionToast && (
-          <p class="wf-aviso" role="status">
-            {t("people.noPath")}
-          </p>
+          <Aviso>{t("people.noPath")}</Aviso>
         )}
         {claimToast && !mentionToast && !noPathToast && (
-          <p class="wf-aviso" role="status">
-            {claimToast}
-          </p>
+          <Aviso>{claimToast}</Aviso>
         )}
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}

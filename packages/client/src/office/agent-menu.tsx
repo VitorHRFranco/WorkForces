@@ -1,3 +1,4 @@
+import { Aviso } from "./aviso";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { AiIcon } from "./ai-icons";
@@ -66,9 +67,7 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
       )}
       <StackButton paper="amarelo" icon="robo" label={t("office.callAgent")} open={open} onClick={onToggle} />
       {status && (
-        <p class={`wf-aviso ${status.state}`} role="status">
-          {status.text}
-        </p>
+        <Aviso tone={status.state}>{status.text}</Aviso>
       )}
     </StackRow>
   );

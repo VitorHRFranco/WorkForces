@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatDraft, countUnread, formatChatTime, unreadLabel } from "../src/office/chat-format";
+import { chatDraft, countUnread, formatChatTime, msUntilNextDay, unreadLabel } from "../src/office/chat-format";
 import { setLang } from "../src/i18n";
 
 // Os textos esperados aqui estão em português.
@@ -45,5 +45,13 @@ describe("mensagens não lidas", () => {
     expect(unreadLabel(5)).toBe("5");
     expect(unreadLabel(99)).toBe("99");
     expect(unreadLabel(120)).toBe("99+");
+  });
+});
+
+describe("msUntilNextDay (#64)", () => {
+  it("conta até a próxima meia-noite local, para o chat parado redesenhar as datas na virada do dia", () => {
+    expect(msUntilNextDay(new Date(2026, 11, 9, 23, 59, 30).getTime())).toBe(30_000);
+    expect(msUntilNextDay(new Date(2026, 11, 9, 0, 0, 0).getTime())).toBe(24 * 3_600_000);
+    expect(msUntilNextDay(new Date(2026, 11, 31, 12, 0, 0).getTime())).toBe(12 * 3_600_000);
   });
 });
