@@ -174,3 +174,31 @@ describe("digitando e bolhas (#57)", () => {
     expect(state.typing.size).toBe(0);
   });
 });
+
+describe("status da pessoa (#60)", () => {
+  it("playerStatus atualiza o status do jogador; para id desconhecido não muda nada", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    state.apply({ type: "playerJoined", player: { id: 2, name: "bia", x: 10, y: 10, dir: "down", moving: false } });
+    const version = state.version;
+    state.apply({ type: "playerStatus", playerId: 2, status: "busy" });
+    expect(state.players.get(2)?.status).toBe("busy");
+    expect(state.version).toBe(version + 1);
+    state.apply({ type: "playerStatus", playerId: 99, status: "away" });
+    expect(state.players.has(99)).toBe(false);
+    expect(state.version).toBe(version + 1);
+  });
+
+  it("setMyStatus atualiza o próprio jogador na hora", () => {
+    const state = new OfficeState();
+    state.setMyStatus("busy"); // antes do welcome: não quebra
+    expect(state.version).toBe(0);
+    state.apply(welcome());
+    const version = state.version;
+    state.setMyStatus("busy");
+    expect(state.players.get(1)?.status).toBe("busy");
+    expect(state.version).toBe(version + 1);
+    state.setMyStatus("busy");
+    expect(state.version).toBe(version + 1);
+  });
+});

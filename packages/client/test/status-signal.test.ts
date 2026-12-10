@@ -1,0 +1,55 @@
+import { FEATURE_STATUS, FEATURE_TYPING } from "@workforces/protocol";
+import { describe, expect, it } from "vitest";
+import { AWAY_AFTER_MS, StatusSignal, statusToResend } from "../src/office/status-signal";
+
+describe("o sinal de status e ausente automático (#60)", () => {
+  it("começa disponível, vira ausente depois de 5 min parado e volta ao mexer", () => {
+    const signal = new StatusSignal(0);
+    expect(signal.chosen).toBe("available");
+    expect(signal.effective).toBe("available");
+    expect(signal.tick(AWAY_AFTER_MS - 1)).toBeNull();
+    expect(signal.effective).toBe("available");
+    expect(signal.tick(AWAY_AFTER_MS)).toBe("away");
+    expect(signal.effective).toBe("away");
+    expect(signal.chosen).toBe("available");
+    expect(signal.tick(AWAY_AFTER_MS + 60_000)).toBeNull();
+    expect(signal.activity(AWAY_AFTER_MS + 61_000)).toBe("available");
+    expect(signal.effective).toBe("available");
+    expect(signal.activity(AWAY_AFTER_MS + 62_000)).toBeNull();
+  });
+
+  it("ocupado escolhido à mão continua ocupado mesmo depois de 10 min parado", () => {
+    const signal = new StatusSignal(1_000);
+    expect(signal.choose("busy", 2_000)).toBe("busy");
+    expect(signal.chosen).toBe("busy");
+    expect(signal.effective).toBe("busy");
+    expect(signal.tick(2_000 + 10 * 60_000)).toBeNull();
+    expect(signal.effective).toBe("busy");
+  });
+
+  it("ausente escolhido à mão não volta com movimento do mouse ou teclado", () => {
+    const signal = new StatusSignal(0);
+    expect(signal.choose("away", 1_000)).toBe("away");
+    expect(signal.activity(2_000)).toBeNull();
+    expect(signal.effective).toBe("away");
+  });
+
+  it("escolher disponível depois de 6 min parado conta como atividade e volta para disponível", () => {
+    const signal = new StatusSignal(0);
+    signal.choose("busy", 0);
+    const sixMin = 6 * 60_000;
+    expect(signal.choose("available", sixMin)).toBe("available");
+    expect(signal.chosen).toBe("available");
+    expect(signal.effective).toBe("available");
+    expect(signal.tick(sixMin + AWAY_AFTER_MS - 1)).toBeNull();
+    expect(signal.tick(sixMin + AWAY_AFTER_MS)).toBe("away");
+  });
+
+  it("ao reconectar (welcome novo), reenvia o status se não for disponível e o servidor entender status", () => {
+    const signal = new StatusSignal(0);
+    expect(statusToResend(signal, [FEATURE_TYPING, FEATURE_STATUS])).toBeNull();
+    signal.choose("busy", 1_000);
+    expect(statusToResend(signal, [FEATURE_TYPING, FEATURE_STATUS])).toBe("busy");
+    expect(statusToResend(signal, [FEATURE_TYPING])).toBeNull();
+  });
+});
