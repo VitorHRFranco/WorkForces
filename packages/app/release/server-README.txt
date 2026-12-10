@@ -18,6 +18,7 @@ server.json
   "port"            the port (default 4600)
   "officePassword"  asked only to create an account; null means anyone who reaches the server can create one
   "admins"          the account names that own the office (OP): no admin can kick, ban or demote them
+                    (a name with no account yet goes to whoever creates it first; the server log warns)
   "dataDir"         where the accounts and the certificate are kept (relative to this folder)
 
 The server uses its own certificate; the app trusts it on the first connection and refuses it if it ever changes.
@@ -54,6 +55,7 @@ server.json
   "port"            a porta (padrão 4600)
   "officePassword"  pedida só para criar conta; null deixa qualquer um que alcance o servidor criar uma
   "admins"          os nomes das contas donas do escritório (OP): nenhum admin pode expulsá-las, bani-las ou rebaixá-las
+                    (um nome ainda sem conta fica com quem criá-la primeiro; o log do servidor avisa)
   "dataDir"         onde ficam as contas e o certificado (relativo a esta pasta)
 
 O servidor usa um certificado próprio; o app confia nele na primeira conexão e recusa se ele mudar.

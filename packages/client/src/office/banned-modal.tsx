@@ -3,10 +3,32 @@ import { t } from "../i18n";
 import { Modal } from "./modal";
 
 /** As contas banidas do escritório (#71), com "Desbanir": o escritório hospedado não tem console. */
-export function BannedModal({ users, onUnban, onClose }: { users: BannedUser[] | null; onUnban(user: BannedUser): void; onClose(): void }) {
+export function BannedModal({
+  users,
+  error,
+  onRetry,
+  onUnban,
+  onClose,
+}: {
+  users: BannedUser[] | null;
+  /** A lista não veio (rede, limite): o motivo e um "Tentar de novo", em vez de "Carregando…" para sempre. */
+  error: string | null;
+  onRetry(): void;
+  onUnban(user: BannedUser): void;
+  onClose(): void;
+}) {
   return (
     <Modal title={t("admin.bannedTitle")} onClose={onClose}>
-      {users === null ? (
+      {error !== null ? (
+        <div class="banned-error">
+          <p class="error" role="alert">
+            {error}
+          </p>
+          <button type="button" onClick={onRetry}>
+            {t("common.tryAgain")}
+          </button>
+        </div>
+      ) : users === null ? (
         <p class="banned-empty">{t("common.loading")}</p>
       ) : users.length === 0 ? (
         <p class="banned-empty">{t("admin.bannedNone")}</p>

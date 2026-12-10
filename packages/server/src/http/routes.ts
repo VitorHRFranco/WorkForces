@@ -63,6 +63,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     }
     const user = await accounts.users.authenticate(body.data.name, body.data.password);
     if (!user) return reply.code(401).send(apiError("bad-login"));
+    if (user === "disabled") return reply.code(403).send(apiError("account-disabled"));
     byIp.release(ipKey);
     byName.reset(nameKey);
     return reply.header("set-cookie", sessionCookie(accounts.sessions.create(user.id), secure)).send(toMe(user));
@@ -93,6 +94,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     if (accounts.users.nameTaken(name)) {
       const user = await accounts.users.authenticate(name, password);
       if (!user) return reply.code(401).send(apiError("bad-login"));
+      if (user === "disabled") return reply.code(403).send(apiError("account-disabled"));
       byIp.release(ipKey);
       byName.reset(nameKey);
       return reply.header("set-cookie", sessionCookie(accounts.sessions.create(user.id), secure)).send(toMe(user));
@@ -162,6 +164,8 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     if (!body.success) return reply.code(400).send(apiError("bad-name"));
     if (!nameChanges.tryAcquire(String(user.id))) return reply.code(429).send(apiError("name-rate"));
     if (body.data.name === user.name) return reply.send(toMe(user));
+    // O nome de um dono da configuração que ainda não tem conta não pode ser tomado: quem o pegasse viraria dono (#71).
+    if (!user.isOwner && ctx.office.admins.has(nameKeyOf(body.data.name))) return reply.code(409).send(apiError("name-taken"));
     const result = accounts.users.rename(user.id, body.data.name);
     if (result === "taken") return reply.code(409).send(apiError("name-taken"));
     const admins = ctx.office.admins;

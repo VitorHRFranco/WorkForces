@@ -10,6 +10,7 @@ import { AttemptLimiter } from "./limiter.js";
 
 /** Pedidos de administração por admin por minuto (#71). */
 const ADMIN_PER_MINUTE = 20;
+const ADMIN_READS_PER_MINUTE = 60;
 const SetAdminBody = z.object({ admin: z.boolean() });
 const UserIdParam = z.object({ id: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER) });
 
@@ -26,9 +27,11 @@ export interface AdminRouteDeps {
 export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps): void {
   const { ctx, accounts, admin } = deps;
   const limiter = new AttemptLimiter(ADMIN_PER_MINUTE, 60_000, ctx.now);
+  /** Ver os banidos tem cota própria, mais folgada: o painel a lê a cada abertura, e não pode gastar a das ações. */
+  const reads = new AttemptLimiter(ADMIN_READS_PER_MINUTE, 60_000, ctx.now);
 
   /** O admin que pede, ou a resposta de erro já enviada. */
-  const adminOf = (request: FastifyRequest, reply: FastifyReply): User | null => {
+  const adminOf = (request: FastifyRequest, reply: FastifyReply, quota: AttemptLimiter = limiter): User | null => {
     const user = accounts.sessions.lookup(sessionIdOf(request.headers));
     if (!user) {
       void reply.code(401).send(apiError("login-required"));
@@ -38,7 +41,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
       void reply.code(403).send(apiError("not-admin"));
       return null;
     }
-    if (!limiter.tryAcquire(String(user.id))) {
+    if (!quota.tryAcquire(String(user.id))) {
       void reply.code(429).send(apiError("admin-rate"));
       return null;
     }
@@ -88,7 +91,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     })(request, reply);
   });
   app.get("/api/admin/banned", async (request, reply) => {
-    if (!adminOf(request, reply)) return reply;
+    if (!adminOf(request, reply, reads)) return reply;
     return reply.send({ users: accounts.users.disabled() });
   });
 }

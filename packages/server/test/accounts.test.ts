@@ -46,7 +46,7 @@ describe("UserStore", () => {
     users.disable(result.user.id);
     expect(users.isActive(result.user.id)).toBe(false);
     expect(users.byId(result.user.id)).toBeNull();
-    expect(await users.authenticate("ana", "senha-forte-123")).toBeNull();
+    expect(await users.authenticate("ana", "senha-forte-123")).toBe("disabled");
     expect(users.byNameIncludingDisabled("ANA")).toMatchObject({ name: "Ana", disabled: true });
   });
 });
@@ -86,7 +86,7 @@ describe("donos e admins promovidos (#71)", () => {
     expect(ana).toMatchObject({ isOwner: false, isAdmin: false });
     store.setAdmin(ana.id, true);
     expect(new UserStore(db, () => clock.now, owners).byId(ana.id)).toMatchObject({ isOwner: false, isAdmin: true });
-    expect((await store.authenticate("ana", "senha-forte-123"))!.isAdmin).toBe(true);
+    expect(await store.authenticate("ana", "senha-forte-123")).toMatchObject({ isAdmin: true });
     store.setAdmin(ana.id, false);
     expect(store.byId(ana.id)).toMatchObject({ isOwner: false, isAdmin: false });
   });
@@ -100,9 +100,9 @@ describe("donos e admins promovidos (#71)", () => {
     store.disable(bia.id);
     store.disable(ana.id);
     expect(store.disabled()).toEqual([{ id: ana.id, name: "ana" }, { id: bia.id, name: "bia" }]);
-    expect(await store.authenticate("bia", "senha-forte-123")).toBeNull();
+    expect(await store.authenticate("bia", "senha-forte-123")).toBe("disabled");
     store.enable(bia.id);
-    expect((await store.authenticate("bia", "senha-forte-123"))!.id).toBe(bia.id);
+    expect(await store.authenticate("bia", "senha-forte-123")).toMatchObject({ id: bia.id });
     expect(store.disabled()).toEqual([{ id: ana.id, name: "ana" }]);
   });
 

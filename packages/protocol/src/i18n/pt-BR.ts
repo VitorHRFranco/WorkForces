@@ -424,6 +424,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "server.admin-target-self": "Você não pode fazer isso consigo mesmo.",
   "server.admin-rate": "Muitas ações de administração seguidas. Espere um pouco.",
   "server.no-such-user": "Essa conta não existe aqui.",
+  "server.account-disabled": "Esta conta foi desativada neste escritório.",
   "server.office-password": "senha do escritório errada ou faltando",
   "server.bad-appearance": "aparência inválida",
   "server.appearance-rate": "mudanças demais na aparência; espere um pouco",

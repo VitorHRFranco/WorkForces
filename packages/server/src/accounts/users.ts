@@ -104,8 +104,12 @@ export class UserStore {
     })();
   }
 
-  async authenticate(name: string, password: string): Promise<User | null> {
-    const row = this.db.prepare("select * from users where name_key = ? and disabled_at is null").get(nameKeyOf(name)) as
+  /**
+   * A conta com esse nome e senha; null com nome ou senha errados. Conta desativada (banida, #71) com a senha certa dá
+   * "disabled": só quem sabe a senha descobre, e o custo é o mesmo de uma senha errada.
+   */
+  async authenticate(name: string, password: string): Promise<User | "disabled" | null> {
+    const row = this.db.prepare("select * from users where name_key = ?").get(nameKeyOf(name)) as
       | UserRow
       | undefined;
     if (!row) {
@@ -114,11 +118,13 @@ export class UserStore {
       await verifyPassword(password, await this.dummyHash);
       return null;
     }
-    return (await verifyPassword(password, row.password_hash)) ? this.toUser(row) : null;
+    if (!(await verifyPassword(password, row.password_hash))) return null;
+    return row.disabled_at !== null ? "disabled" : this.toUser(row);
   }
 
   disable(id: number): void {
-    this.db.prepare("update users set disabled_at = coalesce(disabled_at, ?), desk_id = null where id = ?").run(this.now(), id);
+    // Banida perde também o admin promovido (#71): desbanir devolve uma pessoa comum, não um admin esquecido.
+    this.db.prepare("update users set disabled_at = coalesce(disabled_at, ?), desk_id = null, is_admin = 0 where id = ?").run(this.now(), id);
   }
 
   /** Promove a admin ou tira o admin (#71). Não mexe em quem é dono: isso vem da configuração. */

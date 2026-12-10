@@ -56,14 +56,16 @@ export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promis
       office.admins.add(nameKeyOf(arg));
       if (!json.admins.some((name) => nameKeyOf(name) === nameKeyOf(arg))) json.admins.push(arg);
       refreshRole(arg);
-      return persist(`${arg} is now an admin`, { admins: json.admins });
+      // O dono é reconhecido pelo nome: sem conta ainda, quem a criar primeiro com esse nome vira dono (#71).
+      const note = server.accounts.users.byNameIncludingDisabled(arg) ? "" : " (no account yet: whoever creates it first becomes the owner)";
+      return persist(`${arg} is now an owner${note}`, { admins: json.admins });
     }
     case "deop": {
       if (!arg) return { reply: "usage: deop <name>" };
       office.admins.delete(nameKeyOf(arg));
       json.admins = json.admins.filter((name) => nameKeyOf(name) !== nameKeyOf(arg));
       refreshRole(arg);
-      return persist(`${arg} is no longer an admin`, { admins: json.admins });
+      return persist(`${arg} is no longer an owner`, { admins: json.admins });
     }
     case "kick": {
       if (!arg) return { reply: "usage: kick <name>" };
@@ -79,6 +81,8 @@ export async function runConsoleCommand(line: string, deps: ConsoleDeps): Promis
       if (!arg) return { reply: `usage: ${verb} <name>` };
       const user = server.accounts.users.byNameIncludingDisabled(arg);
       if (!user) return { reply: `no account named ${arg}` };
+      // Dono banido ficaria em "Banidos" com um "Desbanir" que o app recusa: primeiro deop.
+      if (verb === "ban" && user.isOwner) return { reply: `${user.name} is an owner: deop them first` };
       if (verb === "ban") server.admin.ban(user.id);
       else server.admin.unban(user.id);
       return { reply: `${verb}ned ${user.name}` };

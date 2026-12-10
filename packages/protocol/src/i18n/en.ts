@@ -422,6 +422,7 @@ export const en = {
   "server.admin-target-self": "You can't do that to yourself.",
   "server.admin-rate": "Too many admin actions in a row. Wait a little.",
   "server.no-such-user": "That account doesn't exist here.",
+  "server.account-disabled": "This account was disabled in this office.",
   "server.office-password": "wrong or missing office password",
   "server.bad-appearance": "invalid appearance",
   "server.appearance-rate": "too many appearance changes; wait a moment",

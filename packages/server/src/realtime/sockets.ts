@@ -68,12 +68,14 @@ interface BridgeConnection {
 }
 
 /** O que o resto do servidor pode fazer com as conexões (o console e a administração pelo app, #71). */
+/** Quanto a aba de quem foi tirado do escritório tem para responder ao fechamento antes de ser derrubada (#71). */
+const REMOVE_TERMINATE_MS = 2_000;
+
 export interface SocketControl {
-  /** Fecha na hora a aba de uma pessoa com 4001 (sessão encerrada); devolve se ela estava conectada. */
-  kickUser(userId: number): boolean;
   /**
-   * Tira a pessoa do escritório (#71): fecha a aba dela com `code` (quem estava no mapa sai como numa saída comum; quem
-   * escolhia a mesa só fecha), fecha as pontes dela e libera a mesa na tela. O banco (sessões, tokens, mesa) é de quem chama.
+   * Tira a pessoa do escritório (#71), na hora: sai do mapa (quem escolhia a mesa só fecha), a aba fecha com `code` (e é
+   * derrubada se não responder ao fechamento), as pontes e os agentes dela somem e a mesa fica livre na tela. O banco
+   * (sessões, tokens, mesa) é de quem chama.
    */
   removeUser(userId: number, code: number): void;
   /** O papel da pessoa mudou (#71): o mapa passa a mostrar o novo e todos recebem `playerRole`. */
@@ -452,17 +454,22 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   });
 
   return {
-    kickUser(userId: number): boolean {
-      const client = clients.get(userId);
-      if (!client) return false;
-      client.ws.close(CLOSE_CODES.unauthorized, "kicked");
-      return true;
-    },
     removeUser(userId: number, code: number): void {
-      clients.get(userId)?.ws.close(code, code === CLOSE_CODES.banned ? "banned" : "kicked");
+      const client = clients.get(userId);
+      if (client) {
+        // Sai do mapa agora, sem esperar o fechamento: o `close` da aba vê que ela já não é a da pessoa e não repete.
+        clients.delete(userId);
+        if (world.isOnline(userId)) {
+          world.leave(userId);
+          typing.stop(userId);
+          hub.broadcast({ type: "playerLeft", playerId: userId });
+        }
+        client.ws.close(code, code === CLOSE_CODES.banned ? "banned" : "kicked");
+        setTimeout(() => client.ws.terminate(), REMOVE_TERMINATE_MS).unref();
+      }
       for (const bridge of [...bridges]) {
         if (bridge.userId !== userId) continue;
-        hub.closeBridgesForToken(bridge.tokenId);
+        hub.endBridgesForToken(bridge.tokenId);
         bridge.ws.close(CLOSE_CODES.unauthorized, "token revoked");
       }
       const deskId = world.deskIdOf(userId);

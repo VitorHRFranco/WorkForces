@@ -85,6 +85,7 @@ export const API_ERROR_CODES = [
   "admin-target-self",
   "admin-rate",
   "no-such-user",
+  "account-disabled",
 ] as const;
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
