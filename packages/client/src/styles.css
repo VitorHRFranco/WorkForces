@@ -808,7 +808,6 @@ code {
 
 .chat-reaction img {
   display: block;
-  image-rendering: pixelated;
 }
 
 .chat-form {
