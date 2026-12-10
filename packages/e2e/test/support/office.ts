@@ -281,7 +281,7 @@ export class Office {
   }
 
   /** Abre o app (com o nome da conta no perfil) e entra por "Entrar num escritório" (IP e Porta, e depois a senha), e espera o mapa carregar. */
-  async login(account: Account, size?: Size, env?: Record<string, string>): Promise<Page> {
+  async login(account: Account, size?: Size, env?: Record<string, string>, options: { pickDesk?: boolean } = {}): Promise<Page> {
     const { app, page, dataDir } = await this.launchApp({ size, name: account.name, ...(env ? { env } : {}) });
     this.launched.set(page, { app, dataDir });
     const haveAccount = page.getByRole("button", { name: "Entrar num escritório" });
@@ -305,7 +305,8 @@ export class Office {
     await page.getByRole("textbox", { name: "Senha" }).fill(PASSWORD);
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await page.waitForFunction(() => "__workforces" in window);
-    await pickFirstFreeDesk(page);
+    // A primeira entrada pede a mesa (#68): o padrão escolhe a primeira livre; `pickDesk: false` deixa na escolha.
+    if (options.pickDesk !== false) await pickFirstFreeDesk(page);
     this.appData.set(account.name, dataDir);
     return page;
   }

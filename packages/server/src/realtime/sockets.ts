@@ -368,8 +368,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       hub.removeClient(link);
       if (clients.get(user.id) !== connection) return; // trocado por outra aba: a pessoa continua no mapa
       clients.delete(user.id);
-      // Saiu ainda escolhendo a mesa: nunca esteve no mapa, não há o que avisar.
-      if (!entered) return;
+      // Saiu ainda escolhendo a mesa: não há o que avisar, a não ser que a pessoa já estivesse no mapa por uma aba
+      // anterior (sem mesa, pelo app antigo num escritório lotado), que esta substituiu.
+      if (!entered && !world.isOnline(user.id)) return;
       world.leave(user.id);
       typing.stop(user.id); // os apps apagam os pontinhos com o playerLeft
       hub.broadcast({ type: "playerLeft", playerId: user.id });

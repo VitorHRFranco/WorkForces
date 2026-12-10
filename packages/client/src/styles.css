@@ -2059,3 +2059,10 @@ button.launcher-link:hover {
   image-rendering: pixelated;
   max-width: 100%;
 }
+
+/* Escolher a mesa ao entrar (#68): o aviso com a saída ao lado. */
+.choose-desk {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
