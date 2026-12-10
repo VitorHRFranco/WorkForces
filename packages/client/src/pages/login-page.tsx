@@ -1,4 +1,4 @@
-import { OfficeName, type CurrentOffice } from "@workforces/protocol";
+import { Occupancy, OfficeName, type CurrentOffice } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { api, ApiError, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -6,6 +6,8 @@ import { navigate } from "../router";
 import { localize, t } from "../i18n";
 import { PostIt } from "../theme/postit";
 import { LauncherFrame } from "./launcher/frame";
+import { fullGate } from "./login-full";
+import { occupancyLine } from "./launcher/launcher-menu";
 import { loginName, loginNames } from "./login-name";
 
 /** O nome que o escritório informou agora, se for um nome de verdade (uma linha, até 40 caracteres). */
@@ -32,6 +34,10 @@ export function LoginPage() {
   const [officePassword, setOfficePassword] = useState("");
   /** O escritório pede a senha do escritório para criar conta (o `/api/health` diz). */
   const [passwordRequired, setPasswordRequired] = useState(false);
+  /** A lotação que o `/api/health` informou (#70); null: escritório antigo ou resposta incoerente. */
+  const [occupancy, setOccupancy] = useState<Occupancy | null>(null);
+  /** Escritório cheio e sem conta lembrada (#70): o aviso no lugar do formulário, até "Já tenho mesa aqui". */
+  const [full, setFull] = useState(false);
 
   useEffect(() => {
     bridge.offices.current().then(
@@ -61,6 +67,9 @@ export function LoginPage() {
           (health) => {
             if (current.name === null) setOfficeName(usableName(health.name));
             setPasswordRequired(health.passwordRequired === true);
+            const parsed = Occupancy.safeParse(health.occupancy);
+            setOccupancy(parsed.success ? parsed.data : null);
+            setFull(fullGate(current, health.occupancy) === "full");
           },
           () => {},
         );
@@ -104,11 +113,30 @@ export function LoginPage() {
       <section class="launcher-vista host-vista" aria-label={title}>
         <header class="vista-head">
           <h2 class="wf-titulo">{title}</h2>
+          {occupancy && <p class="login-lotacao">{occupancyLine(occupancy)}</p>}
           <PostIt paper="escuro-2" size="pequeno" class="vista-voltar" label={t("common.backToOffices")} hint={null} onClick={() => navigate("/")}>
             <span aria-hidden="true">{t("launcher.backVisible")}</span>
           </PostIt>
         </header>
-        {office && (
+        {office && full && occupancy && (
+          <div class="host-form">
+            <div class="host-card login-cheio" role="alert">
+              <p>
+                <strong>{t("login.full", { total: occupancy.desksTotal })}</strong>
+              </p>
+              <p class="vista-nota">{t("login.fullNote")}</p>
+            </div>
+            <div class="host-acoes">
+              <button type="button" class="wf-postit wf-grande wf-p-amarelo host-enviar" onClick={() => navigate("/")}>
+                <span class="wf-postit-face">{t("common.backToOffices")}</span>
+              </button>
+              <button type="button" class="login-tenho-mesa" onClick={() => setFull(false)}>
+                {t("login.haveDesk")}
+              </button>
+            </div>
+          </div>
+        )}
+        {office && !full && (
           <form class="host-form" onSubmit={submit}>
             <div class="host-card">
               {office.certificateChanged && (

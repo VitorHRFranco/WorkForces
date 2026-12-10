@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { startOffice, type Office } from "./support/office.js";
+import { PASSWORD, startOffice, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -35,3 +35,40 @@ test("a primeira entrada pede a mesa; dá para voltar sem escolher, e escolher e
   await expect(online).toBeEnabled();
   await expect(online).toHaveText("1 pessoa online");
 });
+
+test("escritório cheio avisa logo depois do Continuar, sem pedir a senha, e a lista mostra a lotação (#70)", async () => {
+  // As mesas que sobraram ganham dono (conexões sem o app, que pegam a primeira livre como o app antigo).
+  const free = office.map.desks.length - (await fetchOccupancy()).desksTaken;
+  for (let i = 0; i < free; i++) await office.connect(await office.account(`lotacao-${i}`));
+  expect((await fetchOccupancy()).desksTaken).toBe(office.map.desks.length);
+
+  // Quem tem mesa mas entra de outro computador (o app não lembra a conta): vê o aviso e ainda consegue entrar.
+  const { page } = await office.launchApp({ name: "lotacao-0" });
+  await page.getByRole("button", { name: "Entrar num escritório" }).click();
+  const address = new URL(office.url);
+  await page.getByRole("textbox", { name: "IP" }).fill(`http://${address.hostname}`);
+  await page.getByRole("textbox", { name: "Porta" }).fill(address.port);
+  await page.getByRole("button", { name: "Continuar" }).click();
+
+  const card = page.getByRole("alert").filter({ hasText: "Escritório cheio" });
+  await expect(card).toContainText(`todas as ${office.map.desks.length} mesas têm dono`);
+  await expect(page.getByRole("textbox", { name: "Senha" })).toBeHidden();
+  await expect(page.getByText(new RegExp(`\\d+ online · ${office.map.desks.length}/${office.map.desks.length} mesas`))).toBeVisible();
+  await page.getByRole("button", { name: "Já tenho mesa aqui" }).click();
+  await page.getByRole("textbox", { name: "Senha" }).fill(PASSWORD);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await page.waitForFunction(() => "__workforces" in window);
+  expect(await page.evaluate(() => (window as unknown as Hook).__workforces.choosing())).toBe(false);
+
+  // A lista de escritórios mostra a lotação e o selo.
+  await page.getByRole("button", { name: "Escritório", exact: true }).click();
+  await page.getByRole("button", { name: "Sair", exact: true }).click();
+  await page.getByRole("button", { name: "Escritórios", exact: true }).click();
+  const item = page.locator(".office-item");
+  await expect(item).toContainText(`${office.map.desks.length}/${office.map.desks.length} mesas`);
+  await expect(item.locator(".office-cheio")).toHaveText("Cheio");
+});
+
+async function fetchOccupancy(): Promise<{ online: number; desksTaken: number; desksTotal: number }> {
+  return ((await (await fetch(new URL("/api/health", office.url))).json()) as { occupancy: { online: number; desksTaken: number; desksTotal: number } }).occupancy;
+}
