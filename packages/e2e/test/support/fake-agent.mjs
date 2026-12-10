@@ -1,6 +1,9 @@
 // Agente de brinquedo dos testes E2E, no lugar do Claude Code: imprime uma sessão curta com um token falso, que a ponte
 // precisa mascarar antes de mandar a tela ao escritório, e fica rodando até a ponte fechar. Cada linha digitada volta
-// como "recebi: <linha>": é assim que o teste vê a digitação do painel do dono chegar ao agente.
+// como "recebi: <linha>": é assim que o teste vê a digitação do painel do dono chegar ao agente. A linha "avisar" roda o
+// hook de Stop que a ponte pôs no --settings, como o Claude faria ao terminar a vez (#72).
+import { exec } from "node:child_process";
+import { readFileSync } from "node:fs";
 const ESC = String.fromCharCode(27);
 const NEWLINE = String.fromCharCode(13, 10);
 const CR = String.fromCharCode(13);
@@ -26,6 +29,7 @@ process.stdin.on("data", (chunk) => {
     }
     afterCarriageReturn = char === CR;
     if (char === CR || char === LF) {
+      if (pending === "avisar") runStopHook();
       process.stdout.write(`recebi: ${pending}` + NEWLINE);
       pending = "";
     } else {
@@ -34,3 +38,10 @@ process.stdin.on("data", (chunk) => {
   }
 });
 setInterval(() => {}, 60_000);
+
+function runStopHook() {
+  const at = process.argv.indexOf("--settings");
+  if (at < 0) return;
+  const settings = JSON.parse(readFileSync(process.argv[at + 1], "utf8"));
+  exec(settings.hooks.Stop[0].hooks[0].command);
+}

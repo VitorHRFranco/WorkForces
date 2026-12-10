@@ -17,7 +17,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "name" | "language" | "firewallAskedFor", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -47,6 +47,15 @@ export class ProfileStore {
 
   setName(name: string): void {
     this.write("name", name);
+  }
+
+  /** Avisos dos agentes (#72): ligados a não ser que a pessoa tenha desligado. */
+  agentAlerts(): boolean {
+    return this.read().agentAlerts !== false;
+  }
+
+  setAgentAlerts(on: boolean): void {
+    this.write("agentAlerts", on);
   }
 
   /** O idioma escolhido; sem escolha (ou um valor que não é idioma), null: o app segue o Windows. */

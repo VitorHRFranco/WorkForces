@@ -66,6 +66,12 @@ export function OfficePage() {
   modalRef.current = modal;
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
+  /** O agente a abrir em "Meus agentes" (o clique na notificação dele, #72). */
+  const [focusAgent, setFocusAgent] = useState<string | null>(null);
+  /** Avisos dos agentes ligados (#72); relido quando o Personalizar fecha. */
+  const [agentAlerts, setAgentAlerts] = useState(true);
+  const agentAlertsRef = useRef(true);
+  agentAlertsRef.current = agentAlerts;
   const [ownFocused, setOwnFocused] = useState(false);
   /** Largura do palco, para a pilha do canto encostar no painel do terminal (o mesmo cálculo da câmera). */
   const [stageWidth, setStageWidth] = useState(0);
@@ -107,6 +113,39 @@ export function OfficePage() {
     },
     [state, statusSender],
   );
+  // O aviso dos seus agentes (#72): vem do app (a ponte de cada agente), não do escritório.
+  const loadAgentAlerts = useCallback(() => {
+    void bridge?.prefs?.agentAlerts
+      .get()
+      .then((on) => {
+        setAgentAlerts(on);
+        if (!on) for (const id of [...state.attention.keys()]) state.setAttention(id, null);
+      })
+      .catch(() => {});
+  }, [state]);
+  useEffect(() => {
+    if (!bridge?.agents) return;
+    loadAgentAlerts();
+    // Os avisos que já estavam ligados quando a página abriu.
+    void bridge.agents
+      .list()
+      .then((list) => {
+        if (!agentAlertsRef.current) return;
+        for (const agent of list) if (agent.attention) state.setAttention(agent.agentId, agent.attention);
+      })
+      .catch(() => {});
+    return bridge.agents.onEvent((event) => {
+      if (event.type === "attention") {
+        if (event.kind === null || agentAlertsRef.current) state.setAttention(event.agentId, event.kind);
+      } else if (event.type === "focus") {
+        // Clique na notificação: "Meus agentes" aberto naquele agente.
+        setFocusAgent(event.agentId);
+        setOwnOpen(true);
+        setMenu(null);
+      }
+    });
+  }, [state, loadAgentAlerts]);
+
   // O recado (#77): o que a pessoa escolheu (o servidor esquece ao reconectar), enviado no mesmo ritmo do status.
   const noteKeeper = useMemo(() => new NoteKeeper(), []);
   const noteFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -450,6 +489,8 @@ export function OfficePage() {
   const returnToOffice = useRef(false);
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
+    // O Personalizar pode ter mudado os avisos dos agentes (#72).
+    if (modal === "customize") loadAgentAlerts();
     setModal(null);
     if (returnToOffice.current) {
       returnToOffice.current = false;
@@ -493,7 +534,7 @@ export function OfficePage() {
               {t("common.backToOffices")}
             </button>
           </div>
-          {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} />}
+          {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} focusAgent={focusAgent} onViewing={(id) => state.setAttention(id, null)} />}
         </main>
       </div>
     );
@@ -618,7 +659,7 @@ export function OfficePage() {
                 />
               }
             />
-            {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} />}
+            {ownOpen && <OwnPanel onClose={() => setOwnOpen(false)} onFocusChange={setOwnFocused} focusAgent={focusAgent} onViewing={(id) => state.setAttention(id, null)} />}
             {deskAgents.length > 0 && (
               <DeskPanel
                 ownerName={state.desks.get(zone!)?.ownerName ?? null}

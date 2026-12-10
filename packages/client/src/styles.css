@@ -2269,3 +2269,28 @@ button.launcher-link:hover {
 .status-note-error:empty {
   display: none;
 }
+
+/* Preferências (#72): uma opção por linha, com a explicação embaixo. */
+.cz-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cz-pref {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.cz-pref input {
+  width: auto;
+  margin-top: 3px;
+}
+
+.cz-pref span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

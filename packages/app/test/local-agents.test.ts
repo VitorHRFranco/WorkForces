@@ -131,7 +131,7 @@ describe("LocalAgents", () => {
 
     expect(calls.starts).toEqual([START]);
     expect(app.list(START.server, USER)).toEqual([
-      { agentId, label: START.label, office: OFFICE, state: "idle", cols: 80, rows: 24 },
+      { agentId, label: START.label, office: OFFICE, state: "idle", cols: 80, rows: 24, attention: null },
     ]);
     expect(app.list("https://outro.exemplo", USER)).toEqual([]);
     expect(events).toContainEqual({ type: "changed" });
@@ -438,6 +438,20 @@ describe("LocalAgents", () => {
     expect(events.some((event) => event.type === "frame")).toBe(false);
     expect(app.list(OFFICE, USER)[0]?.state).toBe("working");
     expect(agentId).toBeTruthy();
+  });
+
+  it("o aviso do agente vai à página uma vez por mudança e fica na lista (#72)", async () => {
+    const { id, channel, agentId } = await openChannel();
+    const { app, events } = newApp();
+    await app.deliver(id, START, OWNER);
+    channel.send({ type: "attention", kind: "done" });
+    channel.send({ type: "attention", kind: "done" });
+    await waitUntil(() => events.some((event) => event.type === "attention"), "aviso");
+    await sleep(50);
+    expect(events.filter((event) => event.type === "attention")).toEqual([{ type: "attention", agentId, kind: "done" }]);
+    expect(app.list(OFFICE, USER)[0]?.attention).toBe("done");
+    channel.send({ type: "attention", kind: null });
+    await waitUntil(() => app.list(OFFICE, USER)[0]?.attention === null, "aviso apagado");
   });
 
   it("input para agente desconhecido dá false", async () => {

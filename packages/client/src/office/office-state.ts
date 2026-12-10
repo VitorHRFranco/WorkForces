@@ -11,6 +11,8 @@ export class OfficeState {
   me: WelcomeMe | null = null;
   readonly players = new Map<number, PlayerInfo>();
   readonly agents = new Map<string, AgentInfo>();
+  /** O aviso dos seus agentes (#72): vem do app, não do escritório; só quem é dono sabe. */
+  readonly attention = new Map<string, "done" | "waiting">();
   readonly desks = new Map<string, DeskInfo>();
   chat: ChatEntry[] = [];
   /** O que o servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`); vazio num servidor antigo. */
@@ -129,6 +131,7 @@ export class OfficeState {
         break;
       case "agentRemoved":
         this.agents.delete(message.agentId);
+        this.attention.delete(message.agentId);
         break;
       case "deskUpdated": {
         const { desk } = message;
@@ -160,6 +163,15 @@ export class OfficeState {
   /** O seu recado como o servidor guarda (#77); null sem recado. */
   get myStatusNote(): string | null {
     return (this.me && this.players.get(this.me.id)?.statusNote) ?? null;
+  }
+
+  /** Liga ou apaga (null) o aviso de um agente seu (#72). */
+  setAttention(agentId: string, kind: "done" | "waiting" | null): void {
+    if ((this.attention.get(agentId) ?? null) === kind) return;
+    if (kind === null) this.attention.delete(agentId);
+    else this.attention.set(agentId, kind);
+    this.version++;
+    for (const listener of this.listeners) listener();
   }
 
   /** Atualiza o próprio status na hora (o servidor não devolve `playerStatus` para quem mudou, #60). */

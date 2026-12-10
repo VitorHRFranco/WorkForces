@@ -10,6 +10,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  Notification,
   protocol,
   safeStorage,
   session,
@@ -28,6 +29,7 @@ import { AgentLauncher } from "./agents/launcher.js";
 import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
+import { AttentionGate } from "./agents/attention.js";
 import { countOpenAgents, countOpenAgentsLinux } from "./agents/open-agents.js";
 import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
 import { findNode, windowsTerminalSpawner } from "./agents/windows-terminal.js";
@@ -395,6 +397,7 @@ async function start(): Promise<void> {
         }
         return;
       }
+      if (event.type === "attention") notifyAttention(event.agentId, event.kind);
       sendToPage("agents:event", event);
     },
     log: logTo("agentes"),
@@ -402,6 +405,30 @@ async function start(): Promise<void> {
     ...(process.platform === "win32" ? { owner: (path: string) => import("./win/pipe-owner.js").then(({ pipeOwner }) => pipeOwner(path)) } : {}),
   });
   localAgents = agents;
+
+  // O aviso do agente (#72): notificação do sistema, também com o app minimizado ou na bandeja; clicar abre o agente.
+  const attentionGate = new AttentionGate();
+  /** Notificações de verdade só fora do E2E: lá elas ficam numa lista que o teste lê e "clica". */
+  const recordNotifications = process.env.WF_E2E_NOTIFICATIONS === "1";
+  const notifyAttention = (agentId: string, kind: "done" | "waiting" | null): void => {
+    if (attentionGate.decide(agentId, kind, Date.now()) !== "notify" || kind === null || !profile.agentAlerts()) return;
+    // Só o apelido e o tipo, nunca o que está no terminal.
+    const name = myAgents().find((agent) => agent.agentId === agentId)?.label ?? "";
+    const body = { title: tr(kind === "done" ? "agent.done" : "agent.waiting", { name }), body: tr("agent.alertBody") };
+    const click = (): void => {
+      showWindow();
+      sendToPage("agents:event", { type: "focus", agentId });
+    };
+    if (recordNotifications) {
+      const marks = globalThis as unknown as { __wfNotifications?: { title: string; click(): void }[] };
+      (marks.__wfNotifications ??= []).push({ title: body.title, click });
+      return;
+    }
+    if (!Notification.isSupported()) return;
+    const notification = new Notification({ ...body, icon: nativeImage.createFromPath(join(clientDir, "brand", "logo-48.png")) });
+    notification.on("click", click);
+    notification.show();
+  };
   void agents.scan();
 
   // O invólucro roda no Node do app (instalado) ou do sistema (desenvolvimento); o caminho do cli.js identifica os agentes abertos.
@@ -763,6 +790,11 @@ async function start(): Promise<void> {
       mainLog.error("app", "não consegui salvar o idioma no perfil", error);
     }
     return value;
+  });
+  handle("app:agentAlertsGet", () => profile.agentAlerts());
+  handle("app:agentAlertsSet", (on) => {
+    if (typeof on !== "boolean") throw new Error("argumento inválido");
+    profile.setAgentAlerts(on);
   });
   handle("app:appearanceGet", () => profile.appearance());
   handle("app:appearanceSet", (value) => {
