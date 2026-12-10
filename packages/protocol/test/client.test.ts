@@ -65,6 +65,9 @@ describe("ServerToClient", () => {
     const entry = { id: 1, fromId: 1, name: "ana", text: "oi", at: 1_700_000_000_000 };
     expect(ServerToClient.safeParse({ type: "welcome", protocol: 2, me: { ...me, deskId: "mesa-1" }, agents: [agent], players: [player], desks: [desk], chat: [entry] }).success).toBe(true);
     expect(ServerToClient.safeParse({ type: "welcome", protocol: 2, me: { ...me, deskId: null }, agents: [], players: [], desks: [], chat: [] }).success).toBe(true);
+    // Escolher a mesa ao entrar (#68): `choosing` opcional, mantido quando vem.
+    const choosing = ServerToClient.safeParse({ type: "welcome", protocol: 2, me: { ...me, deskId: null }, agents: [], players: [], desks: [], chat: [], choosing: true });
+    expect(choosing.success && choosing.data.type === "welcome" && choosing.data.choosing).toBe(true);
     expect(ServerToClient.safeParse({ type: "chat", ...entry }).success).toBe(true);
     expect(ServerToClient.safeParse({ type: "deskUpdated", desk: { id: "mesa-2", ownerId: null, ownerName: null, closed: false } }).success).toBe(true);
     expect(ServerToClient.safeParse({ type: "deskUpdated", desk: { id: "Mesa 2", ownerId: null, ownerName: null, closed: false } }).success).toBe(false);
