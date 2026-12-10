@@ -2260,3 +2260,12 @@ button.launcher-link:hover {
 .status-note-count.is-invalid {
   color: var(--error);
 }
+
+.status-note-error {
+  margin: 0;
+  font-size: 13px;
+}
+
+.status-note-error:empty {
+  display: none;
+}

@@ -86,6 +86,39 @@ export function noteToResend(mine: string | null, features: readonly string[], s
   return { note: mine };
 }
 
+/**
+ * O recado que é seu (#77), para reenviar ao reconectar. No primeiro `welcome` da página, adota o que o servidor ainda
+ * guarda (o app reaberto antes de o servidor notar a saída): reenviar null apagaria um recado que a pessoa não apagou.
+ * Depois, segue a escolha da pessoa e o eco do servidor.
+ */
+export class NoteKeeper {
+  private _note: string | null = null;
+  private seen = false;
+
+  get note(): string | null {
+    return this._note;
+  }
+
+  choose(note: string | null): void {
+    this._note = note;
+  }
+
+  /** O servidor confirmou o seu recado (`playerStatusNote` com o seu id). */
+  heard(note: string | null): void {
+    this._note = note;
+  }
+
+  /** Um `welcome` chegou: o recado a reenviar, ou null. */
+  welcome(features: readonly string[], serverNote: string | undefined): { note: string | null } | null {
+    if (!this.seen) {
+      this.seen = true;
+      this._note = serverNote ?? null;
+      return null;
+    }
+    return noteToResend(this._note, features, serverNote);
+  }
+}
+
 /** Intervalo mínimo entre dois envios de status: o servidor aceita 2 por segundo e descarta o resto sem avisar (#60). */
 export const STATUS_SEND_GAP_MS = 500;
 

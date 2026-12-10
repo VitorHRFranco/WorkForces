@@ -196,6 +196,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "office.noteSave": "Salvar recado",
   "office.noteClear": "Apagar recado",
   "office.noteCount": "{count}/{max}",
+  "office.noteTooLong": "O recado cabe em até {max} caracteres.",
   "office.noteInvalid": "Use uma linha de texto visível.",
   "office.computers": "Computadores",
   "office.deskOpen": "Mesa: aberta",

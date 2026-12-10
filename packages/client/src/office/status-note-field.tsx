@@ -12,7 +12,10 @@ export function StatusNoteField({ current, onSave, onClose }: { current: string 
   const [text, setText] = useState(current ?? "");
   const note = normalizeStatusNote(text);
   const count = Array.from(text.trim()).length;
+  // Duas razões diferentes, dois avisos: passar do tamanho (a contagem fica, em vermelho) ou um texto que não vale.
+  const tooLong = count > STATUS_NOTE_MAX;
   const valid = note === null || StatusNote.safeParse(note).success;
+  const badText = !valid && !tooLong;
   const save = () => {
     if (!valid) return;
     onSave(note);
@@ -34,11 +37,15 @@ export function StatusNoteField({ current, onSave, onClose }: { current: string 
           autoFocus
           aria-label={t("office.note")}
           aria-invalid={!valid}
+          aria-describedby="status-note-count status-note-error"
           placeholder={t("office.notePlaceholder")}
           onInput={(event) => setText((event.target as HTMLInputElement).value)}
         />
-        <p class={`status-note-count${valid ? "" : " is-invalid"}`} aria-live="polite">
-          {valid ? t("office.noteCount", { count, max: STATUS_NOTE_MAX }) : t("office.noteInvalid")}
+        <p id="status-note-count" class={`status-note-count${tooLong ? " is-invalid" : ""}`}>
+          {t("office.noteCount", { count, max: STATUS_NOTE_MAX })}
+        </p>
+        <p id="status-note-error" class="status-note-error error" role="alert">
+          {tooLong ? t("office.noteTooLong", { max: STATUS_NOTE_MAX }) : badText ? t("office.noteInvalid") : ""}
         </p>
         <div class="customize-actions">
           {current !== null && (
@@ -56,7 +63,7 @@ export function StatusNoteField({ current, onSave, onClose }: { current: string 
               {t("office.noteClear")}
             </PostIt>
           )}
-          <PostIt paper="amarelo" size="grande" class="cz-acao status-note-save" label={t("office.noteSave")} hint={null} onClick={save}>
+          <PostIt paper="amarelo" size="grande" class="cz-acao status-note-save" label={t("office.noteSave")} hint={null} aria-disabled={!valid} onClick={save}>
             {t("office.noteSave")}
           </PostIt>
         </div>

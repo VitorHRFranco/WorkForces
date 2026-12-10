@@ -57,9 +57,9 @@ export function OfficeMenu(props: {
           <StackButton
             key={item}
             {...common}
-            class={`${common.class} wf-recado`}
             icon="recado"
-            label={props.note ? props.note : t("office.note")}
+            // O nome acessível diz que é o Recado; com um, ele vem junto.
+            label={props.note ? `${t("office.note")}: ${props.note}` : t("office.note")}
             hint={t("office.noteHint")}
             onClick={choose(() => props.onNote?.())}
           />

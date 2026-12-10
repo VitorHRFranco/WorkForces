@@ -1,7 +1,7 @@
 import { FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, deskAt, parseDeskStyle, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
-import { HOVER_BODY_HEIGHT, hoverTipFor } from "../office/hover-tip";
+import { HOVER_BODY, hoverTarget, hoverTipFor } from "../office/hover-tip";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
@@ -292,7 +292,7 @@ export class OfficeScene extends Phaser.Scene {
       deskScreenZone: (deskId) => this.deskScreenZone(deskId),
       personScreenPoint: (name) => {
         const at = this.positionOf(name);
-        return at ? this.toPage(at.x, at.y - HOVER_BODY_HEIGHT / 2) : null;
+        return at ? this.toPage(at.x, at.y - HOVER_BODY.height / 2) : null;
       },
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       sheetDigest: (appearance) => sheetDigest(composeSheet(appearance, (file) => this.partRgba(file))),
@@ -320,15 +320,8 @@ export class OfficeScene extends Phaser.Scene {
   private deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null {
     const desk = this.deps.map.desks.find((candidate) => candidate.id === deskId);
     if (!desk) return null;
-    const camera = this.cameras.main;
-    const rect = this.game.canvas.getBoundingClientRect();
-    const scale = rect.width / this.scale.width;
-    const toPage = (x: number, y: number): Point => ({
-      x: rect.left + (x - camera.worldView.x) * camera.zoom * scale,
-      y: rect.top + (y - camera.worldView.y) * camera.zoom * scale,
-    });
-    const a = toPage(desk.zone.x, desk.zone.y);
-    const b = toPage(desk.zone.x + desk.zone.width, desk.zone.y + desk.zone.height);
+    const a = this.toPage(desk.zone.x, desk.zone.y);
+    const b = this.toPage(desk.zone.x + desk.zone.width, desk.zone.y + desk.zone.height);
     return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
   }
 
@@ -343,15 +336,7 @@ export class OfficeScene extends Phaser.Scene {
   private deskScreenPoint(deskId: string): Point | null {
     const desk = this.deps.map.desks.find((candidate) => candidate.id === deskId);
     if (!desk) return null;
-    const camera = this.cameras.main;
-    const rect = this.game.canvas.getBoundingClientRect();
-    const scale = rect.width / this.scale.width;
-    const centerX = desk.zone.x + desk.zone.width / 2;
-    const centerY = desk.zone.y + desk.zone.height / 2;
-    return {
-      x: rect.left + (centerX - camera.worldView.x) * camera.zoom * scale,
-      y: rect.top + (centerY - camera.worldView.y) * camera.zoom * scale,
-    };
+    return this.toPage(desk.zone.x + desk.zone.width / 2, desk.zone.y + desk.zone.height / 2);
   }
 
   /** Liga/desliga as teclas do jogo (desligadas enquanto alguém digita num campo ou com um modal aberto). */
@@ -444,23 +429,25 @@ export class OfficeScene extends Phaser.Scene {
     const { state } = this.deps;
     const pointer = this.input.activePointer;
     const at = this.pointerInside && !this.choosingShown ? { x: pointer.worldX, y: pointer.worldY } : null;
-    const now = performance.now();
-    const candidates: { id: number; x: number; y: number; name: Phaser.GameObjects.Text }[] = [];
-    for (const [id, remote] of this.remotes) candidates.push({ id, x: remote.sprite.x, y: remote.sprite.y, name: remote.name });
-    const meId = state.me?.id;
-    if (meId !== undefined) candidates.push({ id: meId, x: this.player.x, y: this.player.y, name: this.nameTag });
-    // Quem está mais à frente (mais embaixo na tela) ganha, como no desenho.
-    candidates.sort((a, b) => b.y - a.y);
-    for (const person of candidates) {
-      const note = state.players.get(person.id)?.statusNote;
-      const bubble = this.bubbles.content(person.id, state.typing.has(person.id), now) !== null;
-      const text = hoverTipFor({ x: person.x, y: person.y, note }, at, bubble);
-      if (text === null) continue;
-      if (this.tip.text !== text) this.tip.setText(text);
-      this.tip.setPosition(person.x, person.name.y - person.name.displayHeight - 1).setVisible(true);
+    if (!at) {
+      this.tip.setVisible(false);
       return;
     }
-    this.tip.setVisible(false);
+    const people: { id: number; x: number; y: number; name: Phaser.GameObjects.Text }[] = [];
+    for (const [id, remote] of this.remotes) people.push({ id, x: remote.sprite.x, y: remote.sprite.y, name: remote.name });
+    const meId = state.me?.id;
+    if (meId !== undefined) people.push({ id: meId, x: this.player.x, y: this.player.y, name: this.nameTag });
+    // Quem está na frente sob o mouse tampa os de trás, tenha recado ou não.
+    const person = hoverTarget(people, at);
+    const note = person ? state.players.get(person.id)?.statusNote : undefined;
+    const bubble = person !== null && note !== undefined && this.bubbles.content(person.id, state.typing.has(person.id), performance.now()) !== null;
+    const text = person ? hoverTipFor({ x: person.x, y: person.y, note }, at, bubble) : null;
+    if (!person || text === null) {
+      this.tip.setVisible(false);
+      return;
+    }
+    if (this.tip.text !== text) this.tip.setText(text);
+    this.tip.setPosition(person.x, person.name.y - person.name.displayHeight - 1).setVisible(true);
   }
 
   /** O seu avatar: teclas, caminhada automática, sentar, a posição para o servidor e a zona de mesa. */
