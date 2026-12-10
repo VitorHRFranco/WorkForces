@@ -708,6 +708,12 @@ async function start(): Promise<void> {
   });
   win.once("ready-to-show", () => win.show());
   win.on("focus", () => win.flashFrame(false));
+  // A janela sumiu da tela (minimizada ou fechada na bandeja) ou voltou: a página fica ausente ou disponível (#60).
+  const windowHidden = (): void => sendToPage("app:windowHidden", win.isMinimized() || !win.isVisible());
+  win.on("minimize", windowHidden);
+  win.on("hide", windowHidden);
+  win.on("restore", windowHidden);
+  win.on("show", windowHidden);
   win.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();

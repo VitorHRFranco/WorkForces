@@ -1,6 +1,6 @@
 import { FEATURE_STATUS, FEATURE_TYPING } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { AWAY_AFTER_MS, StatusSignal, statusToResend } from "../src/office/status-signal";
+import { AWAY_AFTER_MS, STATUS_SEND_GAP_MS, StatusSender, StatusSignal, statusToResend } from "../src/office/status-signal";
 
 describe("o sinal de status e ausente automático (#60)", () => {
   it("começa disponível, vira ausente depois de 5 min parado e volta ao mexer", () => {
@@ -45,11 +45,52 @@ describe("o sinal de status e ausente automático (#60)", () => {
     expect(signal.tick(sixMin + AWAY_AFTER_MS)).toBe("away");
   });
 
+  it("app minimizado ou na bandeja: ausente na hora, e volta disponível ao reaparecer (sem esperar os 5 min)", () => {
+    const signal = new StatusSignal(0);
+    expect(signal.hidden(true, 1_000)).toBe("away");
+    expect(signal.effective).toBe("away");
+    expect(signal.tick(2_000)).toBeNull();
+    expect(signal.hidden(false, 10 * 60_000)).toBe("available");
+    expect(signal.tick(10 * 60_000 + 1_000)).toBeNull();
+  });
+
+  it("ocupado escolhido à mão continua ocupado com o app minimizado", () => {
+    const signal = new StatusSignal(0);
+    signal.choose("busy", 0);
+    expect(signal.hidden(true, 1_000)).toBeNull();
+    expect(signal.effective).toBe("busy");
+    expect(signal.hidden(false, 2_000)).toBeNull();
+  });
+
   it("ao reconectar (welcome novo), reenvia o status se não for disponível e o servidor entender status", () => {
     const signal = new StatusSignal(0);
     expect(statusToResend(signal, [FEATURE_TYPING, FEATURE_STATUS])).toBeNull();
     signal.choose("busy", 1_000);
     expect(statusToResend(signal, [FEATURE_TYPING, FEATURE_STATUS])).toBe("busy");
     expect(statusToResend(signal, [FEATURE_TYPING])).toBeNull();
+  });
+});
+
+describe("envio do status sem passar do limite do servidor (#60)", () => {
+  it("manda na hora o primeiro e segura os rápidos demais, mandando só o último depois", () => {
+    const sent: string[] = [];
+    const sender = new StatusSender((status) => sent.push(status));
+    expect(sender.push("busy", 0)).toBeNull();
+    expect(sent).toEqual(["busy"]);
+    expect(sender.push("away", 100)).toBe(STATUS_SEND_GAP_MS - 100);
+    expect(sender.push("available", 200)).toBe(STATUS_SEND_GAP_MS - 200);
+    expect(sent).toEqual(["busy"]);
+    sender.flush(STATUS_SEND_GAP_MS);
+    expect(sent).toEqual(["busy", "available"]);
+    sender.flush(STATUS_SEND_GAP_MS + 10);
+    expect(sent).toEqual(["busy", "available"]);
+  });
+
+  it("depois do intervalo, manda na hora de novo", () => {
+    const sent: string[] = [];
+    const sender = new StatusSender((status) => sent.push(status));
+    sender.push("busy", 0);
+    expect(sender.push("away", STATUS_SEND_GAP_MS)).toBeNull();
+    expect(sent).toEqual(["busy", "away"]);
   });
 });

@@ -11,6 +11,8 @@ export class StatusSignal {
   private _chosen: PlayerStatus = "available";
   private _effective: PlayerStatus = "available";
   private lastActivity: number;
+  /** App minimizado ou fechado na bandeja (página oculta). */
+  private isHidden = false;
 
   constructor(now: number) {
     this.lastActivity = now;
@@ -37,6 +39,16 @@ export class StatusSignal {
     return this.update(now);
   }
 
+  /**
+   * O app sumiu da tela (minimizado ou fechado na bandeja) ou voltou. Sumir vira "away" na hora, sem esperar os 5 min
+   * (o timer de uma página oculta atrasa); voltar conta como atividade.
+   */
+  hidden(flag: boolean, now: number): PlayerStatus | null {
+    this.isHidden = flag;
+    if (!flag) this.lastActivity = now;
+    return this.update(now);
+  }
+
   /** Chamado a cada segundo: vira "away" quando passa de 5 min parado estando "available". */
   tick(now: number): PlayerStatus | null {
     return this.update(now);
@@ -44,7 +56,7 @@ export class StatusSignal {
 
   private update(now: number): PlayerStatus | null {
     const idle = now - this.lastActivity >= AWAY_AFTER_MS;
-    const next: PlayerStatus = this._chosen === "available" && idle ? "away" : this._chosen;
+    const next: PlayerStatus = this._chosen === "available" && (idle || this.isHidden) ? "away" : this._chosen;
     if (next === this._effective) return null;
     this._effective = next;
     return next;
@@ -55,4 +67,40 @@ export class StatusSignal {
 export function statusToResend(signal: Pick<StatusSignal, "effective">, features: readonly string[]): PlayerStatus | null {
   if (signal.effective === "available" || !features.includes(FEATURE_STATUS)) return null;
   return signal.effective;
+}
+
+/** Intervalo mínimo entre dois envios de status: o servidor aceita 2 por segundo e descarta o resto sem avisar (#60). */
+export const STATUS_SEND_GAP_MS = 500;
+
+/**
+ * Manda o status ao servidor sem passar do limite dele. Um status que chega antes do intervalo espera e sai depois; se
+ * vierem vários nesse meio tempo, sai só o último. Sem isso, três cliques rápidos no menu perdiam o último no servidor, e
+ * os outros viam um status diferente do seu.
+ */
+export class StatusSender {
+  private lastSent = Number.NEGATIVE_INFINITY;
+  private pending: PlayerStatus | null = null;
+
+  constructor(private readonly send: (status: PlayerStatus) => void) {}
+
+  /** Manda agora (devolve null) ou guarda para depois (devolve em quantos ms chamar `flush`). */
+  push(status: PlayerStatus, now: number): number | null {
+    const wait = this.lastSent + STATUS_SEND_GAP_MS - now;
+    if (wait <= 0 && this.pending === null) {
+      this.lastSent = now;
+      this.send(status);
+      return null;
+    }
+    this.pending = status;
+    return Math.max(0, wait);
+  }
+
+  /** Manda o status guardado, se houver. */
+  flush(now: number): void {
+    if (this.pending === null) return;
+    const status = this.pending;
+    this.pending = null;
+    this.lastSent = now;
+    this.send(status);
+  }
 }
