@@ -4,7 +4,7 @@ import { EOL, homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { PASSWORD, closeAgentTerminals, closeApp, fakeClaude, freePort, launchApp, stubPicker } from "./support/office.js";
+import { PASSWORD, closeAgentTerminals, closeApp, fakeClaude, freePort, launchApp, stubPicker, pickFirstFreeDesk } from "./support/office.js";
 import { serveUpdateFeed } from "./support/update-feed.js";
 
 /** O app instalado pelo CI do instalador (package.yml): o WorkForces.exe no Windows, o `workforces` do AppImage no Linux. Sem ele, o teste não roda. */
@@ -102,6 +102,9 @@ async function createAndEnter(page: Page): Promise<void> {
   await page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.locator(".office-status .who")).toHaveText("ana", { timeout: PAGE_MS });
+  // A primeira entrada pede a mesa (#68).
+  await page.waitForFunction(() => "__workforces" in window, undefined, { timeout: PAGE_MS });
+  await pickFirstFreeDesk(page);
 }
 
 test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, e sair solta a porta", async () => {

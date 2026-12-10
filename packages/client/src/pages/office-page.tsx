@@ -471,9 +471,13 @@ export function OfficePage() {
             </p>
           )}
           {state.choosing && (
-            <p class="notice choose-desk" role="status">
-              {t("office.choose")}
-            </p>
+            <div class="notice choose-desk" role="status">
+              <span>{t("office.choose")}</span>
+              {/* Sem os menus durante a escolha, a saída fica aqui (#68). */}
+              <button type="button" onClick={() => navigate("/")}>
+                {t("common.backToOffices")}
+              </button>
+            </div>
           )}
           {state.me.deskId === null && !state.choosing && (
             <p class="notice" role="status">

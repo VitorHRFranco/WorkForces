@@ -1,7 +1,7 @@
 import { parseOfficeMap, type OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
-import { decoBase, deskPropOf, deskSprites } from "../src/game/desk-style-view";
+import { decoBase, deskPropOf, deskSprites, desksFrame } from "../src/game/desk-style-view";
 
 const map = parseOfficeMap(JSON.parse(officeTmj));
 
@@ -37,5 +37,34 @@ describe("onde fica o enfeite (#63)", () => {
         for (const slot of desk.slots) expect(overlaps(deco, { x0: slot.x - 12, x1: slot.x + 12, y0: slot.y - 28, y1: slot.y })).toBe(false);
       }
     }
+  });
+});
+
+describe("o enquadramento da escolha de mesa (#68)", () => {
+  it("cobre todas as mesas do mapa padrão, com a margem, e não sai do mapa", () => {
+    const frame = desksFrame(map, 16);
+    for (const desk of map.desks) {
+      expect(desk.zone.x).toBeGreaterThanOrEqual(frame.x + 16);
+      expect(desk.zone.y).toBeGreaterThanOrEqual(frame.y + 16);
+      expect(desk.zone.x + desk.zone.width).toBeLessThanOrEqual(frame.x + frame.width - 16);
+      expect(desk.zone.y + desk.zone.height).toBeLessThanOrEqual(frame.y + frame.height - 16);
+    }
+    expect(frame.x).toBeGreaterThanOrEqual(0);
+    expect(frame.y).toBeGreaterThanOrEqual(0);
+    expect(frame.x + frame.width).toBeLessThanOrEqual(map.widthPx);
+    expect(frame.y + frame.height).toBeLessThanOrEqual(map.heightPx);
+    // Menor que o mapa: a sala de reunião e a de estar ficam de fora.
+    expect(frame.width).toBeLessThan(map.widthPx * 0.75);
+  });
+
+  it("a folga de cima pode ser maior (o aviso da página fica ali), sem passar do topo do mapa", () => {
+    const frame = desksFrame(map, 16, 56);
+    const top = Math.min(...map.desks.map((desk) => desk.zone.y));
+    expect(frame.y).toBe(Math.max(0, top - 56));
+    expect(frame.height + frame.y).toBe(desksFrame(map, 16).y + desksFrame(map, 16).height);
+  });
+
+  it("mapa sem mesas: o mapa inteiro", () => {
+    expect(desksFrame({ ...map, desks: [] }, 16)).toEqual({ x: 0, y: 0, width: map.widthPx, height: map.heightPx });
   });
 });

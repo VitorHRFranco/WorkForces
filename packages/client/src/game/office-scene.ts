@@ -6,7 +6,7 @@ import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, robotLook } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
-import { decoBase, deskPropOf, deskSprites } from "./desk-style-view";
+import { decoBase, deskPropOf, deskSprites, desksFrame } from "./desk-style-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
@@ -35,6 +35,10 @@ const SPEED = WALK_SPEED;
 const ZOOM = 2;
 /** Sprites ficam acima das camadas do mapa e se sobrepõem pela altura dos pés (y). */
 const SPRITE_DEPTH = 100;
+/** A folga em volta das mesas na câmera da escolha (#68), em pixels do mapa: deixa ver as plaquinhas e as cadeiras. */
+const CHOOSE_PADDING = 16;
+/** Em cima, mais folga: o aviso "Escolha sua mesa" fica sobre o topo do jogo. */
+const CHOOSE_PADDING_TOP = 56;
 const SMALL_TEXT_DEPTH = 9_000;
 const LABEL_DEPTH = 10_000;
 /** As bolhas do chat ficam acima de tudo do mapa, nomes incluídos (#57). */
@@ -533,9 +537,10 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.ready) return;
     const { widthPx, heightPx } = this.deps.map;
     if (this.choosingShown) {
-      // O mapa inteiro cabendo na tela, centrado (sem os limites, que prenderiam a câmera num canto).
-      const zoom = Math.min(this.scale.width / widthPx, this.scale.height / heightPx);
-      this.cameras.main.removeBounds().setZoom(zoom).centerOn(widthPx / 2, heightPx / 2);
+      // Só a parte das mesas, cabendo na tela e centrada (sem os limites, que prenderiam a câmera num canto).
+      const frame = desksFrame(this.deps.map, CHOOSE_PADDING, CHOOSE_PADDING_TOP);
+      const zoom = Math.min(this.scale.width / frame.width, this.scale.height / frame.height);
+      this.cameras.main.removeBounds().setZoom(zoom).centerOn(frame.x + frame.width / 2, frame.y + frame.height / 2);
       return;
     }
     const frame = cameraFrame(widthPx, panelInset(this.scale.width, this.panelOpen), ZOOM);

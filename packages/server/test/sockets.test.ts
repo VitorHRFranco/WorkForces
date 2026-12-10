@@ -947,11 +947,14 @@ describe("escolher a mesa ao entrar (#68)", () => {
   const welcomes = (tab: TestSocket) => tab.messages.filter((m) => m.type === "welcome");
   /** Ocupa as mesas do mapa com contas que entram pelo app antigo (primeira mesa livre). */
   async function fill(server: LiveServer, count: number) {
+    const people = [];
     for (let i = 0; i < count; i++) {
       const someone = await person(server, `p${i}`);
       const tab = clientSocket(server, someone.session);
       await tab.waitFor((m) => m.type === "welcome", `welcome de p${i}`);
+      people.push({ ...someone, tab });
     }
+    return people;
   }
 
   it("quem não tem mesa escolhe antes de entrar: ninguém a vê até a claimDesk; depois, welcome completo e playerJoined", async () => {
@@ -1032,6 +1035,27 @@ describe("escolher a mesa ao entrar (#68)", () => {
     anaTab.send({ type: "claimDesk", deskId: free });
     await waitUntil(() => welcomes(anaTab).length === 2, 5000, "ana entrou");
     expect(await biaTab.closed).toBe(4010);
+  });
+
+  it("quem estava no mapa sem mesa (app antigo, lotado) e reabre pelo app novo sem escolher sai do mapa ao fechar", async () => {
+    const server = await live();
+    const [p0, p1] = await fill(server, server.world.map.desks.length);
+    const zeca = await person(server, "zeca");
+    const old = clientSocket(server, zeca.session);
+    await old.waitFor((m) => m.type === "welcome", "zeca sem mesa pelo app antigo");
+    expect(server.world.isOnline(zeca.user.id)).toBe(true);
+    // Uma mesa fica livre: o p0 sai e a conta dele é desativada.
+    disableUser(server.accounts, p0!.user.id);
+    server.world.setDesk(p0!.user, null);
+    const biaTab = p1!.tab;
+    const picker = pickerSocket(server, zeca.session);
+    const welcome = await picker.waitFor((m) => m.type === "welcome", "zeca escolhendo");
+    expect(welcome.choosing).toBe(true);
+    expect(await old.closed).toBe(4009);
+    picker.ws.close();
+    await picker.closed;
+    await biaTab.waitFor((m) => m.type === "playerLeft" && m.playerId === zeca.user.id, "zeca saiu do mapa");
+    expect(server.world.isOnline(zeca.user.id)).toBe(false);
   });
 
   it("quem já tem mesa entra direto, sem choosing", async () => {
