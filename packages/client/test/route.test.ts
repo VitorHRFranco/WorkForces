@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARRIVE_PX, STUCK_MS, STUCK_PX, routeStep, walkTick, type AutoWalk } from "../src/game/route";
+import { ARRIVE_PX, STUCK_MS, STUCK_PX, routeStep, walkTick, type AutoWalk, stopsWalk } from "../src/game/route";
 
 describe("routeStep", () => {
   it("anda rumo ao próximo ponto na velocidade pedida", () => {
@@ -96,5 +96,12 @@ describe("walkTick (o update da caminhada)", () => {
     const before = walk({ at: { x: 0, y: 0 }, time: 0 });
     walkTick(before, false, { x: 5, y: 0 }, 10, 120);
     expect(before.progress).toEqual({ at: { x: 0, y: 0 }, time: 0 });
+  });
+});
+
+describe("teclas que interrompem a caminhada (#62)", () => {
+  it("setas e WASD interrompem; outras teclas não", () => {
+    for (const code of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]) expect(stopsWalk(code)).toBe(true);
+    for (const code of ["Digit1", "Enter", "Space", "KeyQ", "Escape"]) expect(stopsWalk(code)).toBe(false);
   });
 });

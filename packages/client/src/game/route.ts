@@ -47,3 +47,13 @@ export function walkTick(walk: AutoWalk, keysMoving: boolean, at: Point, time: n
   if (step.done) return { walk: null, velocity: step.velocity };
   return { walk: { route: step.route, progress }, velocity: step.velocity };
 }
+
+const WALK_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"]);
+
+/**
+ * A tecla (pelo `code`) é de andar e interrompe a caminhada automática na hora em que é apertada. Pelo evento, e não só
+ * pela tecla segurada no quadro: um toque rápido entre dois quadros (jogo lento) passava sem ser visto.
+ */
+export function stopsWalk(code: string): boolean {
+  return WALK_KEYS.has(code);
+}
