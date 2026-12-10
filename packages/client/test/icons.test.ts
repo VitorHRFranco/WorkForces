@@ -8,6 +8,7 @@ describe("símbolos cheios (#29)", () => {
     expect(Object.keys(ICONS)).toEqual([
       "robo", "camisa", "escritorio", "chat", "convite", "computadores", "mesa", "idioma", "creditos", "sair",
       "play", "predio", "conta", "mais", "terminal", "olho", "teclado", "fechar", "dado", "check",
+      "expulsar", "banir", "promover", "rebaixar",
     ]);
   });
 

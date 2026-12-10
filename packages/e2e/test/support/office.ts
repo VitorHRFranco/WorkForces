@@ -116,13 +116,13 @@ export interface Presence {
   chat(text: string): void;
 }
 
-/** Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. */
-export async function startOffice(): Promise<Office> {
+/** Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. `admins`: os donos (WF_ADMINS, #71). */
+export async function startOffice(options: { admins?: string[] } = {}): Promise<Office> {
   const dir = mkdtempSync(join(tmpdir(), "wf-e2e-"));
   const port = await freePort();
   const url = `http://localhost:${port}`;
   const server = spawn(process.execPath, [SERVER_CLI, "start"], {
-    env: { ...process.env, WF_PORT: String(port), WF_PUBLIC_URL: url, WF_DATA_DIR: join(dir, "dados") },
+    env: { ...process.env, WF_PORT: String(port), WF_PUBLIC_URL: url, WF_DATA_DIR: join(dir, "dados"), WF_ADMINS: (options.admins ?? []).join(",") },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const abort = () => {

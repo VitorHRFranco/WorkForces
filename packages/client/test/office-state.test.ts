@@ -250,3 +250,20 @@ describe("escolher a mesa ao entrar (#68)", () => {
     expect(state.choosing).toBe(false);
   });
 });
+
+describe("OfficeState: papéis (#71)", () => {
+  it("playerRole muda o papel do jogador e, se for você, o seu admin", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    state.apply({ type: "playerJoined", player: { id: 2, name: "bia", x: 0, y: 0, dir: "down", moving: false } });
+    state.apply({ type: "playerRole", playerId: 2, role: "admin" });
+    expect(state.players.get(2)?.role).toBe("admin");
+    state.apply({ type: "playerRole", playerId: 2, role: null });
+    expect(state.players.get(2)?.role).toBeUndefined();
+    state.apply({ type: "playerRole", playerId: 1, role: null });
+    expect(state.me).toMatchObject({ isAdmin: false, isOwner: false });
+    state.apply({ type: "playerRole", playerId: 1, role: "admin" });
+    expect(state.me).toMatchObject({ isAdmin: true, isOwner: false });
+    expect(state.players.get(1)?.role).toBe("admin");
+  });
+});

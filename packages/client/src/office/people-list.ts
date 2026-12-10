@@ -1,4 +1,4 @@
-import type { PlayerStatus } from "@workforces/protocol";
+import type { PlayerRole, PlayerStatus } from "@workforces/protocol";
 import { lang } from "../i18n";
 import type { OfficeState } from "./office-state";
 
@@ -14,6 +14,8 @@ export interface PersonRow {
   deskId: string | null;
   /** O status como chegou (#60): ausente = disponível, ou um servidor sem status. */
   status: PlayerStatus | undefined;
+  /** Dono ou admin do escritório (#71); null = pessoa comum. */
+  role: PlayerRole | null;
 }
 
 /** Quem está no escritório agora: você primeiro, depois os outros em ordem alfabética no idioma da página. */
@@ -31,6 +33,7 @@ export function peopleRows(state: Pick<OfficeState, "me" | "players" | "desks" |
       agents: agents.get(player.id) ?? 0,
       deskId: desks.get(player.id) ?? null,
       status: player.status,
+      role: player.role ?? null,
     }),
   );
   const language = lang();

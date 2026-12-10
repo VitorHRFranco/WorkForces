@@ -93,7 +93,21 @@ describe("SocketRelay", () => {
     conn.socket.close(4001);
     await until(() => events.some(([, e]) => e.type === "close"));
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(onUnauthorized).toHaveBeenCalledWith(true);
     expect(events).toContainEqual([1, { type: "close", code: 4001 }]);
+  });
+
+  it("4011 e 4012 (expulsa, banida, #71) esquecem a sessão sem dizer que ela expirou", async () => {
+    for (const code of [4011, 4012]) {
+      const server = await fakeServer();
+      const { relay, events, onUnauthorized } = makeRelay();
+      relay.open(1, { url: server.url, session: "s1", anchor: null });
+      const conn = await server.next();
+      conn.socket.close(code);
+      await until(() => events.some(([, e]) => e.type === "close"));
+      expect(onUnauthorized).toHaveBeenCalledWith(false);
+      expect(events).toContainEqual([1, { type: "close", code }]);
+    }
   });
 
   it("abrir outra conexão fecha a anterior; o id antigo não manda mais", async () => {

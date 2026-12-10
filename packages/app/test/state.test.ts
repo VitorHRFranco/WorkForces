@@ -147,6 +147,14 @@ describe("AppState", () => {
     expect(fresh().startup()).toEqual({ page: "launcher" });
   });
 
+  it("expulsa ou banida (#71): a sessão sai, sem o aviso de sessão expirada", () => {
+    const state = fresh();
+    state.add(LOCAL_HTTP);
+    state.applyAuth({ session: "s1", userName: "ana" });
+    state.unauthorized(false);
+    expect(state.current()).toMatchObject({ sessionExpired: false, loggedIn: false });
+  });
+
   it("logout (cookie apagado) tira a sessão", () => {
     const state = fresh();
     state.add(LOCAL_HTTP);

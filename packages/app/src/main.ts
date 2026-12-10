@@ -331,10 +331,10 @@ async function start(): Promise<void> {
 
   const socketRelay = new SocketRelay(
     (id, event) => sendToPage("socket:event", id, event),
-    () => {
+    (expired) => {
       // Falhar ao gravar o perfil aqui viraria exceção sem dono no processo principal; a sessão já saiu da memória.
       try {
-        appState.unauthorized();
+        appState.unauthorized(expired);
       } catch (error) {
         logger.warn("app", withReason("não consegui apagar a sessão guardada", error));
       }

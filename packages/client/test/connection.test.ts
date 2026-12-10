@@ -92,3 +92,19 @@ describe("OfficeConnection: escritório cheio (#68)", () => {
     connection.stop();
   });
 });
+
+describe("OfficeConnection: expulsa ou banida (#71)", () => {
+  it("4011 encerra com kicked e 4012 com banned, sem religar", () => {
+    for (const [code, reason] of [[4011, "kicked"], [4012, "banned"]] as const) {
+      const ends: string[] = [];
+      const connection = new OfficeConnection({ ...handlers, onEnd: (r) => ends.push(r) }, () => new FakeSocket());
+      connection.start();
+      const first = FakeSocket.last!;
+      first.onclose?.({ code });
+      expect(ends).toEqual([reason]);
+      vi.advanceTimersByTime(60_000);
+      expect(FakeSocket.last).toBe(first);
+      connection.stop();
+    }
+  });
+});

@@ -21,7 +21,8 @@ export class SocketRelay {
 
   constructor(
     private readonly emit: (id: number, event: SocketEvent) => void,
-    private readonly onUnauthorized: () => void,
+    /** A sessão deixou de valer: `expired` no 4001 (o login avisa); false quando um admin tirou a pessoa (4011/4012, #71). */
+    private readonly onUnauthorized: (expired: boolean) => void,
   ) {}
 
   open(id: number, target: ForwardTarget | null): void {
@@ -45,8 +46,10 @@ export class SocketRelay {
     ws.on("close", (code) => {
       const live = this.current?.ws === ws;
       if (live) this.current = null;
-      // Só vale o 4001 que o escritório mandou à conexão viva.
-      if (code === CLOSE_CODES.unauthorized && live && !this.closedHere.has(ws)) this.onUnauthorized();
+      // Só vale o que o escritório mandou à conexão viva.
+      const fromOffice = live && !this.closedHere.has(ws);
+      if (code === CLOSE_CODES.unauthorized && fromOffice) this.onUnauthorized(true);
+      else if ((code === CLOSE_CODES.kicked || code === CLOSE_CODES.banned) && fromOffice) this.onUnauthorized(false);
       this.emit(id, { type: "close", code });
     });
   }

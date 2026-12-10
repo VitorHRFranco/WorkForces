@@ -18,7 +18,7 @@ export type ConnectionStatus = "connecting" | "connected" | "reconnecting";
 export interface OfficeConnectionHandlers {
   onMessage(message: ServerToClient): void;
   onStatus(status: ConnectionStatus): void;
-  onEnd(reason: "unauthorized" | "replaced" | "outdated" | "origin" | "full"): void;
+  onEnd(reason: "unauthorized" | "replaced" | "outdated" | "origin" | "full" | "kicked" | "banned"): void;
 }
 
 export class OfficeConnection {
@@ -139,6 +139,9 @@ export class OfficeConnection {
       if (event.code === CLOSE_CODES.originNotAllowed) return this.handlers.onEnd("origin");
       // Sem mesa livre para quem chega (#68): religar não adianta.
       if (event.code === CLOSE_CODES.officeFull) return this.handlers.onEnd("full");
+      // Um admin tirou a pessoa (#71): a sessão já não vale, e religar só daria no login.
+      if (event.code === CLOSE_CODES.kicked) return this.handlers.onEnd("kicked");
+      if (event.code === CLOSE_CODES.banned) return this.handlers.onEnd("banned");
       this.handlers.onStatus("reconnecting");
       const base = Math.min(30_000, 1_000 * 2 ** this.attempt++);
       const delay = base / 2 + Math.random() * (base / 2);
