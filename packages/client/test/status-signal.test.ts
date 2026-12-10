@@ -62,12 +62,20 @@ describe("o sinal de status e ausente automático (#60)", () => {
     expect(signal.hidden(false, 2_000)).toBeNull();
   });
 
-  it("ao reconectar (welcome novo), reenvia o status se não for disponível e o servidor entender status", () => {
+  it("ao reconectar (welcome novo), reenvia quando o servidor guarda um status diferente do seu", () => {
     const signal = new StatusSignal(0);
-    expect(statusToResend(signal, [FEATURE_TYPING, FEATURE_STATUS])).toBeNull();
+    const both = [FEATURE_TYPING, FEATURE_STATUS];
+    expect(statusToResend(signal, both, undefined)).toBeNull();
     signal.choose("busy", 1_000);
-    expect(statusToResend(signal, [FEATURE_TYPING, FEATURE_STATUS])).toBe("busy");
-    expect(statusToResend(signal, [FEATURE_TYPING])).toBeNull();
+    expect(statusToResend(signal, both, undefined)).toBe("busy");
+    expect(statusToResend(signal, both, "busy")).toBeNull();
+    expect(statusToResend(signal, [FEATURE_TYPING], undefined)).toBeNull();
+  });
+
+  it("servidor que não percebeu a queda ainda guarda Ocupado: reenvia Disponível", () => {
+    const signal = new StatusSignal(0);
+    expect(statusToResend(signal, [FEATURE_STATUS], "busy")).toBe("available");
+    expect(statusToResend(signal, [FEATURE_STATUS], "away")).toBe("available");
   });
 });
 

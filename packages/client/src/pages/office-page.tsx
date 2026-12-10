@@ -137,7 +137,7 @@ export function OfficePage() {
         if (message.type === "welcome") {
           // Depois de reconectar, o servidor não sabe onde o avatar está: manda a posição antes de voltar a assistir.
           moves.resend();
-          const resend = statusToResend(statusSignal, state.features);
+          const resend = statusToResend(statusSignal, state.features, state.players.get(state.me?.id ?? -1)?.status);
           if (resend) {
             state.setMyStatus(resend);
             sendStatus(resend);

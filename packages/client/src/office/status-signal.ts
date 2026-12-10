@@ -63,9 +63,17 @@ export class StatusSignal {
   }
 }
 
-/** Ao reconectar (novo `welcome`), devolve o status a reenviar se não for "available" e o servidor entender status (#60). */
-export function statusToResend(signal: Pick<StatusSignal, "effective">, features: readonly string[]): PlayerStatus | null {
-  if (signal.effective === "available" || !features.includes(FEATURE_STATUS)) return null;
+/**
+ * Ao reconectar (novo `welcome`), devolve o status a reenviar quando o que o servidor guarda para você (`serverStatus`,
+ * ausente = "available") difere do seu. Inclui "available": se o servidor não percebeu a queda, ele ainda guarda o
+ * status antigo (#60).
+ */
+export function statusToResend(
+  signal: Pick<StatusSignal, "effective">,
+  features: readonly string[],
+  serverStatus: PlayerStatus | undefined,
+): PlayerStatus | null {
+  if (!features.includes(FEATURE_STATUS) || signal.effective === (serverStatus ?? "available")) return null;
   return signal.effective;
 }
 
