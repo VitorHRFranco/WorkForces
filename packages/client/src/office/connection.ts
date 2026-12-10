@@ -86,6 +86,11 @@ export class OfficeConnection {
     this.send({ type: "setStatus", status });
   }
 
+  /** Pede para ficar com uma mesa livre (#63). Só vai a um servidor que anunciou `FEATURE_CLAIM_DESK`: quem chama confere. */
+  claimDesk(deskId: string): void {
+    this.send({ type: "claimDesk", deskId });
+  }
+
   /** Manda uma reação rápida (#59). Só vai a um servidor que anunciou `FEATURE_REACTIONS`: quem chama confere. */
   react(reaction: Reaction): void {
     this.send({ type: "react", reaction });

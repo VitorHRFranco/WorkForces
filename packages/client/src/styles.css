@@ -2048,3 +2048,8 @@ button.launcher-link:hover {
   color: var(--wf-text-2);
   font-size: 14px;
 }
+
+/* Confirmar a troca de mesa (#63). */
+.claim-desk-body {
+  margin: 0 0 16px;
+}

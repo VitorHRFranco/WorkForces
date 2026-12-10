@@ -1,9 +1,10 @@
-import { FEATURE_STATUS, FEATURE_TYPING, parseOfficeMap, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
+import { FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_TYPING, parseOfficeMap, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
 import { cornerRight, topWidth } from "../game/camera";
-import { ownDeskClicked } from "../game/desk-click";
+import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
+import { ClaimDeskModal } from "../office/claim-desk-modal";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
 import type { OfficeScene, OfficeSceneDeps } from "../game/office-scene";
@@ -126,6 +127,24 @@ export function OfficePage() {
   useEffect(() => () => {
     if (noPathTimer.current) clearTimeout(noPathTimer.current);
   }, []);
+  /** A mesa livre clicada, esperando a confirmação para ficar com ela (#63). */
+  const [claimDeskId, setClaimDeskId] = useState<string | null>(null);
+  const claimRef = useRef(claimDeskId);
+  claimRef.current = claimDeskId;
+  /** O servidor recusou a troca (alguém pegou antes, ou a mesa saiu do mapa): aviso curto (#63). */
+  const [claimToast, setClaimToast] = useState<string | null>(null);
+  const claimTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const off = state.onDeskClaimFailed((_deskId, reason) => {
+      if (claimTimer.current) clearTimeout(claimTimer.current);
+      setClaimToast(t(reason === "taken" ? "desk.claimTaken" : "desk.claimUnknown"));
+      claimTimer.current = setTimeout(() => setClaimToast(null), NO_PATH_TOAST_MS);
+    });
+    return () => {
+      off();
+      if (claimTimer.current) clearTimeout(claimTimer.current);
+    };
+  }, [state]);
 
   useEffect(() => {
     const off = state.onLiveChat((entry) => {
@@ -260,7 +279,10 @@ export function OfficePage() {
         onZone: setZone,
         // Os deps são criados uma vez: o estado de agora vem de refs.
         onDeskClick: (point) => {
-          if (modalRef.current === null && ownDeskClicked(office.map, point, state.me?.deskId ?? null)) setOwnOpen(true);
+          if (modalRef.current !== null || claimRef.current !== null) return;
+          if (ownDeskClicked(office.map, point, state.me?.deskId ?? null)) setOwnOpen(true);
+          // Mesa livre: oferece ficar com ela (#63), só num servidor que entende a troca.
+          else if (state.features.includes(FEATURE_CLAIM_DESK)) setClaimDeskId(freeDeskClicked(office.map, state.desks, point));
         },
         onReact: sendReaction,
       },
@@ -396,7 +418,7 @@ export function OfficePage() {
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
-          keyboardEnabled={!typing && !ownFocused && modal === null && !endedRef.current}
+          keyboardEnabled={!typing && !ownFocused && modal === null && claimDeskId === null && !endedRef.current}
           panelOpen={panelOpen}
           sceneRef={scene}
           walkTo={walkTo}
@@ -516,8 +538,22 @@ export function OfficePage() {
             {t("people.noPath")}
           </p>
         )}
+        {claimToast && !mentionToast && !noPathToast && (
+          <p class="wf-aviso" role="status">
+            {claimToast}
+          </p>
+        )}
       </main>
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
+      {claimDeskId !== null && (
+        <ClaimDeskModal
+          onClose={() => setClaimDeskId(null)}
+          onConfirm={() => {
+            connection.current?.claimDesk(claimDeskId);
+            setClaimDeskId(null);
+          }}
+        />
+      )}
       {modal === "customize" && (
         <CustomizeModal
           officeName={state.me.name}

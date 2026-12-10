@@ -21,6 +21,7 @@ export class OfficeState {
   version = 0;
   private readonly listeners = new Set<() => void>();
   private readonly liveChatListeners = new Set<(entry: ChatEntry) => void>();
+  private readonly claimFailedListeners = new Set<(deskId: string, reason: "taken" | "unknown") => void>();
   private readonly liveReactionListeners = new Set<(playerId: number, reaction: Reaction) => void>();
 
   subscribe(listener: () => void): () => void {
@@ -38,6 +39,12 @@ export class OfficeState {
   onLiveReaction(listener: (playerId: number, reaction: Reaction) => void): () => void {
     this.liveReactionListeners.add(listener);
     return () => this.liveReactionListeners.delete(listener);
+  }
+
+  /** O servidor recusou a troca de mesa (#63): alguém pegou antes, ou a mesa não existe mais. Não altera o `version`. */
+  onDeskClaimFailed(listener: (deskId: string, reason: "taken" | "unknown") => void): () => void {
+    this.claimFailedListeners.add(listener);
+    return () => this.claimFailedListeners.delete(listener);
   }
 
   apply(message: ServerToClient): void {
@@ -117,6 +124,9 @@ export class OfficeState {
         for (const listener of this.liveChatListeners) listener(entry);
         break;
       }
+      case "deskClaimFailed":
+        for (const listener of this.claimFailedListeners) listener(message.deskId, message.reason);
+        return;
       case "playerReacted":
         for (const listener of this.liveReactionListeners) listener(message.playerId, message.reaction);
         return;

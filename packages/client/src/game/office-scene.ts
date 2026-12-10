@@ -1,10 +1,11 @@
-import { FEATURE_STATUS, PARTS, REACTIONS, deskAt, type Appearance, type Direction, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { FEATURE_STATUS, PARTS, REACTIONS, deskAt, parseDeskStyle, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, robotLook } from "./desk-layout";
+import { deskPropOf, deskSprites } from "./desk-style-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
@@ -23,6 +24,8 @@ const TILES_KEY = "tiles";
 const PART_PREFIX = "part:";
 const ROBOT_KEY = "robot";
 const PROPS_KEY = "props";
+/** O enfeite da mesa (#63) fica no chão, encostado à direita dela: a base a 36 px do centro da mesa. */
+const DECO_OFFSET_X = 36;
 const MAP_KEY = "office";
 const ROBOT_WORKING = "robot-working";
 /** Imagens de packages/client/public/sprites (geradas por tools/art/build_art.py). */
@@ -139,6 +142,8 @@ export class OfficeScene extends Phaser.Scene {
   /** Tudo o que foi desenhado para mesas e robôs; refeito quando agentes ou mesas mudam. */
   private deskObjects: Phaser.GameObjects.GameObject[] = [];
   private deskSignature = "";
+  /** A imagem de cada móvel do mapa, para a mesa trocar de quadro com o estilo do dono (#63). */
+  private readonly propImages = new Map<MapProp, Phaser.GameObjects.Image>();
   /** Onde os pés podem passar (paredes, móveis e bordas fechados), montada no create (#62). */
   private grid: WalkGrid | null = null;
   /** A caminhada automática em curso (ir até alguém, #62); null parado ou andando pelo teclado. */
@@ -594,7 +599,7 @@ export class OfficeScene extends Phaser.Scene {
       }
       if (!texture.has(prop.sprite)) texture.add(prop.sprite, 0, def.x, def.y, def.w, def.h);
       const origin = propOrigin(def);
-      this.add.image(prop.x, prop.y, PROPS_KEY, prop.sprite).setDisplayOrigin(origin.x, origin.y).setDepth(SPRITE_DEPTH + prop.y);
+      this.propImages.set(prop, this.add.image(prop.x, prop.y, PROPS_KEY, prop.sprite).setDisplayOrigin(origin.x, origin.y).setDepth(SPRITE_DEPTH + prop.y));
       const solid = solidRect(prop);
       if (!solid) continue;
       const zone = this.add.zone(solid.x + solid.width / 2, solid.y + solid.height / 2, solid.width, solid.height);
@@ -602,6 +607,40 @@ export class OfficeScene extends Phaser.Scene {
       solids.push(zone);
     }
     return solids;
+  }
+
+  /** Um quadro do atlas de móveis, registrado na primeira vez em que aparece; false se o atlas não o tem. */
+  private ensurePropFrame(sprite: string): boolean {
+    const def = propDef(sprite);
+    if (!def) return false;
+    const texture = this.textures.get(PROPS_KEY);
+    if (!texture.has(sprite)) texture.add(sprite, 0, def.x, def.y, def.w, def.h);
+    return true;
+  }
+
+  /**
+   * Cada mesa com o estilo do dono (#63): a cor da mesa e do notebook trocam o quadro do móvel; o enfeite vai no chão, à
+   * direita da mesa, sem bloquear a passagem. Sem estilo (ou num mapa sem móvel de mesa na zona), fica como no mapa.
+   * Os enfeites entram em `deskObjects` e são refeitos junto com o resto das mesas.
+   */
+  private applyDeskStyles(): void {
+    const { state, map } = this.deps;
+    for (const desk of map.desks) {
+      const prop = deskPropOf(map, desk.id);
+      const image = prop ? this.propImages.get(prop) : undefined;
+      if (!prop || !image) continue;
+      const sprites = deskSprites(parseDeskStyle(state.desks.get(desk.id)?.style), prop.sprite);
+      const deskSprite = this.ensurePropFrame(sprites.desk) ? sprites.desk : prop.sprite;
+      if (image.frame.name !== deskSprite) {
+        const origin = propOrigin(propDef(deskSprite)!);
+        image.setFrame(deskSprite).setDisplayOrigin(origin.x, origin.y);
+      }
+      if (sprites.deco && this.ensurePropFrame(sprites.deco)) {
+        const origin = propOrigin(propDef(sprites.deco)!);
+        const x = prop.x + DECO_OFFSET_X;
+        this.deskObjects.push(this.add.image(x, prop.y, PROPS_KEY, sprites.deco).setDisplayOrigin(origin.x, origin.y).setDepth(SPRITE_DEPTH + prop.y));
+      }
+    }
   }
 
   /** Acompanha o estado: a sua aparência, outros jogadores, mesas e robôs. */
@@ -620,6 +659,8 @@ export class OfficeScene extends Phaser.Scene {
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
     this.deskObjects = [];
+
+    this.applyDeskStyles();
 
     for (const view of layoutDesks(map, state.desks, state.agents.values())) {
       this.deskObjects.push(this.smallText(view.plate.x, view.plate.y, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2"));
