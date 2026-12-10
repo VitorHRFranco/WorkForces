@@ -92,8 +92,9 @@ export class OfficeConnection {
   }
 
   /** Manda uma reação rápida (#59). Só vai a um servidor que anunciou `FEATURE_REACTIONS`: quem chama confere. */
-  react(reaction: Reaction): void {
-    this.send({ type: "react", reaction });
+  /** false: não saiu (reconectando ou cota local cheia). */
+  react(reaction: Reaction): boolean {
+    return this.send({ type: "react", reaction });
   }
 
   private send(message: ClientToServer): boolean {

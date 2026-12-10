@@ -18,16 +18,18 @@ export function canSendReactions(features: readonly string[]): boolean {
   return features.includes(FEATURE_REACTIONS);
 }
 
-/** Desenha a própria reação na hora e envia ao servidor, só quando ele anunciou `FEATURE_REACTIONS` (#59). */
+/**
+ * Envia ao servidor, só quando ele anunciou `FEATURE_REACTIONS` (#59), e desenha a própria reação só se o envio aconteceu:
+ * reconectando, ela apareceria só para você (#66).
+ */
 export function dispatchReaction(
   features: readonly string[],
   reaction: Reaction,
   showOwn: (reaction: Reaction) => void,
-  send: (reaction: Reaction) => void,
+  send: (reaction: Reaction) => boolean,
 ): boolean {
-  if (!canSendReactions(features)) return false;
+  if (!canSendReactions(features) || !send(reaction)) return false;
   showOwn(reaction);
-  send(reaction);
   return true;
 }
 
@@ -35,14 +37,20 @@ export function dispatchReaction(
 export const REACTIONS_PER_SECOND = 2;
 
 /**
- * O mesmo limite do servidor, aplicado antes de desenhar a própria reação: sem ele, apertar 1, 2 e 3 rápido mostrava a
- * terceira na sua tela e a segunda na dos outros.
+ * Folga além de 1 s no limite do app (#66). O servidor conta pela chegada, numa janela fixa; a rede pode aproximar duas
+ * reações no caminho. Com a folga, ele aceita tudo o que o app mostrou enquanto a variação da rede ficar abaixo dela.
+ */
+export const REACTION_MARGIN_MS = 250;
+
+/**
+ * O mesmo limite do servidor, aplicado antes de desenhar a própria reação, com folga para a rede: sem ele, apertar 1, 2
+ * e 3 rápido mostrava a terceira na sua tela e a segunda na dos outros.
  */
 export class ReactionGate {
   private sent: number[] = [];
 
   allow(now: number): boolean {
-    this.sent = this.sent.filter((time) => now - time < 1_000);
+    this.sent = this.sent.filter((time) => now - time < 1_000 + REACTION_MARGIN_MS);
     if (this.sent.length >= REACTIONS_PER_SECOND) return false;
     this.sent.push(now);
     return true;
