@@ -175,7 +175,16 @@ export function ChatBox({
               {REACTIONS.map((id) => {
                 const label = t(`reactions.${id}`);
                 return (
-                  <button key={id} type="button" class="chat-reaction" aria-label={label} title={label} onClick={() => onReact(id)}>
+                  <button
+                    key={id}
+                    type="button"
+                    class="chat-reaction"
+                    aria-label={label}
+                    title={label}
+                    // O clique não tira o foco do campo: o rascunho, o "digitando" e o Enter continuam com ele.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => onReact(id)}
+                  >
                     <img src={`/sprites/reactions/${id}.png`} alt="" width={18} height={18} />
                   </button>
                 );
