@@ -33,6 +33,8 @@ interface OpenOffice {
   sessionExpired: boolean;
   /** Este endereço já estava salvo com outro pino: a tela de entrar avisa (#42). */
   certificateChanged?: boolean;
+  /** Pendente de um endereço já salvo com o mesmo pino e uma conta (#70). */
+  knownAccount?: boolean;
 }
 
 /** Qual escritório está aberto e para onde a página vai; o processo principal consulta e atualiza. */
@@ -76,7 +78,8 @@ export class AppState {
     if ("error" in parsed) return { page: "launcher", notice: parsed.error };
     // Qualquer pino diferente do salvo conta, inclusive um certificado próprio onde antes valia um certificado comum.
     const certificateChanged = this.store.list().some((entry) => entry.url === parsed.url && entry.pin !== tls.pin);
-    this.open_ = { url: parsed.url, officeId: null, userName: null, session: null, bridgeToken: null, pin: tls.pin, anchor: tls.anchor, sessionExpired: false, certificateChanged };
+    const knownAccount = this.store.list().some((entry) => entry.url === parsed.url && entry.pin === tls.pin && entry.userName !== null);
+    this.open_ = { url: parsed.url, officeId: null, userName: null, session: null, bridgeToken: null, pin: tls.pin, anchor: tls.anchor, sessionExpired: false, certificateChanged, knownAccount };
     return { page: "login" };
   }
 
@@ -165,6 +168,7 @@ export class AppState {
       sessionExpired: open.sessionExpired,
       certificateChanged: open.certificateChanged ?? false,
       hosted: this.openIsHosted(),
+      knownAccount: open.knownAccount ?? false,
     };
   }
 

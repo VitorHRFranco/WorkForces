@@ -2122,3 +2122,14 @@ button.launcher-link:hover {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Os avisos de certificado trocado e sessão expirada valem para o formulário e para o aviso de cheio (#70). */
+.login-avisos {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.login-avisos p {
+  margin: 0;
+}

@@ -1,5 +1,5 @@
 import { Occupancy, OfficeName, type CurrentOffice } from "@workforces/protocol";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, errorText } from "../api";
 import { bridge } from "../bridge";
 import { navigate } from "../router";
@@ -38,6 +38,14 @@ export function LoginPage() {
   const [occupancy, setOccupancy] = useState<Occupancy | null>(null);
   /** Escritório cheio e sem conta lembrada (#70): o aviso no lugar do formulário, até "Já tenho mesa aqui". */
   const [full, setFull] = useState(false);
+  /** O `/api/health` respondeu (ou falhou): até lá, nem o formulário nem o aviso, para o campo não sumir enquanto se digita. */
+  const [healthRead, setHealthRead] = useState(false);
+  const passwordField = useRef<HTMLInputElement>(null);
+  /** Depois de "Já tenho mesa aqui", o foco vai para a senha (o botão focado sumiu). */
+  const [focusPassword, setFocusPassword] = useState(false);
+  useEffect(() => {
+    if (focusPassword) passwordField.current?.focus();
+  }, [focusPassword]);
 
   useEffect(() => {
     bridge.offices.current().then(
@@ -70,8 +78,9 @@ export function LoginPage() {
             const parsed = Occupancy.safeParse(health.occupancy);
             setOccupancy(parsed.success ? parsed.data : null);
             setFull(fullGate(current, health.occupancy) === "full");
+            setHealthRead(true);
           },
-          () => {},
+          () => setHealthRead(true),
         );
       },
       () => navigate("/", { replace: true }),
@@ -118,7 +127,21 @@ export function LoginPage() {
             <span aria-hidden="true">{t("launcher.backVisible")}</span>
           </PostIt>
         </header>
-        {office && full && occupancy && (
+        {office && healthRead && (office.certificateChanged || office.sessionExpired) && (
+          <div class="login-avisos">
+            {office.certificateChanged && (
+              <p class="aviso-laranja" role="alert">
+                {t("login.certificateChanged")}
+              </p>
+            )}
+            {office.sessionExpired && (
+              <p class="aviso-azul" role="status">
+                {t("login.expired")}
+              </p>
+            )}
+          </div>
+        )}
+        {office && healthRead && full && occupancy && (
           <div class="host-form">
             <div class="host-card login-cheio" role="alert">
               <p>
@@ -130,25 +153,22 @@ export function LoginPage() {
               <button type="button" class="wf-postit wf-grande wf-p-amarelo host-enviar" onClick={() => navigate("/")}>
                 <span class="wf-postit-face">{t("common.backToOffices")}</span>
               </button>
-              <button type="button" class="login-tenho-mesa" onClick={() => setFull(false)}>
+              <button
+                type="button"
+                class="login-tenho-mesa"
+                onClick={() => {
+                  setFull(false);
+                  setFocusPassword(true);
+                }}
+              >
                 {t("login.haveDesk")}
               </button>
             </div>
           </div>
         )}
-        {office && !full && (
+        {office && healthRead && !full && (
           <form class="host-form" onSubmit={submit}>
             <div class="host-card">
-              {office.certificateChanged && (
-                <p class="aviso-laranja" role="alert">
-                  {t("login.certificateChanged")}
-                </p>
-              )}
-              {office.sessionExpired && (
-                <p class="aviso-azul" role="status">
-                  {t("login.expired")}
-                </p>
-              )}
               {name !== null && (
                 <p class="login-como">
                   <strong>{t("login.as", { name })}</strong>
@@ -159,7 +179,7 @@ export function LoginPage() {
               <input type="text" value={name ?? ""} autocomplete="username" hidden readOnly />
               <label>
                 {t("common.password")}
-                <input type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="current-password" />
+                <input ref={passwordField} type="password" value={password} onInput={(e) => setPassword(e.currentTarget.value)} autocomplete="current-password" />
               </label>
               {passwordRequired && !office?.hosted && (
                 <label>

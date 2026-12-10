@@ -50,7 +50,7 @@ describe("AppState", () => {
   it("entrar por endereço abre a tela de entrar naquele escritório", () => {
     const state = fresh();
     expect(state.add(LOCAL_HTTP)).toEqual({ page: "login" });
-    expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", name: null, userName: null, loggedIn: false, sessionExpired: false, certificateChanged: false, hosted: false });
+    expect(state.current()).toEqual({ id: null, url: "http://localhost:4600", host: "localhost:4600", name: null, userName: null, loggedIn: false, sessionExpired: false, certificateChanged: false, hosted: false, knownAccount: false });
   });
 
   it("endereço salvo com certificado comum que agora apresenta um certificado próprio: também avisa (#42)", () => {
@@ -68,8 +68,10 @@ describe("AppState", () => {
     state.applyAuth({ session: "s-antiga", userName: "ana" });
     expect(state.add(url, { pin: "A".repeat(43), anchor: "PEM-A" })).toEqual({ page: "login" });
     expect(state.current()!.certificateChanged).toBe(false);
+    // Entrar de novo por IP e porta num escritório salvo com conta: o app conhece a conta ali (#70).
+    expect(state.current()!.knownAccount).toBe(true);
     state.add(url, { pin: "B".repeat(43), anchor: "PEM-B" });
-    expect(state.current()).toMatchObject({ id: null, loggedIn: false, certificateChanged: true });
+    expect(state.current()).toMatchObject({ id: null, loggedIn: false, certificateChanged: true, knownAccount: false });
     expect(state.target()).toEqual({ url, session: null, anchor: "PEM-B" });
     state.applyAuth({ session: "s-nova", userName: "ana" });
     const entries = OfficeStore.load(file, box).list();

@@ -55,6 +55,8 @@ test("escritório cheio avisa logo depois do Continuar, sem pedir a senha, e a l
   await expect(page.getByRole("textbox", { name: "Senha" })).toBeHidden();
   await expect(page.getByText(new RegExp(`\\d+ online · ${office.map.desks.length}/${office.map.desks.length} mesas`))).toBeVisible();
   await page.getByRole("button", { name: "Já tenho mesa aqui" }).click();
+  // O foco não se perde: vai para a senha.
+  await expect(page.getByRole("textbox", { name: "Senha" })).toBeFocused();
   await page.getByRole("textbox", { name: "Senha" }).fill(PASSWORD);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await page.waitForFunction(() => "__workforces" in window);
