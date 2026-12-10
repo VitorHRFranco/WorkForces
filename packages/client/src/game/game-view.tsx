@@ -8,11 +8,17 @@ export function GameView({
   keyboardEnabled,
   panelOpen,
   sceneRef,
+  walkTo,
+  onWalkFailed,
 }: {
   deps: OfficeSceneDeps;
   keyboardEnabled: boolean;
   panelOpen: boolean;
   sceneRef?: { current: OfficeScene | null };
+  /** Ir até a pessoa (#62): cada `nonce` novo é um pedido (clicar duas vezes no mesmo nome anda de novo). */
+  walkTo?: { personId: number; nonce: number } | null;
+  /** O pedido de `walkTo` não achou caminho (ou a pessoa já saiu): o personagem não anda. */
+  onWalkFailed?: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
@@ -48,6 +54,10 @@ export function GameView({
   // Logo depois do desenho, e não no quadro seguinte: a primeira seta depois do Esc no chat não se perde (#19).
   useLayoutEffect(() => scene.current?.setKeyboardEnabled(keyboardEnabled), [keyboardEnabled]);
   useEffect(() => scene.current?.setPanelOpen(panelOpen), [panelOpen]);
+  useEffect(() => {
+    if (!walkTo) return;
+    if (!(scene.current?.walkToPerson(walkTo.personId) ?? false)) onWalkFailed?.();
+  }, [walkTo?.nonce]);
 
   return <div class="game" ref={host} />;
 }
