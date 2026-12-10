@@ -1,10 +1,11 @@
-import { FEATURE_STATUS, PARTS, REACTIONS, deskAt, parseDeskStyle, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, deskAt, parseDeskStyle, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, robotLook } from "./desk-layout";
+import { highlightedDesk } from "./desk-click";
 import { decoBase, deskPropOf, deskSprites } from "./desk-style-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
@@ -93,6 +94,10 @@ export interface WorkforcesHook {
   positionOf(name: string): Point | null;
   /** O id da sua mesa (null sem mesa). */
   myDeskId(): string | null;
+  /** Ainda escolhendo a mesa ao entrar (#68). */
+  choosing(): boolean;
+  /** As mesas sem dono, na ordem do mapa (#68). */
+  freeDeskIds(): string[];
   /** O centro da zona da mesa em coordenadas da página (clientX/clientY), com a câmera de agora; null se a mesa não existe. */
   deskScreenPoint(deskId: string): Point | null;
   /** A zona da mesa em coordenadas da página (cantos de cima à esquerda e de baixo à direita); null se a mesa não existe. */
@@ -131,6 +136,13 @@ export class OfficeScene extends Phaser.Scene {
   private panelOpen = false;
   /** O create já rodou: a câmera e o avatar existem. */
   private ready = false;
+  /** O contorno branco da mesa livre sob o ponteiro (#68), e qual zona ele mostra agora ("" = nenhuma). */
+  private deskHighlight!: Phaser.GameObjects.Graphics;
+  private highlightKey = "";
+  /** O ponteiro está sobre o jogo (fora dele, o `activePointer` guarda a última posição). */
+  private pointerInside = false;
+  /** A cena está no modo de escolher a mesa ao entrar (#68): o próprio personagem some e a câmera mostra o mapa inteiro. */
+  private choosingShown = false;
   /** Assento em que o avatar está sentado (null em pé). */
   private seat: Seat | null = null;
   /** Onde o avatar estava antes de sentar: ao levantar, volta para lá (o assento pode ficar dentro do móvel, como no sofá). */
@@ -239,6 +251,11 @@ export class OfficeScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (pointer.button === 0) this.deps.onDeskClick({ x: pointer.worldX, y: pointer.worldY });
     });
+    // O contorno da mesa livre (#68): no chão, abaixo de móveis e pessoas.
+    this.deskHighlight = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
+    this.input.on(Phaser.Input.Events.GAME_OVER, () => (this.pointerInside = true));
+    this.input.on(Phaser.Input.Events.GAME_OUT, () => (this.pointerInside = false));
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, () => (this.pointerInside = true));
 
     const unsubscribe = state.subscribe(() => this.sync());
     const offLiveChat = state.onLiveChat((entry) => this.bubbles.showMessage(entry.fromId, entry.text, performance.now()));
@@ -251,6 +268,8 @@ export class OfficeScene extends Phaser.Scene {
       appearanceKeyOf: (name) => this.appearanceKeyOf(name),
       positionOf: (name) => this.positionOf(name),
       myDeskId: () => state.me?.deskId ?? null,
+      choosing: () => this.deps.state.choosing,
+      freeDeskIds: () => this.deps.map.desks.filter((desk) => this.deps.state.desks.get(desk.id)?.ownerId === null).map((desk) => desk.id),
       deskScreenPoint: (deskId) => this.deskScreenPoint(deskId),
       deskScreenZone: (deskId) => this.deskScreenZone(deskId),
       sheetDigest: (appearance) => sheetDigest(composeSheet(appearance, (file) => this.partRgba(file))),
@@ -368,6 +387,14 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    this.updateDeskHighlight();
+    // Escolhendo a mesa (#68): o próprio personagem não está no escritório (não anda, não senta, não manda posição).
+    if (!this.choosingShown) this.updateMe(time);
+    this.updateRemotes(delta);
+  }
+
+  /** O seu avatar: teclas, caminhada automática, sentar, a posição para o servidor e a zona de mesa. */
+  private updateMe(time: number): void {
     const keysOn = this.input.keyboard?.enabled === true;
     const pressed = (...keys: Phaser.Input.Keyboard.Key[]) => keysOn && keys.some((key) => key.isDown);
     const vx = (pressed(this.cursors.right, this.wasd.D) ? 1 : 0) - (pressed(this.cursors.left, this.wasd.A) ? 1 : 0);
@@ -407,7 +434,10 @@ export class OfficeScene extends Phaser.Scene {
       this.zone = zone;
       this.deps.onZone(zone);
     }
+  }
 
+  /** Os outros: cada um anda pela própria trilha até o último ponto que o servidor mandou. */
+  private updateRemotes(delta: number): void {
     const { state, map } = this.deps;
     for (const [id, remote] of this.remotes) {
       const player = state.players.get(id);
@@ -460,9 +490,54 @@ export class OfficeScene extends Phaser.Scene {
     this.player.body.enable = true;
   }
 
+  /** Contorno branco na mesa livre sob o ponteiro (#68), só num servidor que deixa trocar de mesa; o cursor vira a mãozinha. */
+  private updateDeskHighlight(): void {
+    const { state, map } = this.deps;
+    const pointer = this.input.activePointer;
+    pointer.updateWorldPoint(this.cameras.main);
+    const zone = this.pointerInside ? highlightedDesk(map, state.desks, { x: pointer.worldX, y: pointer.worldY }, state.features.includes(FEATURE_CLAIM_DESK)) : null;
+    const key = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : "";
+    if (key === this.highlightKey) return;
+    this.highlightKey = key;
+    this.deskHighlight.clear();
+    this.input.setDefaultCursor(zone ? "pointer" : "default");
+    if (!zone) return;
+    this.deskHighlight.fillStyle(0xffffff, 0.12).fillRect(zone.x, zone.y, zone.width, zone.height);
+    this.deskHighlight.lineStyle(1, 0xffffff, 0.9).strokeRect(zone.x + 0.5, zone.y + 0.5, zone.width - 1, zone.height - 1);
+  }
+
+  /**
+   * Entra ou sai do modo de escolher a mesa (#68). Escolhendo, a pessoa ainda não está no escritório: o próprio personagem,
+   * o nome e a bolinha somem, e a câmera mostra o mapa inteiro. Ao entrar, o personagem aparece onde o servidor o pôs.
+   */
+  private syncChoosing(): void {
+    const { state } = this.deps;
+    if (state.choosing === this.choosingShown) return;
+    this.choosingShown = state.choosing;
+    const visible = !state.choosing;
+    this.player.setVisible(visible);
+    this.nameTag.setVisible(visible);
+    this.myStatusDot.setVisible(visible);
+    this.player.body.enable = visible;
+    if (visible) {
+      const mine = state.me ? state.players.get(state.me.id) : undefined;
+      if (mine) this.player.setPosition(mine.x, mine.y);
+      this.cameras.main.setZoom(ZOOM).startFollow(this.player, true);
+    } else {
+      this.cameras.main.stopFollow();
+    }
+    this.applyCamera();
+  }
+
   private applyCamera(): void {
     if (!this.ready) return;
     const { widthPx, heightPx } = this.deps.map;
+    if (this.choosingShown) {
+      // O mapa inteiro cabendo na tela, centrado (sem os limites, que prenderiam a câmera num canto).
+      const zoom = Math.min(this.scale.width / widthPx, this.scale.height / heightPx);
+      this.cameras.main.removeBounds().setZoom(zoom).centerOn(widthPx / 2, heightPx / 2);
+      return;
+    }
     const frame = cameraFrame(widthPx, panelInset(this.scale.width, this.panelOpen), ZOOM);
     this.cameras.main.setBounds(0, 0, frame.boundsWidth, heightPx).setFollowOffset(frame.offsetX, 0);
   }
@@ -643,6 +718,7 @@ export class OfficeScene extends Phaser.Scene {
 
   /** Acompanha o estado: a sua aparência, outros jogadores, mesas e robôs. */
   private sync(): void {
+    this.syncChoosing();
     this.syncMe();
     this.syncRemotes();
     this.syncDesks();

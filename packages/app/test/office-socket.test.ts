@@ -75,7 +75,7 @@ describe("SocketRelay", () => {
     const conn = await server.next();
     expect(conn.req.headers.authorization).toBe("Bearer s1");
     expect(conn.req.headers.origin).toBeUndefined();
-    expect(conn.req.url).toBe("/ws/client");
+    expect(conn.req.url).toBe("/ws/client?pickDesk=1");
     await until(() => opened(events, 1));
     conn.socket.send("oi");
     await until(() => events.some(([, e]) => e.type === "message"));

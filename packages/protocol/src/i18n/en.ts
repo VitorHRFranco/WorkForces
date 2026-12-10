@@ -171,6 +171,8 @@ export const en = {
   "office.nameTaken": "In this office, that name already belongs to someone else. Here you are still {old}.",
   "office.end.outdated": "This app and the office are on different versions. Update WorkForces or ask for the server to be updated.",
   "office.end.origin": "The office refused this app's connection. Go back to the offices and join again.",
+  "office.choose": "Pick your desk: click a free one.",
+  "office.end.full": "This office is full: there's no free desk.",
   "office.end.elsewhere": "You opened this office somewhere else. Go back to the offices to join again here.",
   "office.noDesk": "There's no free desk for you: ask the office admin to enlarge the map. Your agents don't show up on the map.",
   "office.onlineOne": "1 person online",

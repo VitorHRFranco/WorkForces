@@ -18,7 +18,7 @@ export type ConnectionStatus = "connecting" | "connected" | "reconnecting";
 export interface OfficeConnectionHandlers {
   onMessage(message: ServerToClient): void;
   onStatus(status: ConnectionStatus): void;
-  onEnd(reason: "unauthorized" | "replaced" | "outdated" | "origin"): void;
+  onEnd(reason: "unauthorized" | "replaced" | "outdated" | "origin" | "full"): void;
 }
 
 export class OfficeConnection {
@@ -136,6 +136,8 @@ export class OfficeConnection {
       if (event.code === CLOSE_CODES.unauthorized) return this.handlers.onEnd("unauthorized");
       if (event.code === CLOSE_CODES.replacedByNewTab) return this.handlers.onEnd("replaced");
       if (event.code === CLOSE_CODES.originNotAllowed) return this.handlers.onEnd("origin");
+      // Sem mesa livre para quem chega (#68): religar não adianta.
+      if (event.code === CLOSE_CODES.officeFull) return this.handlers.onEnd("full");
       this.handlers.onStatus("reconnecting");
       const base = Math.min(30_000, 1_000 * 2 ** this.attempt++);
       const delay = base / 2 + Math.random() * (base / 2);

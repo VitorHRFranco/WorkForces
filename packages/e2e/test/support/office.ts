@@ -305,6 +305,7 @@ export class Office {
     await page.getByRole("textbox", { name: "Senha" }).fill(PASSWORD);
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
     await page.waitForFunction(() => "__workforces" in window);
+    await pickFirstFreeDesk(page);
     this.appData.set(account.name, dataDir);
     return page;
   }
@@ -676,3 +677,22 @@ export async function stays<T>(read: () => Promise<T>, expected: T, ms = 1_000):
   }
 }
 
+
+type ChoosingHook = { __workforces: { choosing(): boolean; freeDeskIds(): string[]; myDeskId(): string | null; deskScreenPoint(id: string): Point | null } };
+
+/**
+ * Na primeira entrada num escritório o app pede a mesa (#68): clica na primeira mesa livre, na ordem do mapa (a mesma que o
+ * servidor dava antes), e espera entrar. Quem já tem mesa entra direto, e aí não faz nada.
+ */
+export async function pickFirstFreeDesk(page: Page): Promise<void> {
+  const choosing = await page.evaluate(() => (window as unknown as ChoosingHook).__workforces.choosing());
+  if (!choosing) return;
+  const deskId = await page.evaluate(() => (window as unknown as ChoosingHook).__workforces.freeDeskIds()[0] ?? null);
+  if (deskId === null) throw new Error("nenhuma mesa livre para escolher");
+  // A câmera da escolha mostra o mapa inteiro: o ponto já está na tela.
+  await expect.poll(() => page.evaluate((id) => (window as unknown as ChoosingHook).__workforces.deskScreenPoint(id), deskId)).not.toBeNull();
+  const point = (await page.evaluate((id) => (window as unknown as ChoosingHook).__workforces.deskScreenPoint(id), deskId))!;
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(() => page.evaluate(() => (window as unknown as ChoosingHook).__workforces.myDeskId())).toBe(deskId);
+  await expect.poll(() => page.evaluate(() => (window as unknown as ChoosingHook).__workforces.choosing())).toBe(false);
+}

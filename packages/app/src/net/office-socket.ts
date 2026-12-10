@@ -1,4 +1,4 @@
-import { CLOSE_CODES, type SocketEvent } from "@workforces/protocol";
+import { CLOSE_CODES, PICK_DESK_PARAM, type SocketEvent } from "@workforces/protocol";
 import { WebSocket } from "ws";
 import type { ForwardTarget } from "../state.js";
 import { socketTls } from "./pinned.js";
@@ -30,7 +30,7 @@ export class SocketRelay {
       this.emit(id, { type: "close", code: CLOSE_CODES.unauthorized });
       return;
     }
-    const ws = new WebSocket(`${new URL(target.url).origin.replace(/^http/, "ws")}/ws/client`, {
+    const ws = new WebSocket(`${new URL(target.url).origin.replace(/^http/, "ws")}/ws/client?${PICK_DESK_PARAM}=1`, {
       headers: { authorization: `Bearer ${target.session}` },
       maxPayload: MAX_PAYLOAD_BYTES,
       ...socketTls(target.anchor),

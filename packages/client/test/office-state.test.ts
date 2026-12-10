@@ -239,3 +239,14 @@ describe("trocar de mesa (#63)", () => {
     expect(heard).toHaveLength(1);
   });
 });
+
+describe("escolher a mesa ao entrar (#68)", () => {
+  it("o welcome com choosing liga a escolha; o welcome seguinte, sem ele, desliga", () => {
+    const state = new OfficeState();
+    const base = welcome() as Extract<ServerToClient, { type: "welcome" }>;
+    state.apply({ ...base, me: { ...base.me, deskId: null }, players: [], choosing: true });
+    expect(state.choosing).toBe(true);
+    state.apply(welcome());
+    expect(state.choosing).toBe(false);
+  });
+});

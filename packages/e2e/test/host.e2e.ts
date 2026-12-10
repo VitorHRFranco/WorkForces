@@ -3,7 +3,7 @@ import { connect, createServer } from "node:net";
 import { EOL, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { PASSWORD, closeApp, freePort, launchApp, type LaunchOptions, type LaunchedApp } from "./support/office.js";
+import { PASSWORD, closeApp, freePort, launchApp, pickFirstFreeDesk, type LaunchOptions, type LaunchedApp } from "./support/office.js";
 
 /** Ligar sobe o servidor no Node do sistema, e ele tem até 20 s para dizer que subiu. */
 const START_MS = 30_000;
@@ -70,6 +70,7 @@ async function createAccount(page: Page, name: string, { ownOffice = false } = {
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.locator(".office-status .who")).toHaveText(name, { timeout: PAGE_MS });
   await page.waitForFunction(() => "__workforces" in window, undefined, { timeout: PAGE_MS });
+  await pickFirstFreeDesk(page);
 }
 
 /** O nome que o anfitrião dá ao escritório: ele aparece na lista do convidado e no Configurar. */
