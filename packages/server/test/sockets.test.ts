@@ -885,3 +885,60 @@ describe("reações (#59)", () => {
     expect(anaTab.ws.readyState).toBe(anaTab.ws.OPEN);
   });
 });
+
+describe("trocar de mesa (#63)", () => {
+  async function twoPeople() {
+    const server = await live();
+    const ana = await person(server, "ana");
+    const bia = await person(server, "bia");
+    const anaTab = clientSocket(server, ana.session);
+    const anaWelcome = await anaTab.waitFor((m) => m.type === "welcome", "welcome da ana");
+    const biaTab = clientSocket(server, bia.session);
+    await biaTab.waitFor((m) => m.type === "welcome", "welcome da bia");
+    return { server, ana, bia, anaTab, biaTab, anaWelcome };
+  }
+  const deskUpdate = (id: string, ownerId: number | null) => (m: Message) =>
+    m.type === "deskUpdated" && (m.desk as Message).id === id && (m.desk as Message).ownerId === ownerId;
+
+  it("o welcome anuncia; a mesa livre fica com quem pediu, a antiga fica livre, e todos ficam sabendo", async () => {
+    const { server, ana, anaTab, biaTab, anaWelcome } = await twoPeople();
+    expect(anaWelcome.features).toContain("claimDesk");
+    const before = server.world.deskIdOf(ana.user.id)!;
+    expect(before).toBe("mesa-1");
+    anaTab.send({ type: "claimDesk", deskId: "mesa-5" });
+    for (const tab of [anaTab, biaTab]) {
+      await tab.waitFor(deskUpdate("mesa-5", ana.user.id), "mesa nova");
+      await tab.waitFor(deskUpdate("mesa-1", null), "mesa antiga livre");
+    }
+    expect(server.world.deskIdOf(ana.user.id)).toBe("mesa-5");
+    expect(server.accounts.desks.owners().get("mesa-5")).toMatchObject({ id: ana.user.id });
+  });
+
+  it("a mesa de outra pessoa é recusada com taken, uma que não existe com unknown, e nada muda", async () => {
+    const { server, bia, biaTab } = await twoPeople();
+    biaTab.send({ type: "claimDesk", deskId: "mesa-1" });
+    await biaTab.waitFor((m) => m.type === "deskClaimFailed" && m.deskId === "mesa-1" && m.reason === "taken", "recusa taken");
+    biaTab.send({ type: "claimDesk", deskId: "mesa-99" });
+    await biaTab.waitFor((m) => m.type === "deskClaimFailed" && m.deskId === "mesa-99" && m.reason === "unknown", "recusa unknown");
+    expect(server.world.deskIdOf(bia.user.id)).toBe("mesa-2");
+  });
+
+  it("quem assistia um agente da pessoa e ficou fora da zona nova deixa de assistir; a mesa fechada continua fechada", async () => {
+    const { server, ana, anaTab, biaTab } = await twoPeople();
+    const agentId = randomUUID();
+    const bridge = bridgeSocket(server, ana.token.token);
+    await bridge.opened();
+    bridge.send(hello(agentId));
+    await biaTab.waitFor(knowsAgent(agentId), "agente na lista");
+    watchFromDesk(server, biaTab, ana.user.id, agentId);
+    await bridge.waitFor((m) => m.type === "viewers" && m.n === 1, "viewers 1");
+    anaTab.send({ type: "claimDesk", deskId: "mesa-8" });
+    await biaTab.waitFor((m) => m.type === "watchEnded" && m.agentId === agentId && m.reason === "left-zone", "visita encerrada");
+    await bridge.waitFor((m) => m.type === "viewers" && m.n === 0, "viewers 0");
+
+    anaTab.send({ type: "setDeskClosed", closed: true });
+    await biaTab.waitFor((m) => m.type === "deskUpdated" && (m.desk as Message).id === "mesa-8" && (m.desk as Message).closed === true, "mesa-8 fechada");
+    anaTab.send({ type: "claimDesk", deskId: "mesa-6" });
+    await biaTab.waitFor((m) => m.type === "deskUpdated" && (m.desk as Message).id === "mesa-6" && (m.desk as Message).closed === true, "mesa-6 fechada também");
+  });
+});

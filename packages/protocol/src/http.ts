@@ -72,6 +72,8 @@ export const API_ERROR_CODES = [
   "office-password",
   "bad-appearance",
   "appearance-rate",
+  "bad-desk-style",
+  "desk-style-rate",
   "pin-unavailable",
   "bad-token-name",
   "token-not-found",

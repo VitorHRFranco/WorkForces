@@ -101,3 +101,53 @@ describe("World: mesas", () => {
     expect(world.deskIdOf(8)).toBe("mesa-1");
   });
 });
+
+describe("DeskStore.claim: trocar de mesa (#63)", () => {
+  it("fica com a mesa livre e libera a antiga; a de outra pessoa é recusada, a que não existe também, e a própria não muda nada", async () => {
+    const accounts = createAccountServices(openDb(":memory:"), Date.now);
+    const ana = await createUser(accounts, "ana");
+    const bia = await createUser(accounts, "bia");
+    const ids = ["mesa-1", "mesa-2", "mesa-3"];
+    accounts.desks.ensure(ana.id, ids);
+    accounts.desks.ensure(bia.id, ids);
+    expect(accounts.desks.claim(ana.id, "mesa-3", ids)).toBe("ok");
+    expect(accounts.desks.owners()).toEqual(
+      new Map([
+        ["mesa-2", { id: bia.id, name: "bia" }],
+        ["mesa-3", { id: ana.id, name: "ana" }],
+      ]),
+    );
+    expect(accounts.desks.claim(ana.id, "mesa-2", ids)).toBe("taken");
+    expect(accounts.desks.claim(ana.id, "mesa-99", ids)).toBe("unknown");
+    expect(accounts.desks.claim(ana.id, "mesa-3", ids)).toBe("same");
+    expect(accounts.desks.owners().get("mesa-3")).toEqual({ id: ana.id, name: "ana" });
+  });
+
+  it("a mesa de quem foi desativado está livre", async () => {
+    const accounts = createAccountServices(openDb(":memory:"), Date.now);
+    const ana = await createUser(accounts, "ana");
+    const bia = await createUser(accounts, "bia");
+    accounts.desks.ensure(ana.id, IDS);
+    accounts.desks.ensure(bia.id, IDS);
+    disableUser(accounts, bia.id);
+    expect(accounts.desks.claim(ana.id, "mesa-2", IDS)).toBe("ok");
+  });
+});
+
+describe("DeskStyleStore (#63)", () => {
+  it("guarda o estilo de cada conta; o que não vale mais volta null e fica fora do all()", async () => {
+    const db = openDb(":memory:");
+    const accounts = createAccountServices(db, Date.now);
+    const ana = await createUser(accounts, "ana");
+    const bia = await createUser(accounts, "bia");
+    const style = { v: 1, desk: "gray", laptop: "light", plant: "flowers" } as const;
+    expect(accounts.deskStyles.get(ana.id)).toBeNull();
+    accounts.deskStyles.set(ana.id, style);
+    expect(accounts.deskStyles.get(ana.id)).toEqual(style);
+    db.prepare("update users set desk_style = ? where id = ?").run('{"v":1,"desk":"pink","laptop":"dark","plant":"none"}', bia.id);
+    expect(accounts.deskStyles.get(bia.id)).toBeNull();
+    expect(accounts.deskStyles.all()).toEqual(new Map([[ana.id, style]]));
+    disableUser(accounts, ana.id);
+    expect(accounts.deskStyles.all()).toEqual(new Map());
+  });
+});

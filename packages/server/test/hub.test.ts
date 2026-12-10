@@ -278,6 +278,24 @@ describe("Hub", () => {
     hub.recheckWatch(visitor);
     expect(visitor.messages.filter((m) => m.type === "watchEnded")).toHaveLength(1);
   });
+
+  it("o dono trocou de mesa: quem assiste e ficou fora da zona nova sai com left-zone (#63)", () => {
+    let allowed = true;
+    const hub = new Hub(30_000, 200, () => allowed);
+    const bridge = new FakeBridge();
+    hub.registerAgent(ana, hello(), bridge);
+    const visitor = new FakeClient(bia.id);
+    hub.addClient(visitor);
+    expect(hub.watch(visitor, AGENT)).toBe("ok");
+    hub.recheckOwner(ana.id);
+    expect(visitor.messages.filter((m) => m.type === "watchEnded")).toHaveLength(0);
+    allowed = false;
+    hub.recheckOwner(bia.id);
+    expect(visitor.messages.filter((m) => m.type === "watchEnded")).toHaveLength(0);
+    hub.recheckOwner(ana.id);
+    expect(visitor.messages.at(-1)).toEqual({ type: "watchEnded", agentId: AGENT, reason: "left-zone" });
+    expect(bridge.viewers.at(-1)).toBe(0);
+  });
 });
 
 describe("Hub: mesa fechada", () => {

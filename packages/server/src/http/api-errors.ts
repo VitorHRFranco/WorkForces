@@ -18,6 +18,8 @@ const TEXT: Record<ApiErrorCode, string> = {
   "office-password": "wrong or missing office password",
   "bad-appearance": "invalid appearance",
   "appearance-rate": "too many appearance changes; wait a moment",
+  "bad-desk-style": "invalid desk style",
+  "desk-style-rate": "too many desk style changes; wait a moment",
   "pin-unavailable": "the internal network certificate isn't available yet; try again in a moment",
   "bad-token-name": "give the token a name of 1 to 40 characters",
   "token-not-found": "token not found",

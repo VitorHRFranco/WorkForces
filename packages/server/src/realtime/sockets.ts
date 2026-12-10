@@ -3,6 +3,7 @@ import {
   AgentToServer,
   BridgeHello,
   CLOSE_CODES,
+  FEATURE_CLAIM_DESK,
   FEATURE_REACTIONS,
   FEATURE_STATUS,
   FEATURE_TYPING,
@@ -135,6 +136,25 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
 
+  /**
+   * Trocar de mesa (#63): grava antes (é o banco que decide quem fica com a mesa disputada), depois avisa todo mundo das
+   * duas mesas e encerra quem assistia os agentes da pessoa e ficou fora da zona nova. A mesa fechada segue a pessoa.
+   */
+  function claimDesk(person: Person, link: ClientLink, deskId: string): void {
+    let result: ReturnType<typeof accounts.desks.claim>;
+    try {
+      result = accounts.desks.claim(person.id, deskId, world.map.desks.map((desk) => desk.id));
+    } catch (error) {
+      // O índice único de `desk_id` barrou uma corrida pela mesma mesa: quem chegou depois fica sem ela.
+      ctx.log(`couldn't change the desk: ${(error as Error).message}`);
+      result = "taken";
+    }
+    if (result === "same") return;
+    if (result !== "ok") return link.send({ type: "deskClaimFailed", deskId, reason: result });
+    for (const desk of world.setDesk(person, deskId)) hub.broadcast({ type: "deskUpdated", desk });
+    hub.recheckOwner(person.id);
+  }
+
   /** Mesa fechada (spec 9, regra 3): fecha em memória antes de tudo, encerra quem assiste e avisa todo mundo. */
   function setDeskClosed(person: Person, closed: boolean): void {
     const changed = world.setClosed(person, closed);
@@ -240,7 +260,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       agents: hub.addClient(link),
       desks: world.desks(),
       chat: world.chat(),
-      features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS],
+      features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK],
     });
     if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
     const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate } = rates;
@@ -286,7 +306,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");
       if (message.type === "setDeskClosed") return setDeskClosed(user, message.closed);
       if (message.type === "unwatch") return hub.unwatch(link);
-      if (message.type === "claimDesk") return; // trocar de mesa: Task 3
+      if (message.type === "claimDesk") return claimDesk(user, link, message.deskId);
       const result = hub.watch(link, message.agentId);
       if (result !== "ok") link.send({ type: "watchEnded", agentId: message.agentId, reason: WATCH_END_REASON[result] });
     });

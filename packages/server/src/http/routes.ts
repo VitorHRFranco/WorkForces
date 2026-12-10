@@ -1,4 +1,4 @@
-import { Appearance, appearanceKey, CreateTokenRequest, Credentials, JoinRequest, LoginRequest, RenameRequest, type Me, type TlsAnchor } from "@workforces/protocol";
+import { Appearance, appearanceKey, CreateTokenRequest, DeskStyle, deskStyleKey, Credentials, JoinRequest, LoginRequest, RenameRequest, type Me, type TlsAnchor } from "@workforces/protocol";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AccountServices } from "../accounts/index.js";
 import { hashPassword, verifyPassword } from "../accounts/passwords.js";
@@ -15,6 +15,8 @@ export interface ApiDeps {
   onTokenRevoked(tokenId: number): void;
   /** Chamado depois de gravar uma aparência nova, para avisar quem está online. */
   onAppearanceChanged(userId: number, appearance: Appearance): void;
+  /** Chamado depois de gravar um estilo de mesa novo (#63), para avisar quem está online. */
+  onDeskStyleChanged(userId: number, style: DeskStyle): void;
   /** A conta trocou de nome (`user` já com o nome novo e o admin certo); `from` é o nome de antes. */
   onRenamed(user: User, from: string): void;
 }
@@ -35,6 +37,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   const byName = new AttemptLimiter(10, LOGIN_WINDOW_MS, ctx.now);
   const appearanceChanges = new AttemptLimiter(30, 60_000, ctx.now);
   const nameChanges = new AttemptLimiter(10, 60_000, ctx.now);
+  const deskStyleChanges = new AttemptLimiter(30, 60_000, ctx.now);
   const currentUser = (request: FastifyRequest) => accounts.sessions.lookup(sessionIdOf(request.headers));
 
   // Contra requisição forjada: origem exata quando o pedido diz de onde vem ou leva cookie (`originAllowed`), e JSON sempre
@@ -132,6 +135,21 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     if (stored && appearanceKey(stored) === appearanceKey(body.data)) return reply.code(204).send();
     accounts.appearances.set(user.id, body.data);
     deps.onAppearanceChanged(user.id, body.data);
+    return reply.code(204).send();
+  });
+
+  // O estilo da mesa (#63) vem do perfil do app, como a aparência: vale em todo escritório.
+  app.put("/api/me/desk-style", async (request, reply) => {
+    const user = currentUser(request);
+    if (!user) return reply.code(401).send(apiError("login-required"));
+    const body = DeskStyle.safeParse(request.body);
+    if (!body.success) return reply.code(400).send(apiError("bad-desk-style"));
+    if (!deskStyleChanges.tryAcquire(String(user.id))) return reply.code(429).send(apiError("desk-style-rate"));
+    // O mesmo estilo de novo (cada entrada manda o do perfil) não grava nem avisa todo mundo outra vez.
+    const stored = accounts.deskStyles.get(user.id);
+    if (stored && deskStyleKey(stored) === deskStyleKey(body.data)) return reply.code(204).send();
+    accounts.deskStyles.set(user.id, body.data);
+    deps.onDeskStyleChanged(user.id, body.data);
     return reply.code(204).send();
   });
 

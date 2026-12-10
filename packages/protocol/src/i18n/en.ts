@@ -372,6 +372,8 @@ export const en = {
   "server.office-password": "wrong or missing office password",
   "server.bad-appearance": "invalid appearance",
   "server.appearance-rate": "too many appearance changes; wait a moment",
+  "server.bad-desk-style": "invalid desk style",
+  "server.desk-style-rate": "too many desk style changes; wait a moment",
   "server.pin-unavailable": "the internal network certificate isn't available yet; try again in a moment",
   "server.bad-token-name": "give the token a name of 1 to 40 characters",
   "server.token-not-found": "token not found",
