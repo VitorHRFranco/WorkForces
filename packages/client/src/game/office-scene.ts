@@ -1,6 +1,7 @@
 import { FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, deskAt, parseDeskStyle, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
+import { HOVER_BODY_HEIGHT, hoverTipFor } from "../office/hover-tip";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
@@ -106,6 +107,10 @@ export interface WorkforcesHook {
   deskScreenPoint(deskId: string): Point | null;
   /** A zona da mesa em coordenadas da página (cantos de cima à esquerda e de baixo à direita); null se a mesa não existe. */
   deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null;
+  /** O ponto da página (clientX/clientY) no meio do corpo da pessoa com esse nome (#77); null se ela não está na cena. */
+  personScreenPoint(name: string): Point | null;
+  /** O recado que a dica ao passar o mouse mostra agora (#77); null sem dica. */
+  hoverTip(): string | null;
   /** O resumo da folha que a página monta para a aparência, com as peças lidas pelo navegador (#21). */
   sheetDigest(appearance: Appearance): string;
 }
@@ -134,6 +139,8 @@ export class OfficeScene extends Phaser.Scene {
   /** O que a bolha de cada pessoa mostra: a mensagem do chat ou os pontinhos (#57). */
   private readonly bubbles = new BubbleBoard();
   private myBubble!: BubbleView;
+  /** A dica com o recado ao passar o mouse no personagem (#77). */
+  private tip!: Phaser.GameObjects.Text;
   private dir: Direction = "down";
   private zone: string | null = null;
   private keyboardWanted = true;
@@ -219,6 +226,11 @@ export class OfficeScene extends Phaser.Scene {
     // posicionado no `update()`, o nome ficava um passo para trás nesses quadros e "tremia" em telas acima de 60 Hz.
     // Este ouvinte vem depois do da física (registrado ao iniciar a cena), então lê a posição já atualizada.
     this.myBubble = new BubbleView(this, BUBBLE_DEPTH);
+    this.tip = this.add
+      .text(0, 0, "", { fontFamily: "monospace", fontSize: "8px", color: "#f4f1e8", backgroundColor: "#1d2027e0", padding: { x: 3, y: 1 }, resolution: 4 })
+      .setOrigin(0.5, 1)
+      .setDepth(BUBBLE_DEPTH + 1)
+      .setVisible(false);
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => {
       this.nameTag.setPosition(this.player.x, this.player.y - NAME_ABOVE_FEET);
       // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.
@@ -278,6 +290,11 @@ export class OfficeScene extends Phaser.Scene {
       freeDeskIds: () => this.deps.map.desks.filter((desk) => this.deps.state.desks.get(desk.id)?.ownerId === null).map((desk) => desk.id),
       deskScreenPoint: (deskId) => this.deskScreenPoint(deskId),
       deskScreenZone: (deskId) => this.deskScreenZone(deskId),
+      personScreenPoint: (name) => {
+        const at = this.positionOf(name);
+        return at ? this.toPage(at.x, at.y - HOVER_BODY_HEIGHT / 2) : null;
+      },
+      hoverTip: () => (this.tip.visible ? this.tip.text : null),
       sheetDigest: (appearance) => sheetDigest(composeSheet(appearance, (file) => this.partRgba(file))),
     };
     (window as WindowWithHook).__workforces = hook;
@@ -313,6 +330,14 @@ export class OfficeScene extends Phaser.Scene {
     const a = toPage(desk.zone.x, desk.zone.y);
     const b = toPage(desk.zone.x + desk.zone.width, desk.zone.y + desk.zone.height);
     return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+  }
+
+  /** Um ponto do mapa em coordenadas da página, com a câmera de agora. */
+  private toPage(x: number, y: number): Point {
+    const camera = this.cameras.main;
+    const rect = this.game.canvas.getBoundingClientRect();
+    const scale = rect.width / this.scale.width;
+    return { x: rect.left + (x - camera.worldView.x) * camera.zoom * scale, y: rect.top + (y - camera.worldView.y) * camera.zoom * scale };
   }
 
   private deskScreenPoint(deskId: string): Point | null {
@@ -408,6 +433,34 @@ export class OfficeScene extends Phaser.Scene {
     // Escolhendo a mesa (#68): o próprio personagem não está no escritório (não anda, não senta, não manda posição).
     if (!this.choosingShown) this.updateMe(time);
     this.updateRemotes(delta);
+    this.updateHoverTip();
+  }
+
+  /**
+   * A dica com o recado de quem está sob o mouse (#77): acima do nome, só sem bolha de chat ou reação ativa e nunca durante
+   * a escolha da mesa (#68). Texto puro: o recado é de outra pessoa.
+   */
+  private updateHoverTip(): void {
+    const { state } = this.deps;
+    const pointer = this.input.activePointer;
+    const at = this.pointerInside && !this.choosingShown ? { x: pointer.worldX, y: pointer.worldY } : null;
+    const now = performance.now();
+    const candidates: { id: number; x: number; y: number; name: Phaser.GameObjects.Text }[] = [];
+    for (const [id, remote] of this.remotes) candidates.push({ id, x: remote.sprite.x, y: remote.sprite.y, name: remote.name });
+    const meId = state.me?.id;
+    if (meId !== undefined) candidates.push({ id: meId, x: this.player.x, y: this.player.y, name: this.nameTag });
+    // Quem está mais à frente (mais embaixo na tela) ganha, como no desenho.
+    candidates.sort((a, b) => b.y - a.y);
+    for (const person of candidates) {
+      const note = state.players.get(person.id)?.statusNote;
+      const bubble = this.bubbles.content(person.id, state.typing.has(person.id), now) !== null;
+      const text = hoverTipFor({ x: person.x, y: person.y, note }, at, bubble);
+      if (text === null) continue;
+      if (this.tip.text !== text) this.tip.setText(text);
+      this.tip.setPosition(person.x, person.name.y - person.name.displayHeight - 1).setVisible(true);
+      return;
+    }
+    this.tip.setVisible(false);
   }
 
   /** O seu avatar: teclas, caminhada automática, sentar, a posição para o servidor e a zona de mesa. */

@@ -17,6 +17,9 @@ export function OfficeMenu(props: {
   status: PlayerStatus | null;
   onComputers: () => void;
   onStatus: (next: PlayerStatus) => void;
+  /** O recado de agora (#77), ou undefined quando o servidor não anuncia `FEATURE_STATUS_NOTE` (sem o mini). */
+  note?: string | null;
+  onNote?: () => void;
   onToggleDesk: () => void;
   onLeave: () => void;
   /** A escolha veio do teclado (Enter ou Espaço num mini): o foco volta ao "Escritório" quando o modal fechar. */
@@ -49,6 +52,18 @@ export function OfficeMenu(props: {
             </StackButton>
           )
         );
+      case "recado":
+        return (
+          <StackButton
+            key={item}
+            {...common}
+            class={`${common.class} wf-recado`}
+            icon="recado"
+            label={props.note ? props.note : t("office.note")}
+            hint={t("office.noteHint")}
+            onClick={choose(() => props.onNote?.())}
+          />
+        );
       case "mesa":
         return (
           <StackButton
@@ -68,7 +83,7 @@ export function OfficeMenu(props: {
 
   return (
     <StackRow>
-      {props.open && <Minis label={t("office.menu")}>{officeItems({ desk, status: status !== null }).map(mini)}</Minis>}
+      {props.open && <Minis label={t("office.menu")}>{officeItems({ desk, status: status !== null, note: props.note !== undefined }).map(mini)}</Minis>}
       <StackButton paper="azul" icon="escritorio" label={t("office.menu")} open={props.open} onClick={props.onToggle} />
     </StackRow>
   );

@@ -1,4 +1,4 @@
-import { FEATURE_STATUS, type PlayerStatus } from "@workforces/protocol";
+import { FEATURE_STATUS, FEATURE_STATUS_NOTE, type PlayerStatus } from "@workforces/protocol";
 
 /** Depois de 5 min sem mexer no app, quem está "available" vira "away" sozinho (#60). */
 export const AWAY_AFTER_MS = 300_000;
@@ -77,6 +77,15 @@ export function statusToResend(
   return signal.effective;
 }
 
+/**
+ * Ao reconectar, o recado a reenviar (#77): o servidor esquece o recado de quem sai, e pode ainda ter um antigo se não
+ * percebeu a queda. `{ note }` quando o seu difere do que ele guarda (ausente = sem recado); null quando não há o que mandar.
+ */
+export function noteToResend(mine: string | null, features: readonly string[], serverNote: string | undefined): { note: string | null } | null {
+  if (!features.includes(FEATURE_STATUS_NOTE) || mine === (serverNote ?? null)) return null;
+  return { note: mine };
+}
+
 /** Intervalo mínimo entre dois envios de status: o servidor aceita 2 por segundo e descarta o resto sem avisar (#60). */
 export const STATUS_SEND_GAP_MS = 500;
 
@@ -85,30 +94,31 @@ export const STATUS_SEND_GAP_MS = 500;
  * vierem vários nesse meio tempo, sai só o último. Sem isso, três cliques rápidos no menu perdiam o último no servidor, e
  * os outros viam um status diferente do seu.
  */
-export class StatusSender {
+export class StatusSender<T = PlayerStatus> {
   private lastSent = Number.NEGATIVE_INFINITY;
-  private pending: PlayerStatus | null = null;
+  /** Embrulhado: o recado (#77) usa este mesmo envio, e null ali é um valor (apagar), não "nada guardado". */
+  private pending: { value: T } | null = null;
 
-  constructor(private readonly send: (status: PlayerStatus) => void) {}
+  constructor(private readonly send: (value: T) => void) {}
 
   /** Manda agora (devolve null) ou guarda para depois (devolve em quantos ms chamar `flush`). */
-  push(status: PlayerStatus, now: number): number | null {
+  push(value: T, now: number): number | null {
     const wait = this.lastSent + STATUS_SEND_GAP_MS - now;
     if (wait <= 0 && this.pending === null) {
       this.lastSent = now;
-      this.send(status);
+      this.send(value);
       return null;
     }
-    this.pending = status;
+    this.pending = { value };
     return Math.max(0, wait);
   }
 
-  /** Manda o status guardado, se houver. */
+  /** Manda o valor guardado, se houver. */
   flush(now: number): void {
     if (this.pending === null) return;
-    const status = this.pending;
+    const { value } = this.pending;
     this.pending = null;
     this.lastSent = now;
-    this.send(status);
+    this.send(value);
   }
 }

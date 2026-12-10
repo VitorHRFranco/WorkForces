@@ -267,3 +267,19 @@ describe("OfficeState: papéis (#71)", () => {
     expect(state.players.get(1)?.role).toBe("admin");
   });
 });
+
+describe("OfficeState: recado (#77)", () => {
+  it("o welcome traz o recado, playerStatusNote troca e apaga, e myStatusNote é o seu", () => {
+    const state = new OfficeState();
+    const start = welcome() as Extract<ServerToClient, { type: "welcome" }>;
+    state.apply({ ...start, players: [{ ...start.players[0]!, statusNote: "em reunião" }] });
+    expect(state.myStatusNote).toBe("em reunião");
+    state.apply({ type: "playerJoined", player: { id: 2, name: "bia", x: 0, y: 0, dir: "down", moving: false } });
+    state.apply({ type: "playerStatusNote", playerId: 2, note: "almoço" });
+    expect(state.players.get(2)?.statusNote).toBe("almoço");
+    state.apply({ type: "playerStatusNote", playerId: 2, note: null });
+    expect(state.players.get(2)?.statusNote).toBeUndefined();
+    state.apply({ type: "playerStatusNote", playerId: 1, note: null });
+    expect(state.myStatusNote).toBeNull();
+  });
+});

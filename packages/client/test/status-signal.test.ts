@@ -1,6 +1,6 @@
 import { FEATURE_STATUS, FEATURE_TYPING } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { AWAY_AFTER_MS, STATUS_SEND_GAP_MS, StatusSender, StatusSignal, statusToResend } from "../src/office/status-signal";
+import { AWAY_AFTER_MS, STATUS_SEND_GAP_MS, StatusSender, StatusSignal, noteToResend, statusToResend } from "../src/office/status-signal";
 
 describe("o sinal de status e ausente automático (#60)", () => {
   it("começa disponível, vira ausente depois de 5 min parado e volta ao mexer", () => {
@@ -100,5 +100,27 @@ describe("envio do status sem passar do limite do servidor (#60)", () => {
     sender.push("busy", 0);
     expect(sender.push("away", STATUS_SEND_GAP_MS)).toBeNull();
     expect(sent).toEqual(["busy", "away"]);
+  });
+});
+
+describe("recado: reenvio e envio no limite (#77)", () => {
+  const both = ["status", "statusNote"];
+  it("ao reconectar, reenvia o seu recado quando o servidor guarda outro (ou nenhum)", () => {
+    expect(noteToResend("almoço", both, undefined)).toEqual({ note: "almoço" });
+    expect(noteToResend("almoço", both, "almoço")).toBeNull();
+    expect(noteToResend(null, both, undefined)).toBeNull();
+    // O servidor não percebeu a queda e ainda tem o antigo: apagar de novo.
+    expect(noteToResend(null, both, "antigo")).toEqual({ note: null });
+    expect(noteToResend("almoço", ["status"], undefined)).toBeNull();
+  });
+
+  it("três recados seguidos: sai o primeiro e, depois do intervalo, só o último", () => {
+    const sent: (string | null)[] = [];
+    const sender = new StatusSender<string | null>((note) => sent.push(note));
+    expect(sender.push("um", 0)).toBeNull();
+    expect(sender.push("dois", 100)).toBe(STATUS_SEND_GAP_MS - 100);
+    expect(sender.push(null, 200)).toBe(STATUS_SEND_GAP_MS - 200);
+    sender.flush(STATUS_SEND_GAP_MS);
+    expect(sent).toEqual(["um", null]);
   });
 });

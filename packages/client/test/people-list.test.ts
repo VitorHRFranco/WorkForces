@@ -67,3 +67,13 @@ describe("peopleRows: papéis (#71)", () => {
     expect(rows.find((row) => row.id === 3)?.role).toBeNull();
   });
 });
+
+describe("peopleRows: recado (#77)", () => {
+  it("a linha leva o recado (null sem recado)", () => {
+    const base = scenario();
+    base.players.set(1, player(1, "Carlos", { statusNote: "almoçando" }));
+    const rows = peopleRows(base);
+    expect(rows.find((row) => row.id === 1)?.note).toBe("almoçando");
+    expect(rows.find((row) => row.id === 3)?.note).toBeNull();
+  });
+});

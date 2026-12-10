@@ -26,6 +26,7 @@ export const ICONS = {
   banir: "<path fill-rule=\"evenodd\" d=\"M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 3a7 7 0 0 0-5.6 11.2l9.8-9.8A7 7 0 0 0 12 5zm5.6 2.8-9.8 9.8A7 7 0 0 0 17.6 7.8z\"></path>",
   promover: "<path d=\"m12 2 3 6.4 7 .9-5.1 4.8 1.3 6.9L12 17.6 5.8 21l1.3-6.9L2 9.3l7-.9z\"></path>",
   rebaixar: "<path d=\"M10.5 3h3v11.4l4-4 2.1 2.1L12 20.1l-7.6-7.6 2.1-2.1 4 4z\"></path>",
+  recado: "<path d=\"M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10l-5 4.5V17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"></path><rect x=\"5.5\" y=\"7\" width=\"13\" height=\"2\" rx=\"1\" style=\"fill: var(--paper)\"></rect><rect x=\"5.5\" y=\"11\" width=\"8\" height=\"2\" rx=\"1\" style=\"fill: var(--paper)\"></rect>",
 } as const;
 
 export type IconName = keyof typeof ICONS;
