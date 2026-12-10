@@ -11,7 +11,7 @@ import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, pos
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
-import { walkTick, type AutoWalk } from "./route";
+import { stopsWalk, walkTick, type AutoWalk } from "./route";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
 import { statusAlpha, statusColor } from "./status-dot";
 import { Track, WALK_SPEED } from "./track";
@@ -222,6 +222,7 @@ export class OfficeScene extends Phaser.Scene {
     this.wasd = keyboard.addKeys("W,A,S,D", false) as WasdKeys;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (this.walk && this.input.keyboard?.enabled === true && stopsWalk(event.code)) this.stopWalk();
       const reaction = reactionForKey(event.key, event.code, event.repeat, this.input.keyboard?.enabled === true);
       if (reaction) this.deps.onReact(reaction);
     };
@@ -355,6 +356,12 @@ export class OfficeScene extends Phaser.Scene {
     // Zona da mesa toda fechada (não deveria acontecer): vai para perto da pessoa.
     const target = (spot ? deskTarget(this.grid, spot, map.seats) : null) ?? personTarget(this.grid, person);
     return target !== null && this.walkTo(target);
+  }
+
+  /** Interrompe a caminhada automática e para o personagem (#62). */
+  private stopWalk(): void {
+    this.walk = null;
+    if (!this.seat) this.player.setVelocity(0, 0);
   }
 
   update(time: number, delta: number): void {
