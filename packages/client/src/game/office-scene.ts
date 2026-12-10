@@ -1,4 +1,4 @@
-import { FEATURE_STATUS, PARTS, REACTIONS, deskAt, type Appearance, type Direction, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Seat } from "@workforces/protocol";
+import { FEATURE_STATUS, PARTS, REACTIONS, deskAt, type Appearance, type Direction, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
@@ -11,9 +11,11 @@ import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, pos
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
+import { walkTick, type AutoWalk } from "./route";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
 import { statusAlpha, statusColor } from "./status-dot";
 import { Track, WALK_SPEED } from "./track";
+import { WalkGrid, deskTarget, findPath, personTarget } from "./walk-grid";
 import { lang, onLangChange, t } from "../i18n";
 
 const TILES_KEY = "tiles";
@@ -137,6 +139,10 @@ export class OfficeScene extends Phaser.Scene {
   /** Tudo o que foi desenhado para mesas e robôs; refeito quando agentes ou mesas mudam. */
   private deskObjects: Phaser.GameObjects.GameObject[] = [];
   private deskSignature = "";
+  /** Onde os pés podem passar (paredes, móveis e bordas fechados), montada no create (#62). */
+  private grid: WalkGrid | null = null;
+  /** A caminhada automática em curso (ir até alguém, #62); null parado ou andando pelo teclado. */
+  private walk: AutoWalk | null = null;
 
   constructor(private readonly deps: OfficeSceneDeps) {
     super("office");
@@ -167,8 +173,9 @@ export class OfficeScene extends Phaser.Scene {
       unregister: (key) => this.unregisterPerson(key),
     });
     this.createAnimations();
-    const walls = this.createTilemap();
+    const { walls, wallRects } = this.createTilemap();
     const solids = this.createProps();
+    this.grid = new WalkGrid(office.widthPx, office.heightPx, [...wallRects, ...office.props.flatMap((prop) => solidRect(prop) ?? [])]);
 
     const me = state.me!;
     const saved = state.players.get(me.id) ?? office.spawn;
@@ -317,25 +324,69 @@ export class OfficeScene extends Phaser.Scene {
     if (meId !== undefined) this.bubbles.showReaction(meId, reaction, performance.now());
   }
 
+  /**
+   * Anda sozinho até `target`, desviando de paredes e móveis (#62): o caminho sai da posição de agora (sentado, de onde ele
+   * levanta). False se não há caminho; aí nada muda.
+   */
+  walkTo(target: Point): boolean {
+    if (!this.ready || !this.grid) return false;
+    const here = { x: this.player.x, y: this.player.y };
+    const from = this.seat ? (this.standAt ?? here) : here;
+    const path = findPath(this.grid, from, target);
+    if (!path) return false;
+    // Primeiro ao centro da própria célula: dali em diante, cada trecho segue a grade (sem roçar quina de móvel).
+    const start = this.grid.nearestFree(from);
+    if (this.seat) this.standUp();
+    this.walk = { route: start ? [start, ...path] : path, progress: null };
+    return true;
+  }
+
+  /**
+   * Vai até a pessoa (#62): à mesa dela (dentro da zona, fora dos assentos, para o painel da mesa abrir ao chegar) ou, sem
+   * mesa, para perto de onde ela está agora. False se ela não está no escritório, se é você, ou se não há caminho.
+   */
+  walkToPerson(personId: number): boolean {
+    const { state, map } = this.deps;
+    const person = state.players.get(personId);
+    if (!this.grid || !person || personId === state.me?.id) return false;
+    let deskId: string | null = null;
+    for (const desk of state.desks.values()) if (desk.ownerId === personId) deskId = desk.id;
+    const spot = deskId === null ? undefined : map.desks.find((desk) => desk.id === deskId);
+    // Zona da mesa toda fechada (não deveria acontecer): vai para perto da pessoa.
+    const target = (spot ? deskTarget(this.grid, spot, map.seats) : null) ?? personTarget(this.grid, person);
+    return target !== null && this.walkTo(target);
+  }
+
   update(time: number, delta: number): void {
     const keysOn = this.input.keyboard?.enabled === true;
     const pressed = (...keys: Phaser.Input.Keyboard.Key[]) => keysOn && keys.some((key) => key.isDown);
     const vx = (pressed(this.cursors.right, this.wasd.D) ? 1 : 0) - (pressed(this.cursors.left, this.wasd.A) ? 1 : 0);
     const vy = (pressed(this.cursors.down, this.wasd.S) ? 1 : 0) - (pressed(this.cursors.up, this.wasd.W) ? 1 : 0);
-    const moving = vx !== 0 || vy !== 0;
+    // A caminhada automática: uma seta (com o teclado do jogo ligado) cancela; sem progresso, desiste (#62).
+    let auto: Point | null = null;
+    if (this.walk) {
+      const tick = walkTick(this.walk, vx !== 0 || vy !== 0, { x: this.player.x, y: this.player.y }, time, SPEED);
+      this.walk = tick.walk;
+      if (tick.walk) auto = tick.velocity;
+    }
+    const moving = vx !== 0 || vy !== 0 || auto !== null;
     if (moving) {
       if (this.seat) this.standUp();
       this.stillSince = time;
-      if (vx < 0) this.dir = "left";
-      else if (vx > 0) this.dir = "right";
-      else if (vy < 0) this.dir = "up";
-      else this.dir = "down";
+      const dx = auto ? auto.x : vx;
+      const dy = auto ? auto.y : vy;
+      if (Math.abs(dx) >= Math.abs(dy)) this.dir = dx < 0 ? "left" : "right";
+      else this.dir = dy < 0 ? "up" : "down";
     } else if (!this.seat && time - this.stillSince >= SIT_DELAY_MS) {
       this.trySit();
     }
     if (!this.seat) {
-      const length = Math.hypot(vx, vy) || 1;
-      this.player.setVelocity((vx / length) * SPEED, (vy / length) * SPEED);
+      if (auto) {
+        this.player.setVelocity(auto.x, auto.y);
+      } else {
+        const length = Math.hypot(vx, vy) || 1;
+        this.player.setVelocity((vx / length) * SPEED, (vy / length) * SPEED);
+      }
     }
     this.player.setDepth(SPRITE_DEPTH + this.player.y).play(animKey(this.textureKey, poseOf(moving, this.dir, this.seat?.dir ?? null)), true);
 
@@ -502,21 +553,26 @@ export class OfficeScene extends Phaser.Scene {
     this.anims.create({ key: ROBOT_WORKING, frames: this.anims.generateFrameNumbers(ROBOT_KEY, { frames: [0, 1] }), frameRate: 3, repeat: -1 });
   }
 
-  /** Desenha as camadas do Tiled; devolve as que bloqueiam a passagem (propriedade `collides`). */
-  private createTilemap(): Phaser.Tilemaps.TilemapLayer[] {
+  /** Desenha as camadas do Tiled; devolve as que bloqueiam a passagem (propriedade `collides`) e o retângulo de cada tile delas. */
+  private createTilemap(): { walls: Phaser.Tilemaps.TilemapLayer[]; wallRects: Rect[] } {
     this.cache.tilemap.add(MAP_KEY, { format: Phaser.Tilemaps.Formats.TILED_JSON, data: this.deps.tiledJson });
     const tilemap = this.make.tilemap({ key: MAP_KEY });
     const tileset = tilemap.addTilesetImage(tilemap.tilesets[0]!.name, TILES_KEY);
     const walls: Phaser.Tilemaps.TilemapLayer[] = [];
+    const wallRects: Rect[] = [];
     for (const layerData of tilemap.layers) {
       const layer = tileset ? (tilemap.createLayer(layerData.name, tileset, 0, 0) as Phaser.Tilemaps.TilemapLayer | null) : null;
       const properties = (layerData.properties ?? []) as { name: string; value: unknown }[];
       if (layer && properties.some((property) => property.name === "collides" && property.value === true)) {
         layer.setCollisionByExclusion([-1]);
         walls.push(layer);
+        // Os mesmos tiles que a física bloqueia fecham a grade de passagem (#62).
+        for (const row of layerData.data) {
+          for (const tile of row) if (tile.index !== -1) wallRects.push({ x: tile.pixelX, y: tile.pixelY, width: tile.width, height: tile.height });
+        }
       }
     }
-    return walls;
+    return { walls, wallRects };
   }
 
   /** Móveis e decoração, ordenados pela base; devolve os blocos invisíveis que barram a passagem. */
