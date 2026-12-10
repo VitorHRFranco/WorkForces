@@ -174,6 +174,11 @@ export class Hub {
     this.online.set(link.userId, count);
     if (count === 1) this.setOwnerAway(link.userId, false);
     this.clients.add(link);
+    return this.agentInfos();
+  }
+
+  /** Os agentes de agora, como o `welcome` os mostra. */
+  agentInfos(): AgentInfo[] {
     return [...this.agents.values()].map((entry) => entry.info);
   }
 
