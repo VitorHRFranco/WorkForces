@@ -29,7 +29,8 @@ process.stdin.on("data", (chunk) => {
     }
     afterCarriageReturn = char === CR;
     if (char === CR || char === LF) {
-      if (pending === "avisar") runStopHook();
+      // Um pouco depois, como uma vez de verdade: dá tempo de o teste fechar o painel (com a aba aberta, o aviso já chega visto).
+      if (pending === "avisar") setTimeout(runStopHook, 1_500);
       process.stdout.write(`recebi: ${pending}` + NEWLINE);
       pending = "";
     } else {
