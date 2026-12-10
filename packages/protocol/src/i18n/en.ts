@@ -79,6 +79,7 @@ export const en = {
   "update.hostOn": ". Your office turns off for a few seconds and comes back on its own.",
   "update.restart": "Restart now",
   "launcher.occupancy": "{online} online · {taken}/{total} desks",
+  "launcher.occupancyDesks": "{taken}/{total} desks",
   "launcher.full": "Full",
   "launcher.reach.checking": "checking…",
   "launcher.reach.up": "online",

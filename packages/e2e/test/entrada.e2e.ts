@@ -53,7 +53,8 @@ test("escritório cheio avisa logo depois do Continuar, sem pedir a senha, e a l
   const card = page.getByRole("alert").filter({ hasText: "Escritório cheio" });
   await expect(card).toContainText(`todas as ${office.map.desks.length} mesas têm dono`);
   await expect(page.getByRole("textbox", { name: "Senha" })).toBeHidden();
-  await expect(page.getByText(new RegExp(`\\d+ online · ${office.map.desks.length}/${office.map.desks.length} mesas`))).toBeVisible();
+  // Sem conta ainda, só as mesas: quantas pessoas estão online é só para quem tem conta aqui (#70).
+  await expect(page.locator(".login-lotacao")).toHaveText(`${office.map.desks.length}/${office.map.desks.length} mesas`);
   await page.getByRole("button", { name: "Já tenho mesa aqui" }).click();
   // O foco não se perde: vai para a senha.
   await expect(page.getByRole("textbox", { name: "Senha" })).toBeFocused();

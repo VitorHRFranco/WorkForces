@@ -81,6 +81,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "update.hostOn": ". O seu escritório desliga por alguns segundos e volta sozinho.",
   "update.restart": "Reiniciar agora",
   "launcher.occupancy": "{online} online · {taken}/{total} mesas",
+  "launcher.occupancyDesks": "{taken}/{total} mesas",
   "launcher.full": "Cheio",
   "launcher.reach.checking": "conferindo…",
   "launcher.reach.up": "no ar",

@@ -528,7 +528,7 @@ async function start(): Promise<void> {
     const entry = appState.list().find((office) => office.id === wanted);
     const reach = entry ? appState.reachTarget(wanted) : null;
     if (!reach) return { up: false, name: null, occupancy: null };
-    const result = await checkReachable(reach.url, officeFetch(reach.anchor));
+    const result = await checkReachable(reach.url, officeFetch(reach.anchor), reach.session);
     // Fora do ar não diz nada sobre o nome: o salvo fica.
     if (result.up) appState.saveName(wanted, result.name);
     return result;

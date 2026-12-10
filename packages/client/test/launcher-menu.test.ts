@@ -129,4 +129,11 @@ describe("occupancyLine (#70)", () => {
     expect(occupancyLine({ online: 2, desksTaken: 6, desksTotal: 8 })).toBe("2 online · 6/8 desks");
     setLang("pt-BR");
   });
+
+  it("sem o número de pessoas online (quem não tem conta), só as mesas", () => {
+    expect(occupancyLine({ desksTaken: 6, desksTotal: 8 })).toBe("6/8 mesas");
+    setLang("en");
+    expect(occupancyLine({ desksTaken: 6, desksTotal: 8 })).toBe("6/8 desks");
+    setLang("pt-BR");
+  });
 });

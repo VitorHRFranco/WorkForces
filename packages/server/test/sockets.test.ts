@@ -96,15 +96,28 @@ describe("conexão da ponte", () => {
   it("o /api/health diz a lotação: online no mapa e mesas com dono, mesmo offline (#70)", async () => {
     const server = await live();
     const total = server.world.map.desks.length;
-    const health = async () => (await server.app.inject({ method: "GET", url: "/api/health" })).json().occupancy;
-    expect(await health()).toEqual({ online: 0, desksTaken: 0, desksTotal: total });
     const ana = await person(server, "ana");
+    const health = async () =>
+      (await server.app.inject({ method: "GET", url: "/api/health", headers: { authorization: `Bearer ${ana.session}` } })).json().occupancy;
+    expect(await health()).toEqual({ online: 0, desksTaken: 0, desksTotal: total });
     const tab = clientSocket(server, ana.session);
     await tab.waitFor((m) => m.type === "welcome", "ana entrou");
     expect(await health()).toEqual({ online: 1, desksTaken: 1, desksTotal: total });
     tab.ws.close();
     await waitUntil(() => server.world.online().length === 0, 5000, "ana saiu");
     expect(await health()).toEqual({ online: 0, desksTaken: 1, desksTotal: total });
+  });
+
+  it("sem sessão válida, o /api/health diz só as mesas: o número de pessoas online é só para quem tem conta (#70)", async () => {
+    const server = await live();
+    const total = server.world.map.desks.length;
+    const ana = await person(server, "ana");
+    const tab = clientSocket(server, ana.session);
+    await tab.waitFor((m) => m.type === "welcome", "ana entrou");
+    const health = async (headers: Record<string, string>) => (await server.app.inject({ method: "GET", url: "/api/health", headers })).json().occupancy;
+    expect(await health({})).toEqual({ desksTaken: 1, desksTotal: total });
+    expect(await health({ authorization: "Bearer wf_errado" })).toEqual({ desksTaken: 1, desksTotal: total });
+    expect(await health({ cookie: `wf_session=${ana.session}` })).toEqual({ online: 1, desksTaken: 1, desksTotal: total });
   });
 
   it("recusa agentId de outra pessoa", async () => {
