@@ -43,6 +43,7 @@ Each person joins through the desktop app (Windows or Linux) and starts their ow
 - **"Office" → "Desk: open"** toggles to "closed" and hides your agents' terminal from passers-by.
 - **"Office" → status** cycles between Available, Busy and Away; everyone sees it as a dot next to your name. After 5 minutes without touching the app you show as Away on your own (unless you picked Busy), and you are back as soon as you move the mouse or press a key. Minimizing the app or closing it to the tray makes you Away right away, and others see your character faded until you come back.
 - **Keys 1 to 5** on the map (or the five buttons above the chat field) show a quick reaction over your character for a few seconds: 👍 ❤️ 😂 🎉 ☕.
+- **"N online"** at the top opens who's here: a thumbnail of each person, how many agents they have and their status. Click a name and your character walks to that person's desk on its own, around walls and furniture (or to the person, if they have no desk); any arrow key stops the walk.
 - Closing the app does not close the agents. Other AIs (Codex, Gemini) show up as "coming soon".
 
 ## Host with the WorkForces Server
