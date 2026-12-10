@@ -17,8 +17,13 @@ export function chatDraft(text: string): string | null {
   return clean === "" || !CHAT_VISIBLE.test(clean) ? null : clean;
 }
 
-export function formatChatTime(at: number): string {
-  return new Date(at).toLocaleTimeString(lang(), { hour: "2-digit", minute: "2-digit" });
+/** Hora da mensagem no fuso de quem lê; se for de outro dia, traz também a data curta (#61). */
+export function formatChatTime(at: number, now: number = Date.now()): string {
+  const date = new Date(at);
+  const locale = lang();
+  const time = date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  if (date.toDateString() === new Date(now).toDateString()) return time;
+  return `${date.toLocaleDateString(locale, { day: "2-digit", month: "2-digit" })} ${time}`;
 }
 
 /** Quantas mensagens chegaram depois da última vista (o `id` cresce no servidor). `seenId` null = nenhuma vista ainda: conta todas. */

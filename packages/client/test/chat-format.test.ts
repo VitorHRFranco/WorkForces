@@ -26,8 +26,10 @@ describe("chatDraft", () => {
 });
 
 describe("formatChatTime", () => {
-  it("mostra hora e minuto", () => {
-    expect(formatChatTime(Date.UTC(2026, 9, 19, 13, 5))).toMatch(/^\d{2}:\d{2}$/);
+  it("mostra só hora e minuto no mesmo dia, e data curta em outro dia (#61)", () => {
+    const today = new Date(2026, 11, 9, 10, 0).getTime();
+    expect(formatChatTime(new Date(2026, 11, 9, 0, 1).getTime(), today)).toMatch(/^\d{2}:\d{2}$/);
+    expect(formatChatTime(new Date(2026, 11, 8, 23, 59).getTime(), today)).toBe("08/12 23:59");
   });
 });
 
