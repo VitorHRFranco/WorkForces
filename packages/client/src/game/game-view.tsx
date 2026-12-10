@@ -3,7 +3,17 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { OfficeScene, type OfficeSceneDeps } from "./office-scene";
 
 /** Monta o jogo uma vez (as dependências são estáveis durante a vida da página). */
-export function GameView({ deps, keyboardEnabled, panelOpen }: { deps: OfficeSceneDeps; keyboardEnabled: boolean; panelOpen: boolean }) {
+export function GameView({
+  deps,
+  keyboardEnabled,
+  panelOpen,
+  sceneRef,
+}: {
+  deps: OfficeSceneDeps;
+  keyboardEnabled: boolean;
+  panelOpen: boolean;
+  sceneRef?: { current: OfficeScene | null };
+}) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
 
@@ -20,6 +30,7 @@ export function GameView({ deps, keyboardEnabled, panelOpen }: { deps: OfficeSce
       scene: [officeScene],
     });
     scene.current = officeScene;
+    if (sceneRef) sceneRef.current = officeScene;
     // Clicar no mapa devolve o teclado ao jogo (o Phaser faz preventDefault no mousedown do canvas).
     const releaseFocus = () => {
       const active = document.activeElement;
@@ -29,6 +40,7 @@ export function GameView({ deps, keyboardEnabled, panelOpen }: { deps: OfficeSce
     return () => {
       element.removeEventListener("pointerdown", releaseFocus);
       scene.current = null;
+      if (sceneRef) sceneRef.current = null;
       game.destroy(true);
     };
   }, []);

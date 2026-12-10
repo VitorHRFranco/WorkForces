@@ -1,4 +1,4 @@
-import { LIMITS, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
+import { LIMITS, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -13,7 +13,7 @@ export class OfficeState {
   readonly agents = new Map<string, AgentInfo>();
   readonly desks = new Map<string, DeskInfo>();
   chat: ChatEntry[] = [];
-  /** O que o servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`); vazio num servidor antigo. */
+  /** O que o servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`); vazio num servidor antigo. */
   features: readonly string[] = [];
   /** Quem está digitando no chat agora (#57). */
   readonly typing = new Set<number>();
@@ -21,6 +21,7 @@ export class OfficeState {
   version = 0;
   private readonly listeners = new Set<() => void>();
   private readonly liveChatListeners = new Set<(entry: ChatEntry) => void>();
+  private readonly liveReactionListeners = new Set<(playerId: number, reaction: Reaction) => void>();
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -31,6 +32,12 @@ export class OfficeState {
   onLiveChat(listener: (entry: ChatEntry) => void): () => void {
     this.liveChatListeners.add(listener);
     return () => this.liveChatListeners.delete(listener);
+  }
+
+  /** Cada reação que chega ao vivo do servidor, para a bolha no mapa (#59). Não altera o `version`. */
+  onLiveReaction(listener: (playerId: number, reaction: Reaction) => void): () => void {
+    this.liveReactionListeners.add(listener);
+    return () => this.liveReactionListeners.delete(listener);
   }
 
   apply(message: ServerToClient): void {
@@ -110,6 +117,9 @@ export class OfficeState {
         for (const listener of this.liveChatListeners) listener(entry);
         break;
       }
+      case "playerReacted":
+        for (const listener of this.liveReactionListeners) listener(message.playerId, message.reaction);
+        return;
       default:
         return; // frame e watchEnded são tratados pela página
     }

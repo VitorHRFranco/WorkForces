@@ -1,4 +1,4 @@
-import { FEATURE_STATUS, FEATURE_TYPING, parseOfficeMap, type Me, type OfficeMap, type PlayerStatus } from "@workforces/protocol";
+import { FEATURE_STATUS, FEATURE_TYPING, parseOfficeMap, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -6,7 +6,8 @@ import { cornerRight, topWidth } from "../game/camera";
 import { ownDeskClicked } from "../game/desk-click";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
-import type { OfficeSceneDeps } from "../game/office-scene";
+import type { OfficeScene, OfficeSceneDeps } from "../game/office-scene";
+import { canSendReactions, dispatchReaction } from "../game/reaction-keys";
 import { isTypingTarget, useTyping } from "../game/typing";
 import { OfficeConnection } from "../office/connection";
 import { IpcSocket } from "../office/ipc-socket";
@@ -61,7 +62,19 @@ export function OfficePage() {
   const [menu, setMenu] = useState<OpenMenu>(null);
   const state = useMemo(() => new OfficeState(), []);
   useOfficeVersion(state);
+  const scene = useRef<OfficeScene | null>(null);
   const connection = useRef<OfficeConnection | null>(null);
+  const sendReaction = useCallback(
+    (reaction: Reaction) => {
+      dispatchReaction(
+        state.features,
+        reaction,
+        (value) => scene.current?.showOwnReaction(value),
+        (value) => connection.current?.react(value),
+      );
+    },
+    [state],
+  );
   const typingSignal = useRef<TypingSignal | null>(null);
   const statusSignal = useMemo(() => new StatusSignal(Date.now()), []);
   const [chosenStatus, setChosenStatus] = useState<PlayerStatus>("available");
@@ -230,8 +243,9 @@ export function OfficePage() {
         onDeskClick: (point) => {
           if (modalRef.current === null && ownDeskClicked(office.map, point, state.me?.deskId ?? null)) setOwnOpen(true);
         },
+        onReact: sendReaction,
       },
-    [office],
+    [office, sendReaction],
   );
 
   // Ao trocar de mesa (ou sair de todas), recomeça: sem aba escolhida, sem recusa, painel não fechado.
@@ -354,7 +368,7 @@ export function OfficePage() {
   return (
     <div class="office">
       <main class="stage" ref={stageRef}>
-        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !endedRef.current} panelOpen={panelOpen} />
+        <GameView deps={sceneDeps} keyboardEnabled={!typing && !ownFocused && modal === null && !endedRef.current} panelOpen={panelOpen} sceneRef={scene} />
         <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
           <OfficeStatus name={state.me.name} online={state.players.size} />
           <UpdateNotice />
@@ -440,6 +454,7 @@ export function OfficePage() {
             }
           }}
           onTypingInput={(focused, draft) => typingSignal.current?.input(focused, draft, Date.now())}
+          onReact={canSendReactions(state.features) ? sendReaction : undefined}
         />
         {mentionToast && (
           <p class="wf-aviso" role="status">

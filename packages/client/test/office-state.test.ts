@@ -202,3 +202,24 @@ describe("status da pessoa (#60)", () => {
     expect(state.version).toBe(version + 1);
   });
 });
+
+describe("reações (#59)", () => {
+  it("playerReacted chama o ouvinte com (playerId, reaction) e não toca no version", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    const version = state.version;
+    let notified = 0;
+    state.subscribe(() => notified++);
+    const heard: Array<[number, string]> = [];
+    const off = state.onLiveReaction((playerId, reaction) => heard.push([playerId, reaction]));
+
+    state.apply({ type: "playerReacted", playerId: 2, reaction: "party" });
+    expect(heard).toEqual([[2, "party"]]);
+    expect(state.version).toBe(version);
+    expect(notified).toBe(0);
+
+    off();
+    state.apply({ type: "playerReacted", playerId: 2, reaction: "thumbs" });
+    expect(heard).toEqual([[2, "party"]]);
+  });
+});

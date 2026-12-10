@@ -1,4 +1,4 @@
-import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus } from "@workforces/protocol";
+import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { SendBudget, type SendKind } from "./send-budget";
 
 /** O que a conexão precisa de um socket; o app entrega um `IpcSocket`. */
@@ -84,6 +84,11 @@ export class OfficeConnection {
   /** Troca o próprio status (#60). Só vai a um servidor que anunciou `FEATURE_STATUS`: quem chama confere. */
   setStatus(status: PlayerStatus): void {
     this.send({ type: "setStatus", status });
+  }
+
+  /** Manda uma reação rápida (#59). Só vai a um servidor que anunciou `FEATURE_REACTIONS`: quem chama confere. */
+  react(reaction: Reaction): void {
+    this.send({ type: "react", reaction });
   }
 
   private send(message: ClientToServer): boolean {
