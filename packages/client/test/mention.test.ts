@@ -41,6 +41,11 @@ describe("menções (#61)", () => {
     });
   });
 
+  it("com o cursor no meio de um nome, troca o nome inteiro (sem sobrar o resto dele)", () => {
+    expect(completeMention("oi @ana tudo", 3, 6, "ana")).toEqual({ text: "oi @ana  tudo", caret: 8 });
+    expect(completeMention("@anabela", 0, 3, "ana")).toEqual({ text: "@ana ", caret: 5 });
+  });
+
   it("completa com espaço e põe o cursor depois", () => {
     expect(completeMention("oi @an tudo", 3, 6, "anabela")).toEqual({ text: "oi @anabela  tudo", caret: 12 });
   });

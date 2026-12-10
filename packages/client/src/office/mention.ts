@@ -75,8 +75,14 @@ export function suggestNames(draft: string, caret: number, names: readonly strin
   return { start: match.index, names: found.slice(0, MAX_SUGGESTIONS) };
 }
 
-/** Troca o `@prefixo` entre `start` e `caret` por `@nome ` e devolve o novo texto e a posição do cursor. */
+const NAME_REST = /^[\p{L}\p{N}._-]*/u;
+
+/**
+ * Troca o `@nome` que começa em `start` por `@nome ` e devolve o novo texto e a posição do cursor. Com o cursor no meio
+ * de um nome já escrito, troca o nome inteiro: o resto dele depois do cursor não sobra no texto.
+ */
 export function completeMention(draft: string, start: number, caret: number, name: string): { text: string; caret: number } {
   const insert = `@${name} `;
-  return { text: draft.slice(0, start) + insert + draft.slice(caret), caret: start + insert.length };
+  const end = caret + NAME_REST.exec(draft.slice(caret))![0].length;
+  return { text: draft.slice(0, start) + insert + draft.slice(end), caret: start + insert.length };
 }
