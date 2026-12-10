@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUBBLE_LINE_CHARS, BUBBLE_MAX_LINES, BubbleBoard, bubbleDurationMs, bubbleLines } from "../src/game/chat-bubble";
+import { BUBBLE_LINE_CHARS, BUBBLE_MAX_LINES, BubbleBoard, REACTION_MS, bubbleDurationMs, bubbleLines } from "../src/game/chat-bubble";
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
@@ -63,5 +63,34 @@ describe("o que cada pessoa mostra (#57)", () => {
     board.forget(1);
     expect(board.content(1, false, 7000)).toBeNull();
     expect(board.content(2, true, 0)).toEqual({ kind: "typing" });
+  });
+});
+
+describe("reações no lugar da bolha (#59)", () => {
+  it("a reação fica 3 s por cima da mensagem e dos pontinhos; depois volta o que ainda estiver valendo", () => {
+    expect(REACTION_MS).toBe(3000);
+    const board = new BubbleBoard();
+    board.showMessage(1, "oi", 0); // vale até 4100 ms
+    board.showReaction(1, "party", 1000); // vale até 4000 ms
+    expect(board.content(1, false, 1500)).toEqual({ kind: "reaction", reaction: "party" });
+    expect(board.content(1, true, 3999)).toEqual({ kind: "reaction", reaction: "party" });
+    expect(board.content(1, false, 4050)).toEqual({ kind: "message", lines: ["oi"] });
+    expect(board.content(1, true, 20_000)).toEqual({ kind: "typing" });
+  });
+
+  it("forget apaga a reação também", () => {
+    const board = new BubbleBoard();
+    board.showReaction(1, "party", 1000);
+    board.forget(1);
+    expect(board.content(1, false, 1500)).toBeNull();
+  });
+
+  it("uma reação nova substitui a anterior e recomeça os 3 s", () => {
+    const board = new BubbleBoard();
+    board.showReaction(1, "thumbs", 1000);
+    board.showReaction(1, "coffee", 2500);
+    expect(board.content(1, false, 4500)).toEqual({ kind: "reaction", reaction: "coffee" });
+    expect(board.content(1, false, 5499)).toEqual({ kind: "reaction", reaction: "coffee" });
+    expect(board.content(1, false, 5500)).toBeNull();
   });
 });
