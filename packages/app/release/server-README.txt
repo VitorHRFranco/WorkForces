@@ -17,7 +17,7 @@ server.json
   "name"            the office name shown in the app (1 to 40 characters), or null
   "port"            the port (default 4600)
   "officePassword"  asked only to create an account; null means anyone who reaches the server can create one
-  "admins"          the account names that are admins (OP)
+  "admins"          the account names that own the office (OP): no admin can kick, ban or demote them
   "dataDir"         where the accounts and the certificate are kept (relative to this folder)
 
 The server uses its own certificate; the app trusts it on the first connection and refuses it if it ever changes.
@@ -25,9 +25,11 @@ Keep the dataDir folder: it holds the accounts and the certificate.
 
 Console commands (type them in the server window)
 -------------------------------------------------
-  op <name>         make an account an admin
-  deop <name>       remove admin
-  kick <name>       drop the person's connections and sessions (the account stays)
+  op <name>         make an account an owner (an admin no other admin can change)
+  deop <name>       remove owner
+  kick <name>       drop the person's connections, sessions and bridge tokens and free the desk (they can sign in again)
+  ban <name>        kick and disable the account (they can't sign in)
+  unban <name>      enable a banned account again, without a desk
   password <new>    set the office password
   password off      remove the office password
   stop              shut the server down
@@ -51,7 +53,7 @@ server.json
   "name"            o nome do escritório que aparece no app (1 a 40 caracteres), ou null
   "port"            a porta (padrão 4600)
   "officePassword"  pedida só para criar conta; null deixa qualquer um que alcance o servidor criar uma
-  "admins"          os nomes das contas que são administradoras (OP)
+  "admins"          os nomes das contas donas do escritório (OP): nenhum admin pode expulsá-las, bani-las ou rebaixá-las
   "dataDir"         onde ficam as contas e o certificado (relativo a esta pasta)
 
 O servidor usa um certificado próprio; o app confia nele na primeira conexão e recusa se ele mudar.
@@ -59,9 +61,11 @@ Guarde a pasta do dataDir: nela ficam as contas e o certificado.
 
 Comandos do console (digite na janela do servidor)
 --------------------------------------------------
-  op <nome>         torna uma conta administradora
-  deop <nome>       tira o administrador
-  kick <nome>       derruba as conexões e sessões da pessoa (a conta continua)
+  op <nome>         torna uma conta dona (um admin que nenhum outro admin pode mudar)
+  deop <nome>       tira o dono
+  kick <nome>       derruba as conexões, sessões e tokens da ponte da pessoa e libera a mesa (ela pode entrar de novo)
+  ban <nome>        expulsa e desativa a conta (a pessoa não entra mais)
+  unban <nome>      reativa uma conta banida, sem mesa
   password <nova>   define a senha do escritório
   password off      tira a senha do escritório
   stop              desliga o servidor
