@@ -136,6 +136,11 @@ export const Welcome = z.object({
   chat: z.array(ChatEntry),
   /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`). Um servidor antigo não manda. */
   features: z.array(z.string()).optional(),
+  /**
+   * A pessoa ainda escolhe a mesa (#68): ela vê o escritório mas não está nele (não está em `players`, os outros não a
+   * veem). Só vem para quem abriu com `PICK_DESK_PARAM`; o `welcome` seguinte, depois da `claimDesk`, vem sem ele.
+   */
+  choosing: z.boolean().optional(),
 });
 export const AgentAdded = z.object({ type: z.literal("agentAdded"), agent: AgentInfo });
 export const AgentUpdated = z.object({ type: z.literal("agentUpdated"), agent: AgentInfo });

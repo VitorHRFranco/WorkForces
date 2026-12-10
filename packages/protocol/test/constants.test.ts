@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLOSE_CODES, LIMITS, PROTOCOL_VERSION } from "../src/index.js";
+import { CLOSE_CODES, LIMITS, PICK_DESK_PARAM, PROTOCOL_VERSION } from "../src/index.js";
 
 describe("constantes do protocolo", () => {
   it("seguem a spec", () => {
@@ -12,6 +12,8 @@ describe("constantes do protocolo", () => {
       originNotAllowed: 4003,
       rateLimited: 4008,
       replacedByNewTab: 4009,
+      officeFull: 4010,
     });
+    expect(PICK_DESK_PARAM).toBe("pickDesk");
   });
 });

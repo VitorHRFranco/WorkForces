@@ -18,4 +18,9 @@ export const CLOSE_CODES = {
   originNotAllowed: 4003,
   rateLimited: 4008,
   replacedByNewTab: 4009,
+  /** Sem mesa livre para quem ainda não tem mesa (#68): o escritório comporta uma pessoa por mesa. */
+  officeFull: 4010,
 } as const;
+
+/** Query do `/ws/client` com que o app diz que sabe escolher a mesa ao entrar (#68), com o valor "1". */
+export const PICK_DESK_PARAM = "pickDesk";
