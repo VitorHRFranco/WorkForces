@@ -1,0 +1,59 @@
+import type { AgentInfo, DeskInfo, PlayerInfo, WelcomeMe } from "@workforces/protocol";
+import { describe, expect, it } from "vitest";
+import { peopleRows } from "../src/office/people-list";
+
+function player(id: number, name: string, extra: Partial<PlayerInfo> = {}): PlayerInfo {
+  return { id, name, x: 0, y: 0, dir: "down", moving: false, ...extra };
+}
+
+function agent(id: string, ownerId: number): AgentInfo {
+  return { id, ownerId, ownerName: "", label: "agente", status: "idle", connected: true, ownerAway: false };
+}
+
+function scenario() {
+  const me: WelcomeMe = { id: 2, name: "bia", isAdmin: false, deskId: null };
+  const players = new Map<number, PlayerInfo>([
+    [1, player(1, "Carlos")],
+    [2, player(2, "bia")],
+    [3, player(3, "ana", { status: "busy" })],
+  ]);
+  const desks = new Map<string, DeskInfo>([
+    ["mesa-1", { id: "mesa-1", ownerId: 3, ownerName: "ana", closed: false }],
+    ["mesa-2", { id: "mesa-2", ownerId: null, ownerName: null, closed: false }],
+  ]);
+  const agents = new Map<string, AgentInfo>([
+    ["6f1c1f7e-0c58-4b39-9a0c-3d6a3c1a0001", agent("6f1c1f7e-0c58-4b39-9a0c-3d6a3c1a0001", 3)],
+    ["6f1c1f7e-0c58-4b39-9a0c-3d6a3c1a0002", agent("6f1c1f7e-0c58-4b39-9a0c-3d6a3c1a0002", 3)],
+  ]);
+  return { me, players, desks, agents };
+}
+
+describe("peopleRows (#62)", () => {
+  it("você primeiro, os outros em ordem alfabética sem ligar para maiúsculas", () => {
+    expect(peopleRows(scenario()).map((row) => row.id)).toEqual([2, 3, 1]);
+  });
+
+  it("conta os agentes e acha a mesa de cada um", () => {
+    const rows = peopleRows(scenario());
+    expect(rows.find((row) => row.id === 3)).toMatchObject({ name: "ana", me: false, agents: 2, deskId: "mesa-1" });
+    expect(rows.find((row) => row.id === 1)).toMatchObject({ name: "Carlos", me: false, agents: 0, deskId: null });
+  });
+
+  it("marca a sua linha", () => {
+    const rows = peopleRows(scenario());
+    expect(rows.find((row) => row.id === 2)?.me).toBe(true);
+    expect(rows.filter((row) => row.me)).toHaveLength(1);
+  });
+
+  it("leva o status como veio (ausente = sem status)", () => {
+    const rows = peopleRows(scenario());
+    expect(rows.find((row) => row.id === 3)?.status).toBe("busy");
+    expect(rows.find((row) => row.id === 1)?.status).toBeUndefined();
+  });
+
+  it("antes do welcome (sem `me`), só a ordem alfabética", () => {
+    const rows = peopleRows({ ...scenario(), me: null });
+    expect(rows.map((row) => row.id)).toEqual([3, 2, 1]);
+    expect(rows.some((row) => row.me)).toBe(false);
+  });
+});

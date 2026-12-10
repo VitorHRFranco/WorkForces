@@ -1,0 +1,64 @@
+import type { Appearance, PlayerStatus } from "@workforces/protocol";
+import { statusColor } from "../game/status-dot";
+import { t } from "../i18n";
+import type { PersonRow } from "./people-list";
+import { PersonThumb } from "./person-thumb";
+
+/** A cor da bolinha de status em CSS (as mesmas do mapa, #60). */
+function dotColor(status: PlayerStatus): string {
+  return `#${(statusColor(status) ?? 0).toString(16).padStart(6, "0")}`;
+}
+
+/**
+ * O painel "Quem está aqui" (#62), aberto pelo "N online" do alto: um botão por pessoa (clicar leva você até ela). A sua
+ * linha fica no topo e não é botão (ir até si mesmo não faz nada). `showStatus`: o servidor entende status (#60); aí quem
+ * não mandou nenhum aparece como disponível.
+ */
+export function PeoplePanel({
+  rows,
+  appearanceOf,
+  showStatus,
+  onPick,
+}: {
+  rows: PersonRow[];
+  appearanceOf(id: number): Appearance;
+  showStatus: boolean;
+  onPick(personId: number): void;
+}) {
+  return (
+    <div class="people-panel" role="dialog" aria-label={t("people.title")}>
+      <p class="people-title">{t("people.title")}</p>
+      <ul class="people-list">
+        {rows.map((row) => {
+          const status = row.status ?? "available";
+          const content = (
+            <>
+              <PersonThumb appearance={appearanceOf(row.id)} />
+              <span class="person-text">
+                <span class="person-name">
+                  {row.name}
+                  {row.me && <span class="person-you"> ({t("people.you")})</span>}
+                </span>
+                {row.agents > 0 && (
+                  <span class="person-agents">{row.agents === 1 ? t("people.agentsOne", { count: 1 }) : t("people.agentsMany", { count: row.agents })}</span>
+                )}
+              </span>
+              {showStatus && <span class="person-status" style={{ background: dotColor(status) }} title={t(`status.${status}`)} />}
+            </>
+          );
+          return (
+            <li key={row.id}>
+              {row.me ? (
+                <div class="person-row is-me">{content}</div>
+              ) : (
+                <button type="button" class="person-row" aria-label={t("people.goTo", { name: row.name })} onClick={() => onPick(row.id)}>
+                  {content}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
