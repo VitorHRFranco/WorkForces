@@ -167,6 +167,12 @@ code {
   font-size: 14px;
 }
 
+.people-meeting {
+  margin: -2px 8px 6px;
+  color: var(--wf-text-3);
+  font-size: 13px;
+}
+
 .people-list {
   margin: 0;
   padding: 0;
@@ -1089,6 +1095,16 @@ button.person-row:focus-visible {
 .chat-fora {
   margin: -4px 0 0;
   color: var(--wf-text-3);
+  font-size: 13px;
+}
+
+/* Aviso da aba da sala de reunião (#78): quem está fora não lê. */
+.chat-sala {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--wf-panel-2);
+  color: var(--wf-text-2);
   font-size: 13px;
 }
 

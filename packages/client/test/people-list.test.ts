@@ -1,6 +1,6 @@
 import type { AgentInfo, DeskInfo, PlayerInfo, WelcomeMe } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { peopleRows } from "../src/office/people-list";
+import { meetingNames, peopleRows } from "../src/office/people-list";
 
 function player(id: number, name: string, extra: Partial<PlayerInfo> = {}): PlayerInfo {
   return { id, name, x: 0, y: 0, dir: "down", moving: false, ...extra };
@@ -75,5 +75,23 @@ describe("peopleRows: recado (#77)", () => {
     const rows = peopleRows(base);
     expect(rows.find((row) => row.id === 1)?.note).toBe("almoçando");
     expect(rows.find((row) => row.id === 3)?.note).toBeNull();
+  });
+});
+
+describe("meetingNames (#78)", () => {
+  const rooms = [{ id: "reuniao", name: "Sala de reunião", zone: { x: 576, y: 320, width: 224, height: 256 } }];
+
+  it("quem está dentro da sala, em ordem alfabética; você conta pela sua sala, não pela posição guardada", () => {
+    const { me, players } = scenario();
+    players.set(1, player(1, "Carlos", { x: 680, y: 480 }));
+    players.set(3, player(3, "ana", { x: 600, y: 400 }));
+    expect(meetingNames({ me, players }, { rooms }, null)).toEqual(["ana", "Carlos"]);
+    expect(meetingNames({ me, players }, { rooms }, "reuniao")).toEqual(["ana", "bia", "Carlos"]);
+  });
+
+  it("ninguém na sala, ou mapa sem salas: lista vazia", () => {
+    const { me, players } = scenario();
+    expect(meetingNames({ me, players }, { rooms }, null)).toEqual([]);
+    expect(meetingNames({ me, players }, { rooms: [] }, "reuniao")).toEqual([]);
   });
 });

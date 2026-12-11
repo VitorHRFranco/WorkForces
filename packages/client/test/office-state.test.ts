@@ -360,3 +360,33 @@ describe("OfficeState: mensagens privadas (#76)", () => {
     expect(failed).toEqual([2]);
   });
 });
+
+describe("chat da sala (#78)", () => {
+  const roomChat = (id: number, room = "reuniao"): ServerToClient => ({ type: "chat", id, fromId: 2, name: "bia", text: "na sala", at: id, room });
+
+  it("roomHistory abre a sala com a conversa; o chat com room vai para a sala, não para o geral, e passa pela bolha", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    const live: number[] = [];
+    state.onLiveChat((entry) => live.push(entry.id));
+    state.apply({ type: "roomHistory", room: "reuniao", chat: [{ id: 3, fromId: 2, name: "bia", text: "antes", at: 3, room: "reuniao" }] });
+    expect(state.room).toBe("reuniao");
+    state.apply(roomChat(4));
+    expect(state.roomChat.map((entry) => entry.id)).toEqual([3, 4]);
+    expect(state.chat.some((entry) => entry.id === 4)).toBe(false);
+    expect(live).toEqual([4]);
+  });
+
+  it("leaveRoom esquece a conversa; chat de outra sala é ignorado; o welcome zera a sala", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    state.apply({ type: "roomHistory", room: "reuniao", chat: [] });
+    state.apply(roomChat(5, "outra"));
+    expect(state.roomChat).toEqual([]);
+    state.leaveRoom();
+    expect(state.room).toBeNull();
+    state.apply({ type: "roomHistory", room: "reuniao", chat: [] });
+    state.apply(welcome());
+    expect(state.room).toBeNull();
+  });
+});

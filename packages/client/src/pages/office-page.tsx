@@ -1,4 +1,4 @@
-import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
+import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -34,7 +34,7 @@ import { adminButtons, type AdminButton } from "../office/admin-actions";
 import { ConfirmAdminModal } from "../office/confirm-admin-modal";
 import { BannedModal } from "../office/banned-modal";
 import type { PersonRow } from "../office/people-list";
-import { peopleRows } from "../office/people-list";
+import { meetingNames, peopleRows } from "../office/people-list";
 import { appearanceOf } from "../game/people";
 import { sendProfileAppearance, sendProfileDeskStyle } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
@@ -204,6 +204,8 @@ export function OfficePage() {
   const moves = useMemo(() => new MoveSender((move) => connection.current?.move(move.x, move.y, move.dir, move.moving) ?? false, () => performance.now()), []);
   const typing = useTyping();
   const [zone, setZone] = useState<string | null>(null);
+  /** A sala em que o seu avatar está, pela cena (#78); anda na frente do servidor. */
+  const [myRoom, setMyRoom] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -225,6 +227,8 @@ export function OfficePage() {
   const [activeTab, setActiveTab] = useState<ChatTabId>("office");
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+  /** A aba em que o chat está de fato (a do render), para o aviso de digitando saber para onde vai (#78). */
+  const chatTabRef = useRef<ChatTabId>("office");
   const [chatOpenNonce, setChatOpenNonce] = useState(0);
   /** A última privada enviada a cada pessoa: volta ao rascunho se o servidor recusar (a pessoa saiu). */
   const lastPrivate = useRef(new Map<number, string>());
@@ -369,7 +373,8 @@ export function OfficePage() {
     connection.current = conn;
     // O aviso de digitando só vai a um servidor que o entende: um antigo derrubaria a conexão (#57).
     const typing = new TypingSignal((active) => {
-      if (state.features.includes(FEATURE_TYPING)) conn.typing(active);
+      // Com salas (#78), a aba Escritório manda ao geral mesmo de dentro da sala; a da sala, só a quem está nela.
+      if (state.features.includes(FEATURE_TYPING)) conn.typing(active, state.features.includes(FEATURE_ROOMS) && chatTabRef.current !== "room");
     });
     typingSignal.current = typing;
     const applyStatus = (next: PlayerStatus | null) => {
@@ -428,6 +433,12 @@ export function OfficePage() {
         tilesUrl: `/map/${office.map.tilesetImage}`,
         onMove: (move) => moves.update(move),
         onZone: setZone,
+        onRoom: (room) => {
+          setMyRoom(room);
+          // Saiu da sala: a conversa some (o servidor manda o histórico de novo ao voltar).
+          if (room === null) state.leaveRoom();
+          else setActiveTab("room");
+        },
         // Os deps são criados uma vez: o estado de agora vem de refs.
         onDeskClick: (point) => {
           if (modalRef.current !== null || claimRef.current !== null) return;
@@ -621,7 +632,12 @@ export function OfficePage() {
   const hasPrivateChat = state.features.includes(FEATURE_PRIVATE_CHAT);
   const openTabs = [...new Set([...chosenTabs, ...state.privates.keys()])].filter((id) => !closedTabs.has(id) && id !== state.me!.id);
   /** A aba fechada (ou sem conversa) volta para a geral. */
-  const chatTab: ChatTabId = hasPrivateChat && activeTab !== "office" && openTabs.includes(activeTab) ? activeTab : "office";
+  const hasRooms = state.features.includes(FEATURE_ROOMS);
+  /** A conversa da sala só aparece com o avatar dentro dela: um histórico que chegou atrasado, depois de sair, fica guardado. */
+  const roomChat = hasRooms && state.room !== null && state.room === myRoom ? state.roomChat : null;
+  const chatTab: ChatTabId =
+    activeTab === "room" ? (roomChat && hasPrivateChat ? "room" : "office") : hasPrivateChat && activeTab !== "office" && openTabs.includes(activeTab) ? activeTab : "office";
+  chatTabRef.current = chatTab;
   const panelOpen = ownOpen || deskAgents.length > 0;
 
   return (
@@ -669,6 +685,7 @@ export function OfficePage() {
           {peopleOpen && !state.choosing && (
             <PeoplePanel
               rows={peopleRows(state)}
+              meeting={hasRooms && office ? meetingNames(state, office.map, myRoom) : []}
               appearanceOf={(id) => appearanceOf(state.players.get(id) ?? { id })}
               showStatus={state.features.includes(FEATURE_STATUS)}
               onMessage={hasPrivateChat ? openPrivate : undefined}
@@ -756,7 +773,8 @@ export function OfficePage() {
               myName={state.me.name}
               names={[...state.players.values()].map((player) => player.name)}
               onSend={(text) => {
-                if (chatTab === "office") return connection.current?.chat(text) ?? false;
+                if (chatTab === "office") return connection.current?.chat(text, hasRooms) ?? false;
+                if (chatTab === "room") return connection.current?.chat(text) ?? false;
                 lastPrivate.current.set(chatTab, text);
                 return connection.current?.privateChat(chatTab, text) ?? false;
               }}
@@ -774,6 +792,7 @@ export function OfficePage() {
                 hasPrivateChat
                   ? {
                       conversations: state.privates,
+                      room: roomChat,
                       open: openTabs,
                       active: chatTab,
                       onActivate: setActiveTab,

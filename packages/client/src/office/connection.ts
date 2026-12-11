@@ -72,8 +72,9 @@ export class OfficeConnection {
   }
 
   /** false = não mandou (limite de mensagens por segundo); a caixa de chat avisa. */
-  chat(text: string): boolean {
-    return this.send({ type: "chat", text });
+  /** `office`: manda ao geral mesmo de dentro de uma sala (#78); só para um servidor que anunciou `FEATURE_ROOMS`. */
+  chat(text: string, office = false): boolean {
+    return this.send(office ? { type: "chat", text, office } : { type: "chat", text });
   }
 
   /** Mensagem só para uma pessoa (#76). Só vai a um servidor que anunciou `FEATURE_PRIVATE_CHAT`: quem chama confere. */
@@ -82,8 +83,8 @@ export class OfficeConnection {
   }
 
   /** Começou ou parou de digitar no chat (#57). Só vai a um servidor que anunciou `FEATURE_TYPING`: quem chama confere. */
-  typing(active: boolean): boolean {
-    return this.send({ type: "typing", active });
+  typing(active: boolean, office = false): boolean {
+    return this.send(office ? { type: "typing", active, office } : { type: "typing", active });
   }
 
   /** Troca o próprio status (#60). Só vai a um servidor que anunciou `FEATURE_STATUS`: quem chama confere. */
