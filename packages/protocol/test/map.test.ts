@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MapError, deskAt, inZone, parseOfficeMap } from "../src/map.js";
+import { MapError, deskAt, inZone, parseOfficeMap, roomAt } from "../src/map.js";
 
 // JSON do Tiled, mexido à vontade nos testes.
 type Json = any;
@@ -84,5 +84,41 @@ describe("parseOfficeMap", () => {
     expectMapError(broken((map) => objectsOf(map).push(seatObject("up", -1))), /seat outside the map/);
     expectMapError(broken((map) => objectsOf(map).push(propObject("../segredo"))), /prop with invalid sprite: \.\.\/segredo/);
     expectMapError(broken((map) => objectsOf(map).push(propObject("desk-wood", 99_999))), /prop desk-wood outside the map/);
+  });
+});
+
+describe("salas (#78)", () => {
+  const roomObject = (width = 224) => ({ id: 950, name: "reuniao", type: "room", x: 576, y: 320, width, height: 256 });
+
+  it("o mapa padrão tem a sala de reunião, com os 8 assentos de reunião dentro", () => {
+    const map = parseOfficeMap(officeJson());
+    expect(map.rooms).toEqual([{ id: "reuniao", name: "Sala de reunião", zone: { x: 576, y: 320, width: 224, height: 256 } }]);
+    const room = map.rooms[0]!.zone;
+    expect(map.seats.filter((seat) => inZone(room, seat))).toHaveLength(8);
+  });
+
+  it("roomAt: dentro da sala dá o id; no corredor ou colado na parede de fora, null (sem folga)", () => {
+    const map = parseOfficeMap(officeJson());
+    expect(roomAt(map, { x: 680, y: 480 })).toBe("reuniao");
+    expect(roomAt(map, { x: 288, y: 304 })).toBeNull();
+    expect(roomAt(map, { x: 575, y: 480 })).toBeNull();
+  });
+
+  it("mapa sem room não tem salas", () => {
+    const map = parseOfficeMap(broken((raw) => {
+      const layer = raw.layers.find((l: Json) => l.type === "objectgroup");
+      layer.objects = layer.objects.filter((o: Json) => (o.type || o.class) !== "room");
+    }));
+    expect(map.rooms).toEqual([]);
+  });
+
+  it("room sem retângulo válido, sem nome válido, fora do mapa ou repetido é ignorado", () => {
+    const map = parseOfficeMap(broken((raw) => {
+      const layer = raw.layers.find((l: Json) => l.type === "objectgroup");
+      layer.objects = layer.objects.filter((o: Json) => (o.type || o.class) !== "room");
+      layer.objects.push(roomObject(0), { ...roomObject(), id: 951, name: "Sala!" }, { ...roomObject(), id: 952, name: "fora", x: 800 }, { ...roomObject(), id: 953, name: "ok" }, { ...roomObject(), id: 954, name: "ok" });
+    }));
+    expect(map.rooms.map((room) => room.id)).toEqual(["ok"]);
+    expect(map.rooms[0]!.name).toBe("ok");
   });
 });
