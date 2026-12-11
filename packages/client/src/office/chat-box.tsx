@@ -138,6 +138,18 @@ export function ChatBox({
     });
   }, [messages, room, privates?.conversations, privates?.conversations.size]);
 
+  // Ao entrar numa sala (#78), a conversa que já estava lá conta como vista (como o histórico de quem entra no
+  // escritório), e o leitor de tela ouve que o chat trocou de destino, nos dois sentidos.
+  const inRoom = room !== null;
+  const wasInRoom = useRef(inRoom);
+  const [roomAnnounce, setRoomAnnounce] = useState("");
+  useEffect(() => {
+    if (inRoom === wasInRoom.current) return;
+    wasInRoom.current = inRoom;
+    if (inRoom) setSeen((current) => new Map(current).set("room", lastId(room ?? [])));
+    setRoomAnnounce(t(inRoom ? "chat.roomNotice" : "chat.roomLeft"));
+  }, [inRoom]);
+
   // Aberto, o visto da aba ativa acompanha a última mensagem; fechado (ou noutra aba), fica parado e as novas viram selo.
   useEffect(() => {
     if (!open) return;
@@ -275,7 +287,11 @@ export function ChatBox({
               ))}
             </div>
           )}
-          {active === "room" && <p class="chat-sala">{t("chat.roomNotice")}</p>}
+          {active === "room" && (
+            <p id="chat-sala" class="chat-sala">
+              {t("chat.roomNotice")}
+            </p>
+          )}
           <ol class="chat-log" ref={log}>
             {shown.map((message) => {
               const parts = splitMentions(message.text, names);
@@ -350,7 +366,7 @@ export function ChatBox({
               maxLength={1000}
               readOnly={awayName !== null}
               aria-disabled={awayName !== null ? "true" : undefined}
-              aria-describedby={awayName !== null ? "chat-fora" : undefined}
+              aria-describedby={awayName !== null ? "chat-fora" : active === "room" ? "chat-sala" : undefined}
               placeholder={awayName !== null ? t("chat.personLeft", { name: awayName }) : t("chat.placeholder")}
               aria-label={t("chat.input")}
               role="combobox"
@@ -417,6 +433,9 @@ export function ChatBox({
           )}
         </section>
       )}
+      <p class="sr-only" role="status">
+        {roomAnnounce}
+      </p>
       <div class="chat-corner">
         <PostIt paper="verde" size="grande" class={open ? "chat-button is-chosen" : "chat-button"} label={t("chat.region")} aria-expanded={open} onClick={() => (open ? hide() : show())}>
           <Icon name="chat" size={30} />

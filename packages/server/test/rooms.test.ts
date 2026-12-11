@@ -57,7 +57,7 @@ describe("sala com chat próprio (#78)", () => {
     await enterRoom(anaTab);
     await enterRoom(biaTab);
 
-    anaTab.send({ type: "chat", text: "só na reunião" });
+    anaTab.send({ type: "chat", text: "só na reunião", room: "reuniao" });
     const onAna = await anaTab.waitFor((m) => m.type === "chat" && m.text === "só na reunião", "chat da sala na ana");
     const onBia = await biaTab.waitFor((m) => m.type === "chat" && m.text === "só na reunião", "chat da sala na bia");
     expect(onAna).toMatchObject({ type: "chat", fromId: ana.user.id, name: "ana", text: "só na reunião", room: "reuniao" });
@@ -93,7 +93,7 @@ describe("sala com chat próprio (#78)", () => {
     expect(onCarla.room).toBeUndefined();
   });
 
-  it("chat com office: true dentro da sala chega a todos sem room", async () => {
+  it("chat sem room, de dentro da sala, chega a todos sem room (geral; também é o que um app antigo manda)", async () => {
     const { person, tab, enterRoom } = await setup();
     const ana = await person("ana");
     const bia = await person("bia");
@@ -105,7 +105,7 @@ describe("sala com chat próprio (#78)", () => {
     await enterRoom(anaTab);
     await enterRoom(biaTab);
 
-    anaTab.send({ type: "chat", text: "aviso geral", office: true });
+    anaTab.send({ type: "chat", text: "aviso geral" });
     const onAna = await anaTab.waitFor((m) => m.type === "chat" && m.text === "aviso geral", "office na ana");
     const onBia = await biaTab.waitFor((m) => m.type === "chat" && m.text === "aviso geral", "office na bia");
     const onCarla = await carlaTab.waitFor((m) => m.type === "chat" && m.text === "aviso geral", "office na carla");
@@ -126,7 +126,7 @@ describe("sala com chat próprio (#78)", () => {
     await enterRoom(anaTab);
     await enterRoom(biaTab);
 
-    anaTab.send({ type: "typing", active: true });
+    anaTab.send({ type: "typing", active: true, room: "reuniao" });
     await biaTab.waitFor((m) => m.type === "playerTyping" && m.playerId === ana.user.id && m.active === true, "typing da ana na bia");
 
     // Ana sai da sala enquanto digitava: bia recebe active: false, carla continua sem receber nada.
@@ -151,7 +151,7 @@ describe("sala com chat próprio (#78)", () => {
     await enterRoom(anaTab);
     await enterRoom(biaTab);
 
-    anaTab.send({ type: "typing", active: true });
+    anaTab.send({ type: "typing", active: true, room: "reuniao" });
     await biaTab.waitFor((m) => m.type === "playerTyping" && m.playerId === ana.user.id && m.active === true, "typing na bia");
 
     now += TYPING_TTL_MS + 1;
@@ -175,9 +175,9 @@ describe("sala com chat próprio (#78)", () => {
     expect(first).toEqual({ type: "roomHistory", room: "reuniao", chat: [] });
     await enterRoom(biaTab);
 
-    anaTab.send({ type: "chat", text: "pauta 1" });
+    anaTab.send({ type: "chat", text: "pauta 1", room: "reuniao" });
     await biaTab.waitFor((m) => m.type === "chat" && m.text === "pauta 1", "pauta 1 na bia");
-    biaTab.send({ type: "chat", text: "pauta 2" });
+    biaTab.send({ type: "chat", text: "pauta 2", room: "reuniao" });
     await anaTab.waitFor((m) => m.type === "chat" && m.text === "pauta 2", "pauta 2 na ana");
 
     const carlaHistory = await enterRoom(carlaTab);
@@ -227,9 +227,9 @@ describe("sala com chat próprio (#78)", () => {
 
     await enterRoom(anaTab);
     await enterRoom(biaTab);
-    anaTab.send({ type: "chat", text: "assunto interno" });
+    anaTab.send({ type: "chat", text: "assunto interno", room: "reuniao" });
     await biaTab.waitFor((m) => m.type === "chat" && m.text === "assunto interno", "msg na bia");
-    anaTab.send({ type: "chat", text: "recado público", office: true });
+    anaTab.send({ type: "chat", text: "recado público" });
     await biaTab.waitFor((m) => m.type === "chat" && m.text === "recado público", "geral na bia");
 
     // Carla entra depois: welcome tem "rooms" e só o chat geral.
@@ -259,6 +259,58 @@ describe("sala com chat próprio (#78)", () => {
     const anaBack = await tab(ana.sessionId);
     const anaHistory = await anaBack.waitFor((m) => m.type === "roomHistory", "roomHistory vazio ao reconectar");
     expect(anaHistory).toEqual({ type: "roomHistory", room: "reuniao", chat: [] });
+  });
+});
+
+describe("sala: achados da revisão (#78)", () => {
+  it("sair da sala manda roomLeft a quem saiu", async () => {
+    const { person, tab, enterRoom, leaveRoom } = await setup();
+    const ana = await person("ana");
+    const carla = await person("carla");
+    const anaTab = await tab(ana.sessionId);
+    const carlaTab = await tab(carla.sessionId);
+    await enterRoom(anaTab);
+    await leaveRoom(anaTab, carlaTab, ana.user.id);
+    await anaTab.waitFor((m) => m.type === "roomLeft" && m.room === "reuniao", "roomLeft na ana");
+  });
+
+  it("chat com room de quem não está nessa sala é descartado, nunca vai ao geral", async () => {
+    const { person, tab } = await setup();
+    const ana = await person("ana");
+    const carla = await person("carla");
+    const anaTab = await tab(ana.sessionId);
+    const carlaTab = await tab(carla.sessionId);
+    anaTab.send({ type: "chat", text: "achei que estava na sala", room: "reuniao" });
+    anaTab.send({ type: "chat", text: "barreira" });
+    await carlaTab.waitFor((m) => m.type === "chat" && m.text === "barreira", "barreira na carla");
+    await anaTab.waitFor((m) => m.type === "chat" && m.text === "barreira", "barreira na ana");
+    expect([...anaTab.messages, ...carlaTab.messages].filter((m) => m.type === "chat" && m.text === "achei que estava na sala")).toEqual([]);
+  });
+
+  it("quem sai da sala enquanto outro digita lá dentro recebe o fim dos pontinhos", async () => {
+    const { person, tab, enterRoom, leaveRoom } = await setup();
+    const ana = await person("ana");
+    const bia = await person("bia");
+    const anaTab = await tab(ana.sessionId);
+    const biaTab = await tab(bia.sessionId);
+    await enterRoom(anaTab);
+    await enterRoom(biaTab);
+    anaTab.send({ type: "typing", active: true, room: "reuniao" });
+    await biaTab.waitFor((m) => m.type === "playerTyping" && m.playerId === ana.user.id && m.active === true, "typing na bia");
+    await leaveRoom(biaTab, anaTab, bia.user.id);
+    await biaTab.waitFor((m) => m.type === "playerTyping" && m.playerId === ana.user.id && m.active === false, "fim dos pontinhos na bia");
+  });
+
+  it("typing com room de quem não está na sala é descartado", async () => {
+    const { person, tab } = await setup();
+    const ana = await person("ana");
+    const carla = await person("carla");
+    const anaTab = await tab(ana.sessionId);
+    const carlaTab = await tab(carla.sessionId);
+    anaTab.send({ type: "typing", active: true, room: "reuniao" });
+    anaTab.send({ type: "chat", text: "barreira" });
+    await carlaTab.waitFor((m) => m.type === "chat" && m.text === "barreira", "barreira");
+    expect(carlaTab.messages.filter((m) => m.type === "playerTyping" && m.active === true)).toEqual([]);
   });
 });
 

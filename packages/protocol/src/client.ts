@@ -92,10 +92,11 @@ export const ChatText = z
   .refine((text) => CHAT_VISIBLE.test(text), "precisa de algum caractere visível");
 
 /**
- * `office: true` (#78): manda ao chat geral mesmo de dentro de uma sala. Sem ele, o servidor decide pela posição: de
- * dentro de uma sala, vai só a quem está nela. Só vale num servidor que anunciou `FEATURE_ROOMS`.
+ * `room` (#78): a mensagem é para a sala em que a pessoa está. O servidor confere pela posição dele: se ela não está
+ * nessa sala, descarta (nunca manda ao geral). Sem `room`, vai ao chat geral, de onde quer que a pessoa esteja. Só vale
+ * num servidor que anunciou `FEATURE_ROOMS`.
  */
-export const ChatSend = z.object({ type: z.literal("chat"), text: ChatText, office: z.literal(true).optional() });
+export const ChatSend = z.object({ type: z.literal("chat"), text: ChatText, room: z.string().max(40).optional() });
 
 /** Até quantos caracteres (code points) cabe o recado do status (#77). */
 export const STATUS_NOTE_MAX = 60;
@@ -149,7 +150,7 @@ export const ROOM_HISTORY = 100;
 export const PrivateSend = z.object({ type: z.literal("privateChat"), toId: z.number().int().min(1), text: ChatText });
 
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
-export const Typing = z.object({ type: z.literal("typing"), active: z.boolean(), office: z.literal(true).optional() });
+export const Typing = z.object({ type: z.literal("typing"), active: z.boolean(), room: z.string().max(40).optional() });
 
 /** A pessoa trocou o próprio status (ou ficou ausente sozinha). Só vai a um servidor que anunciou `FEATURE_STATUS`. */
 export const SetStatus = z.object({ type: z.literal("setStatus"), status: PlayerStatus });
@@ -177,6 +178,9 @@ export type PrivateEntry = z.infer<typeof PrivateEntry>;
 export const PrivatePosted = PrivateEntry.extend({ type: z.literal("privateChat") });
 /** Você entrou numa sala (#78): a conversa dela até agora (vazia se a sala estava vazia). Um cliente antigo ignora. */
 export const RoomHistory = z.object({ type: z.literal("roomHistory"), room: z.string().max(40), chat: z.array(ChatEntry) });
+
+/** O servidor viu você sair da sala (#78): a conversa dela some do app. Um cliente antigo ignora. */
+export const RoomLeft = z.object({ type: z.literal("roomLeft"), room: z.string().max(40) });
 
 /** A privada não foi entregue: o destinatário não está no escritório (ou é você). */
 export const PrivateFailed = z.object({ type: z.literal("privateFailed"), toId: z.number().int().min(1), reason: z.enum(["offline"]) });
@@ -248,5 +252,5 @@ export const PlayerStatusNoteChanged = z.object({ type: z.literal("playerStatusN
 /** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
 export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory]);
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

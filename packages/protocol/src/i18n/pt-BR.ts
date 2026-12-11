@@ -253,6 +253,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "chat.officeTab": "Escritório",
   "chat.roomTab": "Sala de reunião",
   "chat.roomNotice": "Você está na sala de reunião: só quem está aqui lê.",
+  "chat.roomLeft": "Você saiu da sala de reunião: o chat voltou ao escritório.",
   "people.inMeeting": "Na reunião: {names}",
   "chat.tabs": "Conversas",
   "chat.closeTab": "Fechar a conversa com {name}",

@@ -251,6 +251,7 @@ export const en = {
   "chat.officeTab": "Office",
   "chat.roomTab": "Meeting room",
   "chat.roomNotice": "You're in the meeting room: only people here can read.",
+  "chat.roomLeft": "You left the meeting room: the chat is back to the office.",
   "people.inMeeting": "In the meeting: {names}",
   "chat.tabs": "Conversations",
   "chat.closeTab": "Close the conversation with {name}",
