@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 describe("RobotStyleStore e World (#75)", () => {
-  it("guarda o estilo de cada conta; valor inválido volta null e fica fora do all()", async () => {
+  it("guarda o estilo de cada conta; valor inválido volta null e fica fora do all(); conta desativada continua no all()", async () => {
     const db = openDb(":memory:");
     const accounts = createAccountServices(db, Date.now);
     const ana = await createUser(accounts, "ana");
@@ -30,8 +30,9 @@ describe("RobotStyleStore e World (#75)", () => {
     db.prepare("update users set robot_style = ? where id = ?").run('{"v":1,"color":"gold","accessory":"cape"}', bia.id);
     expect(accounts.robotStyles.get(bia.id)).toBeNull();
     expect(accounts.robotStyles.all()).toEqual(new Map([[ana.id, style]]));
+    // Banir, reiniciar o servidor e desbanir não pode perder o estilo: o World nasce do all() e o desbanir não o avisa.
     disableUser(accounts, ana.id);
-    expect(accounts.robotStyles.all()).toEqual(new Map());
+    expect(accounts.robotStyles.all()).toEqual(new Map([[ana.id, style]]));
     db.close();
   });
 

@@ -147,7 +147,8 @@ describe("DeskStyleStore (#63)", () => {
     db.prepare("update users set desk_style = ? where id = ?").run('{"v":1,"desk":"pink","laptop":"dark","plant":"none"}', bia.id);
     expect(accounts.deskStyles.get(bia.id)).toBeNull();
     expect(accounts.deskStyles.all()).toEqual(new Map([[ana.id, style]]));
+    // Banir, reiniciar o servidor e desbanir não pode perder o estilo (#75): o World nasce do all().
     disableUser(accounts, ana.id);
-    expect(accounts.deskStyles.all()).toEqual(new Map());
+    expect(accounts.deskStyles.all()).toEqual(new Map([[ana.id, style]]));
   });
 });
