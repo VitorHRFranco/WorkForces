@@ -16,6 +16,8 @@ export const AgentInfo = z.object({
   canShare: z.boolean().optional(),
   /** Quem o dono deixou digitar neste agente agora (#73); null ou ausente = ninguém. */
   sharedWith: z.number().int().min(1).nullable().optional(),
+  /** Quem assiste este agente agora (#73), em ordem de id; só para uma ponte com `canShare` (o dono escolhe daqui quem libera). */
+  watchers: z.array(z.number().int().min(1)).max(1000).optional(),
 });
 export type AgentInfo = z.infer<typeof AgentInfo>;
 

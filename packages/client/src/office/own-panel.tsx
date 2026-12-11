@@ -1,4 +1,4 @@
-import { LOCAL_INPUT_MAX, type LocalAgentInfo } from "@workforces/protocol";
+import { LOCAL_INPUT_MAX, type AgentInfo, type LocalAgentInfo } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
@@ -16,6 +16,7 @@ export function OwnPanel({
   onFocusChange,
   focusAgent = null,
   onViewing,
+  share,
 }: {
   onClose: () => void;
   onFocusChange: (focused: boolean) => void;
@@ -23,6 +24,14 @@ export function OwnPanel({
   focusAgent?: { agentId: string; nonce: number } | null;
   /** O agente da aba aberta, ou null ao fechar: quem o está vendo já viu o aviso dele (#72). */
   onViewing?: (agentId: string | null) => void;
+  /** Deixar um colega digitar (#73): só num servidor com `FEATURE_SHARE`. */
+  share?: {
+    myId: number;
+    /** O agente como o escritório o vê: `canShare`, `sharedWith`, `watchers`. */
+    infoOf: (agentId: string) => AgentInfo | undefined;
+    nameOf: (userId: number) => string;
+    onShare: (agentId: string, userId: number | null, name?: string) => void;
+  };
 }) {
   const [agents, setAgents] = useState<LocalAgentInfo[] | null>(null);
   const [selected, setSelected] = useState<string | null>(focusAgent?.agentId ?? null);
@@ -100,7 +109,12 @@ export function OwnPanel({
         <TerminalPanel
           key={agent.agentId}
           agentId={agent.agentId}
-          header={<PanelStatus dot={dotState(agent)} />}
+          header={
+            <>
+              <PanelStatus dot={dotState(agent)} />
+              {share && <ShareControls key={agent.agentId} agentId={agent.agentId} share={share} />}
+            </>
+          }
           handle={handle}
           onReady={() => bridge.agents.watch(agent.agentId)}
           onInput={(data) => {
@@ -119,5 +133,55 @@ export function OwnPanel({
         agents !== null && <PanelNotice text={t("panel.noAgents")} />
       )}
     </PanelFrame>
+  );
+}
+
+/** "Deixar digitar…" com quem assiste este agente agora, ou "Tirar a permissão de bia" (#73). Some numa ponte antiga. */
+function ShareControls({ agentId, share }: { agentId: string; share: NonNullable<Parameters<typeof OwnPanel>[0]["share"]> }) {
+  const [picking, setPicking] = useState(false);
+  const info = share.infoOf(agentId);
+  if (!info?.canShare) return null;
+  const sharedWith = info.sharedWith ?? null;
+  if (sharedWith !== null) {
+    const name = share.nameOf(sharedWith);
+    return (
+      <div class="share-controls">
+        <p class="share-banner" role="status">{t("share.banner", { name })}</p>
+        <button type="button" class="share-button" onClick={() => share.onShare(agentId, null)}>
+          {t("share.revoke", { name })}
+        </button>
+      </div>
+    );
+  }
+  if (!picking) {
+    return (
+      <div class="share-controls">
+        <button type="button" class="share-button" aria-haspopup="true" onClick={() => setPicking(true)}>
+          {t("share.allow")}
+        </button>
+      </div>
+    );
+  }
+  const watchers = (info.watchers ?? []).filter((id) => id !== share.myId);
+  return (
+    <div class="share-controls share-picker" role="group" aria-label={t("share.allow")}>
+      <p>{watchers.length > 0 ? t("share.pick") : t("share.nobodyWatching")}</p>
+      {watchers.map((id) => (
+        <button
+          key={id}
+          type="button"
+          class="share-button"
+          onClick={() => {
+            setPicking(false);
+            share.onShare(agentId, id, share.nameOf(id));
+          }}
+        >
+          {share.nameOf(id)}
+        </button>
+      ))}
+      <button type="button" class="share-button share-cancel" onClick={() => setPicking(false)}>
+        {t("share.cancel")}
+      </button>
+    </div>
   );
 }

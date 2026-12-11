@@ -57,6 +57,11 @@ describe("OfficeState", () => {
     expect(state.players.has(99)).toBe(false);
     state.apply({ type: "agentUpdated", agent: { ...agent(A3, 2, "site"), ownerAway: true } });
     expect(state.agents.get(A3)?.ownerAway).toBe(true);
+    // Quem o dono deixou digitar e quem assiste (#73) chegam no agentUpdated.
+    state.apply({ type: "agentUpdated", agent: { ...agent(A3, 2, "site"), canShare: true, sharedWith: 3, watchers: [3, 4] } });
+    expect(state.agents.get(A3)).toMatchObject({ canShare: true, sharedWith: 3, watchers: [3, 4] });
+    state.apply({ type: "agentUpdated", agent: { ...agent(A3, 2, "site"), canShare: true, sharedWith: null, watchers: [4] } });
+    expect(state.agents.get(A3)?.sharedWith).toBeNull();
     state.apply({ type: "agentRemoved", agentId: A2 });
     expect(state.agents.has(A2)).toBe(false);
     state.apply({ type: "deskUpdated", desk: { id: "mesa-1", ownerId: null, ownerName: null, closed: false } });

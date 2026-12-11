@@ -55,8 +55,8 @@ function newId(): string {
  * Um invólucro de mentira no prefixo do teste. Com `office`, responde como se já tivesse recebido o start; com
  * `confirm: false`, recebe o start e nunca confirma o escritório.
  */
-async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean } = {}) {
-  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, seen: 0 };
+async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean } = {}) {
+  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, seen: 0, shares: [] as [number | null, string | undefined][] };
   const agentId = randomUUID();
   let office: string | null = options.office ?? null;
   let label: string | null = options.office === undefined ? null : "agente";
@@ -70,10 +70,11 @@ async function openChannel(id = newId(), options: { office?: string; confirm?: b
     onInput: (data) => calls.inputs.push(data),
     onWatch: (on) => calls.watch.push(on),
     onSeen: () => calls.seen++,
+    onShare: (userId, name) => calls.shares.push([userId, name]),
     info: () => {
       calls.infos++;
       // `attention` no info: uma ponte que entende o `seen` (#72).
-      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}) };
+      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}) };
     },
   };
   const channel = new LocalChannel(join(dir, PREFIX + id), handlers, () => {});
@@ -468,6 +469,20 @@ describe("LocalAgents", () => {
       expect(events.at(-1)).toEqual({ type: "attention", agentId, kind: null });
       await sleep(100);
       expect(calls.seen).toBe(modern ? 1 : 0);
+      app.closeAll();
+    }
+  });
+
+  it("share vai só à ponte que anuncia canShare; agente desconhecido dá false (#73)", async () => {
+    for (const modern of [true, false]) {
+      const { id, agentId, calls } = await openChannel(newId(), { canShare: modern });
+      const { app } = newApp();
+      await app.deliver(id, START, OWNER);
+      expect(app.share(agentId, 7, "bia")).toBe(modern);
+      expect(app.share(agentId, null)).toBe(modern);
+      expect(app.share(randomUUID(), 7, "bia")).toBe(false);
+      await sleep(100);
+      expect(calls.shares).toEqual(modern ? [[7, "bia"], [null, undefined]] : []);
       app.closeAll();
     }
   });

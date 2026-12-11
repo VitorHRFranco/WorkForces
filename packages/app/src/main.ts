@@ -722,6 +722,12 @@ async function start(): Promise<void> {
     agents.unwatch(agentId);
     watched.delete(agentId);
   });
+  // Deixar um colega digitar (#73): a permissão nasce aqui, vai à ponte pelo canal local e da ponte ao servidor.
+  on("agents:share", (agentId, userId, name) => {
+    if (!knownAgent(agentId)) return;
+    if (userId !== null && (typeof userId !== "number" || !Number.isInteger(userId) || userId < 1)) return;
+    agents.share(agentId, userId as number | null, typeof name === "string" && name.length <= 64 ? name : undefined);
+  });
   on("agents:input", (agentId, data, paste) => {
     if (!knownAgent(agentId) || !isInput(data)) return;
     // Parte de uma colagem (#19): só os quatro valores conhecidos; outro valor é digitação comum.
