@@ -10,9 +10,13 @@ export interface LinkEvents {
 
 export interface AgentConnectionHandlers extends LinkEvents {
   onFatal(message: string): void;
+  /** O que o colega liberado digitou (#73); quem escreve no PTY confere a permissão antes (`RemoteShare`). */
+  onRemoteInput?(userId: number, data: string): void;
+  /** O servidor revogou a permissão (#73). */
+  onShareRevoked?(): void;
 }
 
-/** O que o invólucro enxerga da conexão. Não existe caminho de entrada para o PTY. */
+/** O que o invólucro enxerga da conexão. A única entrada ao PTY é o `remoteInput` (#73), que passa pela `ShareGate`. */
 export interface AgentLink {
   send(message: AgentToServer): boolean;
   updateSize(cols: number, rows: number): void;
@@ -30,7 +34,7 @@ export interface AgentConnectionOptions {
   stableMs?: number;
 }
 
-/** A conexão de um `workforces claude`: manda hello, quadros e status; do servidor só chega `viewers`. */
+/** A conexão de um `workforces claude`: manda hello, quadros, status e `shareChanged`; do servidor chegam `viewers`, `remoteInput` e `shareRevoked`. */
 export class AgentConnection implements AgentLink {
   private readonly socket: BridgeSocket;
   private hello: AgentConnectionOptions["hello"];
@@ -52,6 +56,7 @@ export class AgentConnection implements AgentLink {
         label: this.hello.label,
         cols: Math.max(1, Math.min(this.hello.cols, LIMITS.maxCols)),
         rows: Math.max(1, Math.min(this.hello.rows, LIMITS.maxRows)),
+        canShare: true,
       }),
       onOpen: () => options.handlers.onOpen(),
       onMessage: (text) => {
@@ -60,7 +65,9 @@ export class AgentConnection implements AgentLink {
           options.log("invalid message from the server ignored");
           return;
         }
-        options.handlers.onViewers(message.n);
+        if (message.type === "viewers") options.handlers.onViewers(message.n);
+        else if (message.type === "remoteInput") options.handlers.onRemoteInput?.(message.userId, message.data);
+        else options.handlers.onShareRevoked?.();
       },
       onDrop: () => options.handlers.onViewers(0),
       onFatal: (message) => options.handlers.onFatal(message),

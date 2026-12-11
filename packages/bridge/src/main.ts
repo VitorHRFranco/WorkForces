@@ -14,6 +14,7 @@ import { fileLogger } from "./log.js";
 import { compileExtraPatterns } from "./masking/mask.js";
 import { BUILTIN_PATTERNS } from "./masking/patterns.js";
 import { AgentConnection, ServerUrlError, bridgeSocketUrl } from "./net/agent-connection.js";
+import { RemoteShare } from "./share.js";
 
 const USAGE = `usage: workforces claude --agent-id <uuid> --channel <id> [claude args…]
 
@@ -131,6 +132,17 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
 
     let label: string | null = null;
     let office: string | null = null;
+    let connection: AgentConnection | null = null;
+    // Quem o dono deixou digitar (#73): começa sem ninguém e confere cada remoteInput na hora de escrever.
+    const share = new RemoteShare({
+      label: () => label,
+      write: (data) => {
+        attention.ownerInput();
+        session.input(data);
+      },
+      send: (message) => connection?.send(message) ?? false,
+      log,
+    });
     const candidate = new LocalChannel(
       channelPath(parsed.channel),
       {
@@ -149,7 +161,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             return;
           }
           session.connect((size, events) => {
-            const connection = new AgentConnection({
+            const current = new AgentConnection({
               url,
               token: start.token,
               anchor: start.anchor ?? null,
@@ -157,14 +169,22 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
               log,
               handlers: {
                 ...events,
+                onOpen: () => {
+                  // Conexão nova: o servidor começou sem ninguém liberado, e a ponte também.
+                  share.reset();
+                  events.onOpen();
+                },
+                onRemoteInput: (userId, data) => share.remoteInput(userId, data),
+                onShareRevoked: () => share.revoked(),
                 onFatal: (message) => {
                   state.fatal = message;
                   log(message);
                 },
               },
             });
-            connection.start();
-            return connection;
+            connection = current;
+            current.start();
+            return current;
           }, []);
         },
         onSeen: () => attention.seen(),
@@ -173,6 +193,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
           session.input(data, paste);
         },
         onWatch: (on) => session.watchLocal(on),
+        onShare: (userId, name) => share.local(userId, name),
         info: () => {
           const size = session.size();
           return {
@@ -183,6 +204,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
             rows: Math.max(1, Math.min(size.rows, LIMITS.maxRows)),
             state: session.state(),
             attention: attention.kind,
+            canShare: true,
           };
         },
       },

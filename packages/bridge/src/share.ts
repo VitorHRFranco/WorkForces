@@ -1,0 +1,79 @@
+import type { ShareChanged } from "@workforces/protocol";
+
+/**
+ * A segunda trava do compartilhamento (#73), no computador do dono: só o colega que o dono liberou agora, pelo app,
+ * escreve no PTY. Não depende do servidor: um servidor com bug ou de terceiros não digita no agente de quem não liberou.
+ */
+export class ShareGate {
+  private userId: number | null = null;
+
+  set(userId: number | null): void {
+    this.userId = userId;
+  }
+
+  accept(userId: number): boolean {
+    return this.userId !== null && userId === this.userId;
+  }
+
+  get current(): number | null {
+    return this.userId;
+  }
+}
+
+export interface RemoteShareDeps {
+  /** O nome do agente no escritório, para o log; null antes do `start`. */
+  label(): string | null;
+  /** Escreve no PTY (o mesmo caminho da digitação do dono). */
+  write(data: string): void;
+  /** Avisa o servidor; false se a conexão não está aberta. */
+  send(message: ShareChanged): boolean;
+  log(message: string): void;
+}
+
+/** A permissão vista pela ponte: nasce no app (`share`), acaba no app, no servidor (`shareRevoked`) ou ao reconectar. O log nunca leva o que foi digitado. */
+export class RemoteShare {
+  private readonly gate = new ShareGate();
+  private name: string | null = null;
+  /** Uma rajada recusada vira uma linha só no log, até a permissão mudar. */
+  private refusedLogged = false;
+
+  constructor(private readonly deps: RemoteShareDeps) {}
+
+  /** O dono liberou alguém (ou tirou, null) pelo app. */
+  local(userId: number | null, name?: string): void {
+    this.change(userId, name);
+    this.deps.send({ type: "shareChanged", userId });
+  }
+
+  /** O servidor revogou (o colega saiu da mesa ou do escritório, a mesa fechou). */
+  revoked(): void {
+    this.change(null);
+  }
+
+  /** A conexão com o escritório reabriu: o servidor começou sem ninguém, e a ponte também. */
+  reset(): void {
+    this.change(null);
+  }
+
+  /** O que o colega digitou: só chega ao PTY se é quem o dono liberou agora (conferido na hora de escrever). */
+  remoteInput(userId: number, data: string): boolean {
+    if (!this.gate.accept(userId)) {
+      if (!this.refusedLogged) this.deps.log(`remote input refused (user ${userId})`);
+      this.refusedLogged = true;
+      return false;
+    }
+    this.deps.write(data);
+    return true;
+  }
+
+  private change(userId: number | null, name?: string): void {
+    const before = this.gate.current;
+    this.refusedLogged = false;
+    if (before === userId) return;
+    const agent = this.deps.label() ?? "this agent";
+    if (before !== null) this.deps.log(`${this.name ?? `user ${before}`} can no longer type in ${agent}`);
+    this.gate.set(userId);
+    this.name = userId === null ? null : (name ?? `user ${userId}`);
+    if (userId !== null) this.deps.log(`${this.name} can type in ${agent}`);
+  }
+}
