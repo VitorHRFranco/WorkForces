@@ -6,6 +6,8 @@ import {
   FEATURE_ADMIN,
   FEATURE_PRIVATE_CHAT,
   FEATURE_ROOMS,
+  FEATURE_SHARE,
+  LOCAL_INPUT_MAX,
   FEATURE_STATUS_NOTE,
   FEATURE_CLAIM_DESK,
   PICK_DESK_PARAM,
@@ -30,7 +32,7 @@ import { bearerToken, originAllowed, sessionIdOf } from "../http/cookies.js";
 import { toMe } from "../http/routes.js";
 import type { BridgeLink, ClientLink, Hub, WatchResult } from "./hub.js";
 import { PrivateLog } from "./private-log.js";
-import { MessageRate } from "./rate.js";
+import { ByteBudget, MessageRate } from "./rate.js";
 import { RoomLog } from "./room-log.js";
 import { TypingTracker } from "./typing.js";
 import type { Person, World } from "./world.js";
@@ -52,7 +54,10 @@ export interface SocketOptions {
 
 const HEARTBEAT_MS = 30_000;
 const BRIDGE_MAX_PAYLOAD = LIMITS.maxFrameBytes + 16 * 1024;
-const CLIENT_MAX_PAYLOAD = 16 * 1024;
+/** 32 KB: um `agentInput` de 4096 caracteres de controle (#73) vira ~24 KB de JSON (`\u001b`). */
+const CLIENT_MAX_PAYLOAD = 32 * 1024;
+/** O que o colega liberado digita (#73): até 16 KB/s por pessoa; o excesso é descartado sem derrubar a conexão. */
+const REMOTE_INPUT_BYTES_PER_SECOND = 16 * 1024;
 const BRIDGE_MESSAGES_PER_SECOND = 100;
 const CLIENT_MESSAGES_PER_SECOND = 50;
 const MOVES_PER_SECOND = 20;
@@ -129,7 +134,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; connect: MessageRate }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; connect: MessageRate; input: ByteBudget }>();
   const typing = new TypingTracker(ctx.now);
   /** Onde a pessoa estava digitando (#78): id da sala, ou null para o chat geral. */
   const typingRoom = new Map<number, string | null>();
@@ -183,6 +188,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       rates = {
         total: new MessageRate(CLIENT_MESSAGES_PER_SECOND, 1000, ctx.now),
         move: new MessageRate(MOVES_PER_SECOND, 1000, ctx.now),
+        input: new ByteBudget(REMOTE_INPUT_BYTES_PER_SECOND, 1000, ctx.now),
         watch: new MessageRate(WATCHES_PER_SECOND, 1000, ctx.now),
         chat: new MessageRate(CHATS_PER_SECOND, 1000, ctx.now),
         typing: new MessageRate(TYPINGS_PER_SECOND, 1000, ctx.now),
@@ -282,6 +288,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       sendViewers: (n) => {
         if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "viewers", n }));
       },
+      sendRemoteInput: (userId, data) => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "remoteInput", userId, data }));
+      },
+      sendShareRevoked: () => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "shareRevoked" }));
+      },
       close: (code, reason) => ws.close(code, reason),
     };
     const rate = new MessageRate(BRIDGE_MESSAGES_PER_SECOND, 1000, ctx.now);
@@ -313,6 +325,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (!message) return ws.close(CLOSE_CODES.invalidMessage, "invalid message");
       if (message.type === "frame") hub.agentFrame(link, agentId!, message);
       else if (message.type === "status") hub.agentStatus(link, agentId!, message.state);
+      else if (message.type === "shareChanged") hub.share(link, agentId!, message.userId);
       else ws.close(CLOSE_CODES.invalidMessage, "repeated hello");
     });
 
@@ -369,7 +382,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -402,7 +415,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -498,6 +511,13 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         // Reações além do limite são descartadas sem derrubar a conexão (#59).
         if (!reactionRate.allow()) return;
         hub.broadcast({ type: "playerReacted", playerId: user.id, reaction: message.reaction }, link);
+        return;
+      }
+      if (message.type === "agentInput") {
+        // O colega liberado digitando (#73): o excesso (mais de 4096 bytes, mais de 16 KB/s) se perde sem derrubar.
+        const bytes = Buffer.byteLength(message.data, "utf8");
+        if (bytes > LOCAL_INPUT_MAX || !inputBudget.allow(bytes)) return;
+        hub.input(link, message.agentId, message.data);
         return;
       }
       if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");

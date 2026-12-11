@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AgentState } from "./bridge.js";
-import { LIMITS } from "./constants.js";
+import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
 import { DESK_ID_PATTERN } from "./map.js";
 
@@ -12,6 +12,10 @@ export const AgentInfo = z.object({
   status: AgentState,
   connected: z.boolean(),
   ownerAway: z.boolean(),
+  /** A ponte sabe deixar um colega digitar (#73); ausente numa ponte antiga (o app esconde "Deixar digitar…"). */
+  canShare: z.boolean().optional(),
+  /** Quem o dono deixou digitar neste agente agora (#73); null ou ausente = ninguém. */
+  sharedWith: z.number().int().min(1).nullable().optional(),
 });
 export type AgentInfo = z.infer<typeof AgentInfo>;
 
@@ -140,6 +144,8 @@ export const FEATURE_PRIVATE_CHAT = "privateChat";
 export const PRIVATE_HISTORY = 50;
 /** O servidor entende salas com chat próprio (#78): `room` no chat e `roomHistory` ao entrar. */
 export const FEATURE_ROOMS = "rooms";
+/** O servidor leva ao agente o que o colega liberado digita (#73): `agentInput` e `AgentInfo.sharedWith`. */
+export const FEATURE_SHARE = "share";
 /** Quantas mensagens o servidor guarda por sala (só na memória, e só enquanto há alguém nela). */
 export const ROOM_HISTORY = 100;
 
@@ -192,7 +198,14 @@ export const Unwatch = z.object({ type: z.literal("unwatch") });
 export const SetDeskClosed = z.object({ type: z.literal("setDeskClosed"), closed: z.boolean() });
 /** A pessoa fica com uma mesa livre do mapa no lugar da sua (#63). Só vai a um servidor que anunciou `FEATURE_CLAIM_DESK`. */
 export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.string().regex(DESK_ID_PATTERN) });
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend]);
+/**
+ * O colega que o dono liberou digita no agente que está assistindo (#73). Só vai a um servidor que anunciou
+ * `FEATURE_SHARE`. O servidor e a ponte do dono conferem a permissão; o excesso (mais de 4096 bytes, mais de 16 KB/s) se perde.
+ */
+export const AgentInput = z.object({ type: z.literal("agentInput"), agentId: z.uuid(), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
+export type AgentInput = z.infer<typeof AgentInput>;
+
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({

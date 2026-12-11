@@ -13,6 +13,8 @@ class FakeBridge implements BridgeLink {
   sendViewers(n: number): void {
     this.viewers.push(n);
   }
+  sendRemoteInput(): void {}
+  sendShareRevoked(): void {}
   close(code: number, reason: string): void {
     this.closed.push([code, reason]);
   }

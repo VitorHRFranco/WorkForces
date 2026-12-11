@@ -9,6 +9,7 @@ import {
 } from "@workforces/protocol";
 
 export type WatchResult = "ok" | "gone" | "denied" | "closed";
+export type InputResult = "ok" | "denied";
 
 export const SLOW_VIEWER_BYTES = 1024 * 1024;
 /** Navegador com mais que isto pendente nos avisos gerais é desconectado (o welcome refaz o estado ao reconectar). */
@@ -16,10 +17,15 @@ export const SLOW_CLIENT_BYTES = 4 * 1024 * 1024;
 export const AGENT_GRACE_MS = 30_000;
 export const STALE_CHECK_MS = 200;
 
-/** O lado da ponte visto pelo Hub. Só existe `viewers`: nada leva entrada ao PTY. */
+/**
+ * O lado da ponte visto pelo Hub. A única entrada ao PTY é `remoteInput` (#73), do colega que o dono liberou, e a ponte
+ * confere de novo quem é antes de escrever.
+ */
 export interface BridgeLink {
   readonly tokenId: number;
   sendViewers(n: number): void;
+  sendRemoteInput(userId: number, data: string): void;
+  sendShareRevoked(): void;
   close(code: number, reason: string): void;
 }
 
@@ -54,6 +60,10 @@ interface AgentEntry {
   screen: Screen | null;
   removal: ReturnType<typeof setTimeout> | null;
   staleTimer: ReturnType<typeof setInterval> | null;
+  /** A ponte anunciou `canShare` (#73). */
+  canShare: boolean;
+  /** Quem o dono deixou digitar (#73): só vale enquanto essa pessoa assiste este agente da mesa do dono. */
+  shared: number | null;
 }
 
 export class Hub {
@@ -88,7 +98,9 @@ export class Hub {
       existing.removal = null;
       existing.link = link;
       existing.screen = null;
-      existing.info = { ...existing.info, label: hello.label, connected: true };
+      existing.canShare = hello.canShare === true;
+      existing.shared = null;
+      existing.info = { ...this.withoutShare(existing.info, existing.canShare), label: hello.label, connected: true };
       this.broadcast({ type: "agentUpdated", agent: existing.info });
       if (existing.viewers.size > 0) link.sendViewers(existing.viewers.size);
       return { ok: true };
@@ -102,6 +114,7 @@ export class Hub {
         status: "idle",
         connected: true,
         ownerAway: !this.online.has(owner.id),
+        ...(hello.canShare === true ? { canShare: true } : {}),
       },
       link,
       viewers: new Set(),
@@ -109,6 +122,8 @@ export class Hub {
       screen: null,
       removal: null,
       staleTimer: null,
+      canShare: hello.canShare === true,
+      shared: null,
     };
     this.agents.set(hello.agentId, entry);
     this.broadcast({ type: "agentAdded", agent: entry.info });
@@ -152,7 +167,8 @@ export class Hub {
     if (!entry) return;
     entry.link = null;
     entry.screen = null;
-    entry.info = { ...entry.info, connected: false };
+    entry.shared = null;
+    entry.info = { ...this.withoutShare(entry.info, entry.canShare), connected: false };
     this.broadcast({ type: "agentUpdated", agent: entry.info });
     entry.removal = setTimeout(() => this.removeAgent(agentId), this.graceMs);
     entry.removal.unref();
@@ -221,6 +237,30 @@ export class Hub {
     return "ok";
   }
 
+  /**
+   * O dono liberou alguém (ou tirou) pela ponte (#73). Só vale para quem assiste este agente agora, da mesa do dono, com a
+   * mesa aberta; senão a ponte recebe `shareRevoked` e ninguém fica liberado.
+   */
+  share(link: BridgeLink, agentId: string, userId: number | null): void {
+    const entry = this.current(link, agentId);
+    if (!entry || !entry.canShare) return;
+    if (userId !== null && userId !== entry.info.ownerId && this.mayType(entry, userId)) return this.setShared(entry, userId);
+    this.setShared(entry, null);
+    if (userId !== null) link.sendShareRevoked();
+  }
+
+  /**
+   * O que o colega digitou (#73): só segue à ponte se ele é o liberado, assiste este agente com esta aba, está na zona da
+   * mesa e a mesa está aberta. A ponte confere de novo antes de escrever.
+   */
+  input(link: ClientLink, agentId: string, data: string): InputResult {
+    const entry = this.agents.get(agentId);
+    if (!entry || !entry.link || entry.shared !== link.userId || this.watching.get(link) !== agentId) return "denied";
+    if (!this.mayType(entry, link.userId)) return "denied";
+    entry.link.sendRemoteInput(link.userId, data);
+    return "ok";
+  }
+
   /** Depois de um `move`: quem saiu da zona da mesa deixa de assistir. */
   recheckWatch(link: ClientLink): void {
     const agentId = this.watching.get(link);
@@ -249,11 +289,13 @@ export class Hub {
     if (entry.stale.size === 0) this.stopStaleTimer(entry);
     entry.link?.sendViewers(entry.viewers.size);
     if (entry.viewers.size === 0) entry.screen = null;
+    if (entry.shared === link.userId && ![...entry.viewers].some((viewer) => viewer.userId === link.userId)) this.revokeShare(entry);
   }
 
   /** Mesa fechada: quem assiste os agentes do dono sai na hora, e as pontes param de mandar quadros (`viewers{0}`). */
   closeDesk(ownerId: number): void {
     for (const entry of this.agents.values()) {
+      if (entry.info.ownerId === ownerId && entry.shared !== null) this.revokeShare(entry);
       if (entry.info.ownerId !== ownerId || entry.viewers.size === 0) continue;
       for (const viewer of entry.viewers) {
         this.watching.delete(viewer);
@@ -286,6 +328,32 @@ export class Hub {
         this.agentEnded(link, entry.info.id);
       }
     }
+  }
+
+  /** A pessoa assiste este agente agora, da zona da mesa do dono, e a mesa está aberta. */
+  private mayType(entry: AgentEntry, userId: number): boolean {
+    if (this.isDeskClosed(entry.info.ownerId) || !this.canWatch(userId, entry.info.ownerId)) return false;
+    return [...entry.viewers].some((viewer) => viewer.userId === userId);
+  }
+
+  private setShared(entry: AgentEntry, userId: number | null): void {
+    if (entry.shared === userId && (entry.info.sharedWith ?? null) === userId) return;
+    entry.shared = userId;
+    entry.info = { ...entry.info, sharedWith: userId };
+    this.broadcast({ type: "agentUpdated", agent: entry.info });
+  }
+
+  /** A permissão acabou do lado do servidor: todos sabem e a ponte também. */
+  private revokeShare(entry: AgentEntry): void {
+    if (entry.shared === null) return;
+    this.setShared(entry, null);
+    entry.link?.sendShareRevoked();
+  }
+
+  /** O agente sem permissão de ninguém (a ponte caiu ou trocou): `sharedWith` só fica se já foi anunciado. */
+  private withoutShare(info: AgentInfo, canShare: boolean): AgentInfo {
+    const { canShare: _canShare, sharedWith, ...rest } = info;
+    return { ...rest, ...(canShare ? { canShare: true } : {}), ...(sharedWith !== undefined ? { sharedWith: null } : {}) };
   }
 
   private current(link: BridgeLink, agentId: string): AgentEntry | null {
