@@ -1,4 +1,4 @@
-import { Appearance, appearanceKey, CreateTokenRequest, DeskStyle, deskStyleKey, Credentials, JoinRequest, LoginRequest, RenameRequest, type Me, type TlsAnchor } from "@workforces/protocol";
+import { Appearance, appearanceKey, CreateTokenRequest, DeskStyle, deskStyleKey, RobotStyle, robotStyleKey, Credentials, JoinRequest, LoginRequest, RenameRequest, type Me, type TlsAnchor } from "@workforces/protocol";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AccountServices } from "../accounts/index.js";
 import { hashPassword, verifyPassword } from "../accounts/passwords.js";
@@ -17,6 +17,8 @@ export interface ApiDeps {
   onAppearanceChanged(userId: number, appearance: Appearance): void;
   /** Chamado depois de gravar um estilo de mesa novo (#63), para avisar quem está online. */
   onDeskStyleChanged(userId: number, style: DeskStyle): void;
+  /** Chamado depois de gravar um estilo de robô novo (#75), para avisar quem está online. */
+  onRobotStyleChanged(userId: number, style: RobotStyle): void;
   /** A conta trocou de nome (`user` já com o nome novo e o admin certo); `from` é o nome de antes. */
   onRenamed(user: User, from: string): void;
 }
@@ -38,6 +40,7 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
   const appearanceChanges = new AttemptLimiter(30, 60_000, ctx.now);
   const nameChanges = new AttemptLimiter(10, 60_000, ctx.now);
   const deskStyleChanges = new AttemptLimiter(30, 60_000, ctx.now);
+  const robotStyleChanges = new AttemptLimiter(30, 60_000, ctx.now);
   const currentUser = (request: FastifyRequest) => accounts.sessions.lookup(sessionIdOf(request.headers));
 
   // Contra requisição forjada: origem exata quando o pedido diz de onde vem ou leva cookie (`originAllowed`), e JSON sempre
@@ -152,6 +155,21 @@ export function registerApi(app: FastifyInstance, deps: ApiDeps): void {
     if (stored && deskStyleKey(stored) === deskStyleKey(body.data)) return reply.code(204).send();
     accounts.deskStyles.set(user.id, body.data);
     deps.onDeskStyleChanged(user.id, body.data);
+    return reply.code(204).send();
+  });
+
+  // O estilo do robô (#75) vem do perfil do app, como o da mesa: vale para todos os agentes da pessoa em todo escritório.
+  app.put("/api/me/robot-style", async (request, reply) => {
+    const user = currentUser(request);
+    if (!user) return reply.code(401).send(apiError("login-required"));
+    const body = RobotStyle.safeParse(request.body);
+    if (!body.success) return reply.code(400).send(apiError("bad-robot-style"));
+    if (!robotStyleChanges.tryAcquire(String(user.id))) return reply.code(429).send(apiError("robot-style-rate"));
+    // O mesmo estilo de novo (cada entrada manda o do perfil) não grava nem avisa todo mundo outra vez.
+    const stored = accounts.robotStyles.get(user.id);
+    if (stored && robotStyleKey(stored) === robotStyleKey(body.data)) return reply.code(204).send();
+    accounts.robotStyles.set(user.id, body.data);
+    deps.onRobotStyleChanged(user.id, body.data);
     return reply.code(204).send();
   });
 

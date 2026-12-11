@@ -7,7 +7,7 @@ describe("openDb", () => {
     const db = openDb(":memory:");
     const tables = (db.prepare("select name from sqlite_master where type = 'table' order by name").all() as { name: string }[]).map((row) => row.name);
     expect(tables).toEqual(["bridge_tokens", "invites", "sessions", "users"]);
-    expect(db.pragma("user_version", { simple: true })).toBe(5);
+    expect(db.pragma("user_version", { simple: true })).toBe(6);
     db.close();
   });
 
@@ -33,7 +33,7 @@ describe("openDb", () => {
     db.exec("create table users (id integer primary key, name text not null, desk_closed integer not null default 0)");
     db.prepare("insert into users (name) values ('ana')").run();
     migrate(db);
-    expect(db.pragma("user_version", { simple: true })).toBe(5);
+    expect(db.pragma("user_version", { simple: true })).toBe(6);
     expect(db.prepare("select name, appearance from users").get()).toEqual({ name: "ana", appearance: null });
     db.close();
   });
@@ -41,7 +41,7 @@ describe("openDb", () => {
   it("migrar de novo não muda nada", () => {
     const db = openDb(":memory:");
     migrate(db);
-    expect(db.pragma("user_version", { simple: true })).toBe(5);
+    expect(db.pragma("user_version", { simple: true })).toBe(6);
     db.close();
   });
 
@@ -52,8 +52,8 @@ describe("openDb", () => {
     db.prepare("insert into users (name, name_key, password_hash, is_admin, disabled_at, created_at, desk_id, desk_closed) values ('Ana', 'ana', 'hash', 0, null, 123, 'mesa-1', 1)").run();
     const before = db.prepare("select * from users").get() as Record<string, unknown>;
     migrate(db);
-    expect(db.pragma("user_version", { simple: true })).toBe(5);
-    expect(db.prepare("select * from users").get()).toEqual({ ...before, appearance: null, desk_style: null });
+    expect(db.pragma("user_version", { simple: true })).toBe(6);
+    expect(db.prepare("select * from users").get()).toEqual({ ...before, appearance: null, desk_style: null, robot_style: null });
     db.close();
   });
 });

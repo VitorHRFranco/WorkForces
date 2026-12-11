@@ -4,10 +4,10 @@ import { createServer } from "../../src/server.js";
 import { ORIGIN, testConfig } from "./setup.js";
 import { waitUntil } from "./wait.js";
 
-export async function startLiveServer(options: { sweepMs?: number; helloTimeoutMs?: number; graceMs?: number; heartbeatMs?: number; typingSweepMs?: number; now?: () => number } = {}) {
+export async function startLiveServer(options: { dbFile?: string; sweepMs?: number; helloTimeoutMs?: number; graceMs?: number; heartbeatMs?: number; typingSweepMs?: number; now?: () => number } = {}) {
   const logs: string[] = [];
   const server = createServer(testConfig(), {
-    dbFile: ":memory:",
+    dbFile: options.dbFile ?? ":memory:",
     log: (message) => logs.push(message),
     graceMs: options.graceMs ?? 50,
     now: options.now,
