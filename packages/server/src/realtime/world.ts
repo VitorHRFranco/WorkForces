@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStyle, inZone, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStyle, inZone, roomAt, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -56,6 +56,11 @@ export class World {
     this.styles.set(userId, style);
     const deskId = this.deskIdOf(userId);
     return deskId === null ? [] : [this.deskInfo(deskId)];
+  }
+
+  /** Próximo id de chat, compartilhado com as salas (#78) para o cliente não confundir ids. */
+  allocateChatId(): number {
+    return this.nextChatId++;
   }
 
   /** Guarda a mensagem (nunca vai para o disco nem para o log). */
@@ -202,6 +207,21 @@ export class World {
   position(userId: number): Point | null {
     const player = this.players.get(userId);
     return player ? { x: player.x, y: player.y } : null;
+  }
+
+  /** A sala onde a pessoa está agora pela posição do servidor (#78); null se fora ou offline. */
+  roomOf(userId: number): string | null {
+    const pos = this.position(userId);
+    return pos ? roomAt(this.map, pos) : null;
+  }
+
+  /** Ids de quem está online e dentro desta sala (#78). */
+  inRoom(room: string): number[] {
+    const ids: number[] = [];
+    for (const player of this.players.values()) {
+      if (roomAt(this.map, player) === room) ids.push(player.id);
+    }
+    return ids;
   }
 
   private deskInfo(deskId: string): DeskInfo {
