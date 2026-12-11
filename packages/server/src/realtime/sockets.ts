@@ -5,6 +5,7 @@ import {
   CLOSE_CODES,
   FEATURE_ADMIN,
   FEATURE_PRIVATE_CHAT,
+  FEATURE_ROOMS,
   FEATURE_STATUS_NOTE,
   FEATURE_CLAIM_DESK,
   PICK_DESK_PARAM,
@@ -15,6 +16,7 @@ import {
   LIMITS,
   PROTOCOL_VERSION,
   parseJson,
+  type ChatEntry,
   type PlayerRole,
   type PrivateEntry,
   type ServerToClient,
@@ -29,6 +31,7 @@ import { toMe } from "../http/routes.js";
 import type { BridgeLink, ClientLink, Hub, WatchResult } from "./hub.js";
 import { PrivateLog } from "./private-log.js";
 import { MessageRate } from "./rate.js";
+import { RoomLog } from "./room-log.js";
 import { TypingTracker } from "./typing.js";
 import type { Person, World } from "./world.js";
 
@@ -128,8 +131,44 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
   const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; connect: MessageRate }>();
   const typing = new TypingTracker(ctx.now);
+  /** Onde a pessoa estava digitando (#78): id da sala, ou null para o chat geral. */
+  const typingRoom = new Map<number, string | null>();
+  /** Última sala conhecida de quem está online (#78), para detectar entrada e saída. */
+  const roomByUser = new Map<number, string>();
+  const roomLog = new RoomLog();
   const privateLog = new PrivateLog();
   let nextPrivateId = 1;
+  /** Manda só a quem está dentro da sala neste instante (#78). */
+  const sendToRoom = (room: string, message: ServerToClient, exceptUserId?: number) => {
+    for (const userId of world.inRoom(room)) {
+      if (userId === exceptUserId) continue;
+      clients.get(userId)?.link.send(message);
+    }
+  };
+  /** Limpa o estado de sala quando a pessoa sai do escritório; se a sala esvaziou, apaga o histórico (#78). */
+  const leaveRoom = (userId: number) => {
+    const previous = roomByUser.get(userId) ?? null;
+    roomByUser.delete(userId);
+    typingRoom.delete(userId);
+    if (previous !== null && world.inRoom(previous).length === 0) roomLog.clear(previous);
+  };
+  /** Detecta troca de sala no movimento: encerra o "digitando" antigo, limpa sala vazia e envia histórico da nova (#78). */
+  const onRoomChange = (userId: number, link: ClientLink) => {
+    const previous = roomByUser.get(userId) ?? null;
+    const current = world.roomOf(userId);
+    if (previous === current) return;
+    if (current !== null) roomByUser.set(userId, current);
+    else roomByUser.delete(userId);
+    if (typing.stop(userId)) {
+      const scope = typingRoom.get(userId) ?? null;
+      typingRoom.delete(userId);
+      const stopped: ServerToClient = { type: "playerTyping", playerId: userId, active: false };
+      if (scope !== null) sendToRoom(scope, stopped, userId);
+      else hub.broadcast(stopped, link);
+    }
+    if (previous !== null && world.inRoom(previous).length === 0) roomLog.clear(previous);
+    if (current !== null) link.send({ type: "roomHistory", room: current, chat: roomLog.history(current) });
+  };
   const ratesFor = (userId: number) => {
     let rates = ratesByUser.get(userId);
     if (!rates) {
@@ -322,7 +361,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -330,7 +369,11 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       const firstTab = !world.isOnline(user.id);
       // O papel lido agora, e não o da conexão: pode ter mudado enquanto a pessoa escolhia a mesa (#71).
       const player = world.join(user, accounts.appearances.get(user.id), roleOf(accounts.users.byId(user.id) ?? user));
+      const room = world.roomOf(user.id);
+      if (room !== null) roomByUser.set(user.id, room);
+      else roomByUser.delete(user.id);
       return () => {
+        if (room !== null) link.send({ type: "roomHistory", room, chat: roomLog.history(room) });
         if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
       };
     };
@@ -367,14 +410,28 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (message.type === "move") {
         if (!moveRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too much movement");
         const moved = world.move(user.id, message.x, message.y, message.dir, message.moving);
-        if (moved) hub.broadcast({ type: "playerMoved", playerId: moved.id, x: moved.x, y: moved.y, dir: moved.dir, moving: moved.moving }, link);
+        if (moved) {
+          hub.broadcast({ type: "playerMoved", playerId: moved.id, x: moved.x, y: moved.y, dir: moved.dir, moving: moved.moving }, link);
+          onRoomChange(user.id, link);
+        }
         hub.recheckWatch(link);
         return;
       }
       if (message.type === "chat") {
         if (!chatRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many chat messages");
+        const room = message.office ? null : world.roomOf(user.id);
         // Quem manda a mensagem parou de digitar: o app apaga os pontinhos quando a mensagem chega, sem outro aviso.
-        typing.stop(user.id);
+        const wasTypingIn = typingRoom.get(user.id) ?? null;
+        typingRoom.delete(user.id);
+        if (typing.stop(user.id) && room !== null && wasTypingIn === null) {
+          hub.broadcast({ type: "playerTyping", playerId: user.id, active: false }, link);
+        }
+        if (room !== null) {
+          const entry: ChatEntry = { id: world.allocateChatId(), fromId: user.id, name: world.nameOf(user), text: message.text, at: ctx.now(), room };
+          roomLog.add(room, entry);
+          sendToRoom(room, { type: "chat", ...entry });
+          return;
+        }
         hub.broadcast({ type: "chat", ...world.addChat(user, message.text, ctx.now()) });
         return;
       }
@@ -398,8 +455,29 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (message.type === "typing") {
         // Um aviso de digitando não vale uma desconexão: o excesso é só descartado.
         if (!typingRate.allow()) return;
-        const changed = message.active ? typing.start(user.id) : typing.stop(user.id);
-        if (changed) hub.broadcast({ type: "playerTyping", playerId: user.id, active: message.active }, link);
+        const room = message.office ? null : world.roomOf(user.id);
+        if (message.active) {
+          const previous = typingRoom.get(user.id) ?? null;
+          const started = typing.start(user.id);
+          if (!started && previous === room) return;
+          typingRoom.set(user.id, room);
+          if (!started && previous !== room) {
+            const stop: ServerToClient = { type: "playerTyping", playerId: user.id, active: false };
+            if (previous !== null) sendToRoom(previous, stop, user.id);
+            else hub.broadcast(stop, link);
+          }
+          const startedMsg: ServerToClient = { type: "playerTyping", playerId: user.id, active: true };
+          if (room !== null) sendToRoom(room, startedMsg, user.id);
+          else hub.broadcast(startedMsg, link);
+          return;
+        }
+        const previous = typingRoom.get(user.id) ?? null;
+        typingRoom.delete(user.id);
+        if (typing.stop(user.id)) {
+          const stoppedMsg: ServerToClient = { type: "playerTyping", playerId: user.id, active: false };
+          if (previous !== null) sendToRoom(previous, stoppedMsg, user.id);
+          else hub.broadcast(stoppedMsg, link);
+        }
         return;
       }
       if (message.type === "setStatus") {
@@ -438,6 +516,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (!entered && !world.isOnline(user.id)) return;
       world.leave(user.id);
       typing.stop(user.id); // os apps apagam os pontinhos com o playerLeft
+      leaveRoom(user.id);
       hub.broadcast({ type: "playerLeft", playerId: user.id });
     });
   }
@@ -465,9 +544,15 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   }, options.sweepMs ?? 30_000);
   sweep.unref();
 
-  // Quem parou de digitar sem avisar (fechou o app, perdeu a rede): os pontinhos somem para todos.
+  // Quem parou de digitar sem avisar (fechou o app, perdeu a rede): os pontinhos somem para quem os viu.
   const typingSweep = setInterval(() => {
-    for (const playerId of typing.expired()) hub.broadcast({ type: "playerTyping", playerId, active: false });
+    for (const playerId of typing.expired()) {
+      const room = typingRoom.get(playerId) ?? null;
+      typingRoom.delete(playerId);
+      const msg: ServerToClient = { type: "playerTyping", playerId, active: false };
+      if (room !== null) sendToRoom(room, msg, playerId);
+      else hub.broadcast(msg);
+    }
   }, options.typingSweepMs ?? 1000);
   typingSweep.unref();
 
@@ -503,6 +588,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (world.isOnline(userId)) {
           world.leave(userId);
           typing.stop(userId);
+          leaveRoom(userId);
           hub.broadcast({ type: "playerLeft", playerId: userId });
         }
         client.ws.close(code, code === CLOSE_CODES.banned ? "banned" : "kicked");
