@@ -159,7 +159,7 @@ export class LocalAgents {
       const { info } = client;
       if (!urls.includes(record.office) || record.user !== user || info.office !== record.office) continue;
       if (pin !== undefined && record.pin !== undefined && record.pin !== pin) continue;
-      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention });
+      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention, ...(info.sharedWith !== undefined ? { sharedWith: info.sharedWith } : {}) });
     }
     return agents;
   }

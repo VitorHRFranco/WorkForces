@@ -199,6 +199,8 @@ export interface LocalAgentInfo {
   rows: number;
   /** O aviso de agora (#72): terminou, esperando você, ou nada. */
   attention: AgentAttention;
+  /** Quem a ponte deste agente aceita digitando agora (#73); null = ninguém (ou ponte antiga). */
+  sharedWith?: number | null;
 }
 
 export type LocalAgentEvent =

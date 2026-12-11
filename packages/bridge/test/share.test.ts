@@ -5,20 +5,22 @@ import { RemoteShare, ShareGate } from "../src/share.js";
 const BIA = 7;
 const CARLA = 8;
 
-function make(label: string | null = "loja") {
+function make(label: string | null = "loja", delivered = true) {
   const written: string[] = [];
   const sent: ShareChanged[] = [];
   const logs: string[] = [];
+  const changes: (number | null)[] = [];
   const share = new RemoteShare({
     label: () => label,
     write: (data) => written.push(data),
     send: (message) => {
       sent.push(message);
-      return true;
+      return delivered;
     },
     log: (message) => logs.push(message),
+    onChange: (userId) => changes.push(userId),
   });
-  return { share, written, sent, logs };
+  return { share, written, sent, logs, changes };
 }
 
 describe("ShareGate (#73)", () => {
@@ -70,6 +72,24 @@ describe("RemoteShare (#73)", () => {
     share.local(BIA, "bia");
     share.reset();
     expect(share.remoteInput(BIA, "z")).toBe(false);
+  });
+
+  it("o aviso ao servidor não saiu (fila cheia, sem conexão): a trava volta a fechar", () => {
+    const { share, written, logs } = make("loja", false);
+    share.local(BIA, "bia");
+    expect(share.current).toBeNull();
+    expect(share.remoteInput(BIA, "oi")).toBe(false);
+    expect(written).toEqual([]);
+    expect(logs).toContain("bia can no longer type in loja");
+  });
+
+  it("cada mudança da trava vai ao app (o dono vê quem a ponte aceita e pode tirar)", () => {
+    const { share, changes } = make();
+    share.local(BIA, "bia");
+    share.local(BIA, "bia");
+    share.revoked();
+    share.reset();
+    expect(changes).toEqual([BIA, null]);
   });
 
   it("uma ponte nova começa sem ninguém", () => {

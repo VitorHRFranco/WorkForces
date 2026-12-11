@@ -165,6 +165,15 @@ describe("compartilhar o agente (#73)", () => {
     expect(remoteInputs(s.bridge).map((m) => m.data)).toEqual(["nova"]);
   });
 
+  it("aba antiga que demora a fechar (rede caída): a aba nova não herda a permissão", async () => {
+    const s = await scene();
+    await shareWithBia(s);
+    (s.biaTab.ws as unknown as { _socket: { pause(): void } })._socket.pause(); // o fechamento da aba antiga não termina
+    const second = clientSocket(s.server, s.bia.session);
+    await second.waitFor((m) => m.type === "welcome", "aba nova");
+    await s.bridge.waitFor((m) => m.type === "shareRevoked", "revogado ao abrir a aba nova");
+  });
+
   it("a ponte cai: a permissão acaba", async () => {
     const s = await scene();
     await shareWithBia(s);
