@@ -25,9 +25,9 @@ export class RobotStyleStore {
     this.db.prepare("update users set robot_style = ? where id = ?").run(robotStyleKey(style), userId);
   }
 
-  /** O estilo de cada conta ativa que tem um que vale (para montar o escritório ao subir o servidor). */
+  /** O estilo de cada conta que tem um que vale, desativadas incluídas (desbanir não avisa o escritório; conta desativada não tem mesa). */
   all(): Map<number, RobotStyle> {
-    const rows = this.db.prepare("select id, robot_style from users where robot_style is not null and disabled_at is null").all() as {
+    const rows = this.db.prepare("select id, robot_style from users where robot_style is not null").all() as {
       id: number;
       robot_style: string;
     }[];
