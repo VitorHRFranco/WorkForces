@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStyle, inZone, roomAt, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStyle, type RobotStyle, inZone, roomAt, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -24,15 +24,19 @@ export class World {
   private readonly closed: Set<number>;
   /** O estilo da mesa de cada pessoa (#63, espelho do banco): segue a pessoa para a mesa que ela ocupar. */
   private readonly styles: Map<number, DeskStyle>;
+  /** O estilo do robô de cada pessoa (#75, espelho do banco): segue a pessoa para a mesa que ela ocupar. */
+  private readonly robotStyles: Map<number, RobotStyle>;
 
   constructor(
     readonly map: OfficeMap,
     owners: ReadonlyMap<string, Person>,
     closed: ReadonlySet<number> = new Set(),
     styles: ReadonlyMap<number, DeskStyle> = new Map(),
+    robotStyles: ReadonlyMap<number, RobotStyle> = new Map(),
   ) {
     this.closed = new Set(closed);
     this.styles = new Map(styles);
+    this.robotStyles = new Map(robotStyles);
     for (const [deskId, owner] of owners) {
       if (map.desks.some((desk) => desk.id === deskId)) this.setDesk(owner, deskId);
     }
@@ -54,6 +58,13 @@ export class World {
   /** Troca o estilo da mesa da pessoa; devolve a mesa dela, se tiver (para avisar os navegadores). */
   setDeskStyle(userId: number, style: DeskStyle): DeskInfo[] {
     this.styles.set(userId, style);
+    const deskId = this.deskIdOf(userId);
+    return deskId === null ? [] : [this.deskInfo(deskId)];
+  }
+
+  /** Troca o estilo do robô da pessoa (#75); devolve a mesa dela, se tiver (para avisar os navegadores). */
+  setRobotStyle(userId: number, style: RobotStyle): DeskInfo[] {
+    this.robotStyles.set(userId, style);
     const deskId = this.deskIdOf(userId);
     return deskId === null ? [] : [this.deskInfo(deskId)];
   }
@@ -228,7 +239,8 @@ export class World {
     const owner = this.ownerByDesk.get(deskId);
     const info: DeskInfo = { id: deskId, ownerId: owner?.id ?? null, ownerName: owner ? this.nameOf(owner) : null, closed: owner ? this.closed.has(owner.id) : false };
     const style = owner ? this.styles.get(owner.id) : undefined;
-    return style ? { ...info, style } : info;
+    const robotStyle = owner ? this.robotStyles.get(owner.id) : undefined;
+    return { ...info, ...(style ? { style } : {}), ...(robotStyle ? { robotStyle } : {}) };
   }
 
   /** Quem assiste precisa estar na zona da mesa do dono, com folga de 1 tile; dono sem mesa no mapa não pode ser assistido. */
