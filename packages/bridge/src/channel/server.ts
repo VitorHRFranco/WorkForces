@@ -16,6 +16,8 @@ export interface LocalChannelHandlers {
   onWatch(on: boolean): void;
   /** O dono viu o aviso no app (#72). */
   onSeen?(): void;
+  /** O dono deixou um colega digitar, ou tirou (null) (#73). */
+  onShare?(userId: number | null, name?: string): void;
   info(): Omit<LocalInfo, "type">;
 }
 
@@ -168,6 +170,9 @@ export class LocalChannel {
         return;
       case "input":
         this.call("onInput", () => this.handlers.onInput(message.data, message.paste));
+        return;
+      case "share":
+        this.call("onShare", () => this.handlers.onShare?.(message.userId, message.name));
         return;
       case "seen":
         this.call("onSeen", () => this.handlers.onSeen?.());

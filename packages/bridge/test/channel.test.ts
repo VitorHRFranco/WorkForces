@@ -16,7 +16,7 @@ const line = (message: unknown) => `${JSON.stringify(message)}\n`;
 const HELLO = line({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
 
 async function openChannel(options?: { helloTimeoutMs?: number }) {
-  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[] };
+  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], shares: [] as [number | null, string | undefined][] };
   const agentId = randomUUID();
   let office: string | null = null;
   const handlers: LocalChannelHandlers = {
@@ -26,6 +26,7 @@ async function openChannel(options?: { helloTimeoutMs?: number }) {
     },
     onInput: (data) => calls.inputs.push(data),
     onWatch: (on) => calls.watch.push(on),
+    onShare: (userId, name) => calls.shares.push([userId, name]),
     info: () => ({ agentId, label: null, office, cols: 80, rows: 24, state: "idle" }),
   };
   const path = channelPath(randomBytes(16).toString("hex"));
@@ -84,6 +85,17 @@ describe("LocalChannel", () => {
     await waitUntil(() => calls.watch.length === 2, 2000, "watch e unwatch");
     expect(calls.inputs).toEqual(["oi"]);
     expect(calls.watch).toEqual([true, false]);
+  });
+
+  it("share do app chega ao handler (#73)", async () => {
+    const { path, calls } = await openChannel();
+    const c = client(path);
+    c.send(HELLO);
+    await waitUntil(() => c.messages().length >= 1, 2000, "info");
+    c.send(line({ type: "share", userId: 7, name: "bia" }));
+    c.send(line({ type: "share", userId: null }));
+    await waitUntil(() => calls.shares.length === 2, 2000, "share");
+    expect(calls.shares).toEqual([[7, "bia"], [null, undefined]]);
   });
 
   it("hello de outra versão recebe a versão desta ponte antes de fechar", async () => {
