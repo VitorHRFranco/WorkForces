@@ -196,6 +196,12 @@ export class OfficeState {
         this.room = message.room;
         this.roomChat = message.chat.slice(-ROOM_HISTORY);
         break;
+      case "roomLeft":
+        // Só o servidor diz que você saiu: a cena anda na frente e pode cruzar a porta e voltar sem ele ver.
+        if (message.room !== this.room) return;
+        this.room = null;
+        this.roomChat = [];
+        break;
       case "chat": {
         const { type: _type, ...entry } = message;
         if (entry.room === undefined) this.chat = [...this.chat, entry].slice(-LIMITS.chatHistory);
@@ -223,15 +229,6 @@ export class OfficeState {
       default:
         return; // frame e watchEnded são tratados pela página
     }
-    this.version++;
-    for (const listener of this.listeners) listener();
-  }
-
-  /** Você saiu da sala (#78): a conversa dela some (o servidor manda de novo ao voltar). */
-  leaveRoom(): void {
-    if (this.room === null) return;
-    this.room = null;
-    this.roomChat = [];
     this.version++;
     for (const listener of this.listeners) listener();
   }

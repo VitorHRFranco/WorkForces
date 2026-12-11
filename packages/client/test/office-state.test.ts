@@ -377,14 +377,18 @@ describe("chat da sala (#78)", () => {
     expect(live).toEqual([4]);
   });
 
-  it("leaveRoom esquece a conversa; chat de outra sala é ignorado; o welcome zera a sala", () => {
+  it("roomLeft esquece a conversa (só da sala atual); chat de outra sala é ignorado; o welcome zera a sala", () => {
     const state = new OfficeState();
     state.apply(welcome());
     state.apply({ type: "roomHistory", room: "reuniao", chat: [] });
     state.apply(roomChat(5, "outra"));
     expect(state.roomChat).toEqual([]);
-    state.leaveRoom();
+    state.apply(roomChat(6));
+    state.apply({ type: "roomLeft", room: "outra" });
+    expect(state.roomChat).toHaveLength(1);
+    state.apply({ type: "roomLeft", room: "reuniao" });
     expect(state.room).toBeNull();
+    expect(state.roomChat).toEqual([]);
     state.apply({ type: "roomHistory", room: "reuniao", chat: [] });
     state.apply(welcome());
     expect(state.room).toBeNull();

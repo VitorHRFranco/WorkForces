@@ -373,8 +373,8 @@ export function OfficePage() {
     connection.current = conn;
     // O aviso de digitando só vai a um servidor que o entende: um antigo derrubaria a conexão (#57).
     const typing = new TypingSignal((active) => {
-      // Com salas (#78), a aba Escritório manda ao geral mesmo de dentro da sala; a da sala, só a quem está nela.
-      if (state.features.includes(FEATURE_TYPING)) conn.typing(active, state.features.includes(FEATURE_ROOMS) && chatTabRef.current !== "room");
+      // Na aba da sala (#78), o aviso vai só a quem está nela; nas outras, ao geral.
+      if (state.features.includes(FEATURE_TYPING)) conn.typing(active, chatTabRef.current === "room" ? (state.room ?? undefined) : undefined);
     });
     typingSignal.current = typing;
     const applyStatus = (next: PlayerStatus | null) => {
@@ -434,10 +434,9 @@ export function OfficePage() {
         onMove: (move) => moves.update(move),
         onZone: setZone,
         onRoom: (room) => {
+          // A conversa só some com o roomLeft do servidor; aqui a aba se esconde (fora) ou é escolhida (ao entrar).
           setMyRoom(room);
-          // Saiu da sala: a conversa some (o servidor manda o histórico de novo ao voltar).
-          if (room === null) state.leaveRoom();
-          else setActiveTab("room");
+          if (room !== null) setActiveTab("room");
         },
         // Os deps são criados uma vez: o estado de agora vem de refs.
         onDeskClick: (point) => {
@@ -773,8 +772,8 @@ export function OfficePage() {
               myName={state.me.name}
               names={[...state.players.values()].map((player) => player.name)}
               onSend={(text) => {
-                if (chatTab === "office") return connection.current?.chat(text, hasRooms) ?? false;
-                if (chatTab === "room") return connection.current?.chat(text) ?? false;
+                if (chatTab === "office") return connection.current?.chat(text) ?? false;
+                if (chatTab === "room") return state.room !== null && (connection.current?.chat(text, state.room) ?? false);
                 lastPrivate.current.set(chatTab, text);
                 return connection.current?.privateChat(chatTab, text) ?? false;
               }}
