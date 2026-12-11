@@ -55,7 +55,7 @@ function newId(): string {
  * Um invólucro de mentira no prefixo do teste. Com `office`, responde como se já tivesse recebido o start; com
  * `confirm: false`, recebe o start e nunca confirma o escritório.
  */
-async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean } = {}) {
+async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; sharedWith?: () => number | null } = {}) {
   const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, seen: 0, shares: [] as [number | null, string | undefined][] };
   const agentId = randomUUID();
   let office: string | null = options.office ?? null;
@@ -74,7 +74,7 @@ async function openChannel(id = newId(), options: { office?: string; confirm?: b
     info: () => {
       calls.infos++;
       // `attention` no info: uma ponte que entende o `seen` (#72).
-      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}) };
+      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
     },
   };
   const channel = new LocalChannel(join(dir, PREFIX + id), handlers, () => {});
@@ -485,6 +485,18 @@ describe("LocalAgents", () => {
       expect(calls.shares).toEqual(modern ? [[7, "bia"], [null, undefined]] : []);
       app.closeAll();
     }
+  });
+
+  it("a lista mostra quem a ponte aceita digitando; um info novo atualiza (#73)", async () => {
+    let shared: number | null = null;
+    const { id, channel, agentId } = await openChannel(newId(), { canShare: true, sharedWith: () => shared });
+    const { app } = newApp();
+    await app.deliver(id, START, OWNER);
+    expect(app.list(OFFICE, USER)[0]?.sharedWith).toBeNull();
+    shared = 7;
+    channel.send({ type: "info", agentId, label: "agente", office: OFFICE, cols: 80, rows: 24, state: "idle", canShare: true, sharedWith: 7 });
+    await waitUntil(() => app.list(OFFICE, USER)[0]?.sharedWith === 7, "trava armada na lista");
+    app.closeAll();
   });
 
   it("input para agente desconhecido dá false", async () => {

@@ -82,6 +82,8 @@ export const LocalInfo = z.object({
   attention: AgentAttention.optional(),
   /** A ponte entende `share` (#73); ausente numa ponte antiga. */
   canShare: z.boolean().optional(),
+  /** Quem a ponte aceita digitando agora (#73); null = ninguém. Ausente numa ponte antiga. */
+  sharedWith: z.number().int().min(1).nullable().optional(),
 });
 export type LocalInfo = z.infer<typeof LocalInfo>;
 

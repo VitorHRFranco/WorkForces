@@ -28,6 +28,8 @@ export interface RemoteShareDeps {
   /** Avisa o servidor; false se a conexão não está aberta. */
   send(message: ShareChanged): boolean;
   log(message: string): void;
+  /** A trava mudou: o app do dono fica sabendo quem a ponte aceita (e pode tirar mesmo que o servidor diga outra coisa). */
+  onChange?(userId: number | null): void;
 }
 
 /** A permissão vista pela ponte: nasce no app (`share`), acaba no app, no servidor (`shareRevoked`) ou ao reconectar. O log nunca leva o que foi digitado. */
@@ -42,7 +44,13 @@ export class RemoteShare {
   /** O dono liberou alguém (ou tirou, null) pelo app. */
   local(userId: number | null, name?: string): void {
     this.change(userId, name);
-    this.deps.send({ type: "shareChanged", userId });
+    // O servidor não ficou sabendo (sem conexão, fila cheia): a trava volta a fechar em vez de ficar armada às escondidas.
+    if (!this.deps.send({ type: "shareChanged", userId }) && userId !== null) this.change(null);
+  }
+
+  /** Quem a ponte aceita agora. */
+  get current(): number | null {
+    return this.gate.current;
   }
 
   /** O servidor revogou (o colega saiu da mesa ou do escritório, a mesa fechou). */
@@ -75,5 +83,6 @@ export class RemoteShare {
     this.gate.set(userId);
     this.name = userId === null ? null : (name ?? `user ${userId}`);
     if (userId !== null) this.deps.log(`${this.name} can type in ${agent}`);
+    this.deps.onChange?.(userId);
   }
 }

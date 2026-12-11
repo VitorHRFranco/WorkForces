@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
 import { chunkInput, pastePart } from "./chunk-input";
+import { whoCanType } from "./share-state";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
 import { t } from "../i18n";
@@ -112,7 +113,7 @@ export function OwnPanel({
           header={
             <>
               <PanelStatus dot={dotState(agent)} />
-              {share && <ShareControls key={agent.agentId} agentId={agent.agentId} share={share} />}
+              {share && <ShareControls key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} />}
             </>
           }
           handle={handle}
@@ -137,11 +138,21 @@ export function OwnPanel({
 }
 
 /** "Deixar digitar…" com quem assiste este agente agora, ou "Tirar a permissão de bia" (#73). Some numa ponte antiga. */
-function ShareControls({ agentId, share }: { agentId: string; share: NonNullable<Parameters<typeof OwnPanel>[0]["share"]> }) {
+function ShareControls({
+  agentId,
+  bridgeShared,
+  share,
+}: {
+  agentId: string;
+  /** Quem a ponte aceita agora (vem do canal local, não do servidor). */
+  bridgeShared: number | null | undefined;
+  share: NonNullable<Parameters<typeof OwnPanel>[0]["share"]>;
+}) {
   const [picking, setPicking] = useState(false);
   const info = share.infoOf(agentId);
-  if (!info?.canShare) return null;
-  const sharedWith = info.sharedWith ?? null;
+  const sharedWith = whoCanType(info?.sharedWith, bridgeShared);
+  // A ponte com alguém liberado sempre mostra o "Tirar", mesmo que o escritório não anuncie mais o agente.
+  if (!info?.canShare && sharedWith === null) return null;
   if (sharedWith !== null) {
     const name = share.nameOf(sharedWith);
     return (
@@ -162,7 +173,7 @@ function ShareControls({ agentId, share }: { agentId: string; share: NonNullable
       </div>
     );
   }
-  const watchers = (info.watchers ?? []).filter((id) => id !== share.myId);
+  const watchers = (info?.watchers ?? []).filter((id) => id !== share.myId);
   return (
     <div class="share-controls share-picker" role="group" aria-label={t("share.allow")}>
       <p>{watchers.length > 0 ? t("share.pick") : t("share.nobodyWatching")}</p>

@@ -142,7 +142,23 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
       },
       send: (message) => connection?.send(message) ?? false,
       log,
+      onChange: () => channel?.send({ type: "info", ...info() }),
     });
+    // O que o app vê deste agente; vai de novo a cada mudança da trava (#73).
+    const info = () => {
+      const size = session.size();
+      return {
+        agentId,
+        label,
+        office,
+        cols: Math.max(1, Math.min(size.cols, LIMITS.maxCols)),
+        rows: Math.max(1, Math.min(size.rows, LIMITS.maxRows)),
+        state: session.state(),
+        attention: attention.kind,
+        canShare: true,
+        sharedWith: share.current,
+      };
+    };
     const candidate = new LocalChannel(
       channelPath(parsed.channel),
       {
@@ -194,19 +210,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
         },
         onWatch: (on) => session.watchLocal(on),
         onShare: (userId, name) => share.local(userId, name),
-        info: () => {
-          const size = session.size();
-          return {
-            agentId,
-            label,
-            office,
-            cols: Math.max(1, Math.min(size.cols, LIMITS.maxCols)),
-            rows: Math.max(1, Math.min(size.rows, LIMITS.maxRows)),
-            state: session.state(),
-            attention: attention.kind,
-            canShare: true,
-          };
-        },
+        info,
       },
       log,
     );

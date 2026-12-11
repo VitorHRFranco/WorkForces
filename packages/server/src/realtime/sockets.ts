@@ -356,7 +356,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     // Sem mesa e sem mesa livre: o escritório está cheio para quem chega. Antes de derrubar a outra aba da pessoa.
     if (picks && world.deskIdOf(user.id) === null && !hasFreeDesk()) return ws.close(CLOSE_CODES.officeFull, "office full");
 
-    clients.get(user.id)?.ws.close(CLOSE_CODES.replacedByNewTab, "opened in another tab");
+    const previous = clients.get(user.id);
+    previous?.ws.close(CLOSE_CODES.replacedByNewTab, "opened in another tab");
     const link: ClientLink = {
       userId: user.id,
       send: (message: ServerToClient) => {
@@ -371,6 +372,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     /** Ainda escolhendo: vê o escritório e recebe as novidades, mas não está no mapa (os outros não a veem). */
     let entered = world.deskIdOf(user.id) !== null || !picks;
     const agents = hub.addClient(link);
+    // A aba antiga sai do Hub já, sem esperar o fechamento terminar (rede caída leva dezenas de segundos): ela para de
+    // assistir e a permissão de digitar (#73) não passa para a aba nova. O `close` dela depois não muda nada.
+    if (previous) hub.removeClient(previous.link);
     const sendWelcome = (choosing: boolean) =>
       link.send({
         type: "welcome",
