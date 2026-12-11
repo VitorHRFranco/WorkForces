@@ -130,3 +130,27 @@ describe("saveProfile: estilo da mesa (#63)", () => {
     expect(await saveProfile({ ...input, deskStyle: style }, { setName: okProfile(), setProfile: okProfile(), setDeskStyle, putOffice: null })).toBe("invalid");
   });
 });
+
+describe("saveProfile: estilo do robô (#75)", () => {
+  const style = { v: 1, color: "red", accessory: "hat" } as const;
+
+  it("com estilo, grava no perfil e manda ao escritório junto", async () => {
+    const setRobotStyle = okProfile();
+    const putOffice = vi.fn(async () => {});
+    const withStyle = { ...input, robotStyle: style };
+    expect(await saveProfile(withStyle, { setName: okProfile(), setProfile: okProfile(), setRobotStyle, putOffice })).toBe("saved");
+    expect(setRobotStyle).toHaveBeenCalledWith(style);
+    expect(putOffice).toHaveBeenCalledWith(withStyle);
+  });
+
+  it("sem estilo (a pessoa não mexeu na aba Robô), não grava estilo", async () => {
+    const setRobotStyle = okProfile();
+    expect(await saveProfile(input, { setName: okProfile(), setProfile: okProfile(), setRobotStyle, putOffice: null })).toBe("saved");
+    expect(setRobotStyle).not.toHaveBeenCalled();
+  });
+
+  it("estilo recusado pelo perfil dá invalid", async () => {
+    const setRobotStyle = vi.fn(async () => ({ ok: false as const, error: "x" }));
+    expect(await saveProfile({ ...input, robotStyle: style }, { setName: okProfile(), setProfile: okProfile(), setRobotStyle, putOffice: null })).toBe("invalid");
+  });
+});

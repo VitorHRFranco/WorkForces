@@ -1,6 +1,7 @@
 import type { Lang } from "./i18n/index.js";
 import type { Appearance } from "./appearance.js";
 import type { DeskStyle } from "./desk-style.js";
+import type { RobotStyle } from "./robot-style.js";
 import type { AgentState } from "./bridge.js";
 import type { FrameBody } from "./frame.js";
 import type { HostConfigResult, HostSettingsInput, HostStatus } from "./host.js";
@@ -151,6 +152,11 @@ export interface AppBridge {
   deskStyle: {
     get(): Promise<DeskStyle | null>;
     set(style: DeskStyle): Promise<{ ok: true } | { ok: false; error: string }>;
+  };
+  /** O estilo do robô do perfil local (#75), o mesmo em todos os escritórios; o `set` só grava (mandar ao escritório aberto é com a página). */
+  robotStyle: {
+    get(): Promise<RobotStyle | null>;
+    set(style: RobotStyle): Promise<{ ok: true } | { ok: false; error: string }>;
   };
   /** O nome do perfil local, o mesmo em todos os escritórios: é o nome da conta em cada um. O `set` só grava. */
   name: {

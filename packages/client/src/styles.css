@@ -2320,8 +2320,9 @@ button.launcher-link:hover {
   margin: 0 0 16px;
 }
 
-/* A prévia da mesa na aba Mesa (#63): pixels inteiros. */
-.cz-mesa-previa {
+/* A prévia da mesa na aba Mesa (#63) e do robô na aba Robô (#75): pixels inteiros. */
+.cz-mesa-previa,
+.cz-robo-previa {
   image-rendering: pixelated;
   max-width: 100%;
 }
