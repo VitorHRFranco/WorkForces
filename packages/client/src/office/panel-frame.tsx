@@ -49,10 +49,13 @@ export function AgentTabs({
   tabs,
   active,
   onSelect,
+  extra,
 }: {
   tabs: { id: string; label: string; dot: DotState; ai: AiId }[];
   active: string | null;
   onSelect: (id: string) => void;
+  /** Abas extras ao lado das dos agentes (ex.: "Histórico" em Meus agentes, #74). */
+  extra?: ComponentChildren;
 }) {
   return (
     <nav class="wf-tabs" aria-label={t("panel.agents")}>
@@ -72,6 +75,7 @@ export function AgentTabs({
           <span class="wf-tab-name">{tab.label}</span>
         </PostIt>
       ))}
+      {extra}
     </nav>
   );
 }
