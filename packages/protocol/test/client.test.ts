@@ -294,3 +294,17 @@ describe("mensagens privadas (#76)", () => {
     expect(Welcome.shape.privateChats.safeParse([{ id: 1, fromId: 1, toId: 2, name: "ana", text: "oi", at: 1 }]).success).toBe(true);
   });
 });
+
+describe("salas (#78)", () => {
+  it("chat e typing aceitam office: true (manda ao geral de dentro da sala)", () => {
+    expect(ClientToServer.safeParse({ type: "chat", text: "oi", office: true }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "chat", text: "oi", office: false }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "typing", active: true, office: true }).success).toBe(true);
+  });
+
+  it("chat com room e o histórico da sala", () => {
+    expect(ServerToClient.safeParse({ type: "chat", id: 1, fromId: 1, name: "ana", text: "oi", at: 1, room: "reuniao" }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "roomHistory", room: "reuniao", chat: [{ id: 1, fromId: 1, name: "ana", text: "oi", at: 1, room: "reuniao" }] }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "roomHistory", room: "reuniao" }).success).toBe(false);
+  });
+});

@@ -47,6 +47,14 @@ export interface MapProp extends Point {
   sprite: string;
 }
 
+/** Sala com chat próprio (#78): quem está dentro conversa só com quem está dentro. */
+export interface MapRoom {
+  id: string;
+  /** O nome para mostrar (propriedade `label` do objeto no Tiled; sem ela, o id). */
+  name: string;
+  zone: Rect;
+}
+
 export interface OfficeMap {
   tileSize: number;
   cols: number;
@@ -61,6 +69,8 @@ export interface OfficeMap {
   seats: Seat[];
   /** Na ordem do mapa. */
   props: MapProp[];
+  /** As salas com chat próprio, na ordem do mapa; vazio num mapa sem objetos `room`. */
+  rooms: MapRoom[];
   /** Nome do arquivo da imagem do tileset, ao lado do .tmj. */
   tilesetImage: string;
 }
@@ -176,8 +186,18 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
     props.push(prop);
   }
 
+  // Salas são opcionais: uma `room` inválida (sem retângulo, nome ruim, fora do mapa, repetida) é ignorada.
+  const rooms: MapRoom[] = [];
+  for (const object of objects.filter((candidate) => kindOf(candidate) === "room")) {
+    const id = object.name ?? "";
+    const zone = { x: object.x, y: object.y, width: object.width ?? 0, height: object.height ?? 0 };
+    if (!DESK_ID_PATTERN.test(id) || rooms.some((room) => room.id === id) || zone.width <= 0 || zone.height <= 0 || !insideRect(zone)) continue;
+    const label = propertyOf(object, "label");
+    rooms.push({ id, name: typeof label === "string" && label.trim() ? label.trim().slice(0, 40) : id, zone });
+  }
+
   const backgroundColor = tiled.backgroundcolor && COLOR_PATTERN.test(tiled.backgroundcolor) ? tiled.backgroundcolor : null;
-  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, tilesetImage };
+  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, rooms, tilesetImage };
 }
 
 function readTileset(value: unknown, tileSize: number): string {
@@ -207,4 +227,9 @@ export function inZone(zone: Rect, point: Point, slack = 0): boolean {
 /** Primeira mesa (na ordem do mapa) cuja zona contém o ponto, sem folga. */
 export function deskAt(map: OfficeMap, point: Point): DeskSpot | null {
   return map.desks.find((desk) => inZone(desk.zone, point)) ?? null;
+}
+
+/** A sala (o id) cujo retângulo contém o ponto, sem folga (#78); null fora de todas. */
+export function roomAt(map: Pick<OfficeMap, "rooms">, point: Point): string | null {
+  return map.rooms.find((room) => inZone(room.zone, point))?.id ?? null;
 }
