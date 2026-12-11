@@ -74,6 +74,8 @@ export const API_ERROR_CODES = [
   "appearance-rate",
   "bad-desk-style",
   "desk-style-rate",
+  "bad-robot-style",
+  "robot-style-rate",
   "pin-unavailable",
   "bad-token-name",
   "token-not-found",

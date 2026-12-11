@@ -357,14 +357,43 @@ ROBOT_COLORS = {
     "s": "#1c2a44", "e": "#7ae8ff", "h": "#7ae8ff", "a": "#f07a55", "A": "#b84a3a",
 }
 
+# As 8 paletas do robô personalizado (#75): `classic` é a de hoje; as outras mantêm a mesma leitura de sombra e tela.
+ROBOT_PALETTES = {
+    "classic": ROBOT_COLORS,
+    "red": {
+        "k": "#2a2238", "L": "#f59b9b", "M": "#df5656", "D": "#a63232",
+        "s": "#2b1724", "e": "#ffe57a", "h": "#ffe57a", "a": "#7ae8ff", "A": "#3b9ec4",
+    },
+    "orange": {
+        "k": "#2a2238", "L": "#ffc085", "M": "#eb8338", "D": "#b5561c",
+        "s": "#2b1e17", "e": "#7ae8ff", "h": "#7ae8ff", "a": "#ffe066", "A": "#c79a24",
+    },
+    "yellow": {
+        "k": "#2a2238", "L": "#fff099", "M": "#ebd04a", "D": "#b89624",
+        "s": "#262317", "e": "#7ae8ff", "h": "#7ae8ff", "a": "#f07a55", "A": "#b84a3a",
+    },
+    "green": {
+        "k": "#2a2238", "L": "#9be8b4", "M": "#4ebd74", "D": "#2c854c",
+        "s": "#162b22", "e": "#c9ff8a", "h": "#c9ff8a", "a": "#f07a55", "A": "#b84a3a",
+    },
+    "teal": {
+        "k": "#2a2238", "L": "#99ebe6", "M": "#3eb5b0", "D": "#227d7a",
+        "s": "#152930", "e": "#a8f7ff", "h": "#a8f7ff", "a": "#f07a55", "A": "#b84a3a",
+    },
+    "purple": {
+        "k": "#2a2238", "L": "#cdb3f5", "M": "#9668e0", "D": "#623ba8",
+        "s": "#1e1730", "e": "#7ae8ff", "h": "#7ae8ff", "a": "#ff9ec7", "A": "#bf5484",
+    },
+    "pink": {
+        "k": "#2a2238", "L": "#f7b5d4", "M": "#e673aa", "D": "#ad4076",
+        "s": "#2b1726", "e": "#9cf0ff", "h": "#9cf0ff", "a": "#ffe066", "A": "#c79a24",
+    },
+}
 
-def robot_frame(blink):
-    colors = dict(ROBOT_COLORS)
-    rows = list(ROBOT)
-    if blink:  # olhos fechados e a luz da antena trocada
-        colors["a"], colors["A"] = colors["A"], "#ffd27a"
-        rows[9] = "...kLkssssssssssskMDk..."
-        rows[10] = "...kLksseessseesskMDk..."
+
+def render_pixel_grid(rows, colors):
+    """Desenha uma grade 24x28 ('.' = transparente) numa imagem RGBA."""
+    assert len(rows) == 28 and all(len(row) == 24 for row in rows), "grade do robô precisa ser 24x28"
     image = Image.new("RGBA", (24, 28))
     for y, row in enumerate(rows):
         for x, char in enumerate(row):
@@ -374,10 +403,133 @@ def robot_frame(blink):
     return image
 
 
-def build_robot():
+def robot_frame(blink, palette=ROBOT_COLORS):
+    colors = dict(palette)
+    rows = list(ROBOT)
+    if blink:  # olhos fechados e a luz da antena trocada
+        colors["a"], colors["A"] = colors["A"], "#ffd27a"
+        rows[9] = "...kLkssssssssssskMDk..."
+        rows[10] = "...kLksseessseesskMDk..."
+    return render_pixel_grid(rows, colors)
+
+
+def build_robot(color="classic"):
+    palette = ROBOT_PALETTES[color]
     sheet = Image.new("RGBA", (48, 28))
-    sheet.alpha_composite(robot_frame(False), (0, 0))
-    sheet.alpha_composite(robot_frame(True), (24, 0))
+    sheet.alpha_composite(robot_frame(False, palette), (0, 0))
+    sheet.alpha_composite(robot_frame(True, palette), (24, 0))
+    return sheet
+
+
+def _pad_rows(top, lines):
+    """Alinha `lines` (24 colunas) numa grade 24x28 com linhas transparentes em cima e embaixo."""
+    blank = "." * 24
+    return [blank] * top + list(lines) + [blank] * (28 - top - len(lines))
+
+
+# Os 7 acessórios do robô (#75): cada um vira uma folha 48x28 transparente alinhada aos dois quadros de `ROBOT`.
+ROBOT_ACCESSORY_ART = {
+    "hat": {
+        "rows": _pad_rows(0, [
+            "......kkkkkkkkkkkk......",
+            ".....kHHHHHHHHHHHHk.....",
+            ".....kHLLLLHHHHDDHk.....",
+            ".....kBBBBBBBBBBBBk.....",
+            "..kkkkBBBBBBBBBBBBkkkk..",
+            ".kHHHHHHHHHHHHHHHHHHHHk.",
+            "..kkkkkkkkkkkkkkkkkkkk..",
+        ]),
+        "colors": {"k": "#2a2238", "H": "#3b3e4f", "L": "#5d627a", "D": "#242633", "B": "#d94f4f"},
+    },
+    "antenna": {
+        "rows": _pad_rows(0, [
+            ".....kk..........kk.....",
+            "....kggk........kggk....",
+            ".....kk..........kk.....",
+            ".....kMk........kMk.....",
+            ".....kMk........kMk.....",
+            ".....kMMk......kMMk.....",
+        ]),
+        "colors": {"k": "#2a2238", "M": "#b3c2cf", "g": "#7ae8ff"},
+        "blink": {"g": "#ffd27a"},
+    },
+    "glasses": {
+        "rows": _pad_rows(8, [
+            "......FFFFF.FFFFF.......",
+            "....FFFGggFFFGggFFFF....",
+            "......FggGF.FggGF.......",
+            "......FFFFF.FFFFF.......",
+        ]),
+        # Armação dourada: escura, ela sumia sobre a tela do rosto.
+        "colors": {"F": "#ffd84d", "g": "#323b54", "G": "#9ee8ff"},
+        "blink": {"G": "#ffffff"},
+    },
+    "bow": {
+        "rows": _pad_rows(2, [
+            ".......kkk....kkk.......",
+            "......kBBBk..kBBBk......",
+            "......kBbbkkkkbbBk......",
+            "......kBBBkbbkBBBk......",
+            ".......kkkkkkkkkk.......",
+        ]),
+        "colors": {"k": "#2a2238", "B": "#ff5e8a", "b": "#c42b5b"},
+    },
+    "headset": {
+        "rows": _pad_rows(4, [
+            "....kkkkkkkkkkkkkkkk....",
+            "...kHHHHHHHHHHHHHHHHk...",
+            "..kk................kk..",
+            "..kk................kk..",
+            ".kkk................kkk.",
+            ".kEk................kEk.",
+            ".kEk................kEk.",
+            ".kDk................kDk.",
+            ".kkk................kkk.",
+            "..kk..........kMkkkkkk..",
+            "..............kkk.......",
+        ]),
+        # Haste clara e conchas laranja: em cinza escuro, o fone se perdia no contorno do robô.
+        "colors": {"k": "#2a2238", "H": "#8a94a8", "E": "#f07a55", "D": "#b84a3a", "M": "#38d973"},
+        "blink": {"M": "#a6ffca"},
+    },
+    "crown": {
+        "rows": _pad_rows(0, [
+            ".....kk....kk....kk.....",
+            ".....kGk..kGGk..kGk.....",
+            ".....kGGkkGGGGkkGGk.....",
+            ".....kGRGGGBBGGGRGk.....",
+            ".....kDDDDDDDDDDDDk.....",
+            ".....kkkkkkkkkkkkkk.....",
+        ]),
+        "colors": {"k": "#2a2238", "G": "#ffd84d", "D": "#d49a1a", "R": "#e84855", "B": "#48b8ff"},
+        "blink": {"R": "#ff8f99", "B": "#a3ddff"},
+    },
+    "beanie": {
+        "rows": _pad_rows(0, [
+            "..........kkkk..........",
+            ".........kPPPPk.........",
+            "......kkkkkkkkkkkk......",
+            "....kkBBBBBBBBBBBBkk....",
+            "...kBBLBBBLBBBLBBLBBk...",
+            "..kCCCCCCCCCCCCCCCCCCk..",
+            "..kCcCcCcCcCcCcCcCcCCk..",
+            "..kkkkkkkkkkkkkkkkkkkk..",
+        ]),
+        "colors": {"k": "#2a2238", "P": "#f4f1e8", "B": "#d94f4f", "L": "#f27c7c", "C": "#b83737", "c": "#8f2525"},
+    },
+}
+
+
+def build_robot_accessory(name):
+    spec = ROBOT_ACCESSORY_ART[name]
+    rows = spec["rows"]
+    frame0 = render_pixel_grid(rows, spec["colors"])
+    frame1_colors = dict(spec["colors"])
+    frame1_colors.update(spec.get("blink", {}))
+    frame1 = render_pixel_grid(rows, frame1_colors)
+    sheet = Image.new("RGBA", (48, 28))
+    sheet.alpha_composite(frame0, (0, 0))
+    sheet.alpha_composite(frame1, (24, 0))
     return sheet
 
 
@@ -526,6 +678,10 @@ def generate(root, write_map=False):
     lines = [f'  "{name}": {json.dumps({"x": x, "y": y, "w": w, "h": h, "solid": props[name][1]})}' for name, (x, y, w, h) in sorted(places.items())]
     save_text("{\n" + ",\n".join(lines) + "\n}\n", os.path.join(GAME, "props.json"))
     save_image(build_robot(), os.path.join(SPRITES, "robot.png"))
+    for color in ROBOT_PALETTES:
+        save_image(build_robot(color), os.path.join(SPRITES, f"robot-{color}.png"))
+    for accessory in ROBOT_ACCESSORY_ART:
+        save_image(build_robot_accessory(accessory), os.path.join(SPRITES, f"robot-acc-{accessory}.png"))
     for name, image in build_parts().items():
         save_image(image, os.path.join(PARTS_DIR, name))
     save_text(build_catalog(), CATALOG_FILE)

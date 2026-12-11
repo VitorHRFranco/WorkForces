@@ -13,5 +13,6 @@ export * from "./host.js";
 export * from "./people-catalog.js";
 export * from "./appearance.js";
 export * from "./desk-style.js";
+export * from "./robot-style.js";
 export * from "./i18n/index.js";
 export * from "./i18n/retranslate.js";
