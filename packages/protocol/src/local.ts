@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AgentFrame, AgentState, AgentStatus } from "./bridge.js";
-import { LIMITS } from "./constants.js";
+import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameShape } from "./frame.js";
 
 /**
@@ -9,8 +9,7 @@ import { frameShape } from "./frame.js";
  */
 export const LOCAL_PROTOCOL_VERSION = 1;
 
-/** Maior digitação do painel do app numa mensagem só. */
-export const LOCAL_INPUT_MAX = 4096;
+export { LOCAL_INPUT_MAX };
 
 export const LocalHello = z.object({ type: z.literal("hello"), protocol: z.number().int() });
 export type LocalHello = z.infer<typeof LocalHello>;
@@ -52,7 +51,14 @@ export type LocalInput = z.infer<typeof LocalInput>;
 export const LocalSeen = z.object({ type: z.literal("seen") });
 export type LocalSeen = z.infer<typeof LocalSeen>;
 
-export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput, LocalSeen]);
+/**
+ * O dono deixou um colega digitar neste agente, ou tirou (null) (#73). `name` só vai ao log da ponte. Só vai a uma ponte
+ * que manda `canShare` no `info`: uma ponte antiga fecharia o canal com uma mensagem que não conhece.
+ */
+export const LocalShare = z.object({ type: z.literal("share"), userId: z.number().int().min(1).nullable(), name: z.string().max(64).optional() });
+export type LocalShare = z.infer<typeof LocalShare>;
+
+export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput, LocalSeen, LocalShare]);
 export type AppToAgent = z.infer<typeof AppToAgent>;
 
 /** O aviso de um agente (#72): terminou a vez, espera você, ou nada. */
@@ -74,6 +80,8 @@ export const LocalInfo = z.object({
   state: AgentState,
   /** O aviso de agora (#72); ausente numa ponte antiga. */
   attention: AgentAttention.optional(),
+  /** A ponte entende `share` (#73); ausente numa ponte antiga. */
+  canShare: z.boolean().optional(),
 });
 export type LocalInfo = z.infer<typeof LocalInfo>;
 

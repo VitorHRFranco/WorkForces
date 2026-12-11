@@ -28,3 +28,6 @@ export const CLOSE_CODES = {
 
 /** Query do `/ws/client` com que o app diz que sabe escolher a mesa ao entrar (#68), com o valor "1". */
 export const PICK_DESK_PARAM = "pickDesk";
+
+/** Maior digitação numa mensagem só: do painel do app à ponte, e do colega liberado (#73) ao servidor e à ponte. */
+export const LOCAL_INPUT_MAX = 4096;

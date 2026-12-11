@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LIMITS } from "./constants.js";
+import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
 
 export const AgentState = z.enum(["working", "idle"]);
@@ -13,6 +13,8 @@ export const AgentHello = z.object({
   label: z.string().min(1).max(LIMITS.maxLabelLength),
   cols: frameShape.cols,
   rows: frameShape.rows,
+  /** A ponte sabe deixar um colega digitar (#73): entende `remoteInput` e `shareRevoked`. Ponte antiga não manda. */
+  canShare: z.boolean().optional(),
 });
 export type AgentHello = z.infer<typeof AgentHello>;
 
@@ -29,13 +31,27 @@ export type AgentStatus = z.infer<typeof AgentStatus>;
 export const BridgeHello = AgentHello;
 export type BridgeHello = AgentHello;
 
+/** O dono deixou um colega digitar neste agente, ou tirou (null) (#73). A permissão nasce no app do dono. */
+export const ShareChanged = z.object({ type: z.literal("shareChanged"), userId: z.number().int().min(1).nullable() });
+export type ShareChanged = z.infer<typeof ShareChanged>;
+
 /** Tudo o que a conexão de um agente pode mandar ao servidor. */
-export const AgentToServer = z.discriminatedUnion("type", [AgentHello, AgentFrame, AgentStatus]);
+export const AgentToServer = z.discriminatedUnion("type", [AgentHello, AgentFrame, AgentStatus, ShareChanged]);
 export type AgentToServer = z.infer<typeof AgentToServer>;
 
-/** Única mensagem do servidor para um agente. Não existe mensagem de entrada para o PTY (regra 2). */
 export const Viewers = z.object({ type: z.literal("viewers"), n: z.number().int().min(0) });
 export type Viewers = z.infer<typeof Viewers>;
 
-export const ServerToAgent = Viewers;
-export type ServerToAgent = Viewers;
+/**
+ * O que o colega liberado digitou (#73). É o único caminho do servidor até o PTY, e só para uma ponte que anunciou
+ * `canShare`: a ponte escreve só se `userId` é quem o dono liberou agora (a segunda trava, que não depende do servidor).
+ */
+export const RemoteInput = z.object({ type: z.literal("remoteInput"), userId: z.number().int().min(1), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
+export type RemoteInput = z.infer<typeof RemoteInput>;
+
+/** A permissão acabou do lado do servidor (o colega saiu da mesa ou do escritório, a mesa fechou) (#73). */
+export const ShareRevoked = z.object({ type: z.literal("shareRevoked") });
+export type ShareRevoked = z.infer<typeof ShareRevoked>;
+
+export const ServerToAgent = z.discriminatedUnion("type", [Viewers, RemoteInput, ShareRevoked]);
+export type ServerToAgent = z.infer<typeof ServerToAgent>;
