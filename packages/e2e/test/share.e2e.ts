@@ -39,6 +39,8 @@ test("compartilhar o agente: ana deixa bia digitar; carla só assiste; bia sai d
   await expect(own.getByRole("button", { name: "Tirar a permissão de bia" })).toBeVisible();
 
   await expect(biaPanel).toContainText("Você pode digitar neste agente");
+  await expect(biaPanel).toContainText("você digita aqui");
+  await expect(carlaPanel).toContainText("só olhando");
   await expect(carlaPanel).toContainText("bia pode digitar neste agente");
 
   // Bia digita; todos veem o eco do agente.

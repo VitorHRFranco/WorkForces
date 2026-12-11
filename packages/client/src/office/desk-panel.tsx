@@ -48,7 +48,7 @@ export function DeskPanel({
   }, [canType]);
   useEffect(() => () => share?.onFocusChange(false), []);
   return (
-    <PanelFrame label={t("panel.desk")} title={ownerName ? t("panel.deskOf", { owner: ownerName }) : t("panel.deskNoOwner")} mode="olhando" onClose={onClose}>
+    <PanelFrame label={t("panel.desk")} title={ownerName ? t("panel.deskOf", { owner: ownerName }) : t("panel.deskNoOwner")} mode={canType ? "digitando" : "olhando"} onClose={onClose}>
       <AgentTabs
         tabs={agents.map((candidate) => ({ id: candidate.id, label: candidate.label, dot: dotState(candidate), ai: aiOf(candidate) }))}
         active={watched}
