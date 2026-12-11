@@ -194,6 +194,16 @@ export class LocalAgents {
     if (entry.client.info.attention !== undefined) entry.client.send({ type: "seen" });
   }
 
+  /**
+   * O dono deixa um colega digitar neste agente, ou tira (null) (#73). Só vai à ponte que anuncia `canShare` no `info`:
+   * a antiga fecharia o canal com uma mensagem que não conhece.
+   */
+  share(agentId: string, userId: number | null, name?: string): boolean {
+    const entry = this.find(agentId);
+    if (!entry || entry.client.info.canShare !== true) return false;
+    return entry.client.send(name === undefined ? { type: "share", userId } : { type: "share", userId, name });
+  }
+
   input(agentId: string, data: string, paste?: PastePart): boolean {
     const entry = this.find(agentId);
     if (!entry || data.length === 0 || data.length > LOCAL_INPUT_MAX) return false;

@@ -72,6 +72,15 @@ describe("compartilhar o agente (#73)", () => {
     expect(info.find((a) => a.id === s.agentId)?.canShare ?? s.carlaTab.messages.some((m) => m.type === "agentAdded" && (m.agent as Message).canShare === true)).toBe(true);
   });
 
+  it("o dono vê quem está assistindo cada agente que sabe compartilhar (para escolher quem libera)", async () => {
+    const s = await scene();
+    const ids = [s.bia.user.id, s.carla.user.id].sort((a, b) => a - b);
+    const watchers = (m: Message) => m.type === "agentUpdated" && (m.agent as Message).id === s.agentId && JSON.stringify((m.agent as Message).watchers) === JSON.stringify(ids);
+    await s.owner.waitFor(watchers, "bia e carla assistindo");
+    s.carlaTab.send({ type: "unwatch" });
+    await s.owner.waitFor((m) => m.type === "agentUpdated" && JSON.stringify((m.agent as Message).watchers) === JSON.stringify([s.bia.user.id]), "só bia");
+  });
+
   it("bia liberada e na mesa digita: a ponte recebe com o userId dela; carla, sem permissão, não chega", async () => {
     const s = await scene();
     await shareWithBia(s);

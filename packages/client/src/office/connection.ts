@@ -108,10 +108,15 @@ export class OfficeConnection {
     return this.send({ type: "react", reaction });
   }
 
+  /** O colega liberado digita no agente que assiste (#73). Só para um servidor que anunciou `FEATURE_SHARE`: quem chama confere. */
+  agentInput(agentId: string, data: string): boolean {
+    return this.send({ type: "agentInput", agentId, data });
+  }
+
   private send(message: ClientToServer): boolean {
     if (this.socket?.readyState !== SOCKET_OPEN) return false;
     // Um watch descartado aqui é refeito pelo próprio watch(), quando abre vaga.
-    const kind: SendKind = message.type === "move" ? "move" : message.type === "chat" ? "chat" : "watch";
+    const kind: SendKind = message.type === "move" ? "move" : message.type === "chat" ? "chat" : message.type === "agentInput" ? "input" : "watch";
     if (!this.budget.allow(kind, Date.now())) return false;
     this.socket.send(JSON.stringify(message));
     return true;

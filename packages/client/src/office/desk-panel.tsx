@@ -1,10 +1,14 @@
 import type { AgentInfo } from "@workforces/protocol";
+import { useEffect } from "preact/hooks";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
 import { t } from "../i18n";
 
-/** A mesa de alguém (spec 11): só olhando. A aba ativa fica fixa; agente que cai mostra "reconectando…" na bolinha laranja. */
+/**
+ * A mesa de alguém (spec 11): olhando. A aba ativa fica fixa; agente que cai mostra "reconectando…" na bolinha laranja.
+ * Quem o dono liberou (#73) digita no terminal; todos veem a faixa com quem pode digitar.
+ */
 export function DeskPanel({
   ownerName,
   agents,
@@ -15,6 +19,7 @@ export function DeskPanel({
   onReady,
   onRetry,
   onClose,
+  share,
 }: {
   ownerName: string | null;
   agents: AgentInfo[];
@@ -26,8 +31,22 @@ export function DeskPanel({
   onReady: (agentId: string) => void;
   onRetry: () => void;
   onClose: () => void;
+  /** Só num servidor com `FEATURE_SHARE` (#73). */
+  share?: {
+    myId: number;
+    nameOf: (userId: number) => string;
+    onInput: (agentId: string, data: string) => void;
+    onFocusChange: (focused: boolean) => void;
+  };
 }) {
   const agent = agents.find((candidate) => candidate.id === watched) ?? null;
+  const sharedWith = share && agent && !blocked ? (agent.sharedWith ?? null) : null;
+  const canType = share !== undefined && sharedWith !== null && sharedWith === share.myId;
+  // Painel fechado (ou a permissão acabou) com o terminal em foco devolve o teclado ao jogo.
+  useEffect(() => {
+    if (!canType) share?.onFocusChange(false);
+  }, [canType]);
+  useEffect(() => () => share?.onFocusChange(false), []);
   return (
     <PanelFrame label={t("panel.desk")} title={ownerName ? t("panel.deskOf", { owner: ownerName }) : t("panel.deskNoOwner")} mode="olhando" onClose={onClose}>
       <AgentTabs
@@ -35,13 +54,28 @@ export function DeskPanel({
         active={watched}
         onSelect={onSelect}
       />
+      {sharedWith !== null && (
+        <p class="share-banner" role="status">
+          {canType ? t("share.you") : t("share.banner", { name: share!.nameOf(sharedWith) })}
+        </p>
+      )}
       {agent && !blocked ? (
         <TerminalPanel
-          key={agent.id}
+          // Ganhar ou perder a permissão troca o terminal (só leitura ↔ digitando); o watch repetido só reenvia a tela.
+          key={`${agent.id}:${canType ? "typing" : "watching"}`}
           agentId={agent.id}
           header={<PanelStatus dot={dotState(agent)} owner={agent.ownerName} away={agent.ownerAway} />}
           handle={handle}
           onReady={() => onReady(agent.id)}
+          {...(canType
+            ? {
+                // Colar segue o mesmo caminho, como texto (nada de arquivos ou imagens pelo caminho remoto).
+                onInput: (data: string) => share!.onInput(agent.id, data),
+                onPaste: (text: string) => share!.onInput(agent.id, text),
+                onFocusChange: share!.onFocusChange,
+                autoFocus: true,
+              }
+            : {})}
         />
       ) : (
         <PanelNotice icon="computadores" text={t("panel.tooFar")} action={{ label: t("common.tryAgain"), onClick: onRetry }} />

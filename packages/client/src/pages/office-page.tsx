@@ -1,4 +1,5 @@
-import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
+import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
+  FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { bridge } from "../bridge";
@@ -8,6 +9,7 @@ import { Aviso } from "../office/aviso";
 import { ClaimDeskModal } from "../office/claim-desk-modal";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
+import { RemoteInput } from "../office/remote-input";
 import type { OfficeScene, OfficeSceneDeps } from "../game/office-scene";
 import { ReactionGate, canSendReactions, dispatchReaction } from "../game/reaction-keys";
 import { isTypingTarget, useTyping } from "../game/typing";
@@ -76,6 +78,8 @@ export function OfficePage() {
   const agentAlertsRef = useRef(true);
   agentAlertsRef.current = agentAlerts;
   const [ownFocused, setOwnFocused] = useState(false);
+  /** O terminal da mesa de outra pessoa em foco, digitando com a permissão do dono (#73). */
+  const [deskFocused, setDeskFocused] = useState(false);
   /** Largura do palco, para a pilha do canto encostar no painel do terminal (o mesmo cálculo da câmera). */
   const [stageWidth, setStageWidth] = useState(0);
   const stageObserver = useRef<ResizeObserver | null>(null);
@@ -201,6 +205,8 @@ export function OfficePage() {
     if (statusFlush.current !== null) clearTimeout(statusFlush.current);
   }, []);
   const endedRef = useRef(false);
+  // O que se digita no agente de outra pessoa (#73): juntado e no ritmo do servidor.
+  const remoteInput = useMemo(() => new RemoteInput((agentId, data) => connection.current?.agentInput(agentId, data) ?? false), []);
   const moves = useMemo(() => new MoveSender((move) => connection.current?.move(move.x, move.y, move.dir, move.moving) ?? false, () => performance.now()), []);
   const typing = useTyping();
   const [zone, setZone] = useState<string | null>(null);
@@ -470,6 +476,11 @@ export function OfficePage() {
     zone !== null && zone !== dismissed && zone !== state.me?.deskId && !zoneClosed && !ownOpen && !endedRef.current ? state.agentsAtDesk(zone) : [];
   const watched = watchTarget(deskAgents, selected);
   const isBlocked = watched !== null && blocked === watched;
+  // A permissão acabou ou o painel mudou de agente: nada do que esperava para sair vai mais (#73).
+  const typingIn = watched !== null && !isBlocked && state.me !== null && state.agents.get(watched)?.sharedWith === state.me.id ? watched : null;
+  useEffect(() => {
+    if (typingIn === null) remoteInput.clear();
+  }, [typingIn]);
 
   // Fixa a aba quando o painel abre: um agente novo na mesa não troca o terminal no meio da visita.
   useEffect(() => {
@@ -629,6 +640,8 @@ export function OfficePage() {
 
   const myDesk = state.me.deskId === null ? undefined : state.desks.get(state.me.deskId);
   const hasPrivateChat = state.features.includes(FEATURE_PRIVATE_CHAT);
+  const hasShare = state.features.includes(FEATURE_SHARE);
+  const nameOf = (userId: number) => state.players.get(userId)?.name ?? "?";
   const openTabs = [...new Set([...chosenTabs, ...state.privates.keys()])].filter((id) => !closedTabs.has(id) && id !== state.me!.id);
   /** A aba fechada (ou sem conversa) volta para a geral. */
   const hasRooms = state.features.includes(FEATURE_ROOMS);
@@ -644,7 +657,7 @@ export function OfficePage() {
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
-          keyboardEnabled={!typing && !ownFocused && modal === null && claimDeskId === null && !state.choosing && !endedRef.current}
+          keyboardEnabled={!typing && !ownFocused && !deskFocused && modal === null && claimDeskId === null && !state.choosing && !endedRef.current}
           panelOpen={panelOpen}
           sceneRef={scene}
           walkTo={walkTo}
@@ -750,7 +763,24 @@ export function OfficePage() {
                 />
               }
             />
-            {ownOpen && <OwnPanel onClose={closeOwn} onFocusChange={setOwnFocused} focusAgent={focusAgent} onViewing={onViewing} />}
+            {ownOpen && (
+              <OwnPanel
+                onClose={closeOwn}
+                onFocusChange={setOwnFocused}
+                focusAgent={focusAgent}
+                onViewing={onViewing}
+                share={
+                  hasShare && bridge.agents.share
+                    ? {
+                        myId: state.me.id,
+                        infoOf: (agentId) => state.agents.get(agentId),
+                        nameOf,
+                        onShare: (agentId, userId, name) => bridge.agents.share?.(agentId, userId, name),
+                      }
+                    : undefined
+                }
+              />
+            )}
             {deskAgents.length > 0 && (
               <DeskPanel
                 ownerName={state.desks.get(zone!)?.ownerName ?? null}
@@ -765,6 +795,7 @@ export function OfficePage() {
                 onReady={startWatching}
                 onRetry={() => setBlocked(null)}
                 onClose={() => setDismissed(zone)}
+                share={hasShare ? { myId: state.me.id, nameOf, onInput: (agentId, data) => remoteInput.push(agentId, data), onFocusChange: setDeskFocused } : undefined}
               />
             )}
             <ChatBox

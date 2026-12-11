@@ -174,6 +174,8 @@ export interface AppBridge {
     unwatch(agentId: string): void;
     /** `paste`: esta mensagem é (parte de) uma colagem, para a ponte pôr as marcas do bracketed paste (#19). */
     input(agentId: string, data: string, paste?: PastePart): void;
+    /** Deixa um colega digitar neste agente, ou tira (null) (#73). `name` só vai ao log da ponte. */
+    share?(agentId: string, userId: number | null, name?: string): void;
     onEvent(listener: (event: LocalAgentEvent) => void): () => void;
   };
   /** Preferências deste computador (#72): valem na hora, sem o "Concluir" do Personalizar. */

@@ -2427,3 +2427,42 @@ button.launcher-link:hover {
 .cz-prefs .campo-regra {
   margin: -12px 0 0 26px;
 }
+
+/* Compartilhar o agente (#73): a faixa com quem pode digitar e os botões do dono em "Meus agentes". */
+.share-banner {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--wf-amarelo, #ffd84d);
+  color: var(--wf-escuro, #1f1b2d);
+  font-weight: 600;
+}
+
+.share-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.share-picker p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.share-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--wf-escuro-2);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.share-button:hover,
+.share-button:focus-visible {
+  outline: 2px solid var(--wf-amarelo, #ffd84d);
+}

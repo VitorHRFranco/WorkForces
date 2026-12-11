@@ -1,11 +1,14 @@
-export type SendKind = "move" | "chat" | "watch";
+export type SendKind = "move" | "chat" | "watch" | "input";
 
-/** Mensagens por segundo do lado do navegador, abaixo dos limites do servidor (move 20, chat 5, watch 20). */
-export const SEND_LIMITS: Record<SendKind, number> = { move: 12, chat: 4, watch: 10 };
+/**
+ * Mensagens por segundo do lado do navegador, abaixo dos limites do servidor (move 20, chat 5, watch 20). `input` (#73)
+ * já chega juntado pela `RemoteInput` (uma mensagem a cada 40 ms no máximo).
+ */
+export const SEND_LIMITS: Record<SendKind, number> = { move: 12, chat: 4, watch: 10, input: 25 };
 
 /** Janela deslizante de 1 s por tipo: o que passar do limite é descartado aqui, antes de o servidor fechar com 4008. */
 export class SendBudget {
-  private readonly sent: Record<SendKind, number[]> = { move: [], chat: [], watch: [] };
+  private readonly sent: Record<SendKind, number[]> = { move: [], chat: [], watch: [], input: [] };
 
   allow(kind: SendKind, now: number): boolean {
     const recent = this.sent[kind].filter((time) => now - time < 1_000);

@@ -234,6 +234,7 @@ export class Hub {
     this.watching.set(link, agentId);
     this.sendScreen(entry, link);
     entry.link?.sendViewers(entry.viewers.size);
+    this.syncWatchers(entry);
     return "ok";
   }
 
@@ -290,6 +291,7 @@ export class Hub {
     entry.link?.sendViewers(entry.viewers.size);
     if (entry.viewers.size === 0) entry.screen = null;
     if (entry.shared === link.userId && ![...entry.viewers].some((viewer) => viewer.userId === link.userId)) this.revokeShare(entry);
+    this.syncWatchers(entry);
   }
 
   /** Mesa fechada: quem assiste os agentes do dono sai na hora, e as pontes param de mandar quadros (`viewers{0}`). */
@@ -306,6 +308,7 @@ export class Hub {
       this.stopStaleTimer(entry);
       entry.screen = null;
       entry.link?.sendViewers(0);
+      this.syncWatchers(entry);
     }
   }
 
@@ -343,6 +346,16 @@ export class Hub {
     this.broadcast({ type: "agentUpdated", agent: entry.info });
   }
 
+  /** Quem assiste agora, para o dono escolher quem libera (#73); só num agente que sabe compartilhar. */
+  private syncWatchers(entry: AgentEntry): void {
+    if (!entry.canShare) return;
+    const ids = [...new Set([...entry.viewers].map((viewer) => viewer.userId))].sort((a, b) => a - b);
+    const before = entry.info.watchers ?? [];
+    if (ids.length === before.length && ids.every((id, index) => id === before[index])) return;
+    entry.info = { ...entry.info, watchers: ids };
+    this.broadcast({ type: "agentUpdated", agent: entry.info });
+  }
+
   /** A permissão acabou do lado do servidor: todos sabem e a ponte também. */
   private revokeShare(entry: AgentEntry): void {
     if (entry.shared === null) return;
@@ -352,8 +365,13 @@ export class Hub {
 
   /** O agente sem permissão de ninguém (a ponte caiu ou trocou): `sharedWith` só fica se já foi anunciado. */
   private withoutShare(info: AgentInfo, canShare: boolean): AgentInfo {
-    const { canShare: _canShare, sharedWith, ...rest } = info;
-    return { ...rest, ...(canShare ? { canShare: true } : {}), ...(sharedWith !== undefined ? { sharedWith: null } : {}) };
+    const { canShare: _canShare, sharedWith, watchers, ...rest } = info;
+    return {
+      ...rest,
+      ...(canShare ? { canShare: true } : {}),
+      ...(sharedWith !== undefined ? { sharedWith: null } : {}),
+      ...(canShare && watchers !== undefined ? { watchers } : {}),
+    };
   }
 
   private current(link: BridgeLink, agentId: string): AgentEntry | null {
