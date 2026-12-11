@@ -25,6 +25,8 @@ export interface ChatPrivates {
   myId: number;
   /** Cada número novo abre o chat (a página abriu uma conversa pelo painel de pessoas). */
   openNonce: number;
+  /** Privada recusada (a pessoa saiu): o texto volta ao rascunho daquela aba, se ela não escreveu outro. */
+  restore?: { tab: number; text: string; nonce: number } | null;
 }
 
 /** Id da lista de sugestões de @menção, para o campo apontar para ela (aria-controls, #64). Há um chat só por página. */
@@ -63,12 +65,15 @@ export function ChatBox({
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLOListElement>(null);
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  // Um rascunho por aba (#76): o que se escreve para uma pessoa nunca vai para o chat geral ao trocar de aba.
+  const [drafts, setDrafts] = useState<ReadonlyMap<ChatTabId, string>>(() => new Map());
   const [caret, setCaret] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [warning, setWarning] = useState<string | null>(null);
   const active: ChatTabId = privates?.active ?? "office";
+  const draft = drafts.get(active) ?? "";
+  const setDraft = (value: string) => setDrafts((current) => (current.get(active) === value ? current : new Map(current).set(active, value)));
   const shown: readonly ChatEntry[] = active === "office" ? messages : (privates?.conversations.get(active) ?? []);
   // Quem entra não vê selo pelo que aconteceu antes: o histórico que já veio conta como visto (de cada aba).
   const [seen, setSeen] = useState<ReadonlyMap<ChatTabId, number | null>>(() => {
@@ -113,6 +118,22 @@ export function ChatBox({
     if (open) input.current?.focus();
   }, [open]);
 
+  // Ids que recomeçaram (o servidor reiniciou e esqueceu tudo): o visto de cada aba volta para o que ela tem agora, e as
+  // mensagens novas viram selo de novo.
+  useEffect(() => {
+    setSeen((current) => {
+      let next: Map<ChatTabId, number | null> | null = null;
+      const fix = (id: ChatTabId, entries: readonly ChatEntry[]) => {
+        const seenId = current.get(id) ?? null;
+        const last = lastId(entries);
+        if (seenId !== null && (last === null || last < seenId)) (next ??= new Map(current)).set(id, last);
+      };
+      fix("office", messages);
+      for (const [id, entries] of privates?.conversations ?? []) fix(id, entries);
+      return next ?? current;
+    });
+  }, [messages, privates?.conversations, privates?.conversations.size]);
+
   // Aberto, o visto da aba ativa acompanha a última mensagem; fechado (ou noutra aba), fica parado e as novas viram selo.
   useEffect(() => {
     if (!open) return;
@@ -129,8 +150,22 @@ export function ChatBox({
   // A página pediu para abrir (uma conversa escolhida no painel de pessoas).
   const openNonce = privates?.openNonce ?? 0;
   useEffect(() => {
-    if (openNonce > 0) show();
+    if (openNonce === 0) return;
+    show();
+    // Já aberto, o `open` não muda: o foco vai ao campo aqui (e não fica no nome clicado).
+    input.current?.focus();
   }, [openNonce]);
+
+  const restore = privates?.restore ?? null;
+  useEffect(() => {
+    if (!restore) return;
+    setDrafts((current) => (current.get(restore.tab) ? current : new Map(current).set(restore.tab, restore.text)));
+  }, [restore?.nonce]);
+
+  // Trocar de aba leva o cursor para o fim do rascunho dela.
+  useEffect(() => {
+    setCaret(draft.length);
+  }, [active]);
 
   // O "digitando…" é só do chat geral: numa conversa privada ninguém mais vê.
   const onTypingRef = useRef(onTypingInput);
@@ -177,7 +212,7 @@ export function ChatBox({
   const submit = (event: Event) => {
     event.preventDefault();
     const text = chatDraft(draft);
-    if (!text) return;
+    if (!text || awayName !== null) return;
     if (onSend(text)) {
       setDraft("");
       setCaret(0);
@@ -211,15 +246,22 @@ export function ChatBox({
               {tabs.map((tab) => (
                 <span key={tab.id} class={`chat-tab${tab.id === active ? " is-ativa" : ""}${tab.offline ? " is-fora" : ""}`}>
                   <button type="button" class="chat-tab-button" aria-pressed={tab.id === active} onClick={() => privates.onActivate(tab.id)}>
-                    {tab.label}
+                    <span class="chat-tab-nome">{tab.label}</span>
                     {tab.unread > 0 && tab.id !== active && (
-                      <span class="chat-tab-selo" aria-label={tab.unread === 1 ? t("chat.unreadOne") : t("chat.unreadMany", { count: tab.unread })}>
-                        {unreadLabel(tab.unread)}
-                      </span>
+                      <>
+                        <span class="chat-tab-selo" aria-hidden="true">
+                          {unreadLabel(tab.unread)}
+                        </span>
+                        <span class="sr-only">, {tab.unread === 1 ? t("chat.unreadOne") : t("chat.unreadMany", { count: tab.unread })}</span>
+                      </>
                     )}
                   </button>
                   {tab.id !== "office" && (
-                    <button type="button" class="chat-tab-close" aria-label={t("chat.closeTab", { name: tab.label })} title={t("chat.closeTab", { name: tab.label })} onClick={() => privates.onCloseTab(tab.id as number)}>
+                    <button type="button" class="chat-tab-close" aria-label={t("chat.closeTab", { name: tab.label })} title={t("chat.closeTab", { name: tab.label })} onClick={() => {
+                        privates.onCloseTab(tab.id as number);
+                        // O botão some com a aba: o foco vai ao campo, e não ao corpo da página.
+                        requestAnimationFrame(() => input.current?.focus());
+                      }}>
                       <Icon name="fechar" size={12} />
                     </button>
                   )}
@@ -299,7 +341,9 @@ export function ChatBox({
               ref={input}
               value={draft}
               maxLength={1000}
-              disabled={awayName !== null}
+              readOnly={awayName !== null}
+              aria-disabled={awayName !== null ? "true" : undefined}
+              aria-describedby={awayName !== null ? "chat-fora" : undefined}
               placeholder={awayName !== null ? t("chat.personLeft", { name: awayName }) : t("chat.placeholder")}
               aria-label={t("chat.input")}
               role="combobox"
@@ -354,6 +398,11 @@ export function ChatBox({
               }}
             />
           </form>
+          {awayName !== null && (
+            <p id="chat-fora" class="chat-fora">
+              {t("chat.personLeft", { name: awayName })}
+            </p>
+          )}
           {warning && (
             <p class="error" role="alert">
               {warning}

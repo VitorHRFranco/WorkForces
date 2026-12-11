@@ -226,6 +226,9 @@ export function OfficePage() {
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const [chatOpenNonce, setChatOpenNonce] = useState(0);
+  /** A última privada enviada a cada pessoa: volta ao rascunho se o servidor recusar (a pessoa saiu). */
+  const lastPrivate = useRef(new Map<number, string>());
+  const [restoreDraft, setRestoreDraft] = useState<{ tab: number; text: string; nonce: number } | null>(null);
   const openPrivate = useCallback((personId: number) => {
     setChosenTabs((tabs) => (tabs.includes(personId) ? tabs : [...tabs, personId]));
     setClosedTabs((closed) => (closed.has(personId) ? new Set([...closed].filter((id) => id !== personId)) : closed));
@@ -289,7 +292,11 @@ export function OfficePage() {
       if (!chatOpenRef.current || activeTabRef.current !== entry.fromId) showChatToast(t("chat.privateFrom", { name: entry.name }));
       if (!document.hasFocus()) bridge?.attention?.request();
     });
-    const offFailed = state.onPrivateFailed((toId) => showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) })));
+    const offFailed = state.onPrivateFailed((toId) => {
+      showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) }));
+      const text = lastPrivate.current.get(toId);
+      if (text) setRestoreDraft((current) => ({ tab: toId, text, nonce: (current?.nonce ?? 0) + 1 }));
+    });
     return () => {
       off();
       offPrivate();
@@ -614,7 +621,7 @@ export function OfficePage() {
   const hasPrivateChat = state.features.includes(FEATURE_PRIVATE_CHAT);
   const openTabs = [...new Set([...chosenTabs, ...state.privates.keys()])].filter((id) => !closedTabs.has(id) && id !== state.me!.id);
   /** A aba fechada (ou sem conversa) volta para a geral. */
-  const chatTab: ChatTabId = activeTab !== "office" && openTabs.includes(activeTab) ? activeTab : "office";
+  const chatTab: ChatTabId = hasPrivateChat && activeTab !== "office" && openTabs.includes(activeTab) ? activeTab : "office";
   const panelOpen = ownOpen || deskAgents.length > 0;
 
   return (
@@ -748,7 +755,11 @@ export function OfficePage() {
               messages={state.chat}
               myName={state.me.name}
               names={[...state.players.values()].map((player) => player.name)}
-              onSend={(text) => (chatTab === "office" ? connection.current?.chat(text) : connection.current?.privateChat(chatTab, text)) ?? false}
+              onSend={(text) => {
+                if (chatTab === "office") return connection.current?.chat(text) ?? false;
+                lastPrivate.current.set(chatTab, text);
+                return connection.current?.privateChat(chatTab, text) ?? false;
+              }}
               onOpen={() => setMenu(null)}
               onOpenChange={(isOpen) => {
                 chatOpenRef.current = isOpen;
@@ -772,6 +783,7 @@ export function OfficePage() {
                       onPick: openPrivate,
                       myId: state.me.id,
                       openNonce: chatOpenNonce,
+                      restore: restoreDraft,
                     }
                   : undefined
               }
