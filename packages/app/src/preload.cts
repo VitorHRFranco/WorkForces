@@ -57,6 +57,10 @@ const bridge: AppBridge = {
     get: () => ipcRenderer.invoke("app:deskStyleGet"),
     set: (style) => ipcRenderer.invoke("app:deskStyleSet", style),
   },
+  robotStyle: {
+    get: () => ipcRenderer.invoke("app:robotStyleGet"),
+    set: (style) => ipcRenderer.invoke("app:robotStyleSet", style),
+  },
   name: {
     get: () => ipcRenderer.invoke("app:nameGet"),
     set: (name) => ipcRenderer.invoke("app:nameSet", name),
