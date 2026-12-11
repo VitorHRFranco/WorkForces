@@ -992,7 +992,12 @@ button.person-row:focus-visible {
 .chat-name:hover,
 .chat-name:focus-visible {
   text-decoration: underline;
-  outline: none;
+}
+
+.chat-name:focus-visible {
+  outline: 2px solid var(--wf-verde);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
 /* As abas do chat (#76): a geral e uma por conversa privada, com o selo das não lidas. */
@@ -1026,18 +1031,24 @@ button.person-row:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 140px;
+  max-width: 160px;
   padding: 3px 8px;
   border: none;
   background: none;
   color: var(--wf-text);
   font-size: 14px;
-  white-space: nowrap;
+}
+
+/* O nome longo ganha reticências; o selo fica sempre à vista. */
+.chat-tab-nome {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-tab-selo {
+  flex: none;
   min-width: 18px;
   padding: 0 4px;
   border-radius: 3px;
@@ -1066,7 +1077,19 @@ button.person-row:focus-visible {
 .chat-tab-close:focus-visible {
   background: rgb(255 255 255 / 10%);
   color: var(--wf-text);
-  outline: none;
+}
+
+.chat-tab-close:focus-visible,
+.chat-tab-button:focus-visible {
+  outline: 2px solid var(--wf-verde);
+  outline-offset: 1px;
+}
+
+/* A pessoa da aba saiu: o aviso visível (e lido junto com o campo). */
+.chat-fora {
+  margin: -4px 0 0;
+  color: var(--wf-text-3);
+  font-size: 13px;
 }
 
 .chat-log time {

@@ -343,6 +343,14 @@ describe("OfficeState: mensagens privadas (#76)", () => {
     expect(state.privateName(2)).toBe("beatriz");
   });
 
+  it("quem sai do escritório sem ter trocado mensagem continua com nome na conversa", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    state.apply({ type: "playerJoined", player: bia });
+    state.apply({ type: "playerLeft", playerId: 2 });
+    expect(state.privateName(2)).toBe("bia");
+  });
+
   it("privateFailed chega aos ouvintes com o destinatário", () => {
     const state = new OfficeState();
     state.apply(welcome());

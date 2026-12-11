@@ -1,8 +1,8 @@
 import { PRIVATE_HISTORY, type PrivateEntry } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { PrivateLog } from "../src/realtime/private-log.js";
-import { clientSocket, startLiveServer, type LiveServer } from "./helpers/live.js";
-import { createUser } from "./helpers/setup.js";
+import { clientSocket, pickerSocket, startLiveServer, type LiveServer } from "./helpers/live.js";
+import { JSON_HEADERS, createUser } from "./helpers/setup.js";
 
 const servers: LiveServer[] = [];
 afterEach(async () => {
@@ -128,16 +128,93 @@ describe("mensagens privadas (#76)", () => {
     }
     expect(await anaTab.closed).toBe(4008);
   });
+
+  it("privateChat para quem ainda escolhe a mesa devolve privateFailed", async () => {
+    const { server, person, tab } = await setup();
+    const ana = await person("ana");
+    const bia = await person("bia");
+    const anaTab = await tab(ana.sessionId);
+    const biaPicker = pickerSocket(server, bia.sessionId);
+    await biaPicker.waitFor((m) => m.type === "welcome" && m.choosing === true, "bia escolhendo");
+
+    anaTab.send({ type: "privateChat", toId: bia.user.id, text: "escolheu?" });
+    expect(await anaTab.waitFor((m) => m.type === "privateFailed" && m.toId === bia.user.id, "falha para quem escolhe")).toEqual({
+      type: "privateFailed",
+      toId: bia.user.id,
+      reason: "offline",
+    });
+    expect(biaPicker.messages.filter((m) => m.type === "privateChat")).toEqual([]);
+  });
+
+  it("privateChat enviado por quem ainda escolhe a mesa é ignorado sem derrubar a conexão", async () => {
+    const { server, person, tab } = await setup();
+    const ana = await person("ana");
+    const bia = await person("bia");
+    const anaTab = await tab(ana.sessionId);
+    const biaPicker = pickerSocket(server, bia.sessionId);
+    await biaPicker.waitFor((m) => m.type === "welcome" && m.choosing === true, "bia escolhendo");
+
+    biaPicker.send({ type: "privateChat", toId: ana.user.id, text: "oi antes da mesa" });
+    // Segue escolhendo e entra normalmente: prova que a conexão continuou aberta e nada foi entregue antes.
+    biaPicker.send({ type: "claimDesk", deskId: "mesa-2" });
+    await biaPicker.waitFor((m) => m.type === "welcome" && m.choosing === undefined, "bia entrou");
+    await anaTab.waitFor((m) => m.type === "playerJoined" && (m.player as { id: number }).id === bia.user.id, "ana viu bia entrar");
+    expect(anaTab.messages.filter((m) => m.type === "privateChat")).toEqual([]);
+    expect(biaPicker.ws.readyState).toBe(biaPicker.ws.OPEN);
+  });
+
+  it("banir apaga as privadas da pessoa no welcome ao reconectar; kick não apaga", async () => {
+    const { server, person, tab } = await setup();
+    const dona = await person("dona");
+    server.accounts.users.setAdmin(dona.user.id, true);
+    const ana = await person("ana");
+    const bia = await person("bia");
+    const carla = await person("carla");
+    const anaTab = await tab(ana.sessionId);
+    const biaTab = await tab(bia.sessionId);
+    const carlaTab = await tab(carla.sessionId);
+
+    anaTab.send({ type: "privateChat", toId: bia.user.id, text: "com bia" });
+    await biaTab.waitFor((m) => m.type === "privateChat", "privada na bia");
+    anaTab.send({ type: "privateChat", toId: carla.user.id, text: "com carla" });
+    await carlaTab.waitFor((m) => m.type === "privateChat", "privada na carla");
+
+    const ban = await server.app.inject({
+      method: "POST",
+      url: `/api/admin/users/${bia.user.id}/ban`,
+      headers: { ...JSON_HEADERS, authorization: `Bearer ${dona.sessionId}` },
+      payload: {},
+    });
+    expect(ban.statusCode).toBe(204);
+    expect(await biaTab.closed).toBe(4012);
+
+    const kick = await server.app.inject({
+      method: "POST",
+      url: `/api/admin/users/${carla.user.id}/kick`,
+      headers: { ...JSON_HEADERS, authorization: `Bearer ${dona.sessionId}` },
+      payload: {},
+    });
+    expect(kick.statusCode).toBe(204);
+    expect(await carlaTab.closed).toBe(4011);
+
+    anaTab.ws.close();
+    await anaTab.closed;
+    const anaBack = await tab(ana.sessionId);
+    const welcome = anaBack.messages.find((m) => m.type === "welcome")!;
+    expect(welcome.privateChats).toEqual([
+      expect.objectContaining({ fromId: ana.user.id, toId: carla.user.id, text: "com carla" }),
+    ]);
+  });
 });
 
 describe("PrivateLog", () => {
-  const entry = (id: number, fromId: number, toId: number): PrivateEntry => ({
+  const entry = (id: number, fromId: number, toId: number, at = id * 1000): PrivateEntry => ({
     id,
     fromId,
     toId,
     name: `user${fromId}`,
     text: `msg ${id}`,
-    at: id * 1000,
+    at,
   });
 
   it("guarda no máximo PRIVATE_HISTORY por par, sem afetar outros pares, e forUser filtra em ordem de id", () => {
@@ -167,5 +244,47 @@ describe("PrivateLog", () => {
     // Usuário 3 só vê os pares (1, 3) e (2, 3), nunca o par (1, 2).
     expect(log.forUser(3).map((m) => m.id)).toEqual([1, 53]);
     expect(log.forUser(99)).toEqual([]);
+  });
+
+  it("forget apaga os pares da pessoa nos dois lados e preserva os dos outros", () => {
+    const log = new PrivateLog();
+    log.add(entry(1, 1, 2));
+    log.add(entry(2, 3, 1));
+    log.add(entry(3, 2, 3));
+    log.add(entry(4, 2, 1));
+
+    log.forget(1);
+    expect(log.forUser(1)).toEqual([]);
+    expect(log.forUser(2).map((m) => m.id)).toEqual([3]);
+    expect(log.forUser(3).map((m) => m.id)).toEqual([3]);
+
+    // Nova conversa com quem foi esquecido volta a indexar normalmente e mantém ordem de id.
+    log.add(entry(5, 1, 3));
+    expect(log.forUser(1).map((m) => m.id)).toEqual([5]);
+    expect(log.forUser(3).map((m) => m.id)).toEqual([3, 5]);
+    // Esquecer quem não tem pares não falha.
+    log.forget(99);
+  });
+
+  it("sweep apaga só os pares cuja última mensagem é mais antiga que now - maxIdleMs", () => {
+    const log = new PrivateLog();
+    // Par (1, 2): última mensagem antiga (100 < 1000 - 500 = 500) -> some.
+    log.add(entry(1, 1, 2, 50));
+    log.add(entry(2, 2, 1, 100));
+    // Par (1, 3): primeira antiga, última recente (600 >= 500) -> fica inteiro.
+    log.add(entry(3, 1, 3, 100));
+    log.add(entry(4, 3, 1, 600));
+    // Par (2, 3): exatamente no limite (500 == 500) -> fica.
+    log.add(entry(5, 2, 3, 500));
+
+    log.sweep(1000, 500);
+    expect(log.forUser(1).map((m) => m.id)).toEqual([3, 4]);
+    expect(log.forUser(2).map((m) => m.id)).toEqual([5]);
+    expect(log.forUser(3).map((m) => m.id)).toEqual([3, 4, 5]);
+
+    // Par removido pode voltar a receber mensagens depois.
+    log.add(entry(6, 1, 2, 1100));
+    expect(log.forUser(1).map((m) => m.id)).toEqual([3, 4, 6]);
+    expect(log.forUser(2).map((m) => m.id)).toEqual([5, 6]);
   });
 });

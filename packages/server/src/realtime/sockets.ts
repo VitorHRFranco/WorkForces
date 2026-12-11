@@ -64,6 +64,8 @@ const REACTIONS_PER_SECOND = 2;
 /** Recados por segundo (#77): o mesmo limite do status, numa cota própria (um não descarta o outro). */
 const NOTES_PER_SECOND = STATUS_PER_SECOND;
 const CONNECTIONS_PER_MINUTE = 20;
+/** Conversas privadas paradas há mais tempo que isto somem da memória (#76). */
+const PRIVATE_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Por que o `watch` foi recusado, do jeito que o navegador entende. */
 const WATCH_END_REASON = { gone: "agent-gone", denied: "left-zone", closed: "desk-closed" } as const satisfies Record<Exclude<WatchResult, "ok">, string>;
 
@@ -384,7 +386,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
           link.send({ type: "privateFailed", toId: message.toId, reason: "offline" });
           return;
         }
-        const entry: PrivateEntry = { id: nextPrivateId++, fromId: user.id, toId: message.toId, name: world.nameOf(user), text: message.text, at: ctx.now() };
+        const now = ctx.now();
+        privateLog.sweep(now, PRIVATE_IDLE_MS);
+        const entry: PrivateEntry = { id: nextPrivateId++, fromId: user.id, toId: message.toId, name: world.nameOf(user), text: message.text, at: now };
         privateLog.add(entry);
         const posted: ServerToClient = { type: "privateChat", ...entry };
         target.link.send(posted);
@@ -447,11 +451,15 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
     for (const client of clients.values()) {
       // Só confere: renovar aqui manteria viva para sempre a sessão de uma aba esquecida aberta.
-      if (!accounts.sessions.lookup(client.sessionId, { renew: false })) client.ws.close(CLOSE_CODES.unauthorized, "session ended");
+      if (!accounts.sessions.lookup(client.sessionId, { renew: false })) {
+        if (!accounts.users.isActive(client.link.userId)) privateLog.forget(client.link.userId);
+        client.ws.close(CLOSE_CODES.unauthorized, "session ended");
+      }
     }
     // Conta desativada por outro processo (CLI): a mesa fica livre na tela também (spec 6.5).
     for (const desk of world.desks()) {
       if (desk.ownerId === null || accounts.users.isActive(desk.ownerId)) continue;
+      privateLog.forget(desk.ownerId);
       for (const changed of world.setDesk({ id: desk.ownerId, name: desk.ownerName ?? "" }, null)) hub.broadcast({ type: "deskUpdated", desk: changed });
     }
   }, options.sweepMs ?? 30_000);
@@ -487,6 +495,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
 
   return {
     removeUser(userId: number, code: number): void {
+      if (code === CLOSE_CODES.banned) privateLog.forget(userId);
       const client = clients.get(userId);
       if (client) {
         // Sai do mapa agora, sem esperar o fechamento: o `close` da aba vê que ela já não é a da pessoa e não repete.

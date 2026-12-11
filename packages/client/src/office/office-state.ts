@@ -109,10 +109,14 @@ export class OfficeState {
       case "playerJoined":
         this.players.set(message.player.id, message.player);
         break;
-      case "playerLeft":
+      case "playerLeft": {
+        // O nome fica para a aba da conversa com quem saiu (#76), mesmo sem mensagem trocada.
+        const left = this.players.get(message.playerId);
+        if (left) this.privateNames.set(left.id, left.name);
         this.players.delete(message.playerId);
         this.typing.delete(message.playerId);
         break;
+      }
       case "playerTyping":
         if (!message.active) this.typing.delete(message.playerId);
         else if (this.players.has(message.playerId)) this.typing.add(message.playerId);
