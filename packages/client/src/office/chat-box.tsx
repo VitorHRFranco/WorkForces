@@ -13,6 +13,8 @@ const lastId = (messages: readonly ChatEntry[]): number | null => messages.at(-1
 /** As conversas privadas (#76): ausente num servidor sem `FEATURE_PRIVATE_CHAT`, e aí o chat é só o geral. */
 export interface ChatPrivates {
   conversations: ReadonlyMap<number, readonly PrivateEntry[]>;
+  /** A conversa da sala em que você está (#78): com ela, a aba da sala aparece primeiro. null fora de uma sala. */
+  room?: readonly ChatEntry[] | null;
   /** As abas privadas abertas, na ordem. */
   open: readonly number[];
   active: ChatTabId;
@@ -74,10 +76,11 @@ export function ChatBox({
   const active: ChatTabId = privates?.active ?? "office";
   const draft = drafts.get(active) ?? "";
   const setDraft = (value: string) => setDrafts((current) => (current.get(active) === value ? current : new Map(current).set(active, value)));
-  const shown: readonly ChatEntry[] = active === "office" ? messages : (privates?.conversations.get(active) ?? []);
+  const room = privates?.room ?? null;
+  const shown: readonly ChatEntry[] = active === "office" ? messages : active === "room" ? (room ?? []) : (privates?.conversations.get(active) ?? []);
   // Quem entra não vê selo pelo que aconteceu antes: o histórico que já veio conta como visto (de cada aba).
   const [seen, setSeen] = useState<ReadonlyMap<ChatTabId, number | null>>(() => {
-    const initial = new Map<ChatTabId, number | null>([["office", lastId(messages)]]);
+    const initial = new Map<ChatTabId, number | null>([["office", lastId(messages)], ["room", lastId(privates?.room ?? [])]]);
     for (const [id, entries] of privates?.conversations ?? []) initial.set(id, lastId(entries));
     return initial;
   });
@@ -129,10 +132,11 @@ export function ChatBox({
         if (seenId !== null && (last === null || last < seenId)) (next ??= new Map(current)).set(id, last);
       };
       fix("office", messages);
+      if (room) fix("room", room);
       for (const [id, entries] of privates?.conversations ?? []) fix(id, entries);
       return next ?? current;
     });
-  }, [messages, privates?.conversations, privates?.conversations.size]);
+  }, [messages, room, privates?.conversations, privates?.conversations.size]);
 
   // Aberto, o visto da aba ativa acompanha a última mensagem; fechado (ou noutra aba), fica parado e as novas viram selo.
   useEffect(() => {
@@ -167,13 +171,15 @@ export function ChatBox({
     setCaret(draft.length);
   }, [active]);
 
-  // O "digitando…" é só do chat geral: numa conversa privada ninguém mais vê.
+  // O "digitando…" é do chat geral e do da sala (#78), cada um para quem lê: numa conversa privada ninguém mais vê.
   const onTypingRef = useRef(onTypingInput);
   onTypingRef.current = onTypingInput;
-  const typingInput = (focused: boolean, value: string) => onTypingRef.current?.(active === "office" && focused, active === "office" ? value : "");
+  const typingTab = active === "office" || active === "room";
+  const typingInput = (focused: boolean, value: string) => onTypingRef.current?.(typingTab && focused, typingTab ? value : "");
   useEffect(() => {
-    if (active !== "office") onTypingRef.current?.(false, "");
-    else if (open && document.activeElement === input.current) onTypingRef.current?.(true, draft);
+    // Trocar de aba encerra o aviso da aba de antes (a página manda para o geral ou para a sala conforme a aba).
+    onTypingRef.current?.(false, "");
+    if (typingTab && open && document.activeElement === input.current) onTypingRef.current?.(true, draft);
   }, [active]);
 
   // O "hoje" das horas: na meia-noite muda, e as mensagens de ontem ganham a data mesmo com o chat parado (#64).
@@ -225,11 +231,11 @@ export function ChatBox({
     }
   };
 
-  const tabs = privates ? chatTabs({ office: messages, privates: privates.conversations, nameOf: privates.nameOf, isOnline: privates.isOnline }, privates.open, seen) : null;
+  const tabs = privates ? chatTabs({ office: messages, room, privates: privates.conversations, nameOf: privates.nameOf, isOnline: privates.isOnline }, privates.open, seen) : null;
   const unread = open ? 0 : tabs ? tabs.reduce((sum, tab) => sum + tab.unread, 0) : countUnread(messages, seen.get("office") ?? null);
   const myLower = myName?.toLocaleLowerCase() ?? null;
   /** A pessoa da aba ativa saiu do escritório: o histórico fica, o envio não. */
-  const awayName = privates && active !== "office" && !privates.isOnline(active) ? privates.nameOf(active) : null;
+  const awayName = privates && typeof active === "number" && !privates.isOnline(active) ? privates.nameOf(active) : null;
 
   return (
     <>
@@ -256,7 +262,7 @@ export function ChatBox({
                       </>
                     )}
                   </button>
-                  {tab.id !== "office" && (
+                  {typeof tab.id === "number" && (
                     <button type="button" class="chat-tab-close" aria-label={t("chat.closeTab", { name: tab.label })} title={t("chat.closeTab", { name: tab.label })} onClick={() => {
                         privates.onCloseTab(tab.id as number);
                         // O botão some com a aba: o foco vai ao campo, e não ao corpo da página.
@@ -269,6 +275,7 @@ export function ChatBox({
               ))}
             </div>
           )}
+          {active === "room" && <p class="chat-sala">{t("chat.roomNotice")}</p>}
           <ol class="chat-log" ref={log}>
             {shown.map((message) => {
               const parts = splitMentions(message.text, names);

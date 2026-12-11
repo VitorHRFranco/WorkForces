@@ -1,4 +1,4 @@
-import type { PlayerRole, PlayerStatus } from "@workforces/protocol";
+import { roomAt, type OfficeMap, type PlayerRole, type PlayerStatus } from "@workforces/protocol";
 import { lang } from "../i18n";
 import type { OfficeState } from "./office-state";
 
@@ -41,4 +41,19 @@ export function peopleRows(state: Pick<OfficeState, "me" | "players" | "desks" |
   );
   const language = lang();
   return rows.sort((a, b) => Number(b.me) - Number(a.me) || a.name.localeCompare(b.name, language) || a.id - b.id);
+}
+
+/**
+ * Quem está na sala de reunião agora (#78), em ordem alfabética: os outros pela última posição que o servidor mandou, e
+ * você pela sua sala (`myRoom`, da cena), que anda na frente da posição guardada.
+ */
+export function meetingNames(state: Pick<OfficeState, "me" | "players">, map: Pick<OfficeMap, "rooms">, myRoom: string | null): string[] {
+  const room = map.rooms[0];
+  if (!room) return [];
+  const meId = state.me?.id;
+  const names = [...state.players.values()]
+    .filter((player) => (player.id === meId ? myRoom === room.id : roomAt(map, player) === room.id))
+    .map((player) => player.name);
+  const language = lang();
+  return names.sort((a, b) => a.localeCompare(b, language));
 }

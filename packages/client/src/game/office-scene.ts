@@ -1,4 +1,4 @@
-import { FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, deskAt, parseDeskStyle, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, deskAt, parseDeskStyle, roomAt, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { HOVER_BODY, hoverTarget, hoverTipFor } from "../office/hover-tip";
@@ -69,6 +69,8 @@ export interface OfficeSceneDeps {
   onMove(state: MoveState): void;
   /** Mesa em cuja zona o avatar está (null fora de todas). */
   onZone(deskId: string | null): void;
+  /** Sala com chat próprio em que o avatar está (#78); null fora de todas. */
+  onRoom(roomId: string | null): void;
   /** Clique no mapa, em coordenadas do mapa (a página decide se foi na própria mesa). Não move o avatar. */
   onDeskClick(point: Point): void;
   /** Reação rápida pelas teclas 1 a 5 no mapa (#59). */
@@ -147,6 +149,7 @@ export class OfficeScene extends Phaser.Scene {
   private tip!: Phaser.GameObjects.Text;
   private dir: Direction = "down";
   private zone: string | null = null;
+  private room: string | null = null;
   private keyboardWanted = true;
   private panelOpen = false;
   /** O create já rodou: a câmera e o avatar existem. */
@@ -500,6 +503,11 @@ export class OfficeScene extends Phaser.Scene {
     if (zone !== this.zone) {
       this.zone = zone;
       this.deps.onZone(zone);
+    }
+    const room = roomAt(this.deps.map, position);
+    if (room !== this.room) {
+      this.room = room;
+      this.deps.onRoom(room);
     }
   }
 

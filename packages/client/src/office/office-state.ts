@@ -1,5 +1,5 @@
 import { conversationOf } from "./chat-tabs";
-import { LIMITS, PRIVATE_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
+import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -16,6 +16,10 @@ export class OfficeState {
   readonly attention = new Map<string, "done" | "waiting">();
   readonly desks = new Map<string, DeskInfo>();
   chat: ChatEntry[] = [];
+  /** A sala em que o servidor diz que você está (#78), pelo último `roomHistory`; null fora de uma sala. */
+  room: string | null = null;
+  /** A conversa dessa sala; some quando você sai. */
+  roomChat: ChatEntry[] = [];
   /** As conversas privadas (#76), pela outra pessoa; cada array é trocado a cada mensagem. */
   readonly privates = new Map<number, PrivateEntry[]>();
   /** O último nome conhecido de quem está numa conversa (para a aba de quem saiu do escritório). */
@@ -99,6 +103,9 @@ export class OfficeState {
         this.desks.clear();
         for (const desk of message.desks) this.desks.set(desk.id, desk);
         this.chat = message.chat.slice(-LIMITS.chatHistory);
+        // Dentro de uma sala, o servidor manda o roomHistory logo depois do welcome.
+        this.room = null;
+        this.roomChat = [];
         // O servidor manda de novo todas as conversas da pessoa (as últimas de cada par): substitui as de antes.
         this.privates.clear();
         for (const entry of message.privateChats ?? []) this.addPrivate(entry);
@@ -185,9 +192,15 @@ export class OfficeState {
         else if (this.me && this.me.deskId === desk.id) this.me = { ...this.me, deskId: null };
         break;
       }
+      case "roomHistory":
+        this.room = message.room;
+        this.roomChat = message.chat.slice(-ROOM_HISTORY);
+        break;
       case "chat": {
         const { type: _type, ...entry } = message;
-        this.chat = [...this.chat, entry].slice(-LIMITS.chatHistory);
+        if (entry.room === undefined) this.chat = [...this.chat, entry].slice(-LIMITS.chatHistory);
+        else if (entry.room === this.room) this.roomChat = [...this.roomChat, entry].slice(-ROOM_HISTORY);
+        else return; // de uma sala de que você já saiu
         this.typing.delete(entry.fromId);
         for (const listener of this.liveChatListeners) listener(entry);
         break;
@@ -210,6 +223,15 @@ export class OfficeState {
       default:
         return; // frame e watchEnded são tratados pela página
     }
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Você saiu da sala (#78): a conversa dela some (o servidor manda de novo ao voltar). */
+  leaveRoom(): void {
+    if (this.room === null) return;
+    this.room = null;
+    this.roomChat = [];
     this.version++;
     for (const listener of this.listeners) listener();
   }

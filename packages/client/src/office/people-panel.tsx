@@ -30,6 +30,7 @@ export interface PeopleAdmin {
  */
 export function PeoplePanel({
   rows,
+  meeting = [],
   appearanceOf,
   showStatus,
   onPick,
@@ -37,6 +38,8 @@ export function PeoplePanel({
   admin,
 }: {
   rows: PersonRow[];
+  /** Quem está na sala de reunião (#78); vazio = ninguém (ou servidor sem salas). */
+  meeting?: readonly string[];
   appearanceOf(id: number): Appearance;
   showStatus: boolean;
   onPick(personId: number): void;
@@ -48,6 +51,7 @@ export function PeoplePanel({
   return (
     <div class="people-panel" role="dialog" aria-label={t("people.title")}>
       <p class="people-title">{t("people.title")}</p>
+      {meeting.length > 0 && <p class="people-meeting">{t("people.inMeeting", { names: meeting.join(", ") })}</p>}
       <ul class="people-list">
         {rows.map((row) => {
           const status = row.status ?? "available";
