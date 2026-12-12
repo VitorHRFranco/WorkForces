@@ -85,6 +85,11 @@ const bridge: AppBridge = {
     input: (agentId, data, paste) => ipcRenderer.send("agents:input", agentId, data, paste),
     onEvent: (listener) => subscribe<[LocalAgentEvent]>("agents:event", listener),
   },
+  history: {
+    get: (day) => ipcRenderer.invoke("app:historyGet", day),
+    days: () => ipcRenderer.invoke("app:historyDays"),
+    onChange: (listener) => subscribe<[]>("app:historyChanged", listener),
+  },
   diagnostic: { export: () => ipcRenderer.invoke("app:exportDiagnostic") },
   log: { error: (message) => ipcRenderer.send("app:pageLog", message) },
 };

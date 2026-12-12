@@ -30,6 +30,7 @@ import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
 import { AttentionGate } from "./agents/attention.js";
+import { AgentHistory, ownerMatches, type HistoryOwner } from "./agents/history.js";
 import { countOpenAgents, countOpenAgentsLinux } from "./agents/open-agents.js";
 import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
 import { findNode, windowsTerminalSpawner } from "./agents/windows-terminal.js";
@@ -70,6 +71,7 @@ const isText = (value: unknown, max: number): value is string => typeof value ==
 const isSocketId = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0;
 const isAlias = (value: unknown): value is string => isText(value, 32) && ALIAS_PATTERN.test(value);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const isAgentId = (value: unknown): value is string => isText(value, 36) && UUID.test(value);
 const isInput = (value: unknown): value is string => isText(value, LOCAL_INPUT_MAX) && value.length > 0;
 
@@ -146,6 +148,7 @@ async function start(): Promise<void> {
   let state: AppState | null = null;
   let relay: SocketRelay | null = null;
   let localAgents: LocalAgents | null = null;
+  let agentHistory: AgentHistory | null = null;
   let host: Host | null = null;
   /** O escritório deste computador já foi desligado na saída: o próximo `before-quit` sai de vez. */
   let hostOff = false;
@@ -195,6 +198,7 @@ async function start(): Promise<void> {
     quitting = true;
     quitAsked = true;
     relay?.closeAll();
+    agentHistory?.flush();
     // Só solta os canais: os agentes continuam rodando nas janelas deles, e o app os acha de novo ao reabrir.
     localAgents?.closeAll();
     // O escritório deste computador desliga antes de o app sair (o servidor fecha o banco e solta a porta); depois, sai de
@@ -350,6 +354,7 @@ async function start(): Promise<void> {
     if (!change) return;
     agentIds.renameUser(change.urls, change.from, name);
     records.renameUser(change.urls, change.from, name);
+    history.renameUser(change.urls, change.from, name);
     if (appState.isHosted(change.officeId)) officeHost.renameHostAccount(change.from, name);
   };
 
@@ -384,11 +389,25 @@ async function start(): Promise<void> {
   const records = new AgentRecordStore(join(app.getPath("userData"), "local-agents.json"), logTo("agentes"));
   // A identidade do último agente de cada pasta, nome e conta: chamar a pasta de novo volta ao mesmo agente.
   const agentIds = new AgentIdStore(join(app.getPath("userData"), "agent-ids.json"), logTo("agentes"));
+  // Histórico local dos agentes (#74): só horários, apelido e pasta, nunca conteúdo do terminal.
+  const history = new AgentHistory(join(userData, "agent-history.json"), () => Date.now(), {
+    onChange: () => sendToPage("app:historyChanged"),
+    log: logTo("agentes"),
+  });
+  agentHistory = history;
+  // Grava o andamento e apaga dias velhos na virada do dia, mesmo sem novos eventos dos agentes.
+  const historyTimer = setInterval(() => history.tick(), 60_000);
+  historyTimer.unref();
+  app.on("will-quit", () => {
+    clearInterval(historyTimer);
+    history.flush();
+  });
   // Quadros e estados só dos agentes da conta aberta (#18): os de outra conta, ou de antes de trocar de conta, não chegam à
   // página, e um agente assistido que deixou de ser da conta para de mandar quadros.
   const agents: LocalAgents = new LocalAgents({
     dir: channelDir(),
     records,
+    onState: (agentId, alias, folder, agentState, owner) => history.record(agentId, alias, folder, agentState, owner),
     emit: (event) => {
       if (event.type !== "changed" && !knownAgent(event.agentId)) {
         if (event.type === "frame") {
@@ -689,7 +708,8 @@ async function start(): Promise<void> {
     if (!isAlias(alias)) throw new Error("argumento inválido");
     return launcher.spawn(alias, appState.agentOffice());
   });
-  // "Chamar agente" pelo seletor de pastas (spec 12): o caminho sai do seletor nativo, aqui, e nunca vai para a página.
+  // "Chamar agente" pelo seletor de pastas (spec 12): o caminho sai do seletor nativo, aqui, e não vai para a página por aqui.
+  // A exceção é o histórico (#74), que mostra a pasta de cada agente da conta aberta (decisão do plano).
   const pickAndSpawn = makePickAndSpawn({
     office: () => appState.agentOffice(),
     async pick(defaultPath) {
@@ -832,6 +852,13 @@ async function start(): Promise<void> {
     profile.setRobotStyle(parsed.data);
     return { ok: true };
   });
+  // A página vê só o histórico da conta aberta, com a mesma regra do `agents.list` (escritório, nome e pino).
+  const historyOfAccount = (owner: HistoryOwner | undefined): boolean => ownerMatches(owner, appState.agentOffice());
+  handle("app:historyGet", (day) => {
+    if (typeof day !== "string" || !DAY_KEY.test(day)) throw new Error("argumento inválido");
+    return history.day(day, historyOfAccount);
+  });
+  handle("app:historyDays", () => history.days(historyOfAccount));
   handle("app:nameGet", () => profile.name());
   handle("app:nameSet", (value) => {
     const parsed = typeof value === "string" ? RenameRequest.safeParse({ name: value }) : null;
