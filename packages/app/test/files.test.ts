@@ -15,6 +15,8 @@ beforeEach(() => {
   writeFileSync(join(clientDir, "index.html"), "<html>INDEX</html>");
   writeFileSync(join(clientDir, "assets", "app.js"), "console.log(1)");
   writeFileSync(join(clientDir, "sprites", "robot.png"), "png");
+  mkdirSync(join(clientDir, "sounds"));
+  writeFileSync(join(clientDir, "sounds", "door.ogg"), "ogg");
   writeFileSync(join(root, "segredo.txt"), "SEGREDO");
 });
 
@@ -24,6 +26,8 @@ describe("servePageFile", () => {
   it("serve os arquivos com o tipo certo e o HTML com CSP", async () => {
     expect((await servePageFile(clientDir, "/assets/app.js", "GET")).headers.get("content-type")).toContain("text/javascript");
     expect((await servePageFile(clientDir, "/sprites/robot.png", "GET")).headers.get("content-type")).toBe("image/png");
+    // Os sons de interface (#65).
+    expect((await servePageFile(clientDir, "/sounds/door.ogg", "GET")).headers.get("content-type")).toBe("audio/ogg");
     const index = await servePageFile(clientDir, "/", "GET");
     expect(await index.text()).toBe("<html>INDEX</html>");
     expect(index.headers.get("content-security-policy")).toBe(PAGE_CSP);

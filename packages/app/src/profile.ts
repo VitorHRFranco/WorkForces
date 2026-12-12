@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
-import { isLang, parseAppearance, parseDeskStyle, parseRobotStyle, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle } from "@workforces/protocol";
+import { isLang, parseAppearance, parseDeskStyle, parseRobotStyle, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs } from "@workforces/protocol";
 import { writeFileAtomic } from "./atomic-write.js";
+
+const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
 
 /** O perfil local do app: uma aparência e um nome, que valem para todos os escritórios, e o idioma escolhido (#39). */
 export class ProfileStore {
@@ -17,7 +19,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -65,6 +67,21 @@ export class ProfileStore {
 
   setAgentAlerts(on: boolean): void {
     this.write("agentAlerts", on);
+  }
+
+  /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
+  sounds(): SoundPrefs {
+    const value = this.read().sounds;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return { ...DEFAULT_SOUNDS };
+    const raw = value as Record<string, unknown>;
+    const on = typeof raw.on === "boolean" ? raw.on : DEFAULT_SOUNDS.on;
+    const volume = typeof raw.volume === "number" && Number.isFinite(raw.volume) && raw.volume >= 0 && raw.volume <= 1 ? raw.volume : DEFAULT_SOUNDS.volume;
+    return { on, volume };
+  }
+
+  setSounds(prefs: SoundPrefs): void {
+    const volume = Number.isFinite(prefs.volume) ? Math.min(1, Math.max(0, prefs.volume)) : DEFAULT_SOUNDS.volume;
+    this.write("sounds", { on: prefs.on, volume });
   }
 
   /** O idioma escolhido; sem escolha (ou um valor que não é idioma), null: o app segue o Windows. */

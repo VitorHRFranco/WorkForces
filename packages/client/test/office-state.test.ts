@@ -399,3 +399,59 @@ describe("chat da sala (#78)", () => {
     expect(state.room).toBeNull();
   });
 });
+
+describe("OfficeState: porta (#65)", () => {
+  const bia = { id: 2, name: "bia", x: 10, y: 10, dir: "down" as const, moving: false };
+  const carla = { id: 3, name: "carla", x: 10, y: 10, dir: "down" as const, moving: false };
+  const setup = () => {
+    let now = 100_000;
+    const state = new OfficeState(() => now);
+    const doors: string[] = [];
+    state.onDoor((player) => doors.push(player.name));
+    return { state, doors, advance: (ms: number) => (now += ms) };
+  };
+
+  it("o welcome não toca; outra pessoa entrando toca; a própria entrada não", () => {
+    const { state, doors, advance } = setup();
+    state.apply({ ...welcome(), players: [{ id: 1, name: "ana", x: 0, y: 0, dir: "down", moving: false }, bia] } as ServerToClient);
+    expect(doors).toEqual([]);
+    state.apply({ type: "playerJoined", player: carla });
+    expect(doors).toEqual(["carla"]);
+    advance(5_000);
+    state.apply({ type: "playerJoined", player: { ...bia, id: 1, name: "ana" } });
+    expect(doors).toEqual(["carla"]);
+  });
+
+  it("reconexão: o id do jogador é o da conta, então sair e voltar em 3 s não toca; em 20 s toca", () => {
+    const { state, doors, advance } = setup();
+    state.apply(welcome());
+    state.apply({ type: "playerJoined", player: bia });
+    expect(doors).toEqual(["bia"]);
+    advance(10_000);
+    state.apply({ type: "playerLeft", playerId: 2 });
+    advance(3_000);
+    state.apply({ type: "playerJoined", player: bia });
+    expect(doors).toEqual(["bia"]);
+    state.apply({ type: "playerLeft", playerId: 2 });
+    advance(20_000);
+    state.apply({ type: "playerJoined", player: bia });
+    expect(doors).toEqual(["bia", "bia"]);
+  });
+
+  it("dez entrando no mesmo segundo: uma porta só; quem cancela a assinatura não recebe mais", () => {
+    const { state, doors, advance } = setup();
+    state.apply(welcome());
+    for (let id = 10; id < 20; id++) {
+      state.apply({ type: "playerJoined", player: { ...bia, id, name: `p${id}` } });
+      advance(100);
+    }
+    expect(doors).toEqual(["p10"]);
+    const other: string[] = [];
+    const off = state.onDoor((player) => other.push(player.name));
+    off();
+    advance(5_000);
+    state.apply({ type: "playerJoined", player: carla });
+    expect(other).toEqual([]);
+    expect(doors).toEqual(["p10", "carla"]);
+  });
+});

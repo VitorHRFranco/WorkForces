@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { uiSound } from "../audio/ui-sound";
 import { Icon } from "../theme/icon";
 import type { IconName } from "../theme/icons";
 import { PostIt } from "../theme/postit";
@@ -36,6 +37,12 @@ export function StackButton({
   children?: ComponentChildren;
 }) {
   const classes = [mini ? "wf-mini-btn" : "wf-stack-btn", open ? "is-chosen" : "", extra ?? ""].filter(Boolean).join(" ");
+  const handleClick = onClick
+    ? (event: MouseEvent) => {
+        if (open !== undefined) uiSound.play(open ? "close" : "open");
+        onClick(event);
+      }
+    : undefined;
   return (
     <PostIt
       paper={paper}
@@ -45,7 +52,7 @@ export function StackButton({
       hint={hint}
       chosen={pressed}
       disabled={disabled}
-      onClick={onClick}
+      onClick={handleClick}
       {...(open === undefined ? {} : { "aria-expanded": open })}
     >
       {children ?? (icon && <Icon name={icon} size={mini ? 24 : 30} />)}
@@ -82,11 +89,28 @@ export function CornerStack(props: {
   return (
     <div class="corner-stack" style={{ right: `${props.right}px` }}>
       <StackRow>
-        <StackButton paper="laranja" icon="terminal" label={t("office.myAgents")} pressed={props.ownOpen} onClick={props.onToggleOwn} />
+        <StackButton
+          paper="laranja"
+          icon="terminal"
+          label={t("office.myAgents")}
+          pressed={props.ownOpen}
+          onClick={() => {
+            uiSound.play(props.ownOpen ? "close" : "open");
+            props.onToggleOwn();
+          }}
+        />
       </StackRow>
       {props.agentMenu}
       <StackRow>
-        <StackButton paper="rosa" icon="camisa" label={t("office.customize")} onClick={props.onCustomize} />
+        <StackButton
+          paper="rosa"
+          icon="camisa"
+          label={t("office.customize")}
+          onClick={() => {
+            uiSound.play("open");
+            props.onCustomize();
+          }}
+        />
       </StackRow>
       {props.officeMenu}
     </div>

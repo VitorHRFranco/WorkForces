@@ -19,6 +19,14 @@ describe("World: presença", () => {
     expect(world.join(ana, null)).toMatchObject({ x: map.widthPx, y: 0, dir: "right", moving: false });
     expect(world.position(1)).toEqual({ x: map.widthPx, y: 0 });
   });
+
+  it("o id do jogador é o da conta e não muda ao sair e voltar: a porta do cliente reconhece a reconexão (#65)", () => {
+    const world = new World(officeMap(), new Map());
+    const bia = { id: 42, name: "bia" };
+    expect(world.join(bia, null).id).toBe(42);
+    world.leave(42);
+    expect(world.join(bia, null).id).toBe(42);
+  });
 });
 
 describe("World: aparência", () => {
