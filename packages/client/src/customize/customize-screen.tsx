@@ -68,11 +68,6 @@ const SOUND_PREVIEWS: { role: SoundFileRole; label: MessageKey }[] = [
   { role: "bloop", label: "prefs.sound.bloop" },
   { role: "open", label: "prefs.sound.open" },
 ];
-/**
- * Build de escolha (#65, Task 1): 3 candidatos por papel, para ouvir. O último ouvido vira o som do papel no escritório.
- * Sai depois da escolha, com os arquivos não escolhidos.
- */
-const SOUND_CANDIDATES = 3;
 
 /** As miniaturas seguem o personagem só depois de tanto tempo parado: arrastar a "Outra cor" remontaria todas a cada passo. */
 const THUMBS_SETTLE_MS = 250;
@@ -240,16 +235,14 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
               <span>{volumePercent}%</span>
             </label>
             <div class="cz-pecas">
-              {SOUND_PREVIEWS.flatMap(({ role, label }) =>
-                Array.from({ length: SOUND_CANDIDATES }, (_, index) => {
-                  const text = t("prefs.listen", { name: `${t(label)} ${index + 1}` });
-                  return (
-                    <PostIt key={`${role}-${index}`} paper="neutro" size="pequeno" class="cz-opcao" label={text} hint={null} onClick={() => uiSound.preview(role, `${role}-${index + 1}`)}>
-                      {text}
-                    </PostIt>
-                  );
-                }),
-              )}
+              {SOUND_PREVIEWS.map(({ role, label }) => {
+                const text = t("prefs.listen", { name: t(label) });
+                return (
+                  <PostIt key={role} paper="neutro" size="pequeno" class="cz-opcao" label={text} hint={null} onClick={() => uiSound.play(role, { preview: true })}>
+                    {text}
+                  </PostIt>
+                );
+              })}
             </div>
           </div>
         );

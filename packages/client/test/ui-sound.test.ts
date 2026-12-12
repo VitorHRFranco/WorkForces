@@ -169,35 +169,6 @@ describe("UiSound (#65)", () => {
     expect(Array.from(ctx.plays[1]!.buffer!.getChannelData(0))).toEqual(Array.from(new Float32Array([0.1, 0.2, 0.3, 0.4])));
   });
 
-  it("candidato: preview(papel, arquivo) toca esse arquivo e o torna o som do papel; o close segue o open escolhido", async () => {
-    const ctx = new FakeAudioContext();
-    const loaded: string[] = [];
-    const sound = new UiSound(
-      () => ctx,
-      async (path) => {
-        loaded.push(path);
-        return sampleBytes(path.includes("open-2") ? [0.9, 0.8] : [0.1, 0.2]);
-      },
-    );
-    sound.setPrefs({ on: false, volume: 0.5 });
-    sound.preview("open", "open-2");
-    await flush();
-    expect(loaded).toEqual(["sounds/open-2.ogg"]);
-    expect(Array.from(ctx.plays[0]!.buffer!.getChannelData(0))).toEqual(Array.from(new Float32Array([0.9, 0.8])));
-
-    sound.setPrefs({ on: true, volume: 0.5 });
-    sound.play("close");
-    await flush();
-    expect(Array.from(ctx.plays[1]!.buffer!.getChannelData(0))).toEqual(Array.from(new Float32Array([0.8, 0.9])));
-
-    sound.preview("open", "open-1");
-    await flush();
-    sound.play("close");
-    await flush();
-    expect(loaded).toEqual(["sounds/open-2.ogg", "sounds/open-1.ogg"]);
-    expect(Array.from(ctx.plays[3]!.buffer!.getChannelData(0))).toEqual(Array.from(new Float32Array([0.2, 0.1])));
-  });
-
   it("abrir 5 vezes rápido para o anterior do mesmo papel", async () => {
     const ctx = new FakeAudioContext();
     const sound = new UiSound(

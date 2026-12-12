@@ -89,9 +89,7 @@ export class UiSound {
   private lastBloopAt: number | null = null;
   private readonly now: () => number;
   private readonly random: () => number;
-  /** O arquivo de cada papel, sem a extensão; sem escolha, o nome do papel (`sounds/door.ogg`). */
-  private readonly files = new Map<SoundFileRole, string>();
-  private readonly loading = new Map<string, Promise<SoundBufferLike | null>>();
+  private readonly loading = new Map<SoundFileRole, Promise<SoundBufferLike | null>>();
   private readonly buffers = new Map<SoundRole, SoundBufferLike>();
   private readonly active = new Map<SoundRole, SoundSourceLike>();
   private readonly tokens = new Map<SoundRole, number>();
@@ -131,27 +129,6 @@ export class UiSound {
 
   clearPlayed(): void {
     this.history.length = 0;
-  }
-
-  /**
-   * Ouve um arquivo e passa a usá-lo no papel (a prévia dos candidatos, #65): os sons de verdade tocam o último ouvido, e o
-   * "close" vira o inverso do "open" escolhido.
-   */
-  preview(role: SoundFileRole, file: string): void {
-    this.use(role, file);
-    this.play(role, { preview: true });
-  }
-
-  /** Troca o arquivo do papel sem tocar. */
-  use(role: SoundFileRole, file: string): void {
-    if (this.fileOf(role) === file) return;
-    this.files.set(role, file);
-    this.buffers.delete(role);
-    if (role === "open") this.buffers.delete("close");
-  }
-
-  private fileOf(role: SoundFileRole): string {
-    return this.files.get(role) ?? role;
   }
 
   play(role: SoundRole, opts?: SoundPlayOptions): void {
@@ -210,25 +187,21 @@ export class UiSound {
   }
 
   private loadFile(ctx: SoundContextLike, fileRole: SoundFileRole): Promise<SoundBufferLike | null> {
-    const file = this.fileOf(fileRole);
-    const pending = this.loading.get(file);
-    const promise =
-      pending ??
-      (async (): Promise<SoundBufferLike | null> => {
-        try {
-          const data = await this.load(`sounds/${file}.ogg`);
-          if (!data) return null;
-          return await ctx.decodeAudioData(data);
-        } catch {
-          return null;
-        }
-      })();
-    this.loading.set(file, promise);
-    // Só vira o som do papel se ninguém trocou o arquivo enquanto carregava.
-    return promise.then((decoded) => {
-      if (decoded && this.fileOf(fileRole) === file) this.buffers.set(fileRole, decoded);
-      return decoded;
-    });
+    const pending = this.loading.get(fileRole);
+    if (pending) return pending;
+    const promise = (async (): Promise<SoundBufferLike | null> => {
+      try {
+        const data = await this.load(`sounds/${fileRole}.ogg`);
+        if (!data) return null;
+        const decoded = await ctx.decodeAudioData(data);
+        this.buffers.set(fileRole, decoded);
+        return decoded;
+      } catch {
+        return null;
+      }
+    })();
+    this.loading.set(fileRole, promise);
+    return promise;
   }
 
   private async resolveBuffer(ctx: SoundContextLike, role: SoundRole): Promise<SoundBufferLike | null> {
@@ -288,8 +261,6 @@ async function browserLoad(path: string): Promise<ArrayBuffer | null> {
 
 /** Tocador compartilhado da página (#65): só cria ou retoma o AudioContext depois do primeiro gesto. */
 export const uiSound = new UiSound(browserAudioContext, browserLoad, { requireGesture: typeof window !== "undefined" });
-// Build de escolha (#65, Task 1): até a escolha, o candidato 1 de cada papel. Sai com os candidatos.
-for (const role of ["door", "bloop", "open"] as const) uiSound.use(role, `${role}-1`);
 
 if (typeof window !== "undefined") {
   const unlock = () => uiSound.unlock();
