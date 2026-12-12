@@ -30,7 +30,7 @@ import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
 import { AttentionGate } from "./agents/attention.js";
-import { AgentHistory, type HistoryOwner } from "./agents/history.js";
+import { AgentHistory, ownerMatches, type HistoryOwner } from "./agents/history.js";
 import { countOpenAgents, countOpenAgentsLinux } from "./agents/open-agents.js";
 import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
 import { findNode, windowsTerminalSpawner } from "./agents/windows-terminal.js";
@@ -354,6 +354,7 @@ async function start(): Promise<void> {
     if (!change) return;
     agentIds.renameUser(change.urls, change.from, name);
     records.renameUser(change.urls, change.from, name);
+    history.renameUser(change.urls, change.from, name);
     if (appState.isHosted(change.officeId)) officeHost.renameHostAccount(change.from, name);
   };
 
@@ -395,10 +396,7 @@ async function start(): Promise<void> {
   });
   agentHistory = history;
   // Grava o andamento e apaga dias velhos na virada do dia, mesmo sem novos eventos dos agentes.
-  const historyTimer = setInterval(() => {
-    history.prune();
-    history.flush();
-  }, 60_000);
+  const historyTimer = setInterval(() => history.tick(), 60_000);
   historyTimer.unref();
   app.on("will-quit", () => {
     clearInterval(historyTimer);
@@ -710,7 +708,8 @@ async function start(): Promise<void> {
     if (!isAlias(alias)) throw new Error("argumento inválido");
     return launcher.spawn(alias, appState.agentOffice());
   });
-  // "Chamar agente" pelo seletor de pastas (spec 12): o caminho sai do seletor nativo, aqui, e nunca vai para a página.
+  // "Chamar agente" pelo seletor de pastas (spec 12): o caminho sai do seletor nativo, aqui, e não vai para a página por aqui.
+  // A exceção é o histórico (#74), que mostra a pasta de cada agente da conta aberta (decisão do plano).
   const pickAndSpawn = makePickAndSpawn({
     office: () => appState.agentOffice(),
     async pick(defaultPath) {
@@ -847,12 +846,7 @@ async function start(): Promise<void> {
     return { ok: true };
   });
   // A página vê só o histórico da conta aberta, com a mesma regra do `agents.list` (escritório, nome e pino).
-  const historyOfAccount = (owner: HistoryOwner | undefined): boolean => {
-    const office = appState.agentOffice();
-    if (office === null || owner === undefined) return false;
-    if (!office.urls.includes(owner.office) || owner.user !== office.userName) return false;
-    return !(office.pin !== undefined && owner.pin !== undefined && owner.pin !== office.pin);
-  };
+  const historyOfAccount = (owner: HistoryOwner | undefined): boolean => ownerMatches(owner, appState.agentOffice());
   handle("app:historyGet", (day) => {
     if (typeof day !== "string" || !DAY_KEY.test(day)) throw new Error("argumento inválido");
     return history.day(day, historyOfAccount);

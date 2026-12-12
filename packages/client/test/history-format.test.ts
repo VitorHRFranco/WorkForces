@@ -131,3 +131,15 @@ describe("agentEvents: várias sessões no dia (#74)", () => {
     expect(agentEvents(intervals, false).at(-1)).toEqual({ kind: "closed", from: 30_000 });
   });
 });
+
+describe("agentEvents: período que cruza a meia-noite (#74)", () => {
+  it("na borda do dia não há chamado nem terminou: o agente continuou aberto de um dia para o outro", () => {
+    const dayStart = 1_000_000;
+    const dayEnd = dayStart + 86_400_000;
+    // Ontem, das 23:50 até a meia-noite; hoje, da meia-noite às 0:10.
+    const yesterday = [{ state: "working" as const, from: dayEnd - 600_000, to: dayEnd }];
+    const today = [{ state: "working" as const, from: dayStart, to: dayStart + 600_000 }];
+    expect(agentEvents(yesterday, false, { dayStart: dayEnd - 86_400_000, dayEnd }).map((event) => event.kind)).toEqual(["called", "worked"]);
+    expect(agentEvents(today, false, { dayStart, dayEnd }).map((event) => event.kind)).toEqual(["worked", "closed"]);
+  });
+});

@@ -117,10 +117,13 @@ export function formatDayLabel(day: string, today: string): string {
   return new Intl.DateTimeFormat(lang(), { weekday: "short", day: "2-digit", month: "2-digit" }).format(new Date(parseDayStart(day)));
 }
 
-/** Lista de eventos do agente no dia: chamado, trabalhou, parado e terminou (se não estiver aberto agora). */
-export function agentEvents(intervals: readonly AgentHistoryInterval[], isOpen: boolean): HistoryEvent[] {
+/**
+ * Lista de eventos do agente no dia: chamado, trabalhou, parado e terminou (se não estiver aberto agora). Com `bounds`, um
+ * período que começa à meia-noite ou termina na meia-noite seguinte veio do dia vizinho: ali não há chamado nem terminou.
+ */
+export function agentEvents(intervals: readonly AgentHistoryInterval[], isOpen: boolean, bounds?: { dayStart: number; dayEnd: number }): HistoryEvent[] {
   if (intervals.length === 0) return [];
-  const events: HistoryEvent[] = [{ kind: "called", from: intervals[0]!.from }];
+  const events: HistoryEvent[] = bounds !== undefined && intervals[0]!.from <= bounds.dayStart ? [] : [{ kind: "called", from: intervals[0]!.from }];
   let previous: AgentHistoryInterval | null = null;
   for (const interval of intervals) {
     // Um buraco entre dois períodos: o agente fechou e foi chamado de novo no mesmo dia.
@@ -130,8 +133,9 @@ export function agentEvents(intervals: readonly AgentHistoryInterval[], isOpen: 
       events.push({ kind: interval.state === "working" ? "worked" : "idle", from: interval.from, to: interval.to });
     }
   }
-  if (!isOpen) {
-    events.push({ kind: "closed", from: intervals[intervals.length - 1]!.to });
+  const lastTo = intervals[intervals.length - 1]!.to;
+  if (!isOpen && !(bounds !== undefined && lastTo >= bounds.dayEnd)) {
+    events.push({ kind: "closed", from: lastTo });
   }
   return events;
 }
