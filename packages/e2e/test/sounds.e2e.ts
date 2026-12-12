@@ -42,18 +42,15 @@ test("porta ao entrar, abrir e fechar o chat e bloop na menção (#65)", async (
   await expect.poll(() => played(anaPage)).toContain("bloop");
 });
 
-test("com \"Sons ligados\" desligado em Personalizar → Preferências, nada toca (#65)", async () => {
+test("com os sons desligados no perfil, nada toca (#65)", async () => {
   const anaPage = await office.login(await office.account("ana"));
   const biaPage = await office.login(await office.account("bia"));
 
-  await anaPage.getByRole("button", { name: "Personalizar" }).click();
-  const dialog = anaPage.getByRole("dialog", { name: "Personalizar" });
-  await dialog.getByRole("button", { name: "Preferências" }).click();
-  const option = dialog.getByRole("checkbox", { name: "Sons ligados" });
-  await expect(option).toBeChecked();
-  await option.uncheck();
-  await dialog.getByRole("button", { name: "Cancelar" }).click();
-  await expect(dialog).toHaveCount(0);
+  // A preferência mora no perfil do app; o escritório a lê ao abrir (a tela para mudá-la vem depois).
+  await anaPage.evaluate(() => (window as unknown as { workforces: { prefs: { sounds: { set(p: { on: boolean; volume: number }): Promise<void> } } } }).workforces.prefs.sounds.set({ on: false, volume: 0.5 }));
+  await anaPage.reload();
+  await expect(anaPage.locator(".office-status .who")).toHaveText("ana", { timeout: 30_000 });
+  await anaPage.waitForFunction(() => "__wfSounds" in window);
 
   await clearPlayed(anaPage);
 
