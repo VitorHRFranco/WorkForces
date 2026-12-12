@@ -2,6 +2,7 @@ import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE,
   FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
+import { uiSound } from "../audio/ui-sound";
 import { bridge } from "../bridge";
 import { cornerRight, topWidth } from "../game/camera";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
@@ -69,6 +70,8 @@ export function OfficePage() {
   modalRef.current = modal;
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
+  const ownOpenRef = useRef(ownOpen);
+  ownOpenRef.current = ownOpen;
   /** O agente a abrir em "Meus agentes" (o clique na notificação dele, #72). */
   const [focusAgent, setFocusAgent] = useState<{ agentId: string; nonce: number } | null>(null);
   /** O agente aberto agora em "Meus agentes": um aviso dele já chega visto (#72). */
@@ -140,9 +143,20 @@ export function OfficePage() {
   // A preferência primeiro; ligada, os avisos que já estavam no app (ao abrir a página ou ao religar).
   // Fechar esquece o agente do último clique: o botão "Meus agentes" volta a abrir no primeiro.
   const closeOwn = useCallback(() => {
+    if (ownOpenRef.current) uiSound.play("close");
     setOwnOpen(false);
     setFocusAgent(null);
   }, []);
+  const loadSounds = useCallback(() => {
+    void bridge?.prefs?.sounds
+      ?.get()
+      .then((prefs) => uiSound.setPrefs(prefs))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    loadSounds();
+  }, [loadSounds]);
+  useEffect(() => state.onDoor(() => uiSound.play("door")), [state]);
   const loadAgentAlerts = useCallback(() => {
     void bridge?.prefs?.agentAlerts
       .get()
@@ -172,7 +186,11 @@ export function OfficePage() {
         else if (!agentAlertsRef.current) return;
         // Com a aba dele aberta, o dono já está vendo: nada de "!".
         else if (event.agentId === viewingRef.current) bridge?.agents?.seen(event.agentId);
-        else state.setAttention(event.agentId, event.kind);
+        else {
+          const had = state.attention.get(event.agentId);
+          state.setAttention(event.agentId, event.kind);
+          if (had !== event.kind) uiSound.play("bloop");
+        }
       } else if (event.type === "focus") {
         // Clique na notificação: "Meus agentes" aberto naquele agente.
         setFocusAgent((current) => ({ agentId: event.agentId, nonce: (current?.nonce ?? 0) + 1 }));
@@ -294,6 +312,7 @@ export function OfficePage() {
       if (!shouldAlert(entry, state.me)) return;
       if (!chatOpenRef.current) showChatToast(t("chat.mentionedYou", { name: entry.name }));
       if (!document.hasFocus()) bridge?.attention?.request();
+      uiSound.play("bloop");
     });
     // Privada nova de outra pessoa (#76): a aba dela volta, e o aviso aparece se o chat não está nela.
     const offPrivate = state.onLivePrivate((entry) => {
@@ -301,6 +320,7 @@ export function OfficePage() {
       setClosedTabs((closed) => (closed.has(entry.fromId) ? new Set([...closed].filter((id) => id !== entry.fromId)) : closed));
       if (!chatOpenRef.current || activeTabRef.current !== entry.fromId) showChatToast(t("chat.privateFrom", { name: entry.name }));
       if (!document.hasFocus()) bridge?.attention?.request();
+      uiSound.play("bloop");
     });
     const offFailed = state.onPrivateFailed((toId) => {
       showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) }));
@@ -455,7 +475,10 @@ export function OfficePage() {
             if (free !== null) connection.current?.claimDesk(free);
             return;
           }
-          if (ownDeskClicked(office.map, point, state.me?.deskId ?? null)) setOwnOpen(true);
+          if (ownDeskClicked(office.map, point, state.me?.deskId ?? null)) {
+            if (!ownOpenRef.current) uiSound.play("open");
+            setOwnOpen(true);
+          }
           // Mesa livre: oferece ficar com ela (#63), só num servidor que entende a troca.
           else if (state.features.includes(FEATURE_CLAIM_DESK)) setClaimDeskId(freeDeskClicked(office.map, state.desks, point));
         },
@@ -518,14 +541,19 @@ export function OfficePage() {
     if (menu === null && !peopleOpen) return;
     const onPointer = (event: PointerEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (!target?.closest(".corner-stack")) setMenu(null);
+      if (menu !== null && !target?.closest(".corner-stack")) {
+        uiSound.play("close");
+        setMenu(null);
+      }
       // O "N online" fica de fora: o clique dele alterna a lista (fechar aqui e reabrir no clique deixaria sempre aberta).
       if (!target?.closest(".people-panel, .office-online")) setPeopleOpen(false);
     };
     // Olha o alvo do evento, não o foco de depois: o Esc do chat tira o foco do campo antes de o evento chegar aqui.
     const onKey = (event: KeyboardEvent) => {
       const typingInField = isTypingTarget(event.target as HTMLElement | null);
-      setMenu((current) => menuAfterKey(current, event.key, typingInField));
+      const next = menuAfterKey(menu, event.key, typingInField);
+      if (menu !== null && next === null) uiSound.play("close");
+      setMenu(next);
       if (event.key === "Escape" && !typingInField) setPeopleOpen(false);
     };
     document.addEventListener("pointerdown", onPointer);
@@ -582,8 +610,12 @@ export function OfficePage() {
   const returnToOffice = useRef(false);
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
-    // O Personalizar pode ter mudado os avisos dos agentes (#72).
-    if (modal === "customize") loadAgentAlerts();
+    // O Personalizar pode ter mudado os avisos dos agentes (#72) e os sons (#65).
+    if (modal === "customize") {
+      loadAgentAlerts();
+      loadSounds();
+    }
+    if (modal !== null) uiSound.play("close");
     setModal(null);
     if (returnToOffice.current) {
       returnToOffice.current = false;
@@ -739,7 +771,16 @@ export function OfficePage() {
                 setMenu(menuAfterStackClick(menu, "customize"));
                 setModal("customize");
               }}
-              agentMenu={<AgentMenu open={menu === "agent"} onToggle={() => setMenu(toggleMenu(menu, "agent"))} onClose={() => setMenu(null)} />}
+              agentMenu={
+                <AgentMenu
+                  open={menu === "agent"}
+                  onToggle={() => setMenu(toggleMenu(menu, "agent"))}
+                  onClose={() => {
+                    if (menu !== null) uiSound.play("close");
+                    setMenu(null);
+                  }}
+                />
+              }
               officeMenu={
                 <OfficeMenu
                   open={menu === "office"}
@@ -747,7 +788,10 @@ export function OfficePage() {
                   onClose={() => setMenu(null)}
                   desk={myDesk ?? null}
                   status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
-                  onComputers={() => setModal("computers")}
+                  onComputers={() => {
+                    uiSound.play("open");
+                    setModal("computers");
+                  }}
                   onStatus={(next) => {
                     const changed = statusSignal.choose(next, Date.now());
                     setChosenStatus(statusSignal.chosen);
@@ -756,7 +800,10 @@ export function OfficePage() {
                     sendStatus(changed);
                   }}
                   note={state.features.includes(FEATURE_STATUS_NOTE) ? state.myStatusNote : undefined}
-                  onNote={() => setModal("note")}
+                  onNote={() => {
+                    uiSound.play("open");
+                    setModal("note");
+                  }}
                   onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
                   onLeave={() => navigate("/")}
                   onKeyboardChoice={() => {

@@ -97,6 +97,12 @@ export type AddressChange = { ok: true } | { ok: false; error: string };
 
 export type SocketEvent = { type: "open" } | { type: "message"; data: string } | { type: "close"; code: number };
 
+/** Preferências de som deste computador (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
+export interface SoundPrefs {
+  on: boolean;
+  volume: number;
+}
+
 /** O `window.workforces` do preload: tudo o que a página pede ao processo principal. */
 export interface AppBridge {
   startup(): Promise<AppRoute>;
@@ -184,10 +190,12 @@ export interface AppBridge {
     share?(agentId: string, userId: number | null, name?: string): void;
     onEvent(listener: (event: LocalAgentEvent) => void): () => void;
   };
-  /** Preferências deste computador (#72): valem na hora, sem o "Concluir" do Personalizar. */
+  /** Preferências deste computador (#72, #65): valem na hora, sem o "Concluir" do Personalizar. */
   prefs: {
     /** Avisos dos agentes: o "!" no robô e a notificação do sistema; ligado por padrão. */
     agentAlerts: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
+    /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
+    sounds: { get(): Promise<SoundPrefs>; set(prefs: SoundPrefs): Promise<void> };
   };
   /** O histórico local dos agentes por dia (#74): fica só neste computador. */
   history: {

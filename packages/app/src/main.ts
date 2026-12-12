@@ -850,6 +850,15 @@ async function start(): Promise<void> {
     if (typeof on !== "boolean") throw new Error("argumento inválido");
     profile.setAgentAlerts(on);
   });
+  handle("app:soundsGet", () => profile.sounds());
+  handle("app:soundsSet", (value) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("argumento inválido");
+    const raw = value as { on?: unknown; volume?: unknown };
+    if (typeof raw.on !== "boolean" || typeof raw.volume !== "number" || !Number.isFinite(raw.volume) || raw.volume < 0 || raw.volume > 1) {
+      throw new Error("argumento inválido");
+    }
+    profile.setSounds({ on: raw.on, volume: raw.volume });
+  });
   handle("app:appearanceGet", () => profile.appearance());
   handle("app:appearanceSet", (value) => {
     const parsed = Appearance.safeParse(value);

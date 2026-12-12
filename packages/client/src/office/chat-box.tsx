@@ -1,5 +1,6 @@
 import { REACTIONS, type ChatEntry, type PrivateEntry, type Reaction } from "@workforces/protocol";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { uiSound } from "../audio/ui-sound";
 import { isTypingTarget } from "../game/typing";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
@@ -88,8 +89,12 @@ export function ChatBox({
   onOpenRef.current = onOpen;
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
+  const openRef = useRef(open);
+  openRef.current = open;
 
   const show = () => {
+    if (!openRef.current) uiSound.play("open");
+    openRef.current = true;
     setOpen(true);
     onOpenRef.current?.();
     onOpenChangeRef.current?.(true);
@@ -97,6 +102,8 @@ export function ChatBox({
 
   const hide = () => {
     input.current?.blur();
+    if (openRef.current) uiSound.play("close");
+    openRef.current = false;
     setOpen(false);
     setDismissed(false);
     setActiveSuggestion(0);

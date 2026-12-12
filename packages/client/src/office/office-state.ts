@@ -1,3 +1,4 @@
+import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
 import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
@@ -38,6 +39,12 @@ export class OfficeState {
   private readonly liveReactionListeners = new Set<(playerId: number, reaction: Reaction) => void>();
   private readonly livePrivateListeners = new Set<(entry: PrivateEntry) => void>();
   private readonly privateFailedListeners = new Set<(toId: number) => void>();
+  private readonly doorListeners = new Set<(player: PlayerInfo) => void>();
+  private readonly doorRule: DoorRule;
+
+  constructor(now: () => number = () => Date.now()) {
+    this.doorRule = new DoorRule(now);
+  }
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -66,6 +73,12 @@ export class OfficeState {
   onPrivateFailed(listener: (toId: number) => void): () => void {
     this.privateFailedListeners.add(listener);
     return () => this.privateFailedListeners.delete(listener);
+  }
+
+  /** Outra pessoa entrou no escritório e passou pela regra da porta (#65). O welcome não dispara. */
+  onDoor(listener: (player: PlayerInfo) => void): () => void {
+    this.doorListeners.add(listener);
+    return () => this.doorListeners.delete(listener);
   }
 
   /** O nome de quem está do outro lado de uma conversa: o de agora, ou o último conhecido se saiu. */
@@ -97,7 +110,10 @@ export class OfficeState {
       case "welcome":
         this.me = message.me;
         this.players.clear();
-        for (const player of message.players) this.players.set(player.id, player);
+        for (const player of message.players) {
+          this.players.set(player.id, player);
+          this.doorRule.shouldPlay(String(player.id), player.id === message.me.id, true);
+        }
         this.agents.clear();
         for (const agent of message.agents) this.agents.set(agent.id, agent);
         this.desks.clear();
@@ -115,6 +131,10 @@ export class OfficeState {
         break;
       case "playerJoined":
         this.players.set(message.player.id, message.player);
+        // O id do jogador é o da conta (World.join), o mesmo em cada conexão: é ele que a regra dos 15 s reconhece.
+        if (this.doorRule.shouldPlay(String(message.player.id), message.player.id === this.me?.id, this.me === null)) {
+          for (const listener of this.doorListeners) listener(message.player);
+        }
         break;
       case "playerLeft": {
         // O nome fica para a aba da conversa com quem saiu (#76), mesmo sem mensagem trocada.
@@ -122,6 +142,7 @@ export class OfficeState {
         if (left) this.privateNames.set(left.id, left.name);
         this.players.delete(message.playerId);
         this.typing.delete(message.playerId);
+        this.doorRule.onLeft(String(message.playerId));
         break;
       }
       case "playerTyping":
