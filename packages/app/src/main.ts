@@ -36,7 +36,7 @@ import { countOpenAgents, countOpenAgentsLinux } from "./agents/open-agents.js";
 import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
 import { findNode, quietConsoleSpawner, windowsTerminalSpawner } from "./agents/windows-terminal.js";
 import { listAddresses } from "./host/addresses.js";
-import { quietWindows, secondaryArea } from "./quiet-windows.js";
+import { quietRecorder, quietWindows, secondaryArea } from "./quiet-windows.js";
 import { Host, type HostTurnOn } from "./host/host.js";
 import { canListen } from "./host/ports.js";
 import { EmbeddedServer } from "./host/server-process.js";
@@ -500,9 +500,10 @@ async function start(): Promise<void> {
       }
       return result;
     },
-    spawner: process.platform === "linux" ? linuxTerminalSpawner(cliPath) : quiet ? quietConsoleSpawner(cliPath) : windowsTerminalSpawner(cliPath),
+    spawner: process.platform === "linux" ? linuxTerminalSpawner(cliPath) : quiet ? quietConsoleSpawner(cliPath, { record: quietRecorder(process.env) }) : windowsTerminalSpawner(cliPath),
     async minimize(title) {
-      if (process.platform !== "win32") return;
+      // Nos testes locais (#79) o `start /min` já abre minimizado: procurar a janela pelo título poderia achar uma da pessoa.
+      if (process.platform !== "win32" || quiet) return;
       await import("./win/minimize.js")
         // O foco volta ao app quando o terminal minimizado fica com ele (#54): é aqui que a pessoa acompanha o agente.
         .then(({ minimizeWindow }) => minimizeWindow(title, takeFocusBack))
@@ -688,6 +689,8 @@ async function start(): Promise<void> {
 
   // Menção no chat com a janela fora de foco: pisca na barra de tarefas até a pessoa voltar (#61).
   on("app:attentionRequest", () => {
+    // Nos testes locais (#79) a janela nunca recebe o foco, e a barra de tarefas piscaria sem parar.
+    if (quiet) return;
     if (window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
   });
 

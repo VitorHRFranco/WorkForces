@@ -189,7 +189,10 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
     else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste" }));
   }
   launched++;
-  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== "WF_LANG"));
+  // As variáveis do modo quieto nunca vêm de fora: só este harness decide quando ligá-lo (#79).
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && !["WF_LANG", "WF_QUIET_WINDOWS", "WF_QUIET_WINDOWS_LOG"].includes(entry[0])),
+  );
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
@@ -200,7 +203,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
       WF_APP_DATA_DIR: dataDir,
       WF_NO_FIREWALL_PROMPT: "1",
       // No PC de quem testa (#79), as janelas abrem no monitor secundário e sem tirar o foco; no CI, como no app normal.
-      ...(process.env.CI ? {} : { WF_QUIET_WINDOWS: "1" }),
+      ...(process.env.CI ? {} : { WF_QUIET_WINDOWS: "1", WF_QUIET_WINDOWS_LOG: QUIET_TITLES }),
       ...langEnv(options.lang),
       ...(options.firstPort === undefined ? {} : { WF_HOST_FIRST_PORT: String(options.firstPort) }),
       ...options.env,
@@ -459,13 +462,16 @@ export async function stubPicker(app: ElectronApplication, path: string | null):
  * As janelas de agente que o app abriu pelo "Chamar agente": o terminal fica aberto depois do teste, e a janela do agente
  * que saiu com erro espera um Enter. No Linux (#16) o título delas começa com "WorkForces · ". No Windows são abas do
  * Windows Terminal: encerra só a ponte que roda um agente de brinquedo do e2e (e a árvore dela), o que solta a pasta do
- * agente, e fecha a janela dela, que pode ficar aberta (`close-agents.ps1`); as outras janelas do terminal ficam.
+ * agente, e no modo quieto fecha as janelas que o app anotou, pelo título exato (`close-agents.ps1`); as outras ficam.
  */
+/** Os títulos das janelas de agente que o app abriu no modo quieto (#79), um por linha: a limpeza fecha por eles. */
+const QUIET_TITLES = join(tmpdir(), `wf-e2e-janelas-${process.pid}.txt`);
+
 export function closeAgentTerminals(): void {
   if (process.platform === "win32") {
     const script = fileURLToPath(new URL("./close-agents.ps1", import.meta.url));
     try {
-      execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], { stdio: "ignore" });
+      execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-TitlesFile", QUIET_TITLES], { stdio: "ignore" });
     } catch {
       // Nenhuma aberta.
     }

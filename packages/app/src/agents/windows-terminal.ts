@@ -69,19 +69,44 @@ export function quietConsoleLine(window: AgentWindow, cliPath: string): string {
   return `"start "${window.title}" /min /d "${window.folder}" "${window.node}" "${cliPath}" ${tail}"`;
 }
 
+export interface QuietConsoleDeps {
+  /** O arquivo existe? Sem o Node ou o cli.js, o `start` cairia na caixa de erro do Windows, que toma o foco. */
+  exists?: (path: string) => boolean;
+  /** Roda o `cmd /s /c` e devolve o código de saída (sem `/wait`, o `start` sai logo depois de abrir). */
+  run?: (line: string) => Promise<number>;
+  /** Anota o título da janela aberta, para a limpeza do e2e fechá-la pelo nome exato. */
+  record?: (title: string) => void;
+}
+
+function runStart(line: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("cmd.exe", ["/d", "/s", "/c", line], { stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true });
+    child.once("error", (error: Error) => reject(new SpawnFailure("spawn-failed", error.message)));
+    child.once("exit", (code) => resolve(code ?? 1));
+  });
+}
+
+function fileExists(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** O agente num console minimizado que não tira o foco de quem usa o PC: só nos testes locais (#79). */
-export function quietConsoleSpawner(cliPath: string): Spawner {
+export function quietConsoleSpawner(cliPath: string, deps: QuietConsoleDeps = {}): Spawner {
+  const exists = deps.exists ?? fileExists;
+  const run = deps.run ?? runStart;
   return {
     async open(window) {
       const line = quietConsoleLine(window, cliPath);
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn("cmd.exe", ["/d", "/s", "/c", line], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true });
-        child.once("spawn", () => {
-          child.unref();
-          resolve();
-        });
-        child.once("error", (error: Error) => reject(new SpawnFailure("spawn-failed", error.message)));
-      });
+      for (const path of [window.node, cliPath]) {
+        if (!exists(path)) throw new SpawnFailure("spawn-failed", `não encontrei ${path}`);
+      }
+      const code = await run(line);
+      if (code !== 0) throw new SpawnFailure("spawn-failed", `start saiu com ${code}`);
+      deps.record?.(window.title);
     },
   };
 }
