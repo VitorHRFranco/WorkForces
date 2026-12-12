@@ -2,13 +2,17 @@ import { LOCAL_INPUT_MAX, type LocalAgentInfo } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
+import { PostIt } from "../theme/postit";
 import { chunkInput, pastePart } from "./chunk-input";
+import { HistoryView } from "./history-view";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
 import { t } from "../i18n";
 
 /** Espera curta para juntar vários `changed` seguidos num só pedido de tela. */
 const REWATCH_MS = 300;
+/** Identificador da aba "Histórico" (#74): nunca coincide com um UUID de agente. */
+const HISTORY_TAB = "__history__";
 
 /** "Meus agentes": os agentes deste computador no escritório aberto, com digitação. Só lê o canal local. */
 export function OwnPanel({
@@ -32,7 +36,8 @@ export function OwnPanel({
   const handle = useRef<TerminalHandle | null>(null);
   const activeRef = useRef<string | null>(null);
 
-  const agent = agents === null ? null : (agents.find((candidate) => candidate.agentId === selected) ?? agents[0] ?? null);
+  const showingHistory = selected === HISTORY_TAB;
+  const agent = showingHistory || agents === null ? null : (agents.find((candidate) => candidate.agentId === selected) ?? agents[0] ?? null);
   const active = agent?.agentId ?? null;
   activeRef.current = active;
 
@@ -84,19 +89,38 @@ export function OwnPanel({
     };
   }, [active]);
 
+  // Ir para o Histórico devolve o teclado ao jogo se o terminal estava em foco.
+  useEffect(() => {
+    if (showingHistory) onFocusChange(false);
+  }, [showingHistory]);
+
   // Painel fechado com o terminal em foco devolve o teclado ao jogo.
   useEffect(() => () => onFocusChange(false), []);
 
   return (
     <PanelFrame label={t("office.myAgents")} title={t("office.myAgents")} mode="digitando" onClose={onClose}>
-      {agents !== null && agents.length > 0 && (
+      {agents !== null && (
         <AgentTabs
           tabs={agents.map((candidate) => ({ id: candidate.agentId, label: candidate.label, dot: dotState(candidate), ai: aiOf(candidate) }))}
-          active={active}
+          active={showingHistory ? null : active}
           onSelect={setSelected}
+          extra={
+            <PostIt
+              paper={showingHistory ? "amarelo" : "neutro"}
+              size="pequeno"
+              chosen={showingHistory}
+              class="wf-tab"
+              label={t("history.tab")}
+              onClick={() => setSelected(HISTORY_TAB)}
+            >
+              <span class="wf-tab-name">{t("history.tab")}</span>
+            </PostIt>
+          }
         />
       )}
-      {agent ? (
+      {showingHistory ? (
+        <HistoryView openAgentIds={new Set((agents ?? []).map((candidate) => candidate.agentId))} />
+      ) : agent ? (
         <TerminalPanel
           key={agent.agentId}
           agentId={agent.agentId}
