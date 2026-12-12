@@ -1,6 +1,5 @@
-import { type MessageKey, appearanceKey, BEARDS, BROWS, DEFAULT_ROBOT_STYLE, DESK_COLORS, DESK_PLANTS, FEET, GLASSES, HAIR_STYLES, LAPTOP_COLORS, LEGS, ROBOT_ACCESSORIES, ROBOT_COLORS, RenameRequest, TOPS, type Appearance, type DeskStyle, type RobotStyle, type SoundPrefs } from "@workforces/protocol";
+import { type MessageKey, appearanceKey, BEARDS, BROWS, DEFAULT_ROBOT_STYLE, DESK_COLORS, DESK_PLANTS, FEET, GLASSES, HAIR_STYLES, LAPTOP_COLORS, LEGS, ROBOT_ACCESSORIES, ROBOT_COLORS, RenameRequest, TOPS, type Appearance, type DeskStyle, type RobotStyle } from "@workforces/protocol";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { uiSound, type SoundFileRole } from "../audio/ui-sound";
 import { bridge } from "../bridge";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
@@ -62,12 +61,6 @@ const EXTRAS: { id: Extra; label: MessageKey; paper: "laranja" }[] = [
   { id: "gravata", label: "cz.extra.gravata", paper: "laranja" },
 ];
 const OPTIONAL = { cardiga: ["cardigan", "cz.extra.cardiga"], suspensorio: ["suspenders", "cz.extra.suspensorio"], gravata: ["bowtie", "cz.extra.gravata"] } as const;
-const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
-const SOUND_PREVIEWS: { role: SoundFileRole; label: MessageKey }[] = [
-  { role: "door", label: "prefs.sound.door" },
-  { role: "bloop", label: "prefs.sound.bloop" },
-  { role: "open", label: "prefs.sound.open" },
-];
 
 /** As miniaturas seguem o personagem só depois de tanto tempo parado: arrastar a "Outra cor" remontaria todas a cada passo. */
 const THUMBS_SETTLE_MS = 250;
@@ -158,39 +151,19 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
   const [aba, setAba] = useState<Aba>("corpo");
   /** Avisos dos agentes (#72); null até o app responder. */
   const [agentAlerts, setAgentAlerts] = useState<boolean | null>(null);
-  /** Sons de interface (#65); null até o app responder. */
-  const [sounds, setSounds] = useState<SoundPrefs | null>(null);
   useEffect(() => {
     void bridge?.prefs?.agentAlerts
       .get()
       .then(setAgentAlerts)
       .catch(() => setAgentAlerts(true));
-    void bridge?.prefs?.sounds
-      ?.get()
-      .then((prefs) => {
-        setSounds(prefs);
-        uiSound.setPrefs(prefs);
-      })
-      .catch(() => setSounds(DEFAULT_SOUNDS));
   }, []);
-  const updateSounds = (next: SoundPrefs) => {
-    const previous = sounds ?? DEFAULT_SOUNDS;
-    setSounds(next);
-    uiSound.setPrefs(next);
-    void bridge?.prefs?.sounds?.set(next).catch(() => {
-      setSounds(previous);
-      uiSound.setPrefs(previous);
-    });
-  };
   const [roupa, setRoupa] = useState<Roupa>("cima");
   const [extra, setExtra] = useState<Extra>("oculos");
   const paper = ABAS.find((item) => item.id === aba)!.paper;
 
   const conteudo = () => {
     switch (aba) {
-      case "preferencias": {
-        const currentSounds = sounds ?? DEFAULT_SOUNDS;
-        const volumePercent = Math.round(currentSounds.volume * 100);
+      case "preferencias":
         return (
           <div class="cz-prefs">
             <h3 class="cz-titulo">{t("prefs.tab")}</h3>
@@ -211,42 +184,8 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
             <small id="cz-pref-alerts-hint" class="campo-regra">
               {t("prefs.agentAlertsHint")}
             </small>
-            <h3 class="cz-titulo">{t("prefs.sounds")}</h3>
-            <label class="cz-pref">
-              <input
-                type="checkbox"
-                checked={currentSounds.on}
-                disabled={sounds === null}
-                onChange={(event) => updateSounds({ ...currentSounds, on: event.currentTarget.checked })}
-              />
-              <span>{t("prefs.soundsOn")}</span>
-            </label>
-            <label class="cz-pref">
-              <span>{t("prefs.volume")}</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={volumePercent}
-                disabled={sounds === null}
-                onInput={(event) => updateSounds({ ...currentSounds, volume: Number(event.currentTarget.value) / 100 })}
-              />
-              <span>{volumePercent}%</span>
-            </label>
-            <div class="cz-pecas">
-              {SOUND_PREVIEWS.map(({ role, label }) => {
-                const text = t("prefs.listen", { name: t(label) });
-                return (
-                  <PostIt key={role} paper="neutro" size="pequeno" class="cz-opcao" label={text} hint={null} onClick={() => uiSound.play(role, { preview: true })}>
-                    {text}
-                  </PostIt>
-                );
-              })}
-            </div>
           </div>
         );
-      }
       case "mesa": {
         const row = <K extends "desk" | "laptop" | "plant">(kind: K, title: MessageKey, values: readonly DeskStyle[K][]) => (
           <>
