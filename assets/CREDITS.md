@@ -97,3 +97,11 @@ Usados só para indicar com qual IA cada agente roda. As marcas são de seus don
 ## Logo do WorkForces (PolyForm Internal Use 1.0.0, como o resto do repositório)
 
 - `packages/client/public/brand/logo.svg`, `packages/client/public/brand/logo-48.png` e `packages/app/release/icon.png`: a caneca "WF", desenhada pixel a pixel em `tools/art/logo.py`.
+
+## Kenney (CC0)
+
+Os sons de interface (#65) vêm de dois pacotes da [Kenney](https://www.kenney.nl), sob [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (conferida no `License.txt` de cada pacote), baixados das páginas oficiais da Kenney no OpenGameArt: [Interface Sounds](https://opengameart.org/content/interface-sounds) e [RPG Sound Pack](https://opengameart.org/content/50-rpg-sound-effects). Cada arquivo foi preparado por `tools/sound/prepare.py` (silêncio das pontas cortado, fade, normalização a −16 LUFS, mono a 44,1 kHz, `.ogg`):
+
+- `packages/client/public/sounds/door.ogg`: `doorOpen_1.ogg` do RPG Sound Pack, cortado em 0,55 s (fica só a abertura da madeira, sem o chiado do fim), fade final de 60 ms e passa-baixa de 3,5 kHz;
+- `packages/client/public/sounds/bloop.ogg`: `drop_004.ogg` do Interface Sounds;
+- `packages/client/public/sounds/open.ogg`: `maximize_008.ogg` do Interface Sounds; o som de fechar é este mesmo, tocado ao contrário.
