@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AgentHistory } from "../src/agents/history.js";
+import { AgentHistory, ownerMatches } from "../src/agents/history.js";
 
 /** Constrói um timestamp local em AAAA-MM-DD HH:MM:SS para não depender do fuso da máquina. */
 function localAt(year: number, month: number, day: number, hour: number, minute = 0, second = 0): number {
@@ -222,5 +222,79 @@ describe("AgentHistory: conta de cada agente (#74)", () => {
     history.flush();
     const reopened = createHistory(() => t);
     expect(reopened.day("2026-12-11", anaOnly).agents.map((agent) => agent.agentId)).toEqual(["a1"]);
+  });
+});
+
+describe("AgentHistory: achados da revisão (#74)", () => {
+  const OWNER = { office: "https://escritorio.exemplo", user: "ana", pin: "p1" };
+
+  it("ownerMatches: a mesma regra do agents.list (escritório, endereços antigos, nome e pino)", () => {
+    const office = { urls: ["https://escritorio.exemplo", "https://antigo.exemplo"], userName: "ana", pin: "p1" as string | null | undefined };
+    expect(ownerMatches(OWNER, office)).toBe(true);
+    expect(ownerMatches({ ...OWNER, office: "https://antigo.exemplo" }, office)).toBe(true);
+    expect(ownerMatches({ ...OWNER, office: "https://outro.exemplo" }, office)).toBe(false);
+    expect(ownerMatches({ ...OWNER, user: "bia" }, office)).toBe(false);
+    expect(ownerMatches({ ...OWNER, pin: "p2" }, office)).toBe(false);
+    expect(ownerMatches({ office: OWNER.office, user: "ana" }, office)).toBe(true); // registro de antes do pino
+    expect(ownerMatches(OWNER, { ...office, pin: undefined })).toBe(true);
+    expect(ownerMatches(undefined, office)).toBe(false);
+    expect(ownerMatches(OWNER, null)).toBe(false);
+  });
+
+  it("trocar o nome da conta (#49) leva o histórico junto, também o que ainda chega com o nome antigo", () => {
+    let clock = localAt(2026, 12, 11, 9, 0);
+    const history = createHistory(() => clock);
+    history.record("a1", "loja", "/p", "working", OWNER);
+    clock = localAt(2026, 12, 11, 9, 30);
+    history.record("a1", "loja", "/p", "idle", OWNER);
+    history.renameUser([OWNER.office], "ana", "ana.s");
+    clock = localAt(2026, 12, 11, 9, 40);
+    history.record("a1", "loja", "/p", "working", OWNER); // o registro em memória do LocalAgents ainda diz "ana"
+    clock = localAt(2026, 12, 11, 9, 50);
+    const renamed = { urls: [OWNER.office], userName: "ana.s", pin: "p1" };
+    const day = history.day("2026-12-11", (owner) => ownerMatches(owner, renamed));
+    expect(day.agents[0]?.intervals.map((interval) => interval.state)).toEqual(["working", "idle", "working"]);
+    expect(history.day("2026-12-11", (owner) => ownerMatches(owner, { ...renamed, userName: "ana" })).agents).toEqual([]);
+  });
+
+  it("arquivo que não deu para ler (EBUSY): antes de gravar por cima, guarda a cópia .bak", () => {
+    const original = JSON.stringify({ version: 1, days: { "2026-12-10": { day: "2026-12-10", agents: [{ agentId: "a0", alias: "x", folder: "/x", intervals: [{ state: "working", from: 1, to: 2 }] }] } } });
+    writeFileSync(file, original);
+    let first = true;
+    const history = new AgentHistory(file, () => localAt(2026, 12, 11, 9, 0), {
+      readFile: (path) => {
+        if (first) {
+          first = false;
+          throw Object.assign(new Error("busy"), { code: "EBUSY" });
+        }
+        return readFileSync(path, "utf8");
+      },
+    });
+    created.push(history);
+    history.record("a1", "loja", "/p", "working", OWNER);
+    history.flush();
+    expect(readFileSync(`${file}.bak`, "utf8")).toBe(original);
+  });
+
+  it("grava sem indentação; o tick do timer só grava se algo mudou", () => {
+    let clock = localAt(2026, 12, 11, 9, 0);
+    const history = createHistory(() => clock);
+    history.record("a1", "loja", "/p", "working", OWNER);
+    history.flush();
+    const written = readFileSync(file, "utf8");
+    expect(written).not.toContain("\n");
+    clock = localAt(2026, 12, 11, 9, 5);
+    history.tick();
+    expect(readFileSync(file, "utf8")).toBe(written);
+  });
+
+  it("intervalo com to < from no arquivo é descartado; dia no futuro (relógio voltou) não é podado", () => {
+    writeFileSync(file, JSON.stringify({ version: 1, days: {
+      "2026-12-11": { day: "2026-12-11", agents: [{ agentId: "a0", alias: "x", folder: "/x", owner: OWNER, intervals: [{ state: "working", from: localAt(2026, 12, 11, 8, 0), to: localAt(2026, 12, 11, 7, 0) }, { state: "idle", from: localAt(2026, 12, 11, 8, 0), to: localAt(2026, 12, 11, 8, 30) }] }] },
+      "2026-12-12": { day: "2026-12-12", agents: [{ agentId: "a0", alias: "x", folder: "/x", owner: OWNER, intervals: [{ state: "idle", from: localAt(2026, 12, 12, 8, 0), to: localAt(2026, 12, 12, 8, 30) }] }] },
+    } }));
+    const history = createHistory(() => localAt(2026, 12, 11, 9, 0));
+    expect(history.day("2026-12-11").agents[0]?.intervals.map((interval) => interval.state)).toEqual(["idle"]);
+    expect(history.days()).toContain("2026-12-12");
   });
 });

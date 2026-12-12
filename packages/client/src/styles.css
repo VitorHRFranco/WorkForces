@@ -947,10 +947,11 @@ button.person-row:focus-visible {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* Os botões da lateral direita ficam por cima do painel: a duração no fim de cada linha não pode ficar atrás deles. */
+  padding-right: 64px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-right: 4px;
 }
 
 .history-card {

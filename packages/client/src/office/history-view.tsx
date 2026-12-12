@@ -123,7 +123,7 @@ export function HistoryView({ openAgentIds }: { openAgentIds: ReadonlySet<string
             const workedText = durationLabel(workedMs);
             const segments = timelineSegments(agent.intervals, dayStart, dayEnd);
             const isOpen = isToday && openAgentIds.has(agent.agentId);
-            const events = agentEvents(agent.intervals, isOpen);
+            const events = agentEvents(agent.intervals, isOpen, { dayStart, dayEnd });
 
             return (
               <article key={agent.agentId} class="history-card">

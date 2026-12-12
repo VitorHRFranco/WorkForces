@@ -36,6 +36,25 @@ export interface AgentHistoryOptions {
   /** Chamado quando o histórico muda (registro ou limpeza de dias antigos). */
   onChange?: () => void;
   log?: (message: string) => void;
+  /** Só para os testes: lê o arquivo (padrão: `readFileSync`). */
+  readFile?: (path: string) => string;
+}
+
+/** A conta aberta como o `agents.list` a vê: os endereços do escritório (também os de antes de trocar), o nome e o pino. */
+export interface AccountView {
+  urls: readonly string[];
+  userName: string | null;
+  pin?: string | null;
+}
+
+/**
+ * O agente é da conta aberta? A mesma regra do `LocalAgents.list`: escritório (qualquer endereço dele), mesmo nome, e o
+ * pino só barra quando os dois lados o têm e diferem. Sem dono, fica escondido.
+ */
+export function ownerMatches(owner: HistoryOwner | undefined, office: AccountView | null): boolean {
+  if (office === null || owner === undefined) return false;
+  if (!office.urls.includes(owner.office) || owner.user !== office.userName) return false;
+  return !(office.pin !== undefined && owner.pin !== undefined && owner.pin !== office.pin);
 }
 
 /** Hoje e os 6 dias anteriores. */
@@ -230,6 +249,10 @@ export class AgentHistory {
   private lastWriteAt = Number.NEGATIVE_INFINITY;
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** O arquivo existe mas não deu para ler (EBUSY, EPERM…): antes de gravar por cima, guarda uma cópia. */
+  private unreadable = false;
+  /** Contas renomeadas (#49): o que ainda chega com o nome antigo é guardado com o novo. */
+  private readonly renames: { urls: readonly string[]; from: string; to: string }[] = [];
 
   constructor(
     private readonly file: string,
@@ -242,8 +265,9 @@ export class AgentHistory {
   }
 
   /** Registra a mudança de estado de um agente local ("working", "idle" ou "closed"). */
-  record(agentId: string, alias: string, folder: string, state: HistoryRecordState, owner?: HistoryOwner): void {
+  record(agentId: string, alias: string, folder: string, state: HistoryRecordState, givenOwner?: HistoryOwner): void {
     const at = this.now();
+    const owner = givenOwner ? this.renamed(givenOwner) : undefined;
     this.checkDayRollover(at);
     const current = this.open.get(agentId);
 
@@ -289,12 +313,36 @@ export class AgentHistory {
     this.options.onChange?.();
   }
 
+  /** A conta trocou de nome (#49): o histórico dela nesses endereços passa para o nome novo. */
+  renameUser(urls: readonly string[], from: string, to: string): void {
+    if (from === to) return;
+    this.renames.push({ urls: [...urls], from, to });
+    let changed = false;
+    const apply = (owner: HistoryOwner | undefined) => {
+      if (owner && owner.user === from && urls.includes(owner.office)) {
+        owner.user = to;
+        changed = true;
+      }
+    };
+    for (const day of this.store.values()) for (const agent of day.agents) apply(agent.owner);
+    for (const entry of this.open.values()) apply(entry.owner);
+    if (!changed) return;
+    this.markDirty(this.now());
+    this.options.onChange?.();
+  }
+
   /** O dia local pedido (AAAA-MM-DD), com os períodos ainda abertos até `now()`; `include` escolhe as contas. */
   day(day: string, include?: OwnerFilter): DayHistory {
     const at = this.now();
     this.checkDayRollover(at);
-    const found = this.snapshot(at).get(day);
-    return found ? forPage(found, include) : { day, agents: [] };
+    if (day < cutoffDay(at)) return { day, agents: [] };
+    // Só o dia pedido é copiado (a página pede a cada mudança de estado).
+    const copy = new Map<string, StoredDay>();
+    const stored = this.store.get(day);
+    if (stored) copy.set(day, cloneDay(stored));
+    for (const entry of this.open.values()) addSpan(copy, entry.agentId, entry, entry.state, entry.from, at, true);
+    const found = copy.get(day);
+    return found && found.agents.length > 0 ? forPage(found, include) : { day, agents: [] };
   }
 
   /** Os dias com algum agente (das contas de `include`), do mais recente para o mais antigo. */
@@ -324,6 +372,17 @@ export class AgentHistory {
       this.markDirty(at);
       this.options.onChange?.();
     }
+  }
+
+  /** O timer do app: apaga dias velhos e grava só se algo mudou (os períodos abertos vão no `flush` ao fechar). */
+  tick(): void {
+    this.prune();
+    if (!this.dirty) return;
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.writeNow(this.now());
   }
 
   /** Grava imediatamente em disco (usado ao fechar o app) e cancela qualquer gravação adiada. */
@@ -386,14 +445,33 @@ export class AgentHistory {
     }
   }
 
+  private renamed(owner: HistoryOwner): HistoryOwner {
+    let user = owner.user;
+    for (const rename of this.renames) if (user === rename.from && rename.urls.includes(owner.office)) user = rename.to;
+    return user === owner.user ? owner : { ...owner, user };
+  }
+
   private writeNow(at: number): void {
+    if (this.unreadable) {
+      // Não deu para ler ao abrir: o arquivo bom não pode ser trocado por um quase vazio sem cópia.
+      try {
+        copyFileSync(this.file, `${this.file}.bak`);
+        this.options.log?.(`${basename(this.file)} não pôde ser lido ao abrir; copiado para ${this.file}.bak antes de gravar`);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          this.options.log?.(`não consegui copiar o ${basename(this.file)} (${error instanceof Error ? error.message : String(error)}); gravo depois`);
+          return;
+        }
+      }
+      this.unreadable = false;
+    }
     const snapshot = this.snapshot(at);
     const days: Record<string, StoredDay> = {};
     for (const key of [...snapshot.keys()].sort()) {
       days[key] = snapshot.get(key)!;
     }
     try {
-      writeFileAtomic(this.file, JSON.stringify({ version: 1, days }, null, 2));
+      writeFileAtomic(this.file, JSON.stringify({ version: 1, days }));
       this.lastWriteAt = at;
       this.dirty = false;
     } catch (error) {
@@ -405,9 +483,10 @@ export class AgentHistory {
   private load(): void {
     let raw: string;
     try {
-      raw = readFileSync(this.file, "utf8");
+      raw = this.options.readFile ? this.options.readFile(this.file) : readFileSync(this.file, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      this.unreadable = true;
       this.options.log?.(`não consegui ler o ${basename(this.file)} (${error instanceof Error ? error.message : String(error)}); começando histórico vazio`);
       return;
     }
