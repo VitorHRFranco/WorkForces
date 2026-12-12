@@ -1,4 +1,4 @@
-import { API_ERROR_CODES, type ApiErrorBody, type BannedList, type ApiErrorCode, type Appearance, type DeskStyle, type Me, type TokenCreated, type TokenInfo } from "@workforces/protocol";
+import { API_ERROR_CODES, type ApiErrorBody, type BannedList, type ApiErrorCode, type Appearance, type DeskStyle, type RobotStyle, type Me, type TokenCreated, type TokenInfo } from "@workforces/protocol";
 import { t } from "./i18n";
 
 export class ApiError extends Error {
@@ -50,6 +50,7 @@ export const api = {
   /** Manda a aparência do perfil ao escritório (o servidor avisa todo mundo, inclusive você). */
   setAppearance: (appearance: Appearance) => request<void>("PUT", "/api/me/appearance", appearance),
   setDeskStyle: (style: DeskStyle) => request<void>("PUT", "/api/me/desk-style", style),
+  setRobotStyle: (style: RobotStyle) => request<void>("PUT", "/api/me/robot-style", style),
   setName: (name: string) => request<Me>("PUT", "/api/me/name", { name }),
   /** Administração (#71): o servidor confere se quem pede é admin e se o alvo não é o dono nem a própria pessoa. */
   admin: {

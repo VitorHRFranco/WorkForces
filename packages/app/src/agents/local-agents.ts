@@ -30,7 +30,12 @@ export interface LocalAgentsDeps {
    * pipe não aceitou mais um cliente agora (tenta de novo). Sem isto (Linux, macOS, testes), a pasta 0700 já garante o dono.
    */
   owner?(path: string): Promise<"mine" | "other" | "busy" | "missing">;
+  /** Mudanças de estado dos agentes locais para o histórico (#74). */
+  onState?(agentId: string, alias: string, folder: string, state: "working" | "idle" | "closed", owner: { office: string; user: string; pin?: string | null }): void;
 }
+
+/** De qual escritório e conta é o agente, para o histórico (#74) filtrar como o `list`. */
+const ownerOf = (record: AgentRecord) => ({ office: record.office, user: record.user, ...(record.pin !== undefined ? { pin: record.pin } : {}) });
 
 interface Entry {
   client: AgentChannelClient;
@@ -332,6 +337,7 @@ export class LocalAgents {
     this.entries.get(channelId)?.client.close();
     const entry: Entry = { client, record, state: client.info.state, watched: false, attention: client.info.attention ?? null };
     this.entries.set(channelId, entry);
+    this.deps.onState?.(client.info.agentId, client.info.label ?? "", record.folder ?? "", client.info.state === "working" ? "working" : "idle", ownerOf(record));
     client.onMessage = (message) => this.handle(entry, message);
     // O `closeAll` (sair do app) tira este aviso antes de fechar: os registros ficam para o próximo início.
     client.onClose = () => {
@@ -340,6 +346,7 @@ export class LocalAgents {
       // O nome do canal ficou livre: outro usuário do Windows poderia ocupá-lo antes da próxima busca.
       this.deps.records.remove([channelId]);
       this.deps.log(`o agente ${client.info.label ?? channelId} fechou o canal`);
+      this.deps.onState?.(client.info.agentId, client.info.label ?? "", record.folder ?? "", "closed", ownerOf(record));
       this.deps.emit({ type: "changed" });
     };
   }
@@ -355,10 +362,12 @@ export class LocalAgents {
       }
       case "status":
         entry.state = message.state;
+        this.deps.onState?.(agentId, entry.client.info.label ?? "", entry.record.folder ?? "", message.state === "working" ? "working" : "idle", ownerOf(entry.record));
         this.deps.emit({ type: "status", agentId, state: message.state });
         return;
       case "info":
         entry.state = message.state;
+        this.deps.onState?.(agentId, entry.client.info.label ?? "", entry.record.folder ?? "", message.state === "working" ? "working" : "idle", ownerOf(entry.record));
         if (message.attention !== undefined && message.attention !== entry.attention) {
           entry.attention = message.attention;
           this.deps.emit({ type: "attention", agentId, kind: message.attention });

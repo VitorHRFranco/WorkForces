@@ -57,6 +57,10 @@ const bridge: AppBridge = {
     get: () => ipcRenderer.invoke("app:deskStyleGet"),
     set: (style) => ipcRenderer.invoke("app:deskStyleSet", style),
   },
+  robotStyle: {
+    get: () => ipcRenderer.invoke("app:robotStyleGet"),
+    set: (style) => ipcRenderer.invoke("app:robotStyleSet", style),
+  },
   name: {
     get: () => ipcRenderer.invoke("app:nameGet"),
     set: (name) => ipcRenderer.invoke("app:nameSet", name),
@@ -81,6 +85,11 @@ const bridge: AppBridge = {
     input: (agentId, data, paste) => ipcRenderer.send("agents:input", agentId, data, paste),
     share: (agentId, userId, name) => ipcRenderer.send("agents:share", agentId, userId, name),
     onEvent: (listener) => subscribe<[LocalAgentEvent]>("agents:event", listener),
+  },
+  history: {
+    get: (day) => ipcRenderer.invoke("app:historyGet", day),
+    days: () => ipcRenderer.invoke("app:historyDays"),
+    onChange: (listener) => subscribe<[]>("app:historyChanged", listener),
   },
   diagnostic: { export: () => ipcRenderer.invoke("app:exportDiagnostic") },
   log: { error: (message) => ipcRenderer.send("app:pageLog", message) },

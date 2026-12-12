@@ -1,6 +1,7 @@
 import type { Db } from "../db.js";
 import { AppearanceStore } from "./appearances.js";
 import { DeskStyleStore } from "./desk-styles.js";
+import { RobotStyleStore } from "./robot-styles.js";
 import { DeskStore } from "./desks.js";
 import { SessionStore } from "./sessions.js";
 import { TokenStore } from "./tokens.js";
@@ -13,6 +14,7 @@ export interface AccountServices {
   desks: DeskStore;
   appearances: AppearanceStore;
   deskStyles: DeskStyleStore;
+  robotStyles: RobotStyleStore;
 }
 
 /**
@@ -24,7 +26,7 @@ export function createAccountServices(db: Db, now: () => number, admins: Readonl
   const users = new UserStore(db, now, isOwner);
   return {
     users, sessions: new SessionStore(db, now, isOwner), tokens: new TokenStore(db, now, isOwner), desks: new DeskStore(db),
-    appearances: new AppearanceStore(db), deskStyles: new DeskStyleStore(db),
+    appearances: new AppearanceStore(db), deskStyles: new DeskStyleStore(db), robotStyles: new RobotStyleStore(db),
   };
 }
 

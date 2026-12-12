@@ -1,6 +1,7 @@
 import type { Lang } from "./i18n/index.js";
 import type { Appearance } from "./appearance.js";
 import type { DeskStyle } from "./desk-style.js";
+import type { RobotStyle } from "./robot-style.js";
 import type { AgentState } from "./bridge.js";
 import type { FrameBody } from "./frame.js";
 import type { HostConfigResult, HostSettingsInput, HostStatus } from "./host.js";
@@ -152,6 +153,11 @@ export interface AppBridge {
     get(): Promise<DeskStyle | null>;
     set(style: DeskStyle): Promise<{ ok: true } | { ok: false; error: string }>;
   };
+  /** O estilo do robô do perfil local (#75), o mesmo em todos os escritórios; o `set` só grava (mandar ao escritório aberto é com a página). */
+  robotStyle: {
+    get(): Promise<RobotStyle | null>;
+    set(style: RobotStyle): Promise<{ ok: true } | { ok: false; error: string }>;
+  };
   /** O nome do perfil local, o mesmo em todos os escritórios: é o nome da conta em cada um. O `set` só grava. */
   name: {
     get(): Promise<string | null>;
@@ -183,10 +189,37 @@ export interface AppBridge {
     /** Avisos dos agentes: o "!" no robô e a notificação do sistema; ligado por padrão. */
     agentAlerts: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
   };
+  /** O histórico local dos agentes por dia (#74): fica só neste computador. */
+  history: {
+    get(day: string): Promise<DayHistory>;
+    days(): Promise<string[]>;
+    onChange(listener: () => void): () => void;
+  };
   /** Junta os logs do app e da ponte num arquivo que o usuário escolhe onde salvar (cancelar não faz nada). */
   diagnostic: { export(): Promise<void> };
   /** Os erros da página vão para o log do app (só de ida; o app limita quantos e de que tamanho). */
   log: { error(message: string): void };
+}
+
+/** Um intervalo de atividade de um agente local num dia (#74). */
+export interface AgentHistoryInterval {
+  state: "working" | "idle";
+  from: number;
+  to: number;
+}
+
+/** O que um agente local fez num dia (#74). */
+export interface AgentDayHistory {
+  agentId: string;
+  alias: string;
+  folder: string;
+  intervals: AgentHistoryInterval[];
+}
+
+/** O histórico dos agentes locais de um dia local (AAAA-MM-DD, #74). */
+export interface DayHistory {
+  day: string;
+  agents: AgentDayHistory[];
 }
 
 /** Um agente deste computador, como o app o enxerga pelo canal local. */

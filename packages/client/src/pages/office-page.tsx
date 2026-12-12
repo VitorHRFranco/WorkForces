@@ -38,7 +38,7 @@ import { BannedModal } from "../office/banned-modal";
 import type { PersonRow } from "../office/people-list";
 import { meetingNames, peopleRows } from "../office/people-list";
 import { appearanceOf } from "../game/people";
-import { sendProfileAppearance, sendProfileDeskStyle } from "../office/send-appearance";
+import { sendProfileAppearance, sendProfileDeskStyle, sendProfileRobotStyle } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
 import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
@@ -411,6 +411,8 @@ export function OfficePage() {
     })
       // O estilo da mesa também (#63): o welcome já traz a mesa da pessoa com ele.
       .then(() => sendProfileDeskStyle({ get: () => bridge.deskStyle.get(), put: (style) => api.setDeskStyle(style), log: (message) => console.warn(message) }))
+      // O estilo do robô também (#75): o welcome já traz a mesa da pessoa com ele.
+      .then(() => sendProfileRobotStyle({ get: () => bridge.robotStyle.get(), put: (style) => api.setRobotStyle(style), log: (message) => console.warn(message) }))
       .then(() => sendProfileName({ get: () => bridge.name.get(), current: me.name, put: (name) => api.setName(name), log: (message) => console.warn(message) }))
       .then(({ result, name }) => {
         if (cancelled) return;
@@ -890,10 +892,14 @@ export function OfficePage() {
       {modal === "customize" && (
         <CustomizeModal
           officeName={state.me.name}
-          putOffice={async ({ appearance, name, deskStyle }) => {
+          putOffice={async ({ appearance, name, deskStyle, robotStyle }) => {
             await api.setAppearance(appearance);
             // Escritório de antes do estilo da mesa (#63) responde 404: ignorado, como na entrada.
             if (deskStyle) await api.setDeskStyle(deskStyle).catch((error: unknown) => {
+              if (!(error instanceof ApiError && error.status === 404)) throw error;
+            });
+            // Escritório de antes do estilo do robô (#75) responde 404: ignorado, como na entrada.
+            if (robotStyle) await api.setRobotStyle(robotStyle).catch((error: unknown) => {
               if (!(error instanceof ApiError && error.status === 404)) throw error;
             });
             if (name !== state.me?.name) await api.setName(name);

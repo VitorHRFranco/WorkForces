@@ -27,8 +27,9 @@ export type Me = z.infer<typeof Me>;
 
 /**
  * Mesa do mapa e quem é o dono (null = livre). Fechada: ninguém assiste os agentes dela (spec 9, regra 3).
- * `style` é o estilo da mesa do dono (#63), ausente para quem nunca escolheu; o cliente confere com `parseDeskStyle`. É
- * `unknown` de propósito: um estilo que este app não entende não derruba o `welcome`.
+ * `style` é o estilo da mesa do dono (#63) e `robotStyle` o estilo dos robôs dele (#75), ausentes para quem nunca escolheu;
+ * o cliente confere com `parseDeskStyle` e `parseRobotStyle`. São `unknown` de propósito: um estilo que este app não entende
+ * não derruba o `welcome`.
  */
 export const DeskInfo = z.object({
   id: z.string().regex(DESK_ID_PATTERN),
@@ -36,6 +37,7 @@ export const DeskInfo = z.object({
   ownerName: z.string().nullable(),
   closed: z.boolean(),
   style: z.unknown().optional(),
+  robotStyle: z.unknown().optional(),
 });
 export type DeskInfo = z.infer<typeof DeskInfo>;
 
