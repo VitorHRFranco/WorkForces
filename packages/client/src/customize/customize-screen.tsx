@@ -1,4 +1,4 @@
-import { type MessageKey, appearanceKey, BEARDS, BROWS, DESK_COLORS, DESK_PLANTS, FEET, GLASSES, HAIR_STYLES, LAPTOP_COLORS, LEGS, RenameRequest, TOPS, type Appearance, type DeskStyle } from "@workforces/protocol";
+import { type MessageKey, appearanceKey, BEARDS, BROWS, DEFAULT_ROBOT_STYLE, DESK_COLORS, DESK_PLANTS, FEET, GLASSES, HAIR_STYLES, LAPTOP_COLORS, LEGS, ROBOT_ACCESSORIES, ROBOT_COLORS, RenameRequest, TOPS, type Appearance, type DeskStyle, type RobotStyle } from "@workforces/protocol";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { Icon } from "../theme/icon";
@@ -6,6 +6,8 @@ import { PostIt } from "../theme/postit";
 import { CharacterPreview } from "./character-preview";
 import { DEFAULT_DESK_STYLE, deskChoiceLabel, randomDeskStyle } from "./desk-options";
 import { DeskPreview } from "./desk-preview";
+import { ROBOT_COLOR_SWATCHES, randomRobotStyle, robotAccessoryLabel, robotColorLabel } from "./robot-options";
+import { RobotPreview } from "./robot-preview";
 import { t } from "../i18n";
 import { bodyLabel, pieceLabel, randomAppearance, withBody } from "./options";
 import { settle } from "./pace";
@@ -19,6 +21,8 @@ export interface CustomizeScreenProps {
   initial: Appearance;
   /** O estilo da mesa do perfil (#63); null (ou ausente) se a pessoa nunca escolheu. */
   initialDeskStyle?: DeskStyle | null;
+  /** O estilo do robô do perfil (#75); null (ou ausente) se a pessoa nunca escolheu. */
+  initialRobotStyle?: RobotStyle | null;
   /** O nome do perfil ("" se ainda não há). */
   initialName: string;
   /** O nome da conta no escritório aberto: o que continua valendo ali se o novo for de outra pessoa. */
@@ -30,7 +34,7 @@ export interface CustomizeScreenProps {
   onBusyChange?(busy: boolean): void;
 }
 
-type Aba = "corpo" | "cabelo" | "rosto" | "roupa" | "extras" | "mesa" | "preferencias";
+type Aba = "corpo" | "cabelo" | "rosto" | "roupa" | "extras" | "mesa" | "robo" | "preferencias";
 type Roupa = "cima" | "baixo" | "pes";
 type Extra = "oculos" | "cardiga" | "suspensorio" | "gravata";
 
@@ -41,6 +45,7 @@ const ABAS: { id: Aba; label: MessageKey; paper: "amarelo" | "rosa" | "azul" | "
   { id: "roupa", label: "cz.tab.roupa", paper: "verde" },
   { id: "extras", label: "cz.tab.extras", paper: "laranja" },
   { id: "mesa", label: "cz.tab.desk", paper: "laranja" },
+  { id: "robo", label: "customize.robot", paper: "verde" },
   // Preferências deste computador (#72): valem na hora, sem o "Pronto".
   { id: "preferencias", label: "prefs.tab", paper: "azul" },
 ];
@@ -73,7 +78,7 @@ const nameOf =
  * Se o perfil não grava, a tela continua editável para tentar de novo (e, na primeira vez, deixa continuar assim mesmo).
  * Se o escritório recusou ou não respondeu, o personagem já está no perfil: a tela trava com o aviso, e a saída é o "Fechar" do modal.
  */
-export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initialName, officeName, putOffice, onDone, onBusyChange }: CustomizeScreenProps) {
+export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initialRobotStyle = null, initialName, officeName, putOffice, onDone, onBusyChange }: CustomizeScreenProps) {
   const [look, setLook] = useState<Appearance>(initial);
   const [deskStyle, setDeskStyle] = useState<DeskStyle>(initialDeskStyle ?? DEFAULT_DESK_STYLE);
   /** Quem nunca escolheu só ganha um estilo se mexer na aba Mesa: salvar o personagem não inventa uma mesa. */
@@ -81,6 +86,13 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
   const pickDesk = (patch: Partial<DeskStyle>) => {
     setDeskTouched(true);
     setDeskStyle((current) => ({ ...current, ...patch }));
+  };
+  const [robotStyle, setRobotStyle] = useState<RobotStyle>(initialRobotStyle ?? DEFAULT_ROBOT_STYLE);
+  /** Quem nunca escolheu só ganha um estilo de robô se mexer na aba Robô: salvar o personagem não inventa um estilo. */
+  const [robotTouched, setRobotTouched] = useState(false);
+  const pickRobot = (patch: Partial<RobotStyle>) => {
+    setRobotTouched(true);
+    setRobotStyle((current) => ({ ...current, ...patch }));
   };
   const [name, setName] = useState(initialName);
   /** O nome como vai ser salvo (NFC), ou null se não segue a regra: o "Pronto" espera um nome válido. */
@@ -109,8 +121,19 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
     onBusyChange?.(true);
     if (validName === null) return;
     const saved = await saveProfile(
-      { appearance: look, name: validName, ...(deskTouched || initialDeskStyle ? { deskStyle } : {}) },
-      { setProfile: (appearance) => bridge.appearance.set(appearance), setName: (value) => bridge.name.set(value), setDeskStyle: (style) => bridge.deskStyle.set(style), putOffice },
+      {
+        appearance: look,
+        name: validName,
+        ...(deskTouched || initialDeskStyle ? { deskStyle } : {}),
+        ...(robotTouched || initialRobotStyle ? { robotStyle } : {}),
+      },
+      {
+        setProfile: (appearance) => bridge.appearance.set(appearance),
+        setName: (value) => bridge.name.set(value),
+        setDeskStyle: (style) => bridge.deskStyle.set(style),
+        setRobotStyle: (style) => bridge.robotStyle.set(style),
+        putOffice,
+      },
     );
     if (!mounted.current) return;
     setBusy(false);
@@ -193,6 +216,43 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
           </>
         );
       }
+      case "robo":
+        return (
+          <>
+            <h3 class="cz-titulo">{t("cz.h.color")}</h3>
+            <div class="cz-amostras">
+              {ROBOT_COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  class="cz-amostra"
+                  title={t(robotColorLabel(color))}
+                  aria-label={t(robotColorLabel(color))}
+                  aria-pressed={robotStyle.color === color}
+                  style={{ background: ROBOT_COLOR_SWATCHES[color] }}
+                  onClick={() => pickRobot({ color })}
+                />
+              ))}
+            </div>
+            <h3 class="cz-titulo">{t("cz.robot.accessory")}</h3>
+            <div class="cz-pecas">
+              {ROBOT_ACCESSORIES.map((accessory) => (
+                <PostIt
+                  key={accessory}
+                  paper={robotStyle.accessory === accessory ? paper : "neutro"}
+                  size="pequeno"
+                  class="cz-opcao"
+                  label={t(robotAccessoryLabel(accessory))}
+                  hint={null}
+                  chosen={robotStyle.accessory === accessory}
+                  onClick={() => pickRobot({ accessory })}
+                >
+                  {t(robotAccessoryLabel(accessory))}
+                </PostIt>
+              ))}
+            </div>
+          </>
+        );
       case "corpo":
         return (
           <>
@@ -338,9 +398,17 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
           />
         </label>
         <div class="cz-palco">
-          {aba === "mesa" ? <DeskPreview style={deskStyle} /> : <CharacterPreview appearance={look} pose="palco" />}
+          {aba === "mesa" ? <DeskPreview style={deskStyle} /> : aba === "robo" ? <RobotPreview style={robotStyle} /> : <CharacterPreview appearance={look} pose="palco" />}
         </div>
-        <PostIt paper="roxo" size="grande" class="cz-aleatorio" label={t("cz.random")} hint={null} disabled={busy || settled} onClick={() => (aba === "mesa" ? pickDesk(randomDeskStyle()) : setLook(randomAppearance()))}>
+        <PostIt
+          paper="roxo"
+          size="grande"
+          class="cz-aleatorio"
+          label={t("cz.random")}
+          hint={null}
+          disabled={busy || settled}
+          onClick={() => (aba === "mesa" ? pickDesk(randomDeskStyle()) : aba === "robo" ? pickRobot(randomRobotStyle()) : setLook(randomAppearance()))}
+        >
           <Icon name="dado" size={24} />
           {t("cz.random")}
         </PostIt>

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { isLang, parseAppearance, parseDeskStyle, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang } from "@workforces/protocol";
+import { isLang, parseAppearance, parseDeskStyle, parseRobotStyle, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle } from "@workforces/protocol";
 import { writeFileAtomic } from "./atomic-write.js";
 
 /** O perfil local do app: uma aparência e um nome, que valem para todos os escritórios, e o idioma escolhido (#39). */
@@ -17,7 +17,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -37,6 +37,15 @@ export class ProfileStore {
 
   setDeskStyle(style: DeskStyle): void {
     this.write("deskStyle", style);
+  }
+
+  /** O estilo do robô guardado (#75); ausente, quebrado ou de um app mais novo (cor ou acessório que este não conhece) dá null. */
+  robotStyle(): RobotStyle | null {
+    return parseRobotStyle(this.read().robotStyle);
+  }
+
+  setRobotStyle(style: RobotStyle): void {
+    this.write("robotStyle", style);
   }
 
   /** O nome guardado (o da conta em todo escritório); ausente ou fora da regra do nome (editado à mão) dá null. */

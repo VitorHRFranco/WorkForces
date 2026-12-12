@@ -1,4 +1,4 @@
-import type { Appearance, DeskStyle } from "@workforces/protocol";
+import type { Appearance, DeskStyle, RobotStyle } from "@workforces/protocol";
 
 /** Quanto a entrada no escritório espera, no máximo, pela aparência chegar ao servidor. */
 export const SEND_APPEARANCE_TIMEOUT_MS = 3_000;
@@ -64,6 +64,39 @@ export async function sendProfileDeskStyle(deps: SendDeskStyleDeps): Promise<voi
     if (result === "prazo") deps.log("estilo da mesa: o escritório demorou a responder; entrando sem esperar");
   } catch (error) {
     deps.log(`estilo da mesa: não consegui mandar ao escritório (${error instanceof Error ? error.message : String(error)})`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface SendRobotStyleDeps {
+  /** O estilo do robô guardado no perfil local (null se a pessoa nunca escolheu). */
+  get(): Promise<RobotStyle | null>;
+  /** Manda ao servidor (`PUT /api/me/robot-style`). */
+  put(style: RobotStyle): Promise<void>;
+  log(message: string): void;
+  timeoutMs?: number;
+}
+
+/**
+ * O estilo do robô (#75), do mesmo jeito que o da mesa: antes do socket, para o `welcome` já trazer a mesa com ele.
+ * Nunca lança nem segura a entrada além do prazo; servidor antigo (404) só vai ao log.
+ */
+export async function sendProfileRobotStyle(deps: SendRobotStyleDeps): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<"prazo">((resolve) => {
+    timer = setTimeout(() => resolve("prazo"), deps.timeoutMs ?? SEND_APPEARANCE_TIMEOUT_MS);
+  });
+  const send = async (): Promise<"ok"> => {
+    const style = await deps.get();
+    if (style) await deps.put(style);
+    return "ok";
+  };
+  try {
+    const result = await Promise.race([send(), deadline]);
+    if (result === "prazo") deps.log("estilo do robô: o escritório demorou a responder; entrando sem esperar");
+  } catch (error) {
+    deps.log(`estilo do robô: não consegui mandar ao escritório (${error instanceof Error ? error.message : String(error)})`);
   } finally {
     clearTimeout(timer);
   }

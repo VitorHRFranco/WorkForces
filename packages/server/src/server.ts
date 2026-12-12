@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
-import type { Appearance, DeskStyle } from "@workforces/protocol";
+import type { Appearance, DeskStyle, RobotStyle } from "@workforces/protocol";
 import type { User } from "./accounts/users.js";
 import { createAccountServices, type AccountServices } from "./accounts/index.js";
 import { buildApp } from "./app.js";
@@ -67,7 +67,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
   if (options.pin !== undefined) pin = options.pin;
   const ctx: AppContext = { config, office: { officePassword: config.officePassword, admins: new Set(config.admins) }, now: options.now ?? Date.now, log: options.log ?? defaultLog, pin };
   const accounts = createAccountServices(db, ctx.now, ctx.office.admins);
-  const world = new World(office.map, accounts.desks.owners(), accounts.desks.closedOwners(), accounts.deskStyles.all());
+  const world = new World(office.map, accounts.desks.owners(), accounts.desks.closedOwners(), accounts.deskStyles.all(), accounts.robotStyles.all());
   const hub = new Hub(
     options.graceMs,
     undefined,
@@ -90,6 +90,10 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     // A própria pessoa também recebe: é pelo `deskUpdated` que a mesa dela muda na tela.
     for (const desk of world.setDeskStyle(userId, style)) hub.broadcast({ type: "deskUpdated", desk });
   };
+  const onRobotStyleChanged = (userId: number, style: RobotStyle) => {
+    // A própria pessoa também recebe: é pelo `deskUpdated` que os robôs dela mudam na tela.
+    for (const desk of world.setRobotStyle(userId, style)) hub.broadcast({ type: "deskUpdated", desk });
+  };
   const onRenamed = (user: User, from: string) => {
     // Só o dono vem da configuração (a conta de quem hospeda): o admin promovido pelo app fica no banco (#71).
     if (user.isOwner) options.onAdminRenamed?.(from, user.name);
@@ -97,7 +101,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     hub.renameOwner(user.id, user.name);
     hub.broadcast({ type: "playerRenamed", playerId: user.id, name: user.name });
   };
-  registerApi(app, { ctx, accounts, onTokenRevoked, onAppearanceChanged, onDeskStyleChanged, onRenamed });
+  registerApi(app, { ctx, accounts, onTokenRevoked, onAppearanceChanged, onDeskStyleChanged, onRobotStyleChanged, onRenamed });
   // O dono é reconhecido pelo nome (#71): um nome de dono sem conta fica para quem a criar primeiro.
   for (const key of ctx.office.admins) {
     if (!accounts.users.byNameIncludingDisabled(key)) ctx.log(`owner "${key}" has no account yet: whoever creates it first becomes the owner`);

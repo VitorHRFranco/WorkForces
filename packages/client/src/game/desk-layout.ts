@@ -1,4 +1,4 @@
-import type { AgentInfo, DeskInfo, OfficeMap, Point } from "@workforces/protocol";
+import { ROBOT_ACCESSORIES, ROBOT_COLORS, parseRobotStyle, type AgentInfo, type DeskInfo, type OfficeMap, type Point, type RobotStyle } from "@workforces/protocol";
 import { compareAgents } from "../office/office-state";
 import { t } from "../i18n";
 
@@ -12,6 +12,8 @@ export interface DeskView {
   ownerName: string | null;
   /** Mesa fechada (spec 8): mostra a placa "fechada". */
   closed: boolean;
+  /** Estilo dos robôs do dono (#75), conferido; null para o padrão (clássico sem acessório). */
+  robotStyle: RobotStyle | null;
   /** Onde fica a plaquinha com o nome do dono (logo acima da zona). */
   plate: Point;
   robots: RobotSpot[];
@@ -39,6 +41,7 @@ export function layoutDesks(map: OfficeMap, desks: ReadonlyMap<string, DeskInfo>
       deskId: desk.id,
       ownerName: info?.ownerName ?? null,
       closed: info?.closed ?? false,
+      robotStyle: parseRobotStyle(info?.robotStyle),
       plate: { x: desk.zone.x + desk.zone.width / 2, y: desk.zone.y - 2 },
       robots: shown.map((agent, i) => ({ agent, at: desk.slots[i]! })),
       extra: mine.length - shown.length,
@@ -52,12 +55,30 @@ const GREEN = 0x38d973;
 const GRAY = 0x9aa3b2;
 const YELLOW = 0xf4b41b;
 
+/** A chave da textura do robô para a cor escolhida (#75); cor desconhecida ou ausente cai no clássico. */
+export function robotTextureKey(color: string | null | undefined): string {
+  return typeof color === "string" && (ROBOT_COLORS as readonly string[]).includes(color) ? `robot-${color}` : "robot-classic";
+}
+
+/** A chave da textura do acessório do robô (#75); `none`, ausente ou desconhecido dá null. */
+export function robotAccessoryKey(accessory: string | null | undefined): string | null {
+  return typeof accessory === "string" && accessory !== "none" && (ROBOT_ACCESSORIES as readonly string[]).includes(accessory) ? `robot-acc-${accessory}` : null;
+}
+
 /**
- * Visual do robô conforme o estado do agente (spec 8: "dono fora" e "reconectando" esmaecidos). `attention`: o agente
- * terminou ou espera o dono (#72), e o robô ganha um "!" (só na tela do dono: só ele sabe do aviso).
+ * Visual do robô conforme o estado do agente (spec 8: "dono fora" e "reconectando" esmaecidos) e o estilo do dono (#75).
+ * `attention`: o agente terminou ou espera o dono (#72), e o robô ganha um "!" (só na tela do dono: só ele sabe do aviso).
  */
-export function robotLook(agent: AgentInfo, attention = false): { alpha: number; dot: number; note: string | null; alert: boolean } {
-  if (!agent.connected) return { alpha: 0.5, dot: YELLOW, note: t("map.reconnecting"), alert: attention };
+export function robotLook(
+  agent: AgentInfo,
+  attention = false,
+  style?: unknown,
+): { alpha: number; accessoryAlpha: number; dot: number; note: string | null; alert: boolean; texture: string; accessory: string | null } {
+  const parsed = parseRobotStyle(style);
+  const texture = robotTextureKey(parsed?.color);
+  const accessory = robotAccessoryKey(parsed?.accessory);
+  if (!agent.connected) return { alpha: 0.5, accessoryAlpha: 0.5, dot: YELLOW, note: t("map.reconnecting"), alert: attention, texture, accessory };
   const dot = agent.status === "working" ? GREEN : GRAY;
-  return agent.ownerAway ? { alpha: 0.5, dot, note: t("panel.ownerAway"), alert: attention } : { alpha: 1, dot, note: null, alert: attention };
+  const alpha = agent.ownerAway ? 0.5 : 1;
+  return { alpha, accessoryAlpha: alpha, dot, note: agent.ownerAway ? t("panel.ownerAway") : null, alert: attention, texture, accessory };
 }

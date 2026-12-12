@@ -43,6 +43,8 @@ const MIGRATIONS: readonly string[] = [
   `alter table users add column appearance text;`,
   // Estilo da mesa (#63): cor da mesa, do notebook e um enfeite, escolhidos no app; null = a mesa como no mapa.
   `alter table users add column desk_style text;`,
+  // Estilo do robô (#75): cor e acessório dos robôs dos agentes, escolhidos no app; null = clássico sem acessório.
+  `alter table users add column robot_style text;`,
 ];
 
 export function openDb(file: string): Db {

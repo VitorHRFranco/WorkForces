@@ -1,11 +1,11 @@
-import { FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, deskAt, parseDeskStyle, roomAt, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, parseDeskStyle, roomAt, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { HOVER_BODY, hoverTarget, hoverTipFor } from "../office/hover-tip";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
-import { layoutDesks, robotLook } from "./desk-layout";
+import { layoutDesks, robotAccessoryKey, robotLook, robotTextureKey } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
 import { decoBase, deskPropOf, deskSprites, desksFrame } from "./desk-style-view";
 import type { MoveState } from "./move-sender";
@@ -24,10 +24,9 @@ import { lang, onLangChange, t } from "../i18n";
 const TILES_KEY = "tiles";
 /** As peças do personagem são carregadas como "part:<arquivo>" (sprites/parts/<arquivo>). */
 const PART_PREFIX = "part:";
-const ROBOT_KEY = "robot";
 const PROPS_KEY = "props";
 const MAP_KEY = "office";
-const ROBOT_WORKING = "robot-working";
+const robotWorkingAnim = (textureKey: string): string => `${textureKey}-working`;
 /** Imagens de packages/client/public/sprites (geradas por tools/art/build_art.py). */
 const SPRITES_URL = "/sprites";
 const ROBOT_SIZE = { width: 24, height: 28 };
@@ -113,6 +112,8 @@ export interface WorkforcesHook {
   personScreenPoint(name: string): Point | null;
   /** Os agentes cujo robô mostra o "!" agora (#72). */
   robotAlerts(): string[];
+  /** As texturas desenhadas para os robôs da pessoa com esse nome (#75). */
+  robotsOf(name: string): { texture: string; accessory: string | null }[];
   /** O recado que a dica ao passar o mouse mostra agora (#77); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -171,6 +172,8 @@ export class OfficeScene extends Phaser.Scene {
   private stillSince = 0;
   /** Tudo o que foi desenhado para mesas e robôs; refeito quando agentes ou mesas mudam. */
   private deskObjects: Phaser.GameObjects.GameObject[] = [];
+  /** Os sprites desenhados para os robôs de cada dono (para o gancho de teste ler as texturas reais da cena, #75). */
+  private robotSprites: { ownerName: string | null; robot: Phaser.GameObjects.Sprite; accessory: Phaser.GameObjects.Sprite | null }[] = [];
   private deskSignature = "";
   /** A imagem de cada móvel do mapa, para a mesa trocar de quadro com o estilo do dono (#63). */
   private readonly propImages = new Map<MapProp, Phaser.GameObjects.Image>();
@@ -187,7 +190,14 @@ export class OfficeScene extends Phaser.Scene {
     const size = this.deps.map.tileSize;
     this.load.spritesheet(TILES_KEY, this.deps.tilesUrl, { frameWidth: size, frameHeight: size });
     for (const file of PART_FILES) this.load.image(PART_PREFIX + file, `${SPRITES_URL}/parts/${file}`);
-    this.load.spritesheet(ROBOT_KEY, `${SPRITES_URL}/robot.png`, { frameWidth: ROBOT_SIZE.width, frameHeight: ROBOT_SIZE.height });
+    for (const color of ROBOT_COLORS) {
+      const key = robotTextureKey(color);
+      this.load.spritesheet(key, `${SPRITES_URL}/${key}.png`, { frameWidth: ROBOT_SIZE.width, frameHeight: ROBOT_SIZE.height });
+    }
+    for (const accessory of ROBOT_ACCESSORIES) {
+      const key = robotAccessoryKey(accessory);
+      if (key) this.load.spritesheet(key, `${SPRITES_URL}/${key}.png`, { frameWidth: ROBOT_SIZE.width, frameHeight: ROBOT_SIZE.height });
+    }
     this.load.image(PROPS_KEY, `${SPRITES_URL}/props.png`);
     for (const id of REACTIONS) this.load.image(`${REACTION_TEXTURE_PREFIX}${id}`, `${SPRITES_URL}/reactions/${id}.png`);
   }
@@ -302,6 +312,10 @@ export class OfficeScene extends Phaser.Scene {
         return at ? this.toPage(at.x, at.y - HOVER_BODY.height / 2) : null;
       },
       robotAlerts: () => [...this.deps.state.attention.keys()].filter((id) => this.deps.state.agents.has(id)),
+      robotsOf: (name) =>
+        this.robotSprites
+          .filter((entry) => entry.ownerName === name)
+          .map((entry) => ({ texture: entry.robot.texture.key, accessory: entry.accessory ? entry.accessory.texture.key : null })),
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       bubbleOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
@@ -713,7 +727,10 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private createAnimations(): void {
-    this.anims.create({ key: ROBOT_WORKING, frames: this.anims.generateFrameNumbers(ROBOT_KEY, { frames: [0, 1] }), frameRate: 3, repeat: -1 });
+    for (const color of ROBOT_COLORS) {
+      const key = robotTextureKey(color);
+      this.anims.create({ key: robotWorkingAnim(key), frames: this.anims.generateFrameNumbers(key, { frames: [0, 1] }), frameRate: 3, repeat: -1 });
+    }
   }
 
   /** Desenha as camadas do Tiled; devolve as que bloqueiam a passagem (propriedade `collides`) e o retângulo de cada tile delas. */
@@ -811,6 +828,7 @@ export class OfficeScene extends Phaser.Scene {
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
     this.deskObjects = [];
+    this.robotSprites = [];
 
     this.applyDeskStyles();
 
@@ -818,13 +836,28 @@ export class OfficeScene extends Phaser.Scene {
       this.deskObjects.push(this.smallText(view.plate.x, view.plate.y, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2"));
       if (view.closed) this.deskObjects.push(...this.closedSign(view.plate.x, view.plate.y + CLOSED_SIGN_BELOW));
       for (const { agent, at } of view.robots) {
-        const look = robotLook(agent, state.attention.has(agent.id));
+        const look = robotLook(agent, state.attention.has(agent.id), view.robotStyle);
         const robot = this.add
-          .sprite(at.x, at.y, ROBOT_KEY, 0)
+          .sprite(at.x, at.y, look.texture, 0)
           .setDisplayOrigin(ROBOT_SIZE.width / 2, ROBOT_SIZE.height)
           .setAlpha(look.alpha)
           .setDepth(SPRITE_DEPTH + at.y);
-        if (agent.connected && agent.status === "working") robot.play(ROBOT_WORKING);
+        let accessorySprite: Phaser.GameObjects.Sprite | null = null;
+        if (look.accessory) {
+          accessorySprite = this.add
+            .sprite(at.x, at.y, look.accessory, 0)
+            .setDisplayOrigin(ROBOT_SIZE.width / 2, ROBOT_SIZE.height)
+            .setAlpha(look.accessoryAlpha)
+            .setDepth(SPRITE_DEPTH + at.y + 0.1);
+          // O acessório acompanha exatamente o quadro da animação do robô, sem desalinhar nem tremer (#75).
+          const overlay = accessorySprite;
+          robot.on(Phaser.Animations.Events.ANIMATION_UPDATE, (_anim: Phaser.Animations.Animation, frame: Phaser.Animations.AnimationFrame) => {
+            if (overlay.active) overlay.setFrame(frame.textureFrame);
+          });
+          this.deskObjects.push(accessorySprite);
+        }
+        if (agent.connected && agent.status === "working") robot.play(robotWorkingAnim(look.texture));
+        this.robotSprites.push({ ownerName: view.ownerName, robot, accessory: accessorySprite });
         const dot = this.add
           .graphics()
           .fillStyle(look.dot, 1)
