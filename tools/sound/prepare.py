@@ -1,0 +1,76 @@
+"""Prepara um som de interface (#65): corta o silêncio, faz fade de 10 ms nas pontas, normaliza a -16 LUFS e grava .ogg
+mono a 44,1 kHz. Na porta, um passa-baixa suave dá o clima lo-fi.
+
+Uso:
+    python tools/sound/prepare.py ENTRADA SAIDA [--max 1.2] [--lowpass 3500]
+
+O ffmpeg vem de --ffmpeg, da variável FFMPEG ou do pacote pip imageio-ffmpeg (pip install imageio-ffmpeg).
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+FADE = 0.010  # s
+LUFS = -16
+
+
+def ffmpeg_path(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    if os.environ.get("FFMPEG"):
+        return os.environ["FFMPEG"]
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        sys.exit("ffmpeg não encontrado: use --ffmpeg, FFMPEG ou pip install imageio-ffmpeg")
+
+
+def duration(ffmpeg: str, path: str) -> float:
+    out = subprocess.run([ffmpeg, "-hide_banner", "-i", path, "-f", "null", "-"], capture_output=True, text=True).stderr
+    times = re.findall(r"time=(\d+):(\d+):([\d.]+)", out)
+    if not times:
+        sys.exit(f"não consegui ler a duração de {path}")
+    h, m, s = times[-1]
+    return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def prepare(ffmpeg: str, src: str, dst: str, max_s: float, lowpass: int | None) -> float:
+    trimmed = dst + ".tmp.wav"
+    # 1. corta o silêncio das duas pontas (o do fim, invertendo) e limita a duração
+    cut = "silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse"
+    subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-af", cut, "-t", str(max_s), "-ac", "1", "-ar", "44100", trimmed], check=True)
+    length = duration(ffmpeg, trimmed)
+    # 2. passa-baixa (opcional), fades nas pontas e normalização
+    filters = []
+    if lowpass:
+        filters.append(f"lowpass=f={lowpass}")
+    filters.append(f"afade=t=in:d={FADE}")
+    filters.append(f"afade=t=out:st={max(length - FADE, 0):.3f}:d={FADE}")
+    filters.append(f"loudnorm=I={LUFS}:TP=-1.5:LRA=11")
+    subprocess.run(
+        [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", trimmed, "-af", ",".join(filters), "-ac", "1", "-ar", "44100", "-c:a", "libvorbis", "-q:a", "5", dst],
+        check=True,
+    )
+    os.remove(trimmed)
+    return duration(ffmpeg, dst)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("src")
+    parser.add_argument("dst")
+    parser.add_argument("--max", type=float, default=1.2, help="duração máxima em segundos (porta 1,2; menus 0,3)")
+    parser.add_argument("--lowpass", type=int, default=None, help="frequência do passa-baixa em Hz (só na porta)")
+    parser.add_argument("--ffmpeg", default=None)
+    args = parser.parse_args()
+    length = prepare(ffmpeg_path(args.ffmpeg), args.src, args.dst, args.max, args.lowpass)
+    print(f"{args.dst}: {length:.2f} s")
+
+
+if __name__ == "__main__":
+    main()
