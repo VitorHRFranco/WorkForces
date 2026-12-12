@@ -54,6 +54,38 @@ export function windowsTerminalSpawner(cliPath: string): Spawner {
   };
 }
 
+/** O que o `cmd` interpretaria dentro das aspas: um caminho com isso não vai para o console quieto. */
+const CMD_SPECIAL = /["%^&|<>!\r\n]/;
+
+/**
+ * A linha do `cmd /s /c` que abre o agente num console minimizado e sem ativar (`start /min`), só nos testes locais (#79).
+ * Todas as janelas do Windows Terminal moram num processo só, que já tem o direito ao foco: a janela nova do `wt` fica
+ * ativa mesmo aberta por um processo em segundo plano. O console comum do `start /min` não.
+ */
+export function quietConsoleLine(window: AgentWindow, cliPath: string): string {
+  const parts = [window.title, window.folder, window.node, cliPath, window.agentId, window.channelId];
+  if (parts.some((part) => CMD_SPECIAL.test(part))) throw new SpawnFailure("spawn-failed", "caminho com caractere especial do cmd");
+  const tail = ["claude", "--agent-id", window.agentId, "--channel", window.channelId, ...(window.resume ? ["--continue"] : [])].join(" ");
+  return `"start "${window.title}" /min /d "${window.folder}" "${window.node}" "${cliPath}" ${tail}"`;
+}
+
+/** O agente num console minimizado que não tira o foco de quem usa o PC: só nos testes locais (#79). */
+export function quietConsoleSpawner(cliPath: string): Spawner {
+  return {
+    async open(window) {
+      const line = quietConsoleLine(window, cliPath);
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn("cmd.exe", ["/d", "/s", "/c", line], { detached: true, stdio: "ignore", windowsHide: true, windowsVerbatimArguments: true });
+        child.once("spawn", () => {
+          child.unref();
+          resolve();
+        });
+        child.once("error", (error: Error) => reject(new SpawnFailure("spawn-failed", error.message)));
+      });
+    },
+  };
+}
+
 const RUN_TIMEOUT_MS = 5_000;
 const MIN_NODE = [22, 12];
 /** Imprime o executável real e a versão: um atalho `node.exe` (Scoop, Volta) abre o Node de verdade como filho, e cada agente seria contado duas vezes. */

@@ -13,6 +13,7 @@ import {
   Notification,
   protocol,
   safeStorage,
+  screen,
   session,
   shell,
   Tray,
@@ -33,8 +34,9 @@ import { AttentionGate } from "./agents/attention.js";
 import { AgentHistory, ownerMatches, type HistoryOwner } from "./agents/history.js";
 import { countOpenAgents, countOpenAgentsLinux } from "./agents/open-agents.js";
 import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
-import { findNode, windowsTerminalSpawner } from "./agents/windows-terminal.js";
+import { findNode, quietConsoleSpawner, windowsTerminalSpawner } from "./agents/windows-terminal.js";
 import { listAddresses } from "./host/addresses.js";
+import { quietWindows, secondaryArea } from "./quiet-windows.js";
 import { Host, type HostTurnOn } from "./host/host.js";
 import { canListen } from "./host/ports.js";
 import { EmbeddedServer } from "./host/server-process.js";
@@ -145,6 +147,9 @@ async function start(): Promise<void> {
   /** Alguém pediu para sair de verdade (before-quit): um reinício para atualizar que falha não desfaz isso. */
   let quitAsked = false;
   let window: BrowserWindow | null = null;
+  /** Testes locais (#79): janelas no monitor secundário, sem ativar e sem pedir o foco. */
+  const quiet = quietWindows(process.env);
+  const quietArea = () => (quiet ? secondaryArea(screen.getAllDisplays(), screen.getPrimaryDisplay().id) : null);
   let state: AppState | null = null;
   let relay: SocketRelay | null = null;
   let localAgents: LocalAgents | null = null;
@@ -168,6 +173,10 @@ async function start(): Promise<void> {
 
   const showWindow = (): void => {
     if (!window) return;
+    if (quiet) {
+      window.showInactive();
+      return;
+    }
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
@@ -178,7 +187,7 @@ async function start(): Promise<void> {
    * Windows recusa (o app não está na frente); minimizar e restaurar a janela do app ele aceita.
    */
   const takeFocusBack = (): void => {
-    if (!window || window.isDestroyed()) return;
+    if (quiet || !window || window.isDestroyed()) return;
     window.minimize();
     window.restore();
     window.focus();
@@ -491,7 +500,7 @@ async function start(): Promise<void> {
       }
       return result;
     },
-    spawner: process.platform === "linux" ? linuxTerminalSpawner(cliPath) : windowsTerminalSpawner(cliPath),
+    spawner: process.platform === "linux" ? linuxTerminalSpawner(cliPath) : quiet ? quietConsoleSpawner(cliPath) : windowsTerminalSpawner(cliPath),
     async minimize(title) {
       if (process.platform !== "win32") return;
       await import("./win/minimize.js")
@@ -505,7 +514,8 @@ async function start(): Promise<void> {
     },
     // O agente não respondeu (no-answer): o motivo está escrito na janela dele, que volta à tela.
     async onNoAnswer(title) {
-      if (process.platform !== "win32") return;
+      // Restaurar ativa a janela: nos testes locais (#79) ela fica minimizada.
+      if (process.platform !== "win32" || quiet) return;
       await import("./win/minimize.js")
         .then(({ restoreWindow }) => restoreWindow(title))
         .then((done) => {
@@ -759,9 +769,12 @@ async function start(): Promise<void> {
   const windowIcon = nativeImage.createFromPath(join(clientDir, "brand", "logo-48.png"));
   const trayIcon = nativeImage.createFromPath(join(clientDir, "sprites", "robot.png")).crop({ x: 0, y: 0, width: 24, height: 28 });
 
+  const area = quietArea();
+  const position = area ? { x: area.x, y: area.y } : null;
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
+    ...position,
     show: false,
     title: "WorkForces",
     icon: windowIcon,
@@ -774,7 +787,7 @@ async function start(): Promise<void> {
     if ((error as { code?: unknown }).code === "ERR_ABORTED") return;
     fail(error);
   });
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => (quiet ? win.showInactive() : win.show()));
   win.on("focus", () => win.flashFrame(false));
   // A janela sumiu da tela (minimizada ou fechada na bandeja) ou voltou: a página fica ausente ou disponível (#60).
   const windowHidden = (): void => sendToPage("app:windowHidden", win.isMinimized() || !win.isVisible());

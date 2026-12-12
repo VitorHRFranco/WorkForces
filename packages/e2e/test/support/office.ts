@@ -199,6 +199,8 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
       ...env,
       WF_APP_DATA_DIR: dataDir,
       WF_NO_FIREWALL_PROMPT: "1",
+      // No PC de quem testa (#79), as janelas abrem no monitor secundário e sem tirar o foco; no CI, como no app normal.
+      ...(process.env.CI ? {} : { WF_QUIET_WINDOWS: "1" }),
       ...langEnv(options.lang),
       ...(options.firstPort === undefined ? {} : { WF_HOST_FIRST_PORT: String(options.firstPort) }),
       ...options.env,
@@ -456,16 +458,14 @@ export async function stubPicker(app: ElectronApplication, path: string | null):
 /**
  * As janelas de agente que o app abriu pelo "Chamar agente": o terminal fica aberto depois do teste, e a janela do agente
  * que saiu com erro espera um Enter. No Linux (#16) o título delas começa com "WorkForces · ". No Windows são abas do
- * Windows Terminal: encerra só a ponte que roda um agente de brinquedo do e2e (e a árvore dela), o que fecha a aba e solta
- * a pasta do agente; as outras janelas do terminal ficam.
+ * Windows Terminal: encerra só a ponte que roda um agente de brinquedo do e2e (e a árvore dela), o que solta a pasta do
+ * agente, e fecha a janela dela, que pode ficar aberta (`close-agents.ps1`); as outras janelas do terminal ficam.
  */
 export function closeAgentTerminals(): void {
   if (process.platform === "win32") {
-    const script =
-      "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*\\wf-e2e-*\\agente-*.cmd*' } | " +
-      "ForEach-Object { taskkill /T /F /PID $_.ParentProcessId | Out-Null }";
+    const script = fileURLToPath(new URL("./close-agents.ps1", import.meta.url));
     try {
-      execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { stdio: "ignore" });
+      execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], { stdio: "ignore" });
     } catch {
       // Nenhuma aberta.
     }
