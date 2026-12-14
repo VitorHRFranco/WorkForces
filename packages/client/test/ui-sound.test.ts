@@ -149,7 +149,7 @@ describe("UiSound (#65)", () => {
     expect(ctx.plays).toHaveLength(0);
   });
 
-  it("\"close\" carrega o buffer de \"open\" uma vez só e toca invertido", async () => {
+  it("\"close\" toca o mesmo \"tum\" de \"open\", carregado uma vez só, com metade do volume", async () => {
     const ctx = new FakeAudioContext();
     const loaded: string[] = [];
     const sound = new UiSound(
@@ -159,6 +159,8 @@ describe("UiSound (#65)", () => {
         return sampleBytes([0.1, 0.2, 0.3, 0.4]);
       },
     );
+    sound.unlock();
+    sound.setPrefs({ on: true, volume: 0.8 });
 
     sound.play("close");
     await flush();
@@ -167,8 +169,9 @@ describe("UiSound (#65)", () => {
 
     expect(loaded).toEqual(["sounds/open.ogg"]);
     expect(ctx.plays).toHaveLength(2);
-    expect(Array.from(ctx.plays[0]!.buffer!.getChannelData(0))).toEqual(Array.from(new Float32Array([0.4, 0.3, 0.2, 0.1])));
-    expect(Array.from(ctx.plays[1]!.buffer!.getChannelData(0))).toEqual(Array.from(new Float32Array([0.1, 0.2, 0.3, 0.4])));
+    expect(Array.from(ctx.plays[0]!.buffer!.getChannelData(0))).toEqual(Array.from(new Float32Array([0.1, 0.2, 0.3, 0.4])));
+    expect(ctx.plays[0]!.volume).toBeCloseTo(0.4);
+    expect(ctx.plays[1]!.volume).toBeCloseTo(0.8);
   });
 
   it("abrir 5 vezes rápido para o anterior do mesmo papel", async () => {
