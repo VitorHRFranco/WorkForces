@@ -1,10 +1,14 @@
 import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { uiSound } from "../audio/ui-sound";
 import { Icon } from "../theme/icon";
 import type { IconName } from "../theme/icons";
 import { PostIt } from "../theme/postit";
 import type { Paper } from "../theme/postit-class";
 import { t } from "../i18n";
+
+/** Quanto dura a volta do giro (a transição do post-it, com folga). */
+const SETTLE_MS = 320;
 
 /**
  * Um botão da pilha do canto (spec 8): post-it grande (ou mini) com o símbolo, e o nome num balão ao passar o mouse ou focar.
@@ -36,7 +40,21 @@ export function StackButton({
   onClick?: (event: MouseEvent) => void;
   children?: ComponentChildren;
 }) {
-  const classes = [mini ? "wf-mini-btn" : "wf-stack-btn", open ? "is-chosen" : "", extra ?? ""].filter(Boolean).join(" ");
+  // Ao sair de uso, o post-it volta do giro (#81); até ele parar, o balão com o nome não aparece (sairia torto).
+  const inUse = open === true || pressed === true;
+  const wasInUse = useRef(inUse);
+  const [settling, setSettling] = useState(false);
+  // No render em que sai de uso a ref ainda diz "em uso": a classe entra já nesse quadro, antes do efeito.
+  useEffect(() => {
+    const left = wasInUse.current && !inUse;
+    wasInUse.current = inUse;
+    if (inUse) setSettling(false);
+    if (!left || mini) return;
+    setSettling(true);
+    const timer = setTimeout(() => setSettling(false), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [inUse, mini]);
+  const classes = [mini ? "wf-mini-btn" : "wf-stack-btn", open ? "is-chosen" : "", settling || (wasInUse.current && !inUse && !mini) ? "is-settling" : "", extra ?? ""].filter(Boolean).join(" ");
   const handleClick = onClick
     ? (event: MouseEvent) => {
         if (open !== undefined) uiSound.play(open ? "close" : "open");
