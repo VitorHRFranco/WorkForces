@@ -421,13 +421,32 @@ button.person-row:focus-visible {
   }
 }
 
-/* O botão do menu aberto: a dobra cresce um pouco, como o papel levantado da prancha. */
-.wf-stack-btn.is-chosen {
-  --dob: 18px;
+/* O botão em uso (menu aberto, "Meus agentes" aberto) (#81): o papel levantado da prancha. A dobra cresce, o post-it
+   gira alguns graus (o sentido alterna entre as linhas), sobe um pouco e a sombra fica mais funda; ao sair de uso, volta.
+   A mola é curta e passa pouco do ponto: sóbria, sem balançar. */
+.wf-postit.wf-stack-btn {
+  --tilt: -3.5deg;
+  transition: transform 0.34s cubic-bezier(0.34, 1.45, 0.64, 1), filter 0.24s ease;
 }
 
-.wf-stack-btn.is-chosen:hover {
-  transform: none;
+.corner-row:nth-child(even) .wf-postit.wf-stack-btn {
+  --tilt: 3deg;
+}
+
+.wf-stack-btn.is-chosen {
+  --dob: 18px;
+  transform: rotate(var(--tilt)) translateY(-4px);
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.28)) drop-shadow(7px 13px 9px rgba(0, 0, 0, 0.5));
+}
+
+.wf-stack-btn.is-chosen:hover:not(:disabled) {
+  transform: rotate(var(--tilt)) translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-postit.wf-stack-btn {
+    transition: none;
+  }
 }
 
 /* Mesa fechada: o símbolo fica com a cor da placa do mapa. */
