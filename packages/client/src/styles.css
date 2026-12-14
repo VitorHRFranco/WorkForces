@@ -2622,6 +2622,31 @@ button.launcher-link:hover {
   margin: -12px 0 0 26px;
 }
 
+/* Menu de pausa (#80): dois botões no centro; Configurações reutiliza .cz-prefs. */
+.pause-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.pause-menu .cz-acao {
+  width: 100%;
+}
+
+.pause-volume {
+  align-items: center;
+}
+
+.pause-volume input[type="range"] {
+  flex: 1;
+  margin-top: 0;
+}
+
+.pause-actions {
+  margin-top: 20px;
+}
+
 /* Compartilhar o agente (#73): a faixa com quem pode digitar e os botões do dono em "Meus agentes". */
 .share-banner {
   margin: 0;
