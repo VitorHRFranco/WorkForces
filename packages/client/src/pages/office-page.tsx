@@ -574,6 +574,8 @@ export function OfficePage() {
 
   // Esc no escritório: fecha o menu da pilha ou "Quem está aqui" (menos com foco num campo);
   // se nada mais estiver aberto (nem chat, painel, modal ou escolha de mesa), abre o menu de pausa (#80).
+  // A pausa e o modal vêm de refs (valem desde o render): o listener novo só entra depois da pintura, e um Esc logo
+  // depois do "Continuar" chegaria ao antigo, que ainda via a pausa aberta.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.isComposing || event.defaultPrevented) return;
@@ -591,7 +593,7 @@ export function OfficePage() {
       const canOpen = canOpenPause({
         ready,
         menu: false,
-        modal: modal !== null,
+        modal: modalRef.current !== null,
         // Painéis e chat abertos sem o foco não seguram o Esc; com o foco, o Esc é deles (o terminal do agente, o campo do chat).
         ownOpen: ownFocused,
         peopleOpen: false,
@@ -603,17 +605,17 @@ export function OfficePage() {
         ended: endedRef.current,
         deskPanelOpen: deskFocused,
         choosing: state.choosing,
-        pauseOpen: pause !== null,
+        pauseOpen: pauseRef.current !== null,
         typingInField,
       });
-      if (pause === null && pauseAfterKey(pause, event.key, canOpen) === "main") {
+      if (pauseRef.current === null && pauseAfterKey(null, event.key, canOpen) === "main") {
         uiSound.play("open");
         setPause("main");
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [ready, menu, peopleOpen, modal, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, state.choosing, pause]);
+  }, [ready, menu, peopleOpen, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, state.choosing]);
 
   // O palco só existe depois de carregar: a ref de callback liga e desliga a medição junto com ele.
   const stageRef = useCallback((element: HTMLElement | null) => {
