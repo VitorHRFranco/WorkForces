@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useId, useRef } from "preact/hooks";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { nextFocusIndex } from "./focus-trap";
@@ -16,12 +16,15 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
 export function Modal({
   title,
   onClose,
+  onEscape,
   children,
   locked = false,
   wide = false,
 }: {
   title: string;
   onClose: () => void;
+  /** Quando o Esc faz algo diferente de fechar o modal (ex.: voltar nas configurações da pausa, #80). */
+  onEscape?: () => void;
   children: ComponentChildren;
   locked?: boolean;
   /** Largo (o Personalizar): até 1100 px, com o jogo atrás escurecido e borrado. */
@@ -31,10 +34,16 @@ export function Modal({
   const pressedOnBackdrop = useRef(false);
   const lockedRef = useRef(locked);
   lockedRef.current = locked;
+  const onEscapeRef = useRef(onEscape ?? onClose);
+  onEscapeRef.current = onEscape ?? onClose;
   const dialog = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Lido aqui, depois da pintura, e não no render: um botão clicado com o mouse já perdeu o foco (o clique fora
+    // tira), e devolvê-lo faria o Enter seguinte reabrir o modal em vez de abrir o chat. Se um filho já pôs o foco
+    // lá dentro, o elemento some com o modal e nada é devolvido.
+    const returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const box = dialog.current;
     if (box && !box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     const onTab = (event: KeyboardEvent) => {
@@ -49,17 +58,17 @@ export function Modal({
     document.addEventListener("keydown", onTab, true);
     return () => {
       document.removeEventListener("keydown", onTab, true);
-      if (before?.isConnected && before !== document.body) before.focus();
+      if (returnTo?.isConnected && returnTo !== document.body) returnTo.focus();
     };
   }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !lockedRef.current) onClose();
+      if (event.key === "Escape" && !event.repeat && !lockedRef.current) onEscapeRef.current();
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   // Direto no body: dentro da pilha do canto (o modal das pastas), o z-index do fundo valeria só lá dentro, e o chat ficaria por cima.
   return createPortal(
@@ -73,9 +82,9 @@ export function Modal({
         pressedOnBackdrop.current = false;
       }}
     >
-      <div class={wide ? "modal wide" : "modal"} role="dialog" aria-modal="true" aria-label={title} ref={dialog}>
+      <div class={wide ? "modal wide" : "modal"} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
         <header>
-          <h2 class="wf-titulo">{title}</h2>
+          <h2 id={titleId} class="wf-titulo">{title}</h2>
           <PostIt paper="escuro-2" size="pequeno" class="modal-close" label={t("modal.close")} disabled={locked} onClick={onClose}>
             <Icon name="fechar" size={18} />
           </PostIt>

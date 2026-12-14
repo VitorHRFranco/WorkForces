@@ -1,0 +1,117 @@
+import { expect, test, type Page } from "@playwright/test";
+import { startOffice, stays, type Office } from "./support/office.js";
+
+let office: Office;
+test.beforeAll(async () => {
+  office = await startOffice();
+});
+test.afterAll(async () => {
+  await office?.stop();
+});
+
+type SoundHook = { __wfSounds: { played(): string[]; clear(): void } };
+const played = (page: Page) => page.evaluate(() => (window as unknown as SoundHook).__wfSounds.played());
+const clearPlayed = (page: Page) => page.evaluate(() => (window as unknown as SoundHook).__wfSounds.clear());
+
+test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos (#80)", async () => {
+  const page = await office.login(await office.account("ana"));
+
+  // Esc abre a pausa com foco no primeiro item ("Continuar"); Continuar fecha.
+  await page.keyboard.press("Escape");
+  const pause = page.getByRole("dialog", { name: "Pausa" });
+  await expect(pause).toBeVisible();
+  await expect(pause).toHaveAttribute("aria-labelledby", /.+/);
+  const cont = pause.getByRole("button", { name: "Continuar" });
+  await expect(cont).toBeFocused();
+  await cont.click();
+  await expect(pause).toHaveCount(0);
+
+  // Configurações mostra "Sons ligados", "Volume" e "Avisos dos agentes".
+  await page.keyboard.press("Escape");
+  await expect(pause).toBeVisible();
+  await pause.getByRole("button", { name: "Configurações" }).click();
+  const settings = page.getByRole("dialog", { name: "Configurações" });
+  await expect(settings).toBeVisible();
+
+  const soundsOn = settings.getByRole("checkbox", { name: "Sons ligados" });
+  const volume = settings.getByRole("slider", { name: "Volume" });
+  const agentAlerts = settings.getByRole("checkbox", { name: /Avisos dos agentes/ });
+  await expect(soundsOn).toBeVisible();
+  await expect(soundsOn).toBeChecked();
+  await expect(volume).toBeVisible();
+  await expect(agentAlerts).toBeVisible();
+  await expect(agentAlerts).toBeChecked();
+
+  // O volume vale enquanto arrasta, mas só vai para o perfil ao soltar o controle.
+  type Prefs = { workforces: { prefs: { sounds: { get(): Promise<{ on: boolean; volume: number }> } } } };
+  const savedVolume = () => page.evaluate(() => (window as unknown as Prefs).workforces.prefs.sounds.get().then((p) => p.volume));
+  await expect.poll(savedVolume).toBe(0.5);
+  await volume.evaluate((el: HTMLInputElement) => {
+    el.value = "20";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(settings.getByText("20%")).toBeVisible();
+  await stays(savedVolume, 0.5, 500);
+  await volume.evaluate((el: HTMLInputElement) => el.dispatchEvent(new Event("change", { bubbles: true })));
+  await expect.poll(savedVolume).toBe(0.2);
+
+  // Desligar "Sons ligados" ali aplica na hora; Esc volta aos dois itens e o Esc seguinte fecha.
+  await soundsOn.uncheck();
+  await expect(soundsOn).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(pause).toBeVisible();
+  await expect(pause.getByRole("button", { name: "Continuar" })).toBeVisible();
+  await expect(pause.getByRole("button", { name: "Configurações" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Com os sons desligados, abrir e fechar o chat não registra som.
+  await clearPlayed(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toBeVisible();
+  await chat.getByRole("button", { name: "Fechar o chat" }).click();
+  await expect(chat).toBeHidden();
+  await stays(() => played(page), [], 500);
+});
+
+test("com o chat aberto, Esc fecha o chat e não abre a pausa (#80)", async () => {
+  const page = await office.login(await office.account("bia"));
+
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(chat).toBeHidden();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Agora que nada está aberto, o Esc abre a pausa.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Pausa" })).toBeVisible();
+});
+
+test("com o chat aberto mas o foco fora dele, Esc abre a pausa e o chat fica (#80)", async () => {
+  const page = await office.login(await office.account("caio"));
+
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Pausa" })).toBeVisible();
+  await expect(chat).toBeVisible();
+});
+
+test("modal aberto com o mouse não devolve o foco ao botão ao fechar (o Enter seguinte é do chat) (#80)", async () => {
+  const page = await office.login(await office.account("dani"));
+
+  await page.getByRole("button", { name: "Personalizar" }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+});

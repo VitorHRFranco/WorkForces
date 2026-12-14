@@ -48,17 +48,21 @@ test("o agente termina: \"!\" no robô do dono e notificação; clicar nela abre
   await expect.poll(() => appAttention(page)).toEqual([null]);
 });
 
-test("com \"Avisos dos agentes\" desligado em Personalizar → Preferências, nem \"!\" nem notificação (#72)", async () => {
+test("com \"Avisos dos agentes\" desligado em Esc → Configurações, nem \"!\" nem notificação (#72)", async () => {
   const bia = await office.account("bia");
   const page = await office.login(bia, undefined, { WF_E2E_NOTIFICATIONS: "1" });
   const app = office.appFor(page);
-  await page.getByRole("button", { name: "Personalizar" }).click();
-  const dialog = page.getByRole("dialog", { name: "Personalizar" });
-  await dialog.getByRole("button", { name: "Preferências" }).click();
-  const option = dialog.getByRole("checkbox", { name: /Avisos dos agentes/ });
+  await page.keyboard.press("Escape");
+  const pause = page.getByRole("dialog", { name: "Pausa" });
+  await expect(pause).toBeVisible();
+  await pause.getByRole("button", { name: "Configurações" }).click();
+  const settings = page.getByRole("dialog", { name: "Configurações" });
+  const option = settings.getByRole("checkbox", { name: /Avisos dos agentes/ });
   await expect(option).toBeChecked();
   await option.uncheck();
-  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await settings.getByRole("button", { name: "Voltar" }).click();
+  await pause.getByRole("button", { name: "Continuar" }).click();
+  await expect(pause).toHaveCount(0);
 
   await office.startAgent(bia);
   await finishTurn(page);

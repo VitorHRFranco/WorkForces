@@ -32,6 +32,8 @@ import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
+import { PauseMenu } from "../office/pause-menu";
+import { canOpenPause, pauseAfterKey, type PauseView } from "../office/pause-state";
 import { PeoplePanel } from "../office/people-panel";
 import { adminButtons, type AdminButton } from "../office/admin-actions";
 import { ConfirmAdminModal } from "../office/confirm-admin-modal";
@@ -68,6 +70,14 @@ export function OfficePage() {
   const [modal, setModal] = useState<"computers" | "customize" | "note" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
+  /** Menu de pausa no Esc (#80): fechado, nos dois itens ou nas configurações. */
+  const [pause, setPause] = useState<PauseView>(null);
+  const pauseRef = useRef(pause);
+  pauseRef.current = pause;
+  const closePause = useCallback(() => {
+    if (pauseRef.current !== null) uiSound.play("close");
+    setPause(null);
+  }, []);
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
   const ownOpenRef = useRef(ownOpen);
@@ -76,7 +86,7 @@ export function OfficePage() {
   const [focusAgent, setFocusAgent] = useState<{ agentId: string; nonce: number } | null>(null);
   /** O agente aberto agora em "Meus agentes": um aviso dele já chega visto (#72). */
   const viewingRef = useRef<string | null>(null);
-  /** Avisos dos agentes ligados (#72); relido quando o Personalizar fecha. */
+  /** Avisos dos agentes ligados (#72); atualizado na hora pelas Configurações da pausa (#80). */
   const [agentAlerts, setAgentAlerts] = useState(true);
   const agentAlertsRef = useRef(true);
   agentAlertsRef.current = agentAlerts;
@@ -157,26 +167,30 @@ export function OfficePage() {
     loadSounds();
   }, [loadSounds]);
   useEffect(() => state.onDoor(() => uiSound.play("door")), [state]);
+  const applyAgentAlerts = useCallback(
+    async (on: boolean) => {
+      agentAlertsRef.current = on;
+      setAgentAlerts(on);
+      if (!on) {
+        for (const id of [...state.attention.keys()]) state.setAttention(id, null);
+        return;
+      }
+      const list = (await bridge?.agents?.list()) ?? [];
+      if (!agentAlertsRef.current) return;
+      for (const agent of list) {
+        if (!agent.attention) continue;
+        if (agent.agentId === viewingRef.current) bridge?.agents?.seen(agent.agentId);
+        else state.setAttention(agent.agentId, agent.attention);
+      }
+    },
+    [state],
+  );
   const loadAgentAlerts = useCallback(() => {
     void bridge?.prefs?.agentAlerts
       .get()
-      .then(async (on) => {
-        agentAlertsRef.current = on;
-        setAgentAlerts(on);
-        if (!on) {
-          for (const id of [...state.attention.keys()]) state.setAttention(id, null);
-          return;
-        }
-        const list = (await bridge?.agents?.list()) ?? [];
-        if (!agentAlertsRef.current) return;
-        for (const agent of list) {
-          if (!agent.attention) continue;
-          if (agent.agentId === viewingRef.current) bridge?.agents?.seen(agent.agentId);
-          else state.setAttention(agent.agentId, agent.attention);
-        }
-      })
+      .then((on) => applyAgentAlerts(on))
       .catch(() => {});
-  }, [state]);
+  }, [applyAgentAlerts]);
   useEffect(() => {
     if (!bridge?.agents) return;
     loadAgentAlerts();
@@ -196,6 +210,7 @@ export function OfficePage() {
         setFocusAgent((current) => ({ agentId: event.agentId, nonce: (current?.nonce ?? 0) + 1 }));
         setOwnOpen(true);
         setMenu(null);
+        setPause(null);
       }
     });
   }, [state, loadAgentAlerts]);
@@ -351,6 +366,7 @@ export function OfficePage() {
     if (!me) return;
     const end = (text: string) => {
       endedRef.current = true;
+      setPause(null);
       setNotice(text);
     };
     const conn = new OfficeConnection({
@@ -391,6 +407,7 @@ export function OfficePage() {
         else if (reason === "origin") end(t("office.end.origin"));
         else if (reason === "full" || reason === "kicked" || reason === "banned") {
           endedRef.current = true;
+          setPause(null);
           setEndScreen(reason);
         }
         else end(t("office.end.elsewhere"));
@@ -468,7 +485,7 @@ export function OfficePage() {
         },
         // Os deps são criados uma vez: o estado de agora vem de refs.
         onDeskClick: (point) => {
-          if (modalRef.current !== null || claimRef.current !== null) return;
+          if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null) return;
           // Escolhendo a mesa ao entrar (#68): o clique numa mesa livre já é a escolha, sem confirmação.
           if (state.choosing) {
             const free = freeDeskClicked(office.map, state.desks, point);
@@ -536,7 +553,10 @@ export function OfficePage() {
     connection.current?.watch(agentId);
   };
 
-  // Os menus da pilha e a lista "Quem está aqui": um clique fora fecha; Esc fecha, menos com o foco num campo (ali o Esc é do campo).
+  const isAdmin = (state.me?.isAdmin ?? false) && state.features.includes(FEATURE_ADMIN);
+  const ready = me !== null && sceneDeps !== null && state.me !== null && loadError === null && endScreen === null;
+
+  // Os menus da pilha e a lista "Quem está aqui": um clique fora fecha.
   useEffect(() => {
     if (menu === null && !peopleOpen) return;
     const onPointer = (event: PointerEvent) => {
@@ -548,21 +568,52 @@ export function OfficePage() {
       // O "N online" fica de fora: o clique dele alterna a lista (fechar aqui e reabrir no clique deixaria sempre aberta).
       if (!target?.closest(".people-panel, .office-online")) setPeopleOpen(false);
     };
-    // Olha o alvo do evento, não o foco de depois: o Esc do chat tira o foco do campo antes de o evento chegar aqui.
-    const onKey = (event: KeyboardEvent) => {
-      const typingInField = isTypingTarget(event.target as HTMLElement | null);
-      const next = menuAfterKey(menu, event.key, typingInField);
-      if (menu !== null && next === null) uiSound.play("close");
-      setMenu(next);
-      if (event.key === "Escape" && !typingInField) setPeopleOpen(false);
-    };
     document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("pointerdown", onPointer);
   }, [menu, peopleOpen]);
+
+  // Esc no escritório: fecha o menu da pilha ou "Quem está aqui" (menos com foco num campo);
+  // se nada mais estiver aberto (nem chat, painel, modal ou escolha de mesa), abre o menu de pausa (#80).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.repeat || event.isComposing || event.defaultPrevented) return;
+      // Olha o alvo do evento e o foco atual: o Esc do chat tira o foco do campo antes de o evento chegar aqui.
+      const typingInField =
+        isTypingTarget(event.target as HTMLElement | null) ||
+        isTypingTarget(document.activeElement as HTMLElement | null);
+      if (menu !== null || peopleOpen) {
+        const next = menuAfterKey(menu, event.key, typingInField);
+        if (menu !== null && next === null) uiSound.play("close");
+        setMenu(next);
+        if (!typingInField) setPeopleOpen(false);
+        return;
+      }
+      const canOpen = canOpenPause({
+        ready,
+        menu: false,
+        modal: modal !== null,
+        // Painéis e chat abertos sem o foco não seguram o Esc; com o foco, o Esc é deles (o terminal do agente, o campo do chat).
+        ownOpen: ownFocused,
+        peopleOpen: false,
+        chatOpen: chatOpenRef.current && (event.target as HTMLElement | null)?.closest?.("section.chat") != null,
+        claimDesk: claimDeskId !== null,
+        adminConfirm: adminConfirm !== null && isAdmin,
+        bannedOpen: bannedOpen && isAdmin,
+        endScreen: endScreen !== null,
+        ended: endedRef.current,
+        deskPanelOpen: deskFocused,
+        choosing: state.choosing,
+        pauseOpen: pause !== null,
+        typingInField,
+      });
+      if (pause === null && pauseAfterKey(pause, event.key, canOpen) === "main") {
+        uiSound.play("open");
+        setPause("main");
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [ready, menu, peopleOpen, modal, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, state.choosing, pause]);
 
   // O palco só existe depois de carregar: a ref de callback liga e desliga a medição junto com ele.
   const stageRef = useCallback((element: HTMLElement | null) => {
@@ -574,8 +625,6 @@ export function OfficePage() {
     stageObserver.current = observer;
     setStageWidth(element.clientWidth);
   }, []);
-
-  const isAdmin = (state.me?.isAdmin ?? false) && state.features.includes(FEATURE_ADMIN);
   /** A lista de banidos (#71): ao abrir o painel ou o modal, como admin; o rodapé mostra quantos são. */
   const loadBanned = useCallback(() => {
     setBannedError(null);
@@ -610,8 +659,6 @@ export function OfficePage() {
   const returnToOffice = useRef(false);
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
-    // O Personalizar pode ter mudado os avisos dos agentes (#72).
-    if (modal === "customize") loadAgentAlerts();
     if (modal !== null) uiSound.play("close");
     setModal(null);
     if (returnToOffice.current) {
@@ -698,7 +745,7 @@ export function OfficePage() {
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
-          keyboardEnabled={!typing && !ownFocused && !deskFocused && modal === null && claimDeskId === null && !state.choosing && !endedRef.current}
+          keyboardEnabled={!typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current}
           panelOpen={panelOpen}
           sceneRef={scene}
           walkTo={walkTo}
@@ -959,6 +1006,14 @@ export function OfficePage() {
             if (name !== state.me?.name) await api.setName(name);
           }}
           onClose={closeModal}
+        />
+      )}
+      {pause !== null && (
+        <PauseMenu
+          view={pause}
+          onViewChange={setPause}
+          onClose={closePause}
+          onAgentAlertsChange={(on) => void applyAgentAlerts(on)}
         />
       )}
     </div>
