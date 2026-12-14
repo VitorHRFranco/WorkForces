@@ -1,12 +1,10 @@
 import type { SoundPrefs } from "@workforces/protocol";
 
+/** O registro de teste (`__wfSounds`) guarda só os últimos sons: o app pode ficar aberto por horas. */
+const HISTORY_LIMIT = 50;
+
 export type SoundRole = "door" | "bloop" | "open" | "close";
 export type SoundFileRole = "door" | "bloop" | "open";
-
-export interface SoundPlayOptions {
-  /** Prévia nas Preferências: toca mesmo com os sons desligados. */
-  preview?: boolean;
-}
 
 export interface SoundBufferLike {
   readonly numberOfChannels: number;
@@ -131,19 +129,17 @@ export class UiSound {
     this.history.length = 0;
   }
 
-  play(role: SoundRole, opts?: SoundPlayOptions): void {
-    const preview = opts?.preview === true;
-    if (!this.on && !preview) return;
-    if (preview) this.unlock();
-    if (!this.unlocked) return;
+  play(role: SoundRole): void {
+    if (!this.on || !this.unlocked) return;
 
-    if (role === "bloop" && !preview) {
+    if (role === "bloop") {
       const t = this.now();
       if (this.lastBloopAt !== null && t - this.lastBloopAt < BLOOP_COOLDOWN_MS) return;
       this.lastBloopAt = t;
     }
 
     this.history.push(role);
+    if (this.history.length > HISTORY_LIMIT) this.history.shift();
 
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -168,7 +164,7 @@ export class UiSound {
       .then((buffer) => {
         if (!buffer) return;
         if (this.tokens.get(role) !== token) return;
-        if (!this.on && !preview) return;
+        if (!this.on) return;
         this.startBuffer(ctx, role, buffer);
       })
       .catch(() => {});
