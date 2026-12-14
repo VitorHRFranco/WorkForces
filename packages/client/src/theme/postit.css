@@ -4,6 +4,13 @@
  * (como `.agent-menu button`), que pintariam os símbolos com o branco do texto.
  */
 
+/* Registrada para a dobra crescer animada (o papel levantado, #81), e não aos saltos. */
+@property --dob {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 11px;
+}
+
 .wf-postit {
   /* O reset de botão mora na própria classe: a regra antiga `button { background; padding }` de styles.css tem peso de
      elemento e venceria um :where(). Nenhum seletor de botão genérico aqui (o teste theme-css confere). */
@@ -22,7 +29,7 @@
   place-items: center;
   box-sizing: border-box;
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.28)) drop-shadow(4px 7px 5px rgba(0, 0, 0, 0.45));
-  transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1), filter 0.18s ease;
+  transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1), filter 0.18s ease, --dob 0.18s ease;
 }
 
 .wf-postit.wf-postit {
