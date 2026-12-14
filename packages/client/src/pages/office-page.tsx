@@ -610,11 +610,8 @@ export function OfficePage() {
   const returnToOffice = useRef(false);
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
-    // O Personalizar pode ter mudado os avisos dos agentes (#72) e os sons (#65).
-    if (modal === "customize") {
-      loadAgentAlerts();
-      loadSounds();
-    }
+    // O Personalizar pode ter mudado os avisos dos agentes (#72).
+    if (modal === "customize") loadAgentAlerts();
     if (modal !== null) uiSound.play("close");
     setModal(null);
     if (returnToOffice.current) {
@@ -652,7 +649,17 @@ export function OfficePage() {
             <button type="button" onClick={() => setAttempt((n) => n + 1)}>
               {t("common.tryAgain")}
             </button>
-            <button type="button" onClick={() => setOwnOpen(!ownOpen)}>
+            <button
+              type="button"
+              onClick={() => {
+                // Mesmo som da pilha do canto: abrir aqui toca "open", e o X do painel ("closeOwn") toca "close".
+                if (ownOpen) closeOwn();
+                else {
+                  uiSound.play("open");
+                  setOwnOpen(true);
+                }
+              }}
+            >
               {t("office.myAgents")}
             </button>
             <button type="button" onClick={() => navigate("/")}>

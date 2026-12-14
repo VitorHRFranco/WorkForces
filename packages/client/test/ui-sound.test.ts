@@ -108,7 +108,7 @@ const sampleBytes = (samples: number[]): ArrayBuffer => new Float32Array(samples
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("UiSound (#65)", () => {
-  it("desligado não toca nada, mas preview toca com o volume configurado", async () => {
+  it("desligado não toca nada; religado toca com o volume configurado", async () => {
     const ctx = new FakeAudioContext();
     const sound = new UiSound(
       () => ctx,
@@ -121,7 +121,9 @@ describe("UiSound (#65)", () => {
     expect(ctx.plays).toHaveLength(0);
     expect(sound.played()).toEqual([]);
 
-    sound.play("door", { preview: true });
+    sound.unlock();
+    sound.setPrefs({ on: true, volume: 0.7 });
+    sound.play("door");
     await flush();
     expect(ctx.plays).toHaveLength(1);
     expect(ctx.plays[0]!.volume).toBeCloseTo(0.7);
@@ -236,5 +238,17 @@ describe("UiSound (#65)", () => {
     expect(created).toBe(1);
     expect(ctx.plays).toHaveLength(1);
     expect(ctx.plays[0]!.volume).toBeCloseTo(0.5);
+  });
+
+  it("o registro de teste guarda só os últimos 50 sons", async () => {
+    const ctx = new FakeAudioContext();
+    const sound = new UiSound(
+      () => ctx,
+      async () => sampleBytes([0.25]),
+    );
+    sound.unlock();
+    for (let i = 0; i < 60; i++) sound.play(i === 59 ? "door" : "open");
+    expect(sound.played()).toHaveLength(50);
+    expect(sound.played().at(-1)).toBe("door");
   });
 });

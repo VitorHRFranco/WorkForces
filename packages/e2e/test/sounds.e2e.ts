@@ -68,5 +68,9 @@ test("com os sons desligados no perfil, nada toca (#65)", async () => {
   await biaField.press("Enter");
   await expect(anaPage.getByRole("status").filter({ hasText: "bia mencionou você" })).toBeVisible();
 
+  // Caio entra: sem porta.
+  await office.login(await office.account("caio"));
+  await expect(anaPage.locator(".office-online")).toContainText("3");
+
   await stays(() => played(anaPage), [], 500);
 });
