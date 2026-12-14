@@ -38,6 +38,9 @@ export function Modal({
   onEscapeRef.current = onEscape ?? onClose;
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Quando o modal abriu: uma tecla apertada antes disso (o Esc que abriu a pausa, #80) não é dele. Os efeitos podem
+  // rodar no meio do evento que abriu o modal (visto no Linux do CI), e o listener do window pegaria o mesmo Esc.
+  const openedAt = useRef(performance.now());
 
   useEffect(() => {
     // Lido aqui, depois da pintura, e não no render: um botão clicado com o mouse já perdeu o foco (o clique fora
@@ -64,6 +67,7 @@ export function Modal({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.timeStamp < openedAt.current) return;
       if (event.key === "Escape" && !event.repeat && !lockedRef.current) onEscapeRef.current();
     };
     addEventListener("keydown", onKey);
