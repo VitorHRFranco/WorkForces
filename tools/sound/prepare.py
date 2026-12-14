@@ -2,9 +2,10 @@
 mono a 44,1 kHz. Na porta, um passa-baixa suave dá o clima lo-fi.
 
 Uso:
-    python tools/sound/prepare.py ENTRADA SAIDA [--max 1.2] [--lowpass 3500] [--end 0.55] [--fade-out 0.06]
+    python tools/sound/prepare.py ENTRADA SAIDA [--max 1.2] [--lowpass 3500] [--end 0.55] [--fade-out 0.06] [--gain -4]
 
 --end corta o original nesse ponto (em segundos, antes de tudo): tira uma cauda que não serve, como o chiado da porta.
+--gain muda o volume depois da normalização (em dB): o "tum" de abrir fica 4 dB abaixo dos outros, para ser suave.
 
 O ffmpeg vem de --ffmpeg, da variável FFMPEG ou do pacote pip imageio-ffmpeg (pip install imageio-ffmpeg).
 """
@@ -41,7 +42,7 @@ def duration(ffmpeg: str, path: str) -> float:
     return int(h) * 3600 + int(m) * 60 + float(s)
 
 
-def prepare(ffmpeg: str, src: str, dst: str, max_s: float, lowpass: int | None, end: float | None = None, fade_out: float = FADE) -> float:
+def prepare(ffmpeg: str, src: str, dst: str, max_s: float, lowpass: int | None, end: float | None = None, fade_out: float = FADE, gain: float = 0.0) -> float:
     trimmed = dst + ".tmp.wav"
     # 1. corta o silêncio das duas pontas (o do fim, invertendo) e limita a duração
     cut = (f"atrim=end={end}," if end else "") + "silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse"
@@ -54,6 +55,8 @@ def prepare(ffmpeg: str, src: str, dst: str, max_s: float, lowpass: int | None, 
     filters.append(f"afade=t=in:d={FADE}")
     filters.append(f"afade=t=out:st={max(length - fade_out, 0):.3f}:d={fade_out}")
     filters.append(f"loudnorm=I={LUFS}:TP=-1.5:LRA=11")
+    if gain:
+        filters.append(f"volume={gain}dB")
     subprocess.run(
         [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", trimmed, "-af", ",".join(filters), "-ac", "1", "-ar", "44100", "-c:a", "libvorbis", "-q:a", "5", dst],
         check=True,
@@ -70,9 +73,10 @@ def main() -> None:
     parser.add_argument("--lowpass", type=int, default=None, help="frequência do passa-baixa em Hz (só na porta)")
     parser.add_argument("--end", type=float, default=None, help="corta o original neste ponto, em segundos")
     parser.add_argument("--fade-out", type=float, default=FADE, help="duração do fade final, em segundos (padrão 0,01)")
+    parser.add_argument("--gain", type=float, default=0.0, help="ganho depois da normalização, em dB (o tum: -4)")
     parser.add_argument("--ffmpeg", default=None)
     args = parser.parse_args()
-    length = prepare(ffmpeg_path(args.ffmpeg), args.src, args.dst, args.max, args.lowpass, args.end, args.fade_out)
+    length = prepare(ffmpeg_path(args.ffmpeg), args.src, args.dst, args.max, args.lowpass, args.end, args.fade_out, args.gain)
     print(f"{args.dst}: {length:.2f} s")
 
 

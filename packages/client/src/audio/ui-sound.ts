@@ -61,21 +61,12 @@ function clampVolume(volume: number): number {
   return Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_VOLUME;
 }
 
-/** Cria uma cópia invertida do buffer (o som de "fechar" é o de "abrir" ao contrário). */
-function reverseBuffer(ctx: SoundContextLike, source: SoundBufferLike): SoundBufferLike {
-  const reversed = ctx.createBuffer(source.numberOfChannels, source.length, source.sampleRate);
-  for (let ch = 0; ch < source.numberOfChannels; ch++) {
-    const input = source.getChannelData(ch);
-    const output = reversed.getChannelData(ch);
-    const last = input.length - 1;
-    for (let i = 0; i < input.length; i++) output[i] = input[last - i]!;
-  }
-  return reversed;
-}
+/** "Fechar" é o mesmo "tum" de "abrir", mais fraco. */
+const CLOSE_GAIN = 0.5;
 
 /**
  * Tocador de sons curtos de interface (#65).
- * Carrega cada arquivo uma vez de `sounds/<papel>.ogg`, inverte o buffer de "open" para "close",
+ * Carrega cada arquivo uma vez de `sounds/<papel>.ogg`, toca "close" com o arquivo de "open" mais baixo,
  * ignora falhas sem lançar e para o som anterior do mesmo papel se tocar rápido demais.
  */
 export class UiSound {
@@ -88,7 +79,7 @@ export class UiSound {
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly loading = new Map<SoundFileRole, Promise<SoundBufferLike | null>>();
-  private readonly buffers = new Map<SoundRole, SoundBufferLike>();
+  private readonly buffers = new Map<SoundFileRole, SoundBufferLike>();
   private readonly active = new Map<SoundRole, SoundSourceLike>();
   private readonly tokens = new Map<SoundRole, number>();
   private readonly history: SoundRole[] = [];
@@ -154,7 +145,7 @@ export class UiSound {
     const token = (this.tokens.get(role) ?? 0) + 1;
     this.tokens.set(role, token);
 
-    const cached = this.buffers.get(role);
+    const cached = this.buffers.get(role === "close" ? "open" : role);
     if (cached) {
       this.startBuffer(ctx, role, cached);
       return;
@@ -201,17 +192,10 @@ export class UiSound {
   }
 
   private async resolveBuffer(ctx: SoundContextLike, role: SoundRole): Promise<SoundBufferLike | null> {
-    const existing = this.buffers.get(role);
-    if (existing) return existing;
     const fileRole: SoundFileRole = role === "close" ? "open" : role;
-    const base = await this.loadFile(ctx, fileRole);
-    if (!base) return null;
-    if (role !== "close") return base;
-    const cachedClose = this.buffers.get("close");
-    if (cachedClose) return cachedClose;
-    const reversed = reverseBuffer(ctx, base);
-    this.buffers.set("close", reversed);
-    return reversed;
+    const existing = this.buffers.get(fileRole);
+    if (existing) return existing;
+    return this.loadFile(ctx, fileRole);
   }
 
   private startBuffer(ctx: SoundContextLike, role: SoundRole, buffer: SoundBufferLike): void {
@@ -228,7 +212,7 @@ export class UiSound {
       source.buffer = buffer;
       if (role === "bloop") source.playbackRate.value = 1 + (this.random() * 2 - 1) * BLOOP_VARIATION;
       const gain = ctx.createGain();
-      gain.gain.value = this.volume;
+      gain.gain.value = role === "close" ? this.volume * CLOSE_GAIN : this.volume;
       source.connect(gain);
       gain.connect(ctx.destination);
       this.active.set(role, source);
