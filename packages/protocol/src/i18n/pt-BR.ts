@@ -210,6 +210,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "prefs.sounds": "Sons",
   "prefs.soundsOn": "Sons ligados",
   "prefs.volume": "Volume",
+  "prefs.animations": "Animações",
+  "prefs.animationsHint": "Botões, menus e painéis se movem ao abrir e fechar.",
   "prefs.agentAlerts": "Avisos dos agentes",
   "prefs.agentAlertsHint": "Um \"!\" no robô e uma notificação quando um agente seu termina ou espera você.",
   "office.computers": "Computadores",

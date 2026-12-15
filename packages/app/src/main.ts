@@ -837,6 +837,11 @@ async function start(): Promise<void> {
     if (typeof on !== "boolean") throw new Error("argumento inválido");
     profile.setAgentAlerts(on);
   });
+  handle("app:animationsGet", () => profile.animations());
+  handle("app:animationsSet", (on) => {
+    if (typeof on !== "boolean") throw new Error("argumento inválido");
+    profile.setAnimations(on);
+  });
   handle("app:soundsGet", () => profile.sounds());
   handle("app:soundsSet", (value) => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("argumento inválido");

@@ -48,6 +48,10 @@ const bridge: AppBridge = {
       get: () => ipcRenderer.invoke("app:agentAlertsGet"),
       set: (on) => ipcRenderer.invoke("app:agentAlertsSet", on),
     },
+    animations: {
+      get: () => ipcRenderer.invoke("app:animationsGet"),
+      set: (on) => ipcRenderer.invoke("app:animationsSet", on),
+    },
     sounds: {
       get: () => ipcRenderer.invoke("app:soundsGet"),
       set: (prefs) => ipcRenderer.invoke("app:soundsSet", prefs),

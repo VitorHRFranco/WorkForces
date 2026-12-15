@@ -208,6 +208,8 @@ export const en = {
   "prefs.sounds": "Sounds",
   "prefs.soundsOn": "Sounds on",
   "prefs.volume": "Volume",
+  "prefs.animations": "Animations",
+  "prefs.animationsHint": "Buttons, menus and panels move as they open and close.",
   "prefs.agentAlerts": "Agent alerts",
   "prefs.agentAlertsHint": "A \"!\" on the robot and a notification when one of your agents finishes or waits for you.",
   "office.computers": "Computers",

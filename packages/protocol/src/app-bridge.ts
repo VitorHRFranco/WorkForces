@@ -194,6 +194,8 @@ export interface AppBridge {
   prefs: {
     /** Avisos dos agentes: o "!" no robô e a notificação do sistema; ligado por padrão. */
     agentAlerts: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
+    /** Animações da interface (#81): ligadas por padrão; independem do "reduzir movimento" do sistema. */
+    animations: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
     /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
     sounds: { get(): Promise<SoundPrefs>; set(prefs: SoundPrefs): Promise<void> };
   };

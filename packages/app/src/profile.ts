@@ -19,7 +19,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "animations", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -67,6 +67,15 @@ export class ProfileStore {
 
   setAgentAlerts(on: boolean): void {
     this.write("agentAlerts", on);
+  }
+
+  /** Animações da interface (#81): ligadas a não ser que a pessoa tenha desligado (é do app, não do Windows). */
+  animations(): boolean {
+    return this.read().animations !== false;
+  }
+
+  setAnimations(on: boolean): void {
+    this.write("animations", on);
   }
 
   /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
