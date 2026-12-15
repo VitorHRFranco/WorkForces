@@ -95,7 +95,6 @@ test("os itens de um menu entram em cascata, do lado do botão para fora; Person
   const officeButton = page.getByRole("button", { name: "Escritório", exact: true });
 
   // A inclinação é fluida: entra em meio segundo.
-  expect(await officeButton.evaluate((el) => getComputedStyle(el).transitionDuration)).toBeTruthy();
   await officeButton.click();
   const enter = await officeButton.evaluate((el) => Math.max(...getComputedStyle(el).transitionDuration.split(",").map((d) => parseFloat(d))));
   expect(enter).toBeGreaterThanOrEqual(0.45);
@@ -115,6 +114,8 @@ test("os itens de um menu entram em cascata, do lado do botão para fora; Person
   const dialog = page.getByRole("dialog", { name: "Personalizar" });
   await expect(dialog).toBeVisible();
   expect((await animations(dialog))[0]!.name).toBe("wf-modal-in");
+  // As abas só chegam depois de o perfil responder.
+  await expect(dialog.locator(".cz-abas > *")).toHaveCount(7);
   const tabs = await animations(dialog.locator(".cz-abas > *"));
   expect(tabs.length).toBeGreaterThanOrEqual(5);
   for (const tab of tabs) expect(tab.name).toBe("wf-aba-in");
@@ -126,6 +127,7 @@ test("os itens de um menu entram em cascata, do lado do botão para fora; Person
   const panel = page.locator(".desk-panel");
   await expect(panel).toBeVisible();
   expect((await animations(panel))[0]!.name).toBe("wf-painel-in");
+  await expect(panel.getByRole("button", { name: "Histórico" })).toBeVisible();
   for (const tab of await animations(panel.locator(".wf-tabs > *"))) expect(tab.name).toBe("wf-aba-in");
 });
 
@@ -138,5 +140,18 @@ test("com reduzir movimento, menus, modal e abas aparecem sem animação (#81)",
   await page.getByRole("button", { name: "Personalizar personagem", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Personalizar" });
   expect((await animations(dialog))[0]!.name).toBe("none");
+  await expect(dialog.locator(".cz-abas > *")).toHaveCount(7);
   for (const tab of await animations(dialog.locator(".cz-abas > *"))) expect(tab.name).toBe("none");
 });
+
+test("o balão de um mini com o mouse em cima fica acima dos botões grandes (#81)", async () => {
+  const page = await office.login(await office.account("fabi"));
+  await page.getByRole("button", { name: "Escritório", exact: true }).click();
+  const minis = page.getByRole("group", { name: "Escritório" }).getByRole("button");
+  const first = minis.first();
+  await first.hover();
+  const z = await first.evaluate((el) => Number(getComputedStyle(el).zIndex) || 0);
+  const big = await page.getByRole("button", { name: "Personalizar personagem", exact: true }).evaluate((el) => Number(getComputedStyle(el).zIndex) || 0);
+  expect(z).toBeGreaterThan(big);
+});
+

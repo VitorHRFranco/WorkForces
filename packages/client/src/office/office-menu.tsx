@@ -33,7 +33,7 @@ export function OfficeMenu(props: {
     action();
   };
 
-  const mini = (item: OfficeItem, index: number) => {
+  const mini = (item: OfficeItem) => {
     const common = { mini: true, paper: "escuro" as const, class: "" };
     switch (item) {
       case "computadores":
