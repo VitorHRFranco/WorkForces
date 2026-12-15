@@ -80,3 +80,63 @@ test("ao sair de uso com o mouse em cima, o nome só aparece com o botão já re
   expect(frames.filter((f) => f.opacity > 0.05 && f.tilt > 0.3)).toEqual([]);
   await expect(officeButton).toHaveAttribute("aria-expanded", "false");
 });
+
+/** Nome, duração e atraso da animação de cada elemento (em ms). */
+const animations = (locator: Locator) =>
+  locator.evaluateAll((els) =>
+    els.map((el) => {
+      const s = getComputedStyle(el);
+      return { name: s.animationName, duration: parseFloat(s.animationDuration) * 1000, delay: parseFloat(s.animationDelay) * 1000 };
+    }),
+  );
+
+test("os itens de um menu entram em cascata, do lado do botão para fora; Personalizar e as abas entram com animação (#81)", async () => {
+  const page = await office.login(await office.account("dani"));
+  const officeButton = page.getByRole("button", { name: "Escritório", exact: true });
+
+  // A inclinação é fluida: entra em meio segundo.
+  expect(await officeButton.evaluate((el) => getComputedStyle(el).transitionDuration)).toBeTruthy();
+  await officeButton.click();
+  const enter = await officeButton.evaluate((el) => Math.max(...getComputedStyle(el).transitionDuration.split(",").map((d) => parseFloat(d))));
+  expect(enter).toBeGreaterThanOrEqual(0.45);
+
+  // Os minis: animação de entrada, e o mais perto do botão (o último) começa primeiro.
+  const minis = page.getByRole("group", { name: "Escritório" }).getByRole("button");
+  const list = await animations(minis);
+  expect(list.length).toBeGreaterThanOrEqual(3);
+  for (const item of list) expect(item.name).toBe("wf-mini-in");
+  const delays = list.map((item) => item.delay);
+  expect(delays).toEqual([...delays].sort((a, b) => b - a));
+  expect(delays[0]).toBeGreaterThan(delays.at(-1)!);
+  await officeButton.click();
+
+  // Personalizar: o modal entra com animação, e as abas em cascata.
+  await page.getByRole("button", { name: "Personalizar personagem", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar" });
+  await expect(dialog).toBeVisible();
+  expect((await animations(dialog))[0]!.name).toBe("wf-modal-in");
+  const tabs = await animations(dialog.locator(".cz-abas > *"));
+  expect(tabs.length).toBeGreaterThanOrEqual(5);
+  for (const tab of tabs) expect(tab.name).toBe("wf-aba-in");
+  expect(tabs[1]!.delay).toBeGreaterThan(tabs[0]!.delay);
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+
+  // Meus agentes: o painel desliza e as abas entram em cascata.
+  await page.getByRole("button", { name: "Meus agentes", exact: true }).click();
+  const panel = page.locator(".desk-panel");
+  await expect(panel).toBeVisible();
+  expect((await animations(panel))[0]!.name).toBe("wf-painel-in");
+  for (const tab of await animations(panel.locator(".wf-tabs > *"))) expect(tab.name).toBe("wf-aba-in");
+});
+
+test("com reduzir movimento, menus, modal e abas aparecem sem animação (#81)", async () => {
+  const page = await office.login(await office.account("eva"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Escritório", exact: true }).click();
+  for (const item of await animations(page.getByRole("group", { name: "Escritório" }).getByRole("button"))) expect(item.name).toBe("none");
+  await page.getByRole("button", { name: "Escritório", exact: true }).click();
+  await page.getByRole("button", { name: "Personalizar personagem", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar" });
+  expect((await animations(dialog))[0]!.name).toBe("none");
+  for (const tab of await animations(dialog.locator(".cz-abas > *"))) expect(tab.name).toBe("none");
+});
