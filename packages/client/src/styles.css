@@ -359,10 +359,8 @@ button.person-row:focus-visible {
   transition: right 180ms ease;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .corner-stack {
-    transition: none;
-  }
+.sem-animacao .corner-stack {
+  transition: none;
 }
 
 .corner-row {
@@ -439,10 +437,8 @@ button.person-row:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .wf-postit.wf-mini-btn {
-    animation: none;
-  }
+.sem-animacao .wf-postit.wf-mini-btn {
+  animation: none;
 }
 
 /* O botão em uso (menu aberto, "Meus agentes" aberto) (#81): o papel levantado da prancha. A dobra cresce, o post-it
@@ -479,12 +475,10 @@ button.person-row:focus-visible {
   transform: rotate(var(--tilt)) translateY(-4px);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .wf-postit.wf-stack-btn,
-  .wf-postit.wf-stack-btn.is-chosen,
-  .wf-postit.wf-stack-btn.is-settling {
-    transition: none;
-  }
+.sem-animacao .wf-postit.wf-stack-btn,
+.sem-animacao .wf-postit.wf-stack-btn.is-chosen,
+.sem-animacao .wf-postit.wf-stack-btn.is-settling {
+  transition: none;
 }
 
 /* Mesa fechada: o símbolo fica com a cor da placa do mapa. */
@@ -699,13 +693,11 @@ button.person-row:focus-visible {
   animation-delay: 320ms;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .modal-backdrop,
-  .modal,
-  .cz-abas > *,
-  .wf-tabs > * {
-    animation: none;
-  }
+.sem-animacao .modal-backdrop,
+.sem-animacao .modal,
+.sem-animacao .cz-abas > *,
+.sem-animacao .wf-tabs > * {
+  animation: none;
 }
 
 .modal-backdrop {
@@ -853,10 +845,8 @@ button.person-row:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .desk-panel {
-    animation: none;
-  }
+.sem-animacao .desk-panel {
+  animation: none;
 }
 
 /* O cabeçalho dos painéis do terminal (spec 11): título, etiqueta e o fechar em post-it. */
@@ -958,10 +948,8 @@ button.person-row:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .wf-dot.working {
-    animation: none;
-  }
+.sem-animacao .wf-dot.working {
+  animation: none;
 }
 
 .panel-status {
@@ -1267,10 +1255,8 @@ button.person-row:focus-visible {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chat {
-    animation: none;
-  }
+.sem-animacao .chat {
+  animation: none;
 }
 
 .chat-head {
@@ -1918,10 +1904,8 @@ button.cz-amostra:focus-visible,
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .palco-personagem {
-    animation: none;
-  }
+.sem-animacao .palco-personagem {
+  animation: none;
 }
 
 .palco-nome {

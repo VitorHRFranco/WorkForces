@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { startOffice, type Office } from "./support/office.js";
 
 let office: Office;
@@ -15,6 +15,20 @@ const tilt = (button: Locator) =>
     const m = new DOMMatrixReadOnly(getComputedStyle(el).transform === "none" ? undefined : getComputedStyle(el).transform);
     return Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI * 10) / 10;
   });
+
+/** Desliga as animações pelo Esc → Configurações e volta ao escritório. */
+async function turnOffAnimations(page: Page): Promise<void> {
+  await page.keyboard.press("Escape");
+  const pause = page.getByRole("dialog", { name: "Pausa" });
+  await pause.getByRole("button", { name: "Configurações" }).click();
+  const box = page.getByRole("dialog", { name: "Configurações" }).getByRole("checkbox", { name: "Animações" });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("html")).toHaveClass(/sem-animacao/);
+}
 
 test("o botão da pilha em uso inclina e sobe; fora de uso volta reto (#81)", async () => {
   const page = await office.login(await office.account("ana"));
@@ -40,9 +54,9 @@ test("o botão da pilha em uso inclina e sobe; fora de uso volta reto (#81)", as
   await expect.poll(async () => Math.abs(await tilt(agents))).toBeGreaterThanOrEqual(2);
 });
 
-test("com reduzir movimento, o botão muda sem animação (#81)", async () => {
+test("com as animações desligadas no Esc, o botão muda sem animação (#81)", async () => {
   const page = await office.login(await office.account("bia"));
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await turnOffAnimations(page);
   const officeButton = page.getByRole("button", { name: "Escritório", exact: true });
   await officeButton.click();
   await expect(officeButton).toHaveAttribute("aria-expanded", "true");
@@ -131,9 +145,11 @@ test("os itens de um menu entram em cascata, do lado do botão para fora; Person
   for (const tab of await animations(panel.locator(".wf-tabs > *"))) expect(tab.name).toBe("wf-aba-in");
 });
 
-test("com reduzir movimento, menus, modal e abas aparecem sem animação (#81)", async () => {
+test("com as animações desligadas no Esc, menus, modal e abas aparecem sem animação; a escolha fica gravada (#81)", async () => {
   const page = await office.login(await office.account("eva"));
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await turnOffAnimations(page);
+  const saved = await page.evaluate(() => (window as unknown as { workforces: { prefs: { animations: { get(): Promise<boolean> } } } }).workforces.prefs.animations.get());
+  expect(saved).toBe(false);
   await page.getByRole("button", { name: "Escritório", exact: true }).click();
   for (const item of await animations(page.getByRole("group", { name: "Escritório" }).getByRole("button"))) expect(item.name).toBe("none");
   await page.getByRole("button", { name: "Escritório", exact: true }).click();
@@ -153,5 +169,12 @@ test("o balão de um mini com o mouse em cima fica acima dos botões grandes (#8
   const z = await first.evaluate((el) => Number(getComputedStyle(el).zIndex) || 0);
   const big = await page.getByRole("button", { name: "Personalizar personagem", exact: true }).evaluate((el) => Number(getComputedStyle(el).zIndex) || 0);
   expect(z).toBeGreaterThan(big);
+});
+
+test("as animações são do app: com \"reduzir movimento\" no sistema, elas continuam (#81)", async () => {
+  const page = await office.login(await office.account("gil"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("button", { name: "Escritório", exact: true }).click();
+  for (const item of await animations(page.getByRole("group", { name: "Escritório" }).getByRole("button"))) expect(item.name).toBe("wf-mini-in");
 });
 

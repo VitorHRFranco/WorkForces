@@ -55,6 +55,18 @@ describe("ProfileStore — nome", () => {
   });
 });
 
+describe("ProfileStore — animações (#81)", () => {
+  it("ligadas por padrão; desligar fica gravado sem apagar o resto", () => {
+    const store = new ProfileStore(file);
+    expect(store.animations()).toBe(true);
+    store.setAppearance(LEGACY[1]!);
+    store.setAnimations(false);
+    const again = new ProfileStore(file);
+    expect(again.animations()).toBe(false);
+    expect(again.appearance()).toEqual(LEGACY[1]);
+  });
+});
+
 describe("ProfileStore — avisos dos agentes (#72)", () => {
   it("ligados por padrão; desligar fica gravado sem apagar o resto", () => {
     const store = new ProfileStore(file);

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { uiSound } from "../audio/ui-sound";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
+import { applyAnimations } from "../motion";
 import { PostIt } from "../theme/postit";
 import { Modal } from "./modal";
 import { pauseAfterKey } from "./pause-state";
@@ -37,6 +38,10 @@ export function PauseMenu({
   const [agentAlerts, setAgentAlerts] = useState<boolean | null>(null);
   const agentAlertsRef = useRef<boolean>(true);
   if (agentAlerts !== null) agentAlertsRef.current = agentAlerts;
+  const [animations, setAnimations] = useState<boolean | null>(null);
+  const animationsRef = useRef<boolean>(true);
+  if (animations !== null) animationsRef.current = animations;
+  const animationsSeq = useRef(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
 
@@ -58,6 +63,21 @@ export function PauseMenu({
         })
         .catch(() => {
           if (active) setSounds(DEFAULT_SOUNDS);
+        });
+    }
+    const animationsPref = bridge?.prefs?.animations;
+    if (!animationsPref) {
+      setAnimations(true);
+    } else {
+      void animationsPref
+        .get()
+        .then((on) => {
+          if (!active) return;
+          animationsRef.current = on;
+          setAnimations(on);
+        })
+        .catch(() => {
+          if (active) setAnimations(true);
         });
     }
     const alertsPref = bridge?.prefs?.agentAlerts;
@@ -110,6 +130,21 @@ export function PauseMenu({
       soundsRef.current = previous;
       if (mounted.current) setSounds(previous);
       uiSound.setPrefs(previous);
+    });
+  };
+
+  /** Vale na hora; se a gravação falhar (e nenhuma mais nova valeu), volta ao que era. */
+  const updateAnimations = (on: boolean) => {
+    const previous = animationsRef.current;
+    const seq = ++animationsSeq.current;
+    animationsRef.current = on;
+    setAnimations(on);
+    applyAnimations(on);
+    void bridge?.prefs?.animations?.set(on).catch(() => {
+      if (seq !== animationsSeq.current) return;
+      animationsRef.current = previous;
+      if (mounted.current) setAnimations(previous);
+      applyAnimations(previous);
     });
   };
 
@@ -188,6 +223,19 @@ export function PauseMenu({
               />
               <span aria-hidden="true">{volumePercent}%</span>
             </label>
+            <label class="cz-pref">
+              <input
+                type="checkbox"
+                aria-describedby="pause-animations-hint"
+                checked={animations ?? true}
+                disabled={animations === null}
+                onChange={(event) => updateAnimations(event.currentTarget.checked)}
+              />
+              <span>{t("prefs.animations")}</span>
+            </label>
+            <small id="pause-animations-hint" class="campo-regra">
+              {t("prefs.animationsHint")}
+            </small>
             <label class="cz-pref">
               <input
                 type="checkbox"
