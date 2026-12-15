@@ -398,6 +398,12 @@ button.person-row:focus-visible {
   z-index: 1;
 }
 
+/* O mini com o mouse ou o foco sobe acima dos botões grandes: o balão dele (um recado longo) passaria por baixo. */
+.corner-minis > .wf-mini-btn:hover,
+.corner-minis > .wf-mini-btn:focus-visible {
+  z-index: 2;
+}
+
 .corner-minis > :nth-last-child(1) {
   --k: 1;
 }
