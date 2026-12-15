@@ -574,48 +574,54 @@ export function OfficePage() {
 
   // Esc no escritório: fecha o menu da pilha ou "Quem está aqui" (menos com foco num campo);
   // se nada mais estiver aberto (nem chat, painel, modal ou escolha de mesa), abre o menu de pausa (#80).
-  // A pausa e o modal vêm de refs (valem desde o render): o listener novo só entra depois da pintura, e um Esc logo
-  // depois do "Continuar" chegaria ao antigo, que ainda via a pausa aberta.
+  // O listener entra uma vez e lê o estado de agora por uma ref, atualizada a cada render: um listener refeito por efeito
+  // só seria trocado depois da pintura, e no Linux do CI o Esc chegava ao antigo (com a lista "N online" já aberta, ou a
+  // pausa já fechada).
+  const escState = useRef({ ready, menu, peopleOpen, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, choosing: state.choosing });
+  escState.current = { ready, menu, peopleOpen, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, choosing: state.choosing };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.isComposing || event.defaultPrevented) return;
+      const now = escState.current;
       // Olha o alvo do evento e o foco atual: o Esc do chat tira o foco do campo antes de o evento chegar aqui.
       const typingInField =
         isTypingTarget(event.target as HTMLElement | null) ||
         isTypingTarget(document.activeElement as HTMLElement | null);
-      if (menu !== null || peopleOpen) {
-        const next = menuAfterKey(menu, event.key, typingInField);
-        if (menu !== null && next === null) uiSound.play("close");
+      if (now.menu !== null || now.peopleOpen) {
+        const next = menuAfterKey(now.menu, event.key, typingInField);
+        if (now.menu !== null && next === null) uiSound.play("close");
         setMenu(next);
         if (!typingInField) setPeopleOpen(false);
         return;
       }
       const canOpen = canOpenPause({
-        ready,
+        ready: now.ready,
         menu: false,
         modal: modalRef.current !== null,
         // Painéis e chat abertos sem o foco não seguram o Esc; com o foco, o Esc é deles (o terminal do agente, o campo do chat).
-        ownOpen: ownFocused,
+        ownOpen: now.ownFocused,
         peopleOpen: false,
         chatOpen: chatOpenRef.current && (event.target as HTMLElement | null)?.closest?.("section.chat") != null,
-        claimDesk: claimDeskId !== null,
-        adminConfirm: adminConfirm !== null && isAdmin,
-        bannedOpen: bannedOpen && isAdmin,
-        endScreen: endScreen !== null,
+        claimDesk: now.claimDeskId !== null,
+        adminConfirm: now.adminConfirm !== null && now.isAdmin,
+        bannedOpen: now.bannedOpen && now.isAdmin,
+        endScreen: now.endScreen !== null,
         ended: endedRef.current,
-        deskPanelOpen: deskFocused,
-        choosing: state.choosing,
+        deskPanelOpen: now.deskFocused,
+        choosing: now.choosing,
         pauseOpen: pauseRef.current !== null,
         typingInField,
       });
       if (pauseRef.current === null && pauseAfterKey(null, event.key, canOpen) === "main") {
+        // Marcado: o modal da pausa, se já ouvir o teclado neste mesmo evento, não o toma como o Esc de fechar.
+        event.preventDefault();
         uiSound.play("open");
         setPause("main");
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [ready, menu, peopleOpen, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, state.choosing]);
+  }, []);
 
   // O palco só existe depois de carregar: a ref de callback liga e desliga a medição junto com ele.
   const stageRef = useCallback((element: HTMLElement | null) => {

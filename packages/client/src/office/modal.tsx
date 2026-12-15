@@ -64,6 +64,9 @@ export function Modal({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Um Esc já tratado por outro (o que abriu a pausa, #80) não fecha o modal: os efeitos podem rodar no meio do
+      // evento que abriu o modal (visto no Linux do CI), e este listener pegaria o mesmo Esc.
+      if (event.defaultPrevented) return;
       if (event.key === "Escape" && !event.repeat && !lockedRef.current) onEscapeRef.current();
     };
     addEventListener("keydown", onKey);
