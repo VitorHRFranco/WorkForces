@@ -34,7 +34,7 @@ export function OfficeMenu(props: {
   };
 
   const mini = (item: OfficeItem, index: number) => {
-    const common = { mini: true, paper: "escuro" as const, class: `wf-d${index}` };
+    const common = { mini: true, paper: "escuro" as const, class: "" };
     switch (item) {
       case "computadores":
         return <StackButton key={item} {...common} icon="computadores" label={t("office.computers")} onClick={choose(props.onComputers)} />;
@@ -69,7 +69,7 @@ export function OfficeMenu(props: {
           <StackButton
             key={item}
             {...common}
-            class={`${common.class}${desk?.closed ? " is-fechada" : ""}`}
+            class={desk?.closed ? "is-fechada" : undefined}
             icon="mesa"
             label={desk?.closed ? t("office.deskClosed") : t("office.deskOpen")}
             hint={desk?.closed ? t("office.deskClosedHint") : t("office.deskOpenHint")}

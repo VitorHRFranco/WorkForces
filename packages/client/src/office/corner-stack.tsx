@@ -8,7 +8,7 @@ import type { Paper } from "../theme/postit-class";
 import { t } from "../i18n";
 
 /** Quanto dura a volta do giro (a transição do post-it, com folga). */
-const SETTLE_MS = 320;
+const SETTLE_MS = 460;
 
 /**
  * Um botão da pilha do canto (spec 8): post-it grande (ou mini) com o símbolo, e o nome num balão ao passar o mouse ou focar.

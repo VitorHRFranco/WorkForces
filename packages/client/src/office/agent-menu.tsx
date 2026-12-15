@@ -54,13 +54,13 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
     <StackRow>
       {open && (
         <Minis label={t("office.callAgent")}>
-          <StackButton mini paper="claude" label="Claude" class="wf-d0" onClick={() => void callClaude()}>
+          <StackButton mini paper="claude" label="Claude" onClick={() => void callClaude()}>
             <AiIcon ai="claude" />
           </StackButton>
-          <StackButton mini paper="codex" label="Codex" hint={t("office.soon")} disabled class="wf-d1">
+          <StackButton mini paper="codex" label="Codex" hint={t("office.soon")} disabled>
             <AiIcon ai="codex" />
           </StackButton>
-          <StackButton mini paper="gemini" label="Gemini" hint={t("office.soon")} disabled class="wf-d2">
+          <StackButton mini paper="gemini" label="Gemini" hint={t("office.soon")} disabled>
             <AiIcon ai="gemini" />
           </StackButton>
         </Minis>
