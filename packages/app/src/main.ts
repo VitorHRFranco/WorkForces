@@ -645,26 +645,37 @@ async function start(): Promise<void> {
     }
     return result;
   });
+  const FIREWALL_PROBLEM = { denied: "permissão negada", failed: "a regra não foi criada", unknown: "não consegui ler as regras" } as const;
   /**
    * Antes de ligar, pede a permissão do Firewall se ela faltar (#50): a cada hospedar, até liberar. Negar não impede de ligar.
    * Com o escritório já no ar ("Entrar"), não pergunta.
    */
-  const askFirewall = async (): Promise<void> => {
-    if (runtime === null || !shouldAskFirewall({ platform: process.platform, packaged: app.isPackaged, env: process.env })) return;
-    if (officeHost.status().state !== "off") return;
-    const outcome = await ensureFirewall(runtime.node);
-    if (outcome === "granted") logger.info("escritório", "Firewall do Windows liberado para o escritório");
-    else if (outcome !== "already") logger.warn("escritório", `o Firewall do Windows pode barrar os convidados (${outcome === "denied" ? "permissão negada" : "não consegui ler as regras"})`);
+  let askingFirewall: Promise<void> | null = null;
+  const askFirewall = (): Promise<void> => {
+    if (runtime === null || !shouldAskFirewall({ platform: process.platform, packaged: app.isPackaged, env: process.env })) return Promise.resolve();
+    if (officeHost.status().state !== "off") return Promise.resolve();
+    const node = runtime.node;
+    // Um segundo "Ligar e entrar" durante a espera usa o mesmo pedido, e não abre outro.
+    askingFirewall ??= ensureFirewall(node, () => officeHost.setAskingFirewall(true))
+      .then((outcome) => {
+        if (outcome === "granted") logger.info("escritório", "Firewall do Windows liberado para o escritório");
+        else if (outcome !== "already") logger.warn("escritório", `o Firewall do Windows pode barrar os convidados (${FIREWALL_PROBLEM[outcome]})`);
+      })
+      .finally(() => {
+        askingFirewall = null;
+        officeHost.setAskingFirewall(false);
+      });
+    return askingFirewall;
   };
   /** Liga (pelo `turnOn` ou pelo "Usar outra porta") e abre o escritório deste computador como o anfitrião. */
   const enterHosted = async (turnOn: () => Promise<HostTurnOn>): Promise<AppRoute> => {
     // Um "Ligar e entrar" no meio da saída religaria o servidor depois do desligar, e o app sairia com ele no ar.
     if (quitting) return { page: "launcher" };
+    await askFirewall();
+    // O pedido do Windows pode ficar minutos na tela: a pessoa pode ter saído do app ou entrado em outro escritório.
+    if (quitting) return { page: "launcher" };
     socketRelay.closeAll();
     stopWatching();
-    await askFirewall();
-    // O pedido do Windows pode ficar minutos na tela: a pessoa pode ter saído do app nesse meio-tempo.
-    if (quitting) return { page: "launcher" };
     const on = await turnOn();
     if (!on.ok) return { page: "launcher", notice: on.error };
     const localUrl = officeHost.localUrl()!; // ligado, o escritório existe

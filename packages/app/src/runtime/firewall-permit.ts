@@ -36,26 +36,38 @@ foreach ($bit in 1, 2, 4) {
 Write-Output $state
 `;
 
+/** Um texto entre aspas simples do PowerShell. As aspas tipográficas também fecham o texto, e valem em nome de pasta. */
+const quoted = (text: string): string => `'${text.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
+
 /**
- * O que roda como administrador: tira os bloqueios deste programa (e a nossa regra antiga) e cria a que permite. Só mexe em
- * regras de entrada deste caminho exato: outros `node.exe` da máquina ficam como estão. Sem aspas duplas: vai entre elas.
+ * O que roda como administrador: tira os bloqueios de entrada deste programa e as nossas regras antigas (a deste caminho e as
+ * de versões anteriores do Node, na mesma pasta do runtime) e cria a que permite. Regras de outros programas ficam como
+ * estão. O módulo vem da pasta do sistema, e não da do usuário. Sem aspas duplas: o script vai entre elas.
  */
 export function grantScript(node: string): string {
-  const exe = win32.normalize(node).replaceAll("'", "''");
+  const exe = win32.normalize(node);
+  const root = `${win32.dirname(win32.dirname(exe))}\\`;
+  const program = "[Environment]::ExpandEnvironmentVariables([string]$_.Program)";
   return [
     "$ErrorActionPreference = 'Stop'",
-    `$exe = '${exe}'`,
-    "Get-NetFirewallApplicationFilter | Where-Object { [Environment]::ExpandEnvironmentVariables([string]$_.Program) -eq $exe } | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and ($_.Action -eq 'Block' -or $_.DisplayName -eq 'WorkForces') } | Remove-NetFirewallRule",
+    "Import-Module ($PSHOME + '\\Modules\\NetSecurity\\NetSecurity.psd1')",
+    `$exe = ${quoted(exe)}`,
+    `$root = ${quoted(root)}`,
+    "$filters = @(Get-NetFirewallApplicationFilter)",
+    `$filters | Where-Object { ${program} -eq $exe } | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Remove-NetFirewallRule`,
+    `$filters | Where-Object { ${program}.StartsWith($root, 'OrdinalIgnoreCase') } | Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Direction -eq 'Inbound' -and $_.DisplayName -eq 'WorkForces' } | Remove-NetFirewallRule`,
     "New-NetFirewallRule -DisplayName 'WorkForces' -Direction Inbound -Action Allow -Protocol TCP -Profile Any -Program $exe | Out-Null",
   ].join("; ");
 }
+
+const DENIED = 3;
 
 /** Abre o pedido de administrador e espera; negar (ou deixar vencer) faz o Start-Process falhar. */
 const ELEVATE_SCRIPT = `
 try {
   $p = Start-Process -FilePath $env:WF_FIREWALL_SHELL -ArgumentList $env:WF_FIREWALL_ARGS -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
   exit $p.ExitCode
-} catch { exit 3 }
+} catch { exit ${DENIED} }
 `;
 
 export type RunResult = { code: number | null; stdout: string };
@@ -84,15 +96,18 @@ export async function firewallState(node: string, run: RunPowerShell = runPowerS
   return code === 0 && (answer === "allowed" || answer === "needed") ? answer : "unknown";
 }
 
-export type FirewallOutcome = "already" | "granted" | "denied" | "unknown";
+export type FirewallOutcome = "already" | "granted" | "denied" | "failed" | "unknown";
 
-/** Confere e, se preciso, pede. Nunca rejeita: quem hospeda segue com qualquer resposta. */
-export async function ensureFirewall(node: string, run: RunPowerShell = runPowerShell): Promise<FirewallOutcome> {
+/** Confere e, se preciso, pede (`onAsk` avisa a tela antes). Nunca rejeita: quem hospeda segue com qualquer resposta. */
+export async function ensureFirewall(node: string, onAsk: () => void = () => {}, run: RunPowerShell = runPowerShell): Promise<FirewallOutcome> {
   const state = await firewallState(node, run);
   if (state === "allowed") return "already";
   // Sem conseguir ler, não pede: seria um pedido de administrador a cada vez, mesmo já liberado.
   if (state === "unknown") return "unknown";
+  onAsk();
   const args = `-NoProfile -NonInteractive -WindowStyle Hidden -Command "${grantScript(node)}"`;
   const { code } = await run(ELEVATE_SCRIPT, { WF_FIREWALL_SHELL: shellPath(), WF_FIREWALL_ARGS: args }, GRANT_TIMEOUT_MS);
-  return code === 0 ? "granted" : "denied";
+  if (code === DENIED) return "denied";
+  // Vale o que o Windows gravou, e não só o código de saída (uma política da empresa pode ignorar a regra).
+  return (await firewallState(node, run)) === "allowed" ? "granted" : "failed";
 }

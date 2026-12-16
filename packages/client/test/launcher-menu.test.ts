@@ -50,6 +50,7 @@ const host = (extra: Partial<HostStatus>): HostStatus => ({
   wan: null,
   error: null,
   portBusy: false,
+  askingFirewall: false,
   ...extra,
 });
 

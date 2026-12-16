@@ -139,6 +139,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "launcher.credits": "Créditos",
   "launcher.language": "Idioma",
   "launcher.yourCharacter": "Seu personagem",
+  "host.askingFirewall": "Responda ao pedido do Windows (Windows PowerShell) para liberar o escritório no Firewall. Se você negar, o escritório liga, mas talvez os outros não consigam entrar.",
   "host.state.starting": "ligando…",
   "host.state.on": "ligado",
   "host.state.stopping": "desligando…",

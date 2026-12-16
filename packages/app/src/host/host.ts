@@ -62,6 +62,8 @@ export class Host {
   private wan: WanStatus | null = null;
   /** O último ligar falhou por porta em uso. */
   private portBusy = false;
+  /** O pedido de administrador do Firewall está na tela (#50). */
+  private askingFirewall = false;
   /** O `portMapper` foi chamado para abrir e ainda não foi fechado. */
   private portOpen = false;
   /** O que o servidor no ar respondeu no ready. */
@@ -82,6 +84,12 @@ export class Host {
     });
   }
 
+  setAskingFirewall(asking: boolean): void {
+    if (this.askingFirewall === asking) return;
+    this.askingFirewall = asking;
+    this.deps.emit(this.status());
+  }
+
   status(): HostStatus {
     const saved = this.deps.settings.get();
     return {
@@ -94,6 +102,7 @@ export class Host {
       wan: this.wan,
       error: this.error,
       portBusy: this.portBusy,
+      askingFirewall: this.askingFirewall,
     };
   }
 

@@ -78,6 +78,8 @@ export interface HostStatus {
   error: string | null;
   /** O último ligar falhou porque a porta salva está ocupada: a tela oferece "Usar outra porta". */
   portBusy: boolean;
+  /** O pedido de administrador do Windows está aberto, para liberar o Firewall (#50). */
+  askingFirewall: boolean;
 }
 
 export type HostConfigResult = { ok: true; status: HostStatus } | { ok: false; error: string };
