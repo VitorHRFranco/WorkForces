@@ -75,6 +75,17 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   await stays(() => played(page), [], 500);
 });
 
+test("o menu Escritório abre a pausa pelo mouse, e Sair do escritório volta ao menu inicial (#82)", async () => {
+  const page = await office.login(await office.account("duda"));
+  await page.getByRole("button", { name: "Escritório", exact: true }).click();
+  await page.getByRole("button", { name: "Menu (Esc)", exact: true }).click();
+  const pause = page.getByRole("dialog", { name: "Pausa" });
+  await expect(pause.getByRole("button", { name: "Continuar" })).toBeFocused();
+  await pause.getByRole("button", { name: "Sair do escritório" }).click();
+  await expect(page.getByRole("button", { name: "Escritórios", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("com o chat aberto, Esc fecha o chat e não abre a pausa (#80)", async () => {
   const page = await office.login(await office.account("bia"));
 

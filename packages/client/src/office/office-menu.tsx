@@ -6,7 +6,7 @@ import { t } from "../i18n";
 
 /**
  * "Escritório" na pilha do canto (spec 8): o post-it azul abre os minis escuros. Escolher um mini fecha o menu, menos Status
- * e Mesa, que alternam e deixam o menu aberto. "Sair" volta à tela inicial sem sair da conta.
+ * e Mesa, que alternam e deixam o menu aberto. O último abre o menu do Esc (#82), onde fica "Sair do escritório".
  */
 export function OfficeMenu(props: {
   open: boolean;
@@ -15,13 +15,12 @@ export function OfficeMenu(props: {
   desk: { closed: boolean } | null;
   /** Status escolhido pela pessoa, ou null quando o servidor não anuncia `FEATURE_STATUS` (#60). */
   status: PlayerStatus | null;
-  onComputers: () => void;
   onStatus: (next: PlayerStatus) => void;
   /** O recado de agora (#77), ou undefined quando o servidor não anuncia `FEATURE_STATUS_NOTE` (sem o mini). */
   note?: string | null;
   onNote?: () => void;
   onToggleDesk: () => void;
-  onLeave: () => void;
+  onPause: () => void;
   /** A escolha veio do teclado (Enter ou Espaço num mini): o foco volta ao "Escritório" quando o modal fechar. */
   onKeyboardChoice?: () => void;
 }) {
@@ -36,8 +35,6 @@ export function OfficeMenu(props: {
   const mini = (item: OfficeItem) => {
     const common = { mini: true, paper: "escuro" as const, class: "" };
     switch (item) {
-      case "computadores":
-        return <StackButton key={item} {...common} icon="computadores" label={t("office.computers")} onClick={choose(props.onComputers)} />;
       case "status":
         return (
           status && (
@@ -76,8 +73,8 @@ export function OfficeMenu(props: {
             onClick={props.onToggleDesk}
           />
         );
-      case "sair":
-        return <StackButton key={item} {...common} icon="sair" label={t("office.leave")} onClick={choose(props.onLeave)} />;
+      case "menu":
+        return <StackButton key={item} {...common} icon="menu" label={t("office.pause")} onClick={choose(props.onPause)} />;
     }
   };
 

@@ -64,8 +64,8 @@ test("escritório cheio avisa logo depois do Continuar, sem pedir a senha, e a l
   expect(await page.evaluate(() => (window as unknown as Hook).__workforces.choosing())).toBe(false);
 
   // A lista de escritórios mostra a lotação e o selo.
-  await page.getByRole("button", { name: "Escritório", exact: true }).click();
-  await page.getByRole("button", { name: "Sair", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Sair do escritório", exact: true }).click();
   await page.getByRole("button", { name: "Escritórios", exact: true }).click();
   const item = page.locator(".office-item");
   await expect(item).toContainText(`${office.map.desks.length}/${office.map.desks.length} mesas`);

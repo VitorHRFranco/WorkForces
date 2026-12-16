@@ -140,8 +140,8 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
 
   // 4. Trocar endereço: o mesmo escritório por outro caminho (127.0.0.1). O pino guardado vale para o endereço novo. A lista
   // mostra o nome que o escritório informou (#40), que chega com o teste de "no ar".
-  await guest.page.getByRole("button", { name: "Escritório", exact: true }).click();
-  await guest.page.getByRole("button", { name: "Sair", exact: true }).click();
+  await guest.page.keyboard.press("Escape");
+  await guest.page.getByRole("button", { name: "Sair do escritório", exact: true }).click();
   await guest.page.getByRole("button", { name: "Escritórios", exact: true }).click();
   await guest.page.getByRole("button", { name: `Mais opções de ${OFFICE_NAME}` }).click({ timeout: PAGE_MS });
   await guest.page.getByRole("button", { name: `Trocar o endereço de ${OFFICE_NAME}` }).click();
@@ -157,8 +157,8 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
 
   // 5. WAN sem roteador: o runner não tem UPnP. Configurar só configura: salvar volta para Meu escritório, que diz, sem
   // ensinar nada, que o roteador não abriu a porta nem informou o IP público.
-  await host.page.getByRole("button", { name: "Escritório", exact: true }).click();
-  await host.page.getByRole("button", { name: "Sair", exact: true }).click();
+  await host.page.keyboard.press("Escape");
+  await host.page.getByRole("button", { name: "Sair do escritório", exact: true }).click();
   await host.page.getByRole("button", { name: "Meu escritório" }).click();
   await host.page.getByRole("button", { name: "Configurar" }).click();
   // O nome no título e no campo mostra que o formulário já carregou as escolhas gravadas (que senão viriam por cima da WAN).
