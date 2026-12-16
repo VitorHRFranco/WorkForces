@@ -106,10 +106,21 @@ export function PauseMenu({
     };
   }, []);
 
-  // Foco no primeiro item ao abrir e ao trocar entre os dois itens e as configurações.
+  /** Montado já nas Configurações: a pessoa voltou de Computadores, e o foco volta ao "Ver" de onde saiu. */
+  const fromComputers = useRef(view === "settings");
+  const lastView = useRef(view);
+  // Foco no primeiro item ao abrir e ao entrar nas configurações; ao voltar, no item de onde a pessoa saiu.
   const soundsReady = sounds !== null;
   const focusTarget = view === "main" ? "main" : soundsReady ? "settings-ready" : "settings-loading";
   useEffect(() => {
+    const back = view === "main" && lastView.current === "settings";
+    lastView.current = view;
+    const returnTo = fromComputers.current ? ".pause-ver" : back ? ".pause-item.is-ajustes" : null;
+    fromComputers.current = false;
+    if (returnTo !== null) {
+      bodyRef.current?.querySelector<HTMLElement>(returnTo)?.focus();
+      return;
+    }
     // Com as preferências a caminho os ajustes ainda não recebem foco; quando chegam, só se a pessoa não o levou a outro lugar.
     if (focusTarget === "settings-loading") return;
     if (focusTarget === "settings-ready" && document.activeElement !== document.body) return;
@@ -202,7 +213,7 @@ export function PauseMenu({
             <Icon name="play" size={20} />
             <span>{t("pause.continue")}</span>
           </PostIt>
-          <PostIt paper="azul" size="pequeno" class="pause-item" label={t("pause.settings")} hint={null} onClick={() => onViewChange("settings")}>
+          <PostIt paper="azul" size="pequeno" class="pause-item is-ajustes" label={t("pause.settings")} hint={null} onClick={() => onViewChange("settings")}>
             <Icon name="ajustes" size={20} />
             <span>{t("pause.settings")}</span>
           </PostIt>

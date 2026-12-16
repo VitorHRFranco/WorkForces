@@ -55,13 +55,14 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   await volume.evaluate((el: HTMLInputElement) => el.dispatchEvent(new Event("change", { bubbles: true })));
   await expect.poll(savedVolume).toBe(0.2);
 
-  // Desligar "Sons ligados" ali aplica na hora; Esc volta aos dois itens e o Esc seguinte fecha.
+  // Desligar "Sons ligados" ali aplica na hora; Esc volta aos itens, com o foco em Configurações, e o Esc seguinte fecha.
   await soundsOn.uncheck();
   await expect(soundsOn).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect(pause).toBeVisible();
   await expect(pause.getByRole("button", { name: "Continuar" })).toBeVisible();
-  await expect(pause.getByRole("button", { name: "Configurações" })).toBeVisible();
+  await expect(pause.getByRole("button", { name: "Configurações" })).toBeFocused();
+  await expect(pause.getByRole("button", { name: "Sair do escritório" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -84,6 +85,49 @@ test("o menu Escritório abre a pausa pelo mouse, e Sair do escritório volta ao
   await pause.getByRole("button", { name: "Sair do escritório" }).click();
   await expect(page.getByRole("button", { name: "Escritórios", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("pelo teclado: um Esc por passo, e o foco volta para onde a pessoa estava (#82)", async () => {
+  const page = await office.login(await office.account("enzo"));
+  const officeButton = page.getByRole("button", { name: "Escritório", exact: true });
+  const pause = page.getByRole("dialog", { name: "Pausa" });
+  const settings = page.getByRole("dialog", { name: "Configurações" });
+
+  // A lista "N online" aberta atrás não gasta nem divide o Esc da pausa.
+  await page.getByRole("button", { name: /online/ }).focus();
+  await page.keyboard.press("Enter");
+  await officeButton.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Menu (Esc)", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(pause.getByRole("button", { name: "Continuar" })).toBeFocused();
+  await pause.getByRole("button", { name: "Configurações" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(settings.getByRole("checkbox", { name: "Sons ligados" })).toBeFocused();
+
+  // Esc em Computadores para nas Configurações, no "Ver" de onde saiu.
+  const view = settings.getByRole("button", { name: "Ver computadores" });
+  await view.focus();
+  await page.keyboard.press("Enter");
+  const computers = page.getByRole("dialog", { name: "Computadores" });
+  await expect(computers).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(computers).toHaveCount(0);
+  await expect(settings).toBeVisible();
+  await expect(view).toBeFocused();
+
+  // O volume também grava quando a ficha abre direto, na volta de Computadores.
+  const volume = settings.getByRole("slider", { name: "Volume" });
+  await volume.focus();
+  await page.keyboard.press("ArrowRight");
+  type Prefs = { workforces: { prefs: { sounds: { get(): Promise<{ volume: number }> } } } };
+  await expect.poll(() => page.evaluate(() => (window as unknown as Prefs).workforces.prefs.sounds.get().then((p) => p.volume))).toBe(0.51);
+
+  await page.keyboard.press("Escape");
+  await expect(pause).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(officeButton).toBeFocused();
 });
 
 test("com o chat aberto, Esc fecha o chat e não abre a pausa (#80)", async () => {

@@ -23,8 +23,6 @@ export interface PauseGuard {
   bannedOpen: boolean;
   /** A tela final do escritório (cheio, expulso, banido) está na tela. */
   endScreen: boolean;
-  /** A sessão do escritório terminou (versão, origem, aberto em outro lugar). */
-  ended?: boolean;
   /** O painel de agentes da mesa visitada tem o foco. */
   deskPanelOpen: boolean;
   /** A pessoa está escolhendo a mesa ao entrar pela primeira vez (#68). */
@@ -48,7 +46,6 @@ export function canOpenPause(state: PauseGuard): boolean {
     state.adminConfirm ||
     state.bannedOpen ||
     state.endScreen ||
-    state.ended ||
     state.deskPanelOpen ||
     state.choosing ||
     state.pauseOpen ||
