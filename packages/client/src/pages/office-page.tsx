@@ -70,7 +70,7 @@ export function OfficePage() {
   const [modal, setModal] = useState<"computers" | "customize" | "note" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
-  /** Menu de pausa no Esc (#80): fechado, nos dois itens ou nas configurações. */
+  /** Menu de pausa no Esc (#80): fechado, nos itens ou nas configurações. */
   const [pause, setPause] = useState<PauseView>(null);
   const pauseRef = useRef(pause);
   pauseRef.current = pause;
@@ -85,6 +85,12 @@ export function OfficePage() {
     if (pauseRef.current !== null) uiSound.play("close");
     setPause(null);
     focusOfficeMenu();
+  }, []);
+  /** A pausa some sem a pessoa fechar (notificação, fim da sessão): Computadores, que abre dela, vai junto, e o foco não volta ao menu. */
+  const dropPause = useCallback(() => {
+    setPause(null);
+    setModal((current) => (current === "computers" ? null : current));
+    returnToOffice.current = false;
   }, []);
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
@@ -218,7 +224,7 @@ export function OfficePage() {
         setFocusAgent((current) => ({ agentId: event.agentId, nonce: (current?.nonce ?? 0) + 1 }));
         setOwnOpen(true);
         setMenu(null);
-        setPause(null);
+        dropPause();
       }
     });
   }, [state, loadAgentAlerts]);
@@ -374,7 +380,7 @@ export function OfficePage() {
     if (!me) return;
     const end = (text: string) => {
       endedRef.current = true;
-      setPause(null);
+      dropPause();
       setNotice(text);
     };
     const conn = new OfficeConnection({
@@ -590,6 +596,8 @@ export function OfficePage() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.isComposing || event.defaultPrevented) return;
+      // Com um modal na frente, o Esc é dele: nada atrás fecha junto.
+      if (pauseRef.current !== null || modalRef.current !== null) return;
       const now = escState.current;
       // Olha o alvo do evento e o foco atual: o Esc do chat tira o foco do campo antes de o evento chegar aqui.
       const typingInField =
@@ -614,7 +622,6 @@ export function OfficePage() {
         adminConfirm: now.adminConfirm !== null && now.isAdmin,
         bannedOpen: now.bannedOpen && now.isAdmin,
         endScreen: now.endScreen !== null,
-        ended: endedRef.current,
         deskPanelOpen: now.deskFocused,
         choosing: now.choosing,
         pauseOpen: pauseRef.current !== null,
@@ -624,6 +631,7 @@ export function OfficePage() {
         // Marcado: o modal da pausa, se já ouvir o teclado neste mesmo evento, não o toma como o Esc de fechar.
         event.preventDefault();
         uiSound.play("open");
+        returnToOffice.current = false;
         setPause("main");
       }
     };
@@ -837,6 +845,7 @@ export function OfficePage() {
               }}
               onCustomize={() => {
                 setMenu(menuAfterStackClick(menu, "customize"));
+                returnToOffice.current = false;
                 setModal("customize");
               }}
               agentMenu={
@@ -866,11 +875,13 @@ export function OfficePage() {
                   note={state.features.includes(FEATURE_STATUS_NOTE) ? state.myStatusNote : undefined}
                   onNote={() => {
                     uiSound.play("open");
+                    setPeopleOpen(false);
                     setModal("note");
                   }}
                   onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
                   onPause={() => {
                     uiSound.play("open");
+                    setPeopleOpen(false);
                     setPause("main");
                   }}
                   onKeyboardChoice={() => {

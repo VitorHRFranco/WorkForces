@@ -2716,10 +2716,16 @@ button.launcher-link:hover {
 /* Menu do Esc (#80, #82): três post-its curtos direto sobre o mapa, sem caixa em volta. */
 .modal-backdrop:has(> .is-pausa) {
   background: rgb(0 0 0 / 72%);
+  /* Janela muito baixa: rola em vez de cortar o "Sair". */
+  overflow: auto;
+  align-items: safe center;
 }
 
 .modal.is-pausa {
   width: auto;
+  max-height: none;
+  /* O vão entre os post-its é mapa: clicar ali fecha, como no resto do fundo. */
+  pointer-events: none;
   padding: 24px;
   overflow: visible;
   background: none;
@@ -2742,6 +2748,7 @@ button.launcher-link:hover {
 }
 
 .wf-postit.pause-item {
+  pointer-events: auto;
   width: 236px;
   min-height: 50px;
   justify-items: start;
@@ -2755,7 +2762,7 @@ button.launcher-link:hover {
   padding: 8px 18px 10px;
 }
 
-.wf-postit.pause-item:hover,
+.wf-postit.pause-item:hover:not(:disabled),
 .wf-postit.pause-item:focus-visible {
   transform: translateX(6px) rotate(-1.5deg);
 }
@@ -2821,8 +2828,8 @@ label.pause-row {
   font-variant-numeric: tabular-nums;
 }
 
-.pause-row.is-mudo {
-  opacity: 0.55;
+.pause-row.is-mudo > span {
+  opacity: 0.75;
 }
 
 .wf-postit.pause-ver {
@@ -2897,9 +2904,19 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   background: var(--wf-amarelo);
 }
 
+.sem-animacao .wf-postit.pause-item,
+.sem-animacao .wf-postit.pause-ver,
 .sem-animacao input.wf-chave.wf-chave,
 .sem-animacao input.wf-chave.wf-chave::before {
   transition: none;
+}
+
+/* No alto contraste do sistema as cores de fundo somem: voltam os controles dele. */
+@media (forced-colors: active) {
+  input.wf-chave.wf-chave,
+  input.wf-volume.wf-volume {
+    appearance: auto;
+  }
 }
 
 /* Compartilhar o agente (#73): a faixa com quem pode digitar e os botões do dono em "Meus agentes". */
