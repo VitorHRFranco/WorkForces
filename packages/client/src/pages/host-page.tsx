@@ -215,6 +215,7 @@ export function HostPage() {
               )}
               {status.addresses.length === 0 && <p class="vista-nota">{t("host.noNetwork")}</p>}
             </div>
+            {status.askingFirewall && <p class="vista-nota" role="status">{t("host.askingFirewall")}</p>}
             <div class="host-acoes">
               <button type="submit" class="wf-postit wf-grande wf-p-amarelo host-enviar" disabled={busy}>
                 <span class="wf-postit-face">{creating ? t("host.createAndEnter") : t("common.save")}</span>

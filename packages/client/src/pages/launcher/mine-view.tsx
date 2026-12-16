@@ -66,6 +66,7 @@ export function MineView(props: {
           {host.portBusy && host.settings && (
             <PortBusy port={host.settings.port} busy={props.busy} onUseAnotherPort={props.onUseAnotherPort} />
           )}
+          {host.askingFirewall && <p class="vista-nota" role="status">{t("host.askingFirewall")}</p>}
           <div class="mine-acoes">
             <PostIt paper="amarelo" size="pequeno" class="vista-acao" label={host.state === "on" ? t("launcher.enter") : t("launcher.turnOnAndEnter")} hint={null} disabled={props.busy || changing} onClick={props.onEnter}>
               {host.state === "on" ? t("launcher.enter") : t("launcher.turnOnAndEnter")}

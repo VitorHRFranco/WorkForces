@@ -137,6 +137,7 @@ export const en = {
   "launcher.credits": "Credits",
   "launcher.language": "Language",
   "launcher.yourCharacter": "Your character",
+  "host.askingFirewall": "Answer the Windows prompt (Windows PowerShell) to allow your office through the Firewall. If you refuse, the office still turns on, but others may not be able to join.",
   "host.state.starting": "starting…",
   "host.state.on": "on",
   "host.state.stopping": "stopping…",
