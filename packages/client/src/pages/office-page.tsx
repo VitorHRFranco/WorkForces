@@ -74,9 +74,17 @@ export function OfficePage() {
   const [pause, setPause] = useState<PauseView>(null);
   const pauseRef = useRef(pause);
   pauseRef.current = pause;
+  /** Um modal aberto pelo teclado a partir do menu Escritório devolve o foco a ele ao fechar. */
+  const returnToOffice = useRef(false);
+  const focusOfficeMenu = () => {
+    if (!returnToOffice.current) return;
+    returnToOffice.current = false;
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.corner-stack [aria-label="${t("office.menu")}"]`)?.focus());
+  };
   const closePause = useCallback(() => {
     if (pauseRef.current !== null) uiSound.play("close");
     setPause(null);
+    focusOfficeMenu();
   }, []);
   /** O painel "Meus agentes" (com digitação) e se o terminal dele tem o foco. */
   const [ownOpen, setOwnOpen] = useState(false);
@@ -664,15 +672,13 @@ export function OfficePage() {
   };
 
   /** Um modal aberto pelo teclado a partir do menu Escritório: ao fechar, o foco volta ao "Escritório" (o mini sumiu com o menu). */
-  const returnToOffice = useRef(false);
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
     if (modal !== null) uiSound.play("close");
     setModal(null);
-    if (returnToOffice.current) {
-      returnToOffice.current = false;
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.corner-stack [aria-label="${t("office.menu")}"]`)?.focus());
-    }
+    // Computadores abre das Configurações do Esc (#82) e volta para elas.
+    if (modal === "computers") setPause("settings");
+    else focusOfficeMenu();
   };
 
   if (endScreen !== null) {
@@ -850,10 +856,6 @@ export function OfficePage() {
                   onClose={() => setMenu(null)}
                   desk={myDesk ?? null}
                   status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
-                  onComputers={() => {
-                    uiSound.play("open");
-                    setModal("computers");
-                  }}
                   onStatus={(next) => {
                     const changed = statusSignal.choose(next, Date.now());
                     setChosenStatus(statusSignal.chosen);
@@ -867,7 +869,10 @@ export function OfficePage() {
                     setModal("note");
                   }}
                   onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
-                  onLeave={() => navigate("/")}
+                  onPause={() => {
+                    uiSound.play("open");
+                    setPause("main");
+                  }}
                   onKeyboardChoice={() => {
                     returnToOffice.current = true;
                   }}
@@ -1022,6 +1027,12 @@ export function OfficePage() {
           onViewChange={setPause}
           onClose={closePause}
           onAgentAlertsChange={(on) => void applyAgentAlerts(on)}
+          onComputers={() => {
+            uiSound.play("open");
+            setPause(null);
+            setModal("computers");
+          }}
+          onLeave={() => navigate("/")}
         />
       )}
     </div>

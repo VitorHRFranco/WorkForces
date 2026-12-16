@@ -4,6 +4,7 @@ import { uiSound } from "../audio/ui-sound";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
 import { applyAnimations } from "../motion";
+import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { Modal } from "./modal";
 import { pauseAfterKey } from "./pause-state";
@@ -12,20 +13,24 @@ const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
 const FIRST_CONTROL = "input:not([disabled]), button:not([disabled])";
 
 /**
- * Menu de pausa do escritório (#80): abre no Esc com "Continuar" e "Configurações".
- * "Configurações" troca o conteúdo do mesmo modal para os ajustes de som (#65) e avisos dos agentes (#72),
- * que valem na hora; "Voltar" ou Esc retornam aos dois itens.
+ * Menu de pausa do escritório (#80, #82): abre no Esc com "Continuar", "Configurações" e "Sair do escritório", três post-its
+ * sobre o mapa. "Configurações" troca o conteúdo do mesmo modal por uma ficha de papel com os ajustes de som (#65), animações
+ * (#81) e avisos dos agentes (#72), que valem na hora, e o acesso dos computadores; "Voltar" ou Esc retornam aos itens.
  */
 export function PauseMenu({
   view,
   onViewChange,
   onClose,
   onAgentAlertsChange,
+  onComputers,
+  onLeave,
 }: {
   view: "main" | "settings";
   onViewChange: (next: "main" | "settings") => void;
   onClose: () => void;
   onAgentAlertsChange: (on: boolean) => void;
+  onComputers: () => void;
+  onLeave: () => void;
 }) {
   const [sounds, setSounds] = useState<SoundPrefs | null>(null);
   const soundsRef = useRef<SoundPrefs>(DEFAULT_SOUNDS);
@@ -105,11 +110,10 @@ export function PauseMenu({
   const soundsReady = sounds !== null;
   const focusTarget = view === "main" ? "main" : soundsReady ? "settings-ready" : "settings-loading";
   useEffect(() => {
-    const body = bodyRef.current;
-    const active = document.activeElement;
-    // Quando as preferências chegam, só leva o foco ao primeiro ajuste se ele ainda estiver no "Voltar" ou fora daqui.
-    if (focusTarget === "settings-ready" && active && body?.contains(active) && !active.closest(".pause-actions")) return;
-    body?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
+    // Com as preferências a caminho os ajustes ainda não recebem foco; quando chegam, só se a pessoa não o levou a outro lugar.
+    if (focusTarget === "settings-loading") return;
+    if (focusTarget === "settings-ready" && document.activeElement !== document.body) return;
+    bodyRef.current?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
   }, [focusTarget]);
 
   /** Vale na hora (o tocador já usa); o perfil só é gravado com `save`, ao soltar o controle do volume. */
@@ -183,76 +187,90 @@ export function PauseMenu({
   const currentSounds = sounds ?? DEFAULT_SOUNDS;
   const volumePercent = Math.round(currentSounds.volume * 100);
 
+  const settings = view === "settings";
   return (
-    <Modal title={t(view === "settings" ? "pause.settings" : "pause.title")} onClose={onClose} onEscape={handleEscape}>
-      {view === "main" ? (
+    <Modal
+      title={t(settings ? "pause.settings" : "pause.title")}
+      look={settings ? "ficha" : "pausa"}
+      onBack={settings ? () => onViewChange("main") : undefined}
+      onClose={onClose}
+      onEscape={handleEscape}
+    >
+      {!settings ? (
         <div class="pause-menu" ref={bodyRef}>
-          <PostIt paper="amarelo" size="grande" class="cz-acao" label={t("pause.continue")} hint={null} onClick={onClose}>
-            {t("pause.continue")}
+          <PostIt paper="amarelo" size="pequeno" class="pause-item" label={t("pause.continue")} hint={null} onClick={onClose}>
+            <Icon name="play" size={20} />
+            <span>{t("pause.continue")}</span>
           </PostIt>
-          <PostIt paper="escuro-2" size="grande" class="cz-acao" label={t("pause.settings")} hint={null} onClick={() => onViewChange("settings")}>
-            {t("pause.settings")}
+          <PostIt paper="azul" size="pequeno" class="pause-item" label={t("pause.settings")} hint={null} onClick={() => onViewChange("settings")}>
+            <Icon name="ajustes" size={20} />
+            <span>{t("pause.settings")}</span>
+          </PostIt>
+          <PostIt paper="rosa" size="pequeno" class="pause-item" label={t("office.leave")} hint={null} onClick={onLeave}>
+            <Icon name="sair" size={20} />
+            <span>{t("office.leave")}</span>
           </PostIt>
         </div>
       ) : (
         <div class="pause-settings" ref={bodyRef}>
-          <div class="cz-prefs">
-            <h3 class="cz-titulo">{t("prefs.sounds")}</h3>
-            <label class="cz-pref">
+          <label class="pause-row">
+            <span>{t("prefs.soundsOn")}</span>
+            <input
+              type="checkbox"
+              class="wf-chave"
+              checked={currentSounds.on}
+              disabled={sounds === null}
+              onChange={(event) => updateSounds({ ...currentSounds, on: event.currentTarget.checked })}
+            />
+          </label>
+          <label class={currentSounds.on ? "pause-row" : "pause-row is-mudo"}>
+            <span>{t("prefs.volume")}</span>
+            <span class="pause-percent" aria-hidden="true">
+              {volumePercent}%
+            </span>
+            <input
+              type="range"
+              class="wf-volume"
+              ref={volumeRef}
+              min={0}
+              max={100}
+              step={1}
+              value={volumePercent}
+              style={{ "--nivel": `${volumePercent}%` }}
+              aria-label={t("prefs.volume")}
+              aria-valuetext={`${volumePercent}%`}
+              disabled={sounds === null}
+              onInput={(event) => previewSounds({ ...currentSounds, volume: Number(event.currentTarget.value) / 100 })}
+            />
+          </label>
+          <label class="pause-row">
+            <span>{t("prefs.animations")}</span>
+            <input
+              type="checkbox"
+              class="wf-chave"
+              checked={animations ?? true}
+              disabled={animations === null}
+              onChange={(event) => updateAnimations(event.currentTarget.checked)}
+            />
+          </label>
+          <div class="pause-group">
+            <label class="pause-row">
+              <span>{t("prefs.agentAlerts")}</span>
               <input
                 type="checkbox"
-                checked={currentSounds.on}
-                disabled={sounds === null}
-                onChange={(event) => updateSounds({ ...currentSounds, on: event.currentTarget.checked })}
-              />
-              <span>{t("prefs.soundsOn")}</span>
-            </label>
-            <label class="cz-pref pause-volume">
-              <span>{t("prefs.volume")}</span>
-              <input
-                type="range"
-                ref={volumeRef}
-                min={0}
-                max={100}
-                step={1}
-                value={volumePercent}
-                aria-label={t("prefs.volume")}
-                aria-valuetext={`${volumePercent}%`}
-                disabled={sounds === null}
-                onInput={(event) => previewSounds({ ...currentSounds, volume: Number(event.currentTarget.value) / 100 })}
-              />
-              <span aria-hidden="true">{volumePercent}%</span>
-            </label>
-            <label class="cz-pref">
-              <input
-                type="checkbox"
-                aria-describedby="pause-animations-hint"
-                checked={animations ?? true}
-                disabled={animations === null}
-                onChange={(event) => updateAnimations(event.currentTarget.checked)}
-              />
-              <span>{t("prefs.animations")}</span>
-            </label>
-            <small id="pause-animations-hint" class="campo-regra">
-              {t("prefs.animationsHint")}
-            </small>
-            <label class="cz-pref">
-              <input
-                type="checkbox"
+                class="wf-chave"
                 aria-describedby="pause-alerts-hint"
                 checked={agentAlerts ?? true}
                 disabled={agentAlerts === null}
                 onChange={(event) => updateAgentAlerts(event.currentTarget.checked)}
               />
-              <span>{t("prefs.agentAlerts")}</span>
             </label>
-            <small id="pause-alerts-hint" class="campo-regra">
-              {t("prefs.agentAlertsHint")}
-            </small>
+            <small id="pause-alerts-hint">{t("prefs.agentAlertsHint")}</small>
           </div>
-          <div class="customize-actions pause-actions">
-            <PostIt paper="escuro-2" size="grande" class="cz-acao" label={t("pause.back")} hint={null} onClick={() => onViewChange("main")}>
-              {t("pause.back")}
+          <div class="pause-row">
+            <span>{t("office.computers")}</span>
+            <PostIt paper="azul" size="pequeno" class="pause-ver" label={t("prefs.computersView")} hint={null} onClick={onComputers}>
+              {t("prefs.computersOpen")}
             </PostIt>
           </div>
         </div>

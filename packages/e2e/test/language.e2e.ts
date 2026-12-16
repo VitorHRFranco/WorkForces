@@ -41,6 +41,6 @@ test("o idioma se escolhe só no menu inicial: o menu Escritório não tem Idiom
   const ana = await office.account("ana");
   const page = await office.login(ana);
   await page.getByRole("button", { name: "Escritório", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Menu (Esc)", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Idioma/ })).toHaveCount(0);
 });

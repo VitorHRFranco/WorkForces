@@ -20,6 +20,8 @@ export function Modal({
   children,
   locked = false,
   wide = false,
+  look,
+  onBack,
 }: {
   title: string;
   onClose: () => void;
@@ -29,6 +31,10 @@ export function Modal({
   locked?: boolean;
   /** Largo (o Personalizar): até 1100 px, com o jogo atrás escurecido e borrado. */
   wide?: boolean;
+  /** O menu do Esc (#82): "pausa" são só os post-its sobre o mapa; "ficha" é uma folha de papel estreita. Sem o "Fechar". */
+  look?: "pausa" | "ficha";
+  /** Uma seta "Voltar" antes do título. */
+  onBack?: () => void;
 }) {
   // Só fecha pelo fundo se o botão desceu e subiu no fundo: selecionar um token arrastando e soltar fora não fecha.
   const pressedOnBackdrop = useRef(false);
@@ -85,12 +91,19 @@ export function Modal({
         pressedOnBackdrop.current = false;
       }}
     >
-      <div class={wide ? "modal wide" : "modal"} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
+      <div class={["modal", wide ? "wide" : "", look ? `is-${look}` : ""].filter(Boolean).join(" ")} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
         <header>
+          {onBack && (
+            <PostIt paper="amarelo" size="pequeno" class="modal-back" label={t("pause.back")} onClick={onBack}>
+              <Icon name="voltar" size={18} />
+            </PostIt>
+          )}
           <h2 id={titleId} class="wf-titulo">{title}</h2>
-          <PostIt paper="escuro-2" size="pequeno" class="modal-close" label={t("modal.close")} disabled={locked} onClick={onClose}>
-            <Icon name="fechar" size={18} />
-          </PostIt>
+          {look === undefined && (
+            <PostIt paper="escuro-2" size="pequeno" class="modal-close" label={t("modal.close")} disabled={locked} onClick={onClose}>
+              <Icon name="fechar" size={18} />
+            </PostIt>
+          )}
         </header>
         {children}
       </div>

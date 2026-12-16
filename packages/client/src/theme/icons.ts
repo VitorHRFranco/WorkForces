@@ -27,6 +27,10 @@ export const ICONS = {
   promover: "<path d=\"m12 2 3 6.4 7 .9-5.1 4.8 1.3 6.9L12 17.6 5.8 21l1.3-6.9L2 9.3l7-.9z\"></path>",
   rebaixar: "<path d=\"M10.5 3h3v11.4l4-4 2.1 2.1L12 20.1l-7.6-7.6 2.1-2.1 4 4z\"></path>",
   recado: "<path d=\"M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10l-5 4.5V17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"></path><rect x=\"5.5\" y=\"7\" width=\"13\" height=\"2\" rx=\"1\" style=\"fill: var(--paper)\"></rect><rect x=\"5.5\" y=\"11\" width=\"8\" height=\"2\" rx=\"1\" style=\"fill: var(--paper)\"></rect>",
+  /* O menu do Esc (#82): engrenagem, seta de voltar e as três linhas do menu. */
+  ajustes: "<path d=\"M10.0 4.9L10.2 1.6L13.8 1.6L14.0 4.9L15.6 5.6L18.1 3.3L20.7 5.9L18.4 8.4L19.1 10.0L22.4 10.2L22.4 13.8L19.1 14.0L18.4 15.6L20.7 18.1L18.1 20.7L15.6 18.4L14.0 19.1L13.8 22.4L10.2 22.4L10.0 19.1L8.4 18.4L5.9 20.7L3.3 18.1L5.6 15.6L4.9 14.0L1.6 13.8L1.6 10.2L4.9 10.0L5.6 8.4L3.3 5.9L5.9 3.3L8.4 5.6z\"></path><circle cx=\"12\" cy=\"12\" r=\"3.6\" style=\"fill: var(--paper)\"></circle>",
+  voltar: "<path d=\"M10.4 3.6 12.6 5.8 8 10.4h13v3.2H8l4.6 4.6-2.2 2.2L2 12z\"></path>",
+  menu: "<rect x=\"3\" y=\"4.4\" width=\"18\" height=\"3.4\" rx=\"1\"></rect><rect x=\"3\" y=\"10.3\" width=\"18\" height=\"3.4\" rx=\"1\"></rect><rect x=\"3\" y=\"16.2\" width=\"18\" height=\"3.4\" rx=\"1\"></rect>",
 } as const;
 
 export type IconName = keyof typeof ICONS;
