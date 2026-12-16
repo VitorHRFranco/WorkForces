@@ -44,6 +44,7 @@ import { buildDiagnostic, bridgeLogPath } from "./log/diagnostic.js";
 import { createLogger } from "./log/logger.js";
 import { mainLog, setMainLogger, withReason } from "./log/main-log.js";
 import { PageLogGate } from "./log/page-log.js";
+import { ensureFirewall, shouldAskFirewall } from "./runtime/firewall-permit.js";
 import { probeFirewall, shouldProbeFirewall } from "./runtime/firewall-probe.js";
 import { cleanupRuntimes, ensureRuntime } from "./runtime/install.js";
 import { hasClaudeConversation } from "./agents/claude-history.js";
@@ -644,12 +645,26 @@ async function start(): Promise<void> {
     }
     return result;
   });
+  /**
+   * Antes de ligar, pede a permissão do Firewall se ela faltar (#50): a cada hospedar, até liberar. Negar não impede de ligar.
+   * Com o escritório já no ar ("Entrar"), não pergunta.
+   */
+  const askFirewall = async (): Promise<void> => {
+    if (runtime === null || !shouldAskFirewall({ platform: process.platform, packaged: app.isPackaged, env: process.env })) return;
+    if (officeHost.status().state !== "off") return;
+    const outcome = await ensureFirewall(runtime.node);
+    if (outcome === "granted") logger.info("escritório", "Firewall do Windows liberado para o escritório");
+    else if (outcome !== "already") logger.warn("escritório", `o Firewall do Windows pode barrar os convidados (${outcome === "denied" ? "permissão negada" : "não consegui ler as regras"})`);
+  };
   /** Liga (pelo `turnOn` ou pelo "Usar outra porta") e abre o escritório deste computador como o anfitrião. */
   const enterHosted = async (turnOn: () => Promise<HostTurnOn>): Promise<AppRoute> => {
     // Um "Ligar e entrar" no meio da saída religaria o servidor depois do desligar, e o app sairia com ele no ar.
     if (quitting) return { page: "launcher" };
     socketRelay.closeAll();
     stopWatching();
+    await askFirewall();
+    // O pedido do Windows pode ficar minutos na tela: a pessoa pode ter saído do app nesse meio-tempo.
+    if (quitting) return { page: "launcher" };
     const on = await turnOn();
     if (!on.ok) return { page: "launcher", notice: on.error };
     const localUrl = officeHost.localUrl()!; // ligado, o escritório existe

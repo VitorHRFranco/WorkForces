@@ -1,0 +1,80 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { ensureFirewall, firewallState, grantScript, runPowerShell, shouldAskFirewall, type RunPowerShell, type RunResult } from "../src/runtime/firewall-permit.js";
+
+const NODE = "C:\\Users\\x\\AppData\\Local\\WorkForces\\runtime\\node-24.1.0\\node.exe";
+
+/** Responde na ordem e guarda o que foi pedido. */
+function fakeRun(...answers: RunResult[]): { run: RunPowerShell; calls: { script: string; env: Record<string, string> }[] } {
+  const calls: { script: string; env: Record<string, string> }[] = [];
+  return { calls, run: async (script, env) => (calls.push({ script, env }), answers.shift() ?? { code: null, stdout: "" }) };
+}
+
+describe("shouldAskFirewall (#50)", () => {
+  it("só no Windows, no app instalado e sem WF_NO_FIREWALL_PROMPT", () => {
+    const base = { platform: "win32" as NodeJS.Platform, packaged: true, env: {} };
+    expect(shouldAskFirewall(base)).toBe(true);
+    expect(shouldAskFirewall({ ...base, platform: "linux" })).toBe(false);
+    expect(shouldAskFirewall({ ...base, packaged: false })).toBe(false);
+    expect(shouldAskFirewall({ ...base, env: { WF_NO_FIREWALL_PROMPT: "1" } })).toBe(false);
+  });
+});
+
+describe("ensureFirewall (#50)", () => {
+  it("já liberado: não pede", async () => {
+    const { run, calls } = fakeRun({ code: 0, stdout: "allowed\r\n" });
+    expect(await ensureFirewall(NODE, run)).toBe("already");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.env.WF_FIREWALL_EXE).toBe(NODE);
+  });
+
+  it("não liberado: pede, e a resposta diz se liberou", async () => {
+    const yes = fakeRun({ code: 0, stdout: "needed\r\n" }, { code: 0, stdout: "" });
+    expect(await ensureFirewall(NODE, yes.run)).toBe("granted");
+    expect(yes.calls[1]!.env.WF_FIREWALL_ARGS).toContain(NODE);
+  });
+
+  it("negado: diz que negou e, na vez seguinte, pede de novo", async () => {
+    const { run, calls } = fakeRun({ code: 0, stdout: "needed" }, { code: 3, stdout: "" }, { code: 0, stdout: "needed" }, { code: 0, stdout: "" });
+    expect(await ensureFirewall(NODE, run)).toBe("denied");
+    expect(await ensureFirewall(NODE, run)).toBe("granted");
+    expect(calls).toHaveLength(4);
+  });
+
+  it("sem conseguir ler as regras, não pede", async () => {
+    const { run, calls } = fakeRun({ code: null, stdout: "" });
+    expect(await ensureFirewall(NODE, run)).toBe("unknown");
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("grantScript (#50)", () => {
+  it("apóstrofo no caminho não sai do texto, e não há aspas duplas (o script vai entre elas)", () => {
+    const script = grantScript("C:/Users/d'avila; x/node.exe");
+    expect(script).toContain("$exe = 'C:\\Users\\d''avila; x\\node.exe'");
+    expect(script).not.toContain('"');
+  });
+});
+
+describe.runIf(process.platform === "win32")("no Firewall do Windows de verdade (#50)", () => {
+  it("lê as regras sem administrador: um programa sem regra nunca dá erro de leitura", async () => {
+    expect(await firewallState(`C:\\wf-teste\\${randomUUID()}\\node.exe`)).not.toBe("unknown");
+  }, 30_000);
+
+  // Muda o firewall: só nas máquinas descartáveis do GitHub, que já rodam como administrador.
+  it.runIf(process.env.GITHUB_ACTIONS === "true")("tira o bloqueio do programa, libera e não toca no de outro caminho", async () => {
+    const dir = `C:\\wf-teste d'avila\\${randomUUID()}`;
+    const exe = `${dir}\\node.exe`;
+    const other = `${dir}\\outro\\node.exe`;
+    const ps = (script: string): Promise<RunResult> => runPowerShell(`$ErrorActionPreference = 'Stop'; ${script}`, { EXE: exe, OTHER: other }, 60_000);
+    expect((await ps("foreach ($p in $env:EXE, $env:OTHER) { New-NetFirewallRule -DisplayName 'Node.js JavaScript Runtime' -Direction Inbound -Action Block -Protocol TCP -Program $p | Out-Null }; Set-NetFirewallProfile -All -Enabled True")).code).toBe(0);
+    expect(await firewallState(exe)).toBe("needed");
+    // O caminho inteiro, com o -Verb RunAs: nessas máquinas o pedido de administrador não aparece.
+    expect(await ensureFirewall(exe)).toBe("granted");
+    expect(await ensureFirewall(exe)).toBe("already");
+    // De novo, sem duplicar a regra.
+    expect((await ps(grantScript(exe))).code).toBe(0);
+    const count = await ps("$f = Get-NetFirewallApplicationFilter; foreach ($p in $env:EXE, $env:OTHER) { $r = @($f | Where-Object { $_.Program -eq $p } | Get-NetFirewallRule); Write-Output ($r.Count.ToString() + ' ' + $r[0].Action) }");
+    expect(count.stdout.trim().split(/\r?\n/)).toEqual(["1 Allow", "1 Block"]);
+  }, 180_000);
+});
