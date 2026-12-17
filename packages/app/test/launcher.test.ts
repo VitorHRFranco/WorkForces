@@ -101,11 +101,11 @@ describe("AgentLauncher", () => {
     expect(ids.size).toBe(2);
   });
 
-  it("IA que não está instalada é dita antes de tudo; o Claude segue sem a pergunta, e sem Node quem fala é o no-node (#9)", async () => {
+  it("IA que não está instalada é dita antes de tudo, e sem Node quem fala é o no-node (#9)", async () => {
     const launcher = new AgentLauncher(setup({ hasProgram: async () => false }).deps);
     expect(await launcher.canSpawn("codex")).toBe("no-codex");
     expect(await launcher.canSpawn("gemini")).toBe("no-gemini");
-    expect(await launcher.canSpawn("claude")).toBeNull();
+    expect(await launcher.canSpawn("claude")).toBe("no-claude");
     expect(await new AgentLauncher(setup().deps).canSpawn("codex")).toBeNull();
     const noNode = setup({ findNode: async () => null, hasProgram: async () => Promise.reject(new Error("não devia perguntar")) });
     expect(await new AgentLauncher(noNode.deps).canSpawn("codex")).toBe("no-node");

@@ -107,6 +107,16 @@
   filter: saturate(0.45) brightness(0.8) drop-shadow(0 1px 0 rgba(0, 0, 0, 0.28)) drop-shadow(4px 7px 5px rgba(0, 0, 0, 0.45));
 }
 
+/* Uma IA que não está instalada (#9): apagada, mas clicável (o clique procura de novo). */
+.wf-postit.is-missing {
+  --paper: #85898b;
+}
+
+.wf-postit.is-missing .wf-postit-face > svg {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
 .wf-postit:focus-visible {
   outline: 3px solid #ffe24a;
   outline-offset: 3px;

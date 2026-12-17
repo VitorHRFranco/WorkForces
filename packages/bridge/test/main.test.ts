@@ -253,6 +253,9 @@ describe("main", () => {
       expect(await main(absent.ctx)).toBe(127);
       const present = context(["which", ai], { ...empty, [bin]: process.execPath });
       expect(await main(present.ctx)).toBe(0);
+      // A variável que aponta para o que não existe também é "não achei".
+      const broken = context(["which", ai], { ...empty, [bin]: join(home(), "nada") });
+      expect(await main(broken.ctx)).toBe(127);
       expect(absent.io.out() + absent.io.err() + present.io.out() + present.io.err()).toBe("");
     });
 

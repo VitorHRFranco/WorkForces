@@ -74,8 +74,6 @@ export class AgentLauncher {
   async canSpawn(ai: AiId): Promise<SpawnError | null> {
     if (!SPAWN_PLATFORMS.has(this.deps.platform)) return "unsupported";
     if (this.busy || this.deps.now() - this.last < SPAWN_INTERVAL_MS) return "rate-limited";
-    // O Claude segue como sempre: sem ele, a janela do agente volta à tela com o motivo.
-    if (ai === "claude") return null;
     const node = await this.deps.findNode();
     if (node === null) return "no-node";
     return (await this.deps.hasProgram(ai, node)) ? null : `no-${ai}`;

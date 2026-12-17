@@ -1,7 +1,7 @@
 import { AiId, LIMITS } from "@workforces/protocol";
 import { z } from "zod";
 import { LocalChannel, channelPath, isChannelId } from "./channel/index.js";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AIS } from "./ai/catalog.js";
@@ -46,7 +46,8 @@ export async function main(ctx: MainContext): Promise<number> {
   if (command === "which") {
     const asked = AiId.safeParse(rest[0]);
     if (!asked.success) return 2;
-    return resolveProgram(asked.data, [], { env: ctx.env, platform: ctx.platform }) ? 0 : 127;
+    const found = resolveProgram(asked.data, [], { env: ctx.env, platform: ctx.platform });
+    return found && existsSync(found.file) ? 0 : 127;
   }
   // Chamado pelos hooks do Claude (#72): sempre 0 e calado, com ou sem a ponte do outro lado.
   if (command === "hook") {
