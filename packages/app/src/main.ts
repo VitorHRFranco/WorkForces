@@ -21,7 +21,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AppRoute, type HostConfigResult, type LocalAgentInfo } from "@workforces/protocol";
+import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AiId, type AppRoute, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
@@ -48,7 +48,7 @@ import { ensureFirewall, shouldAskFirewall } from "./runtime/firewall-permit.js"
 import { probeFirewall, shouldProbeFirewall } from "./runtime/firewall-probe.js";
 import { cleanupRuntimes, ensureRuntime } from "./runtime/install.js";
 import { hasConversation } from "./agents/ai-history.js";
-import { hasProgram } from "./agents/has-program.js";
+import { hasProgram, installedAis } from "./agents/has-program.js";
 import { packagedSource, pageFiles, runtimeRootDir, userDataDir, type Runtime } from "./runtime/layout.js";
 import { checkReachable } from "./net/forward.js";
 import { SocketRelay } from "./net/office-socket.js";
@@ -466,6 +466,11 @@ async function start(): Promise<void> {
 
   // O invólucro roda no Node do app (instalado) ou do sistema (desenvolvimento); o caminho do cli.js identifica os agentes abertos.
   const cliPath = runtime?.bridgeCli ?? fileURLToPath(new URL("../../bridge/dist/cli.js", import.meta.url));
+  const programInstalled = async (ai: AiId, node: string): Promise<boolean> => hasProgram(node, cliPath, ai);
+  const findInstalledAis = async (): Promise<InstalledAis> => {
+    if (process.platform === "win32") await (await import("./win/system-path.js")).refreshPath();
+    return installedAis(nodePath, programInstalled);
+  };
   const launcher = new AgentLauncher({
     platform: process.platform,
     folders,
@@ -479,7 +484,7 @@ async function start(): Promise<void> {
     recordedAgentIds: () => records.list().map((record) => record.agentId),
     agentIds,
     findNode: nodePath,
-    hasProgram: (ai, node) => hasProgram(node, cliPath, ai),
+    hasProgram: programInstalled,
     hasConversation: (ai, folder) => hasConversation(ai, folder, homedir(), process.env),
     // O escritório é a foto tirada no pedido (agents:spawn): o token e o endereço do start saem do mesmo, mesmo que o aberto mude.
     async ensureToken(office) {
@@ -752,6 +757,7 @@ async function start(): Promise<void> {
     canSpawn: (ai) => launcher.canSpawn(ai),
   });
   handle("agents:pickAndSpawn", (ai) => pickAndSpawn(ai));
+  handle("agents:installed", () => findInstalledAis());
   handle("agents:list", async () => {
     await agents.scan();
     return myAgents();

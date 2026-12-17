@@ -1,4 +1,4 @@
-import { AI_NAMES, AiId } from "@workforces/protocol";
+import { AI_NAMES, AiId, type InstalledAis } from "@workforces/protocol";
 import { Aviso } from "./aviso";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
@@ -20,6 +20,8 @@ const STATUS_MS = 8_000;
  */
 export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle: () => void; onClose: () => void }) {
   const [status, setStatus] = useState<SpawnStatus | null>(null);
+  /** null: ainda não se sabe (ou não deu para saber), e nenhum botão fica apagado. */
+  const [installed, setInstalled] = useState<InstalledAis | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -28,6 +30,14 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
     },
     [],
   );
+
+  const search = async (): Promise<InstalledAis | null> => {
+    const found = await bridge.agents.installed().catch(() => null);
+    setInstalled(found);
+    return found;
+  };
+  // Ao entrar, e de novo a cada vez que o menu abre: o que foi instalado (ou tirado) no meio do caminho aparece sozinho.
+  useEffect(() => void search(), [open]);
 
   const show = (next: SpawnStatus | null) => {
     if (timer.current) clearTimeout(timer.current);
@@ -51,15 +61,35 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
     }
   };
 
+  /** O clique numa IA que não foi encontrada: procura de novo, e o botão volta a funcionar se ela já estiver instalada. */
+  const lookAgain = async (ai: AiId) => {
+    if (status?.state === "pending") return;
+    show({ state: "pending", text: t("office.aiSearching", { ai: AI_NAMES[ai] }) });
+    const found = await search();
+    if (found === null) show(null);
+    else if (found[ai]) show({ state: "ok", text: t("office.aiFound", { ai: AI_NAMES[ai] }) });
+    else show({ state: "error", text: spawnErrorText(`no-${ai}`) });
+  };
+
   return (
     <StackRow>
       {open && (
         <Minis label={t("office.callAgent")}>
-          {AiId.options.map((ai) => (
-            <StackButton key={ai} mini paper={ai} label={AI_NAMES[ai]} onClick={() => void call(ai)}>
-              <AiIcon ai={ai} />
-            </StackButton>
-          ))}
+          {AiId.options.map((ai) => {
+            const missing = installed?.[ai] === false;
+            return (
+              <StackButton
+                key={ai}
+                mini
+                paper={ai}
+                label={AI_NAMES[ai]}
+                missing={missing ? t("office.aiMissing") : undefined}
+                onClick={() => void (missing ? lookAgain(ai) : call(ai))}
+              >
+                <AiIcon ai={ai} />
+              </StackButton>
+            );
+          })}
         </Minis>
       )}
       <StackButton paper="amarelo" icon="robo" label={t("office.callAgent")} open={open} onClick={onToggle} />

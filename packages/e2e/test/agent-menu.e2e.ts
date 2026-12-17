@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
@@ -56,20 +56,32 @@ test("Chamar agente: cancelar o seletor não faz nada", async () => {
   await expect(dialog).toBeHidden();
 });
 
-test("Chamar agente: IA que não está instalada diz como instalar, sem abrir o seletor (#9)", async () => {
+test("Chamar agente: IA que não está instalada fica apagada; instalada com o app aberto, o clique a encontra (#9)", async () => {
   const leo = await office.account("leo");
-  // Sem o Codex em lugar nenhum, mesmo na máquina de quem o tem.
-  const empty = mkdtempSync(join(tmpdir(), "wf-sem-codex-"));
+  const dir = mkdtempSync(join(tmpdir(), "wf-sem-codex-"));
   try {
-    const page = await office.login(leo, undefined, { PATH: process.platform === "win32" ? `${process.env.SystemRoot}\\System32` : empty, APPDATA: empty, HOME: empty, WF_NODE: process.execPath });
+    const program = join(dir, "codex.cmd");
+    const page = await office.login(leo, undefined, { ...agentEnv("leo"), [AI_BIN.codex]: program });
     const app = office.appFor(page);
     await stubPicker(app, null);
     await page.getByRole("button", { name: "Chamar agente" }).click();
-    await page.getByRole("button", { name: "Codex", exact: true }).click();
+    const codex = page.getByRole("button", { name: "Codex", exact: true });
+    await expect(codex).toHaveClass(/is-missing/);
+    await expect(page.getByRole("button", { name: "Claude", exact: true })).not.toHaveClass(/is-missing/);
+    await codex.hover();
+    await expect(codex.getByText("Não encontrado")).toBeVisible();
+    await codex.click();
     await expect(page.getByText("não achei o Codex neste computador")).toBeVisible();
     expect(await pickedCount(app)).toBe(0);
+
+    writeFileSync(program, "");
+    await codex.click();
+    await expect(page.getByText("Codex encontrado")).toBeVisible();
+    await expect(codex).not.toHaveClass(/is-missing/);
+    await codex.click();
+    await expect.poll(() => pickedCount(app)).toBe(1);
   } finally {
-    rmSync(empty, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

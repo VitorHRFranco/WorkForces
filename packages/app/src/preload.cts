@@ -86,6 +86,7 @@ const bridge: AppBridge = {
       (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive
         ? ipcRenderer.invoke("agents:pickAndSpawn", ai)
         : Promise.reject(new Error("argumento inválido")),
+    installed: () => ipcRenderer.invoke("agents:installed"),
     list: () => ipcRenderer.invoke("agents:list"),
     watch: (agentId) => ipcRenderer.send("agents:watch", agentId),
     seen: (agentId) => ipcRenderer.send("agents:seen", agentId),

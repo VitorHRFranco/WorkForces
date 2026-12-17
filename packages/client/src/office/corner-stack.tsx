@@ -13,7 +13,8 @@ const SETTLE_MS = 460;
 /**
  * Um botão da pilha do canto (spec 8): post-it grande (ou mini) com o símbolo, e o nome num balão ao passar o mouse ou focar.
  * O balão é só visual (`aria-hidden`); o nome acessível é o `label`. `hint` fica para a dica nativa que diz algo a mais
- * (a Mesa, o "em breve"). `open` marca o botão de um menu aberto: borda branca e `aria-expanded`, sem `aria-pressed`.
+ * (a Mesa). `open` marca o botão de um menu aberto: borda branca e `aria-expanded`, sem `aria-pressed`.
+ * `missing`: o que o botão chama não existe aqui (uma IA não instalada, #9): fica cinza, com este texto no balão, e segue clicável.
  */
 export function StackButton({
   paper,
@@ -24,6 +25,7 @@ export function StackButton({
   pressed,
   hint = null,
   disabled,
+  missing,
   class: extra,
   onClick,
   children,
@@ -36,6 +38,7 @@ export function StackButton({
   pressed?: boolean;
   hint?: string | null;
   disabled?: boolean;
+  missing?: string | undefined;
   class?: string;
   onClick?: (event: MouseEvent) => void;
   children?: ComponentChildren;
@@ -54,7 +57,7 @@ export function StackButton({
     const timer = setTimeout(() => setSettling(false), SETTLE_MS);
     return () => clearTimeout(timer);
   }, [inUse, mini]);
-  const classes = [mini ? "wf-mini-btn" : "wf-stack-btn", open ? "is-chosen" : "", settling || (wasInUse.current && !inUse && !mini) ? "is-settling" : "", extra ?? ""].filter(Boolean).join(" ");
+  const classes = [mini ? "wf-mini-btn" : "wf-stack-btn", open ? "is-chosen" : "", settling || (wasInUse.current && !inUse && !mini) ? "is-settling" : "", missing !== undefined ? "is-missing" : "", extra ?? ""].filter(Boolean).join(" ");
   const handleClick = onClick
     ? (event: MouseEvent) => {
         if (open !== undefined) uiSound.play(open ? "close" : "open");
@@ -72,10 +75,11 @@ export function StackButton({
       disabled={disabled}
       onClick={handleClick}
       {...(open === undefined ? {} : { "aria-expanded": open })}
+      {...(missing === undefined ? {} : { "aria-description": missing })}
     >
       {children ?? (icon && <Icon name={icon} size={mini ? 24 : 30} />)}
       <span class="wf-balao" aria-hidden="true">
-        {label}
+        {missing ?? label}
       </span>
     </PostIt>
   );

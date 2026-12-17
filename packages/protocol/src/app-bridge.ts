@@ -73,6 +73,7 @@ export type SpawnError =
   | "no-terminal"
   | "no-linux-terminal"
   | "no-node"
+  | "no-claude"
   | "no-codex"
   | "no-gemini"
   | "spawn-failed"
@@ -81,6 +82,9 @@ export type SpawnError =
   | "unsupported";
 
 export type SpawnOutcome = { ok: true } | { ok: false; error: SpawnError };
+
+/** Quais IAs estão instaladas neste computador. */
+export type InstalledAis = Record<AiId, boolean>;
 
 /** Uma pasta liberada para "Chamar agente" (o `path` fica no computador; a página só vê o que o app mostra). */
 export interface FolderInfo {
@@ -182,6 +186,8 @@ export interface AppBridge {
     spawn(alias: string): Promise<SpawnOutcome>;
     /** Abre o seletor de pastas do sistema, registra a pasta escolhida e abre nela um agente da IA pedida. */
     pickAndSpawn(ai: AiId): Promise<PickOutcome>;
+    /** Procura agora quais IAs este computador tem instaladas. */
+    installed(): Promise<InstalledAis>;
     list(): Promise<LocalAgentInfo[]>;
     watch(agentId: string): void;
     /** O dono viu o aviso do agente (#72): apaga no app e na ponte. */
