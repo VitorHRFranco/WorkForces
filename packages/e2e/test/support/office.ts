@@ -10,6 +10,7 @@ import { spawn as spawnPty, type IPty } from "@lydell/node-pty";
 import { _electron, errors, expect, type ElectronApplication, type Page } from "@playwright/test";
 import { channelPath } from "@workforces/bridge/channel";
 import {
+  type AiId,
   AgentToApp,
   LEGACY,
   LOCAL_PROTOCOL_VERSION,
@@ -103,12 +104,17 @@ export interface LaunchedApp {
 type RecordingWindow = { workforces: AppBridge; __e2eMessages?: string[] };
 
 export interface AgentOptions {
+  /** Qual IA a ponte abre (padrão: claude); o programa é sempre o de brinquedo. */
+  ai?: AiId;
   /** Nome da pasta do projeto, que vira o rótulo do robô (padrão: projeto-<nome da pessoa>). */
   project?: string;
   /** Tamanho do terminal do agente (padrão: 100 × 30). */
   cols?: number;
   rows?: number;
 }
+
+/** A variável que troca o programa de cada IA pelo de brinquedo. */
+export const AI_BIN: Record<AiId, string> = { claude: "WORKFORCES_CLAUDE_BIN", codex: "WORKFORCES_CODEX_BIN", gemini: "WORKFORCES_GEMINI_BIN" };
 
 /** Uma pessoa no escritório sem o app: aparece online, anda e conversa, sem desenhar o jogo. */
 export interface Presence {
@@ -345,12 +351,12 @@ export class Office {
     const agentId = randomUUID();
     const channelId = randomBytes(16).toString("hex");
     const channel = channelPath(channelId);
-    const agent = spawnPty(process.execPath, [BRIDGE_CLI, "claude", "--agent-id", agentId, "--channel", channelId], {
+    const agent = spawnPty(process.execPath, [BRIDGE_CLI, options.ai ?? "claude", "--agent-id", agentId, "--channel", channelId], {
       name: "xterm-256color",
       cols: options.cols ?? 100,
       rows: options.rows ?? 30,
       cwd: project,
-      env: { ...process.env, WORKFORCES_CLAUDE_BIN: fakeClaude(this.dir, account.name, agentScript) },
+      env: { ...process.env, [AI_BIN[options.ai ?? "claude"]]: fakeClaude(this.dir, account.name, agentScript) },
     });
     this.agents.push(agent);
     this.channels.push(channel);

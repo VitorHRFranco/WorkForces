@@ -72,3 +72,18 @@ test("com \"Avisos dos agentes\" desligado em Esc → Configurações, nem \"!\"
   expect(await notifications(app)).toEqual([]);
   expect(await alerts(page)).toEqual([]);
 });
+
+for (const ai of ["codex", "gemini"] as const) {
+  test(`${ai}: os outros veem qual IA é, e terminar a vez avisa o dono (#9)`, async () => {
+    const owner = await office.account(`dono-${ai}`);
+    const other = await office.account(`colega-${ai}`);
+    const page = await office.login(owner);
+    const otherPage = await office.login(other);
+    await office.startAgent(owner, undefined, { ai });
+    const aisSeen = () => otherPage.evaluate((name) => (window as unknown as { __workforces: { robotAisOf(name: string): string[] } }).__workforces.robotAisOf(name), owner.name);
+    await expect.poll(aisSeen, { timeout: 15_000 }).toEqual([ai]);
+    await finishTurn(page);
+    await expect.poll(() => alerts(page), { timeout: 15_000 }).toHaveLength(1);
+    expect(await alerts(otherPage)).toEqual([]);
+  });
+}

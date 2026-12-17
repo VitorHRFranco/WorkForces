@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalChannel, channelDir, type LocalChannelHandlers } from "@workforces/bridge/channel";
-import type { LocalAgentEvent, LocalStart } from "@workforces/protocol";
+import type { AiId, LocalAgentEvent, LocalStart } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentChannelClient, MAX_AGENT_LINE_BYTES, ProtocolRefused } from "../src/agents/channel-client.js";
 import { LocalAgents } from "../src/agents/local-agents.js";
@@ -55,7 +55,7 @@ function newId(): string {
  * Um invólucro de mentira no prefixo do teste. Com `office`, responde como se já tivesse recebido o start; com
  * `confirm: false`, recebe o start e nunca confirma o escritório.
  */
-async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; sharedWith?: () => number | null } = {}) {
+async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; sharedWith?: () => number | null; ai?: AiId } = {}) {
   const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, seen: 0, shares: [] as [number | null, string | undefined][] };
   const agentId = randomUUID();
   let office: string | null = options.office ?? null;
@@ -74,7 +74,7 @@ async function openChannel(id = newId(), options: { office?: string; confirm?: b
     info: () => {
       calls.infos++;
       // `attention` no info: uma ponte que entende o `seen` (#72).
-      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
+      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.ai ? { ai: options.ai } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
     },
   };
   const channel = new LocalChannel(join(dir, PREFIX + id), handlers, () => {});
@@ -134,7 +134,7 @@ describe("LocalAgents", () => {
 
     expect(calls.starts).toEqual([START]);
     expect(app.list(START.server, USER)).toEqual([
-      { agentId, label: START.label, office: OFFICE, state: "idle", cols: 80, rows: 24, attention: null },
+      { agentId, label: START.label, office: OFFICE, state: "idle", cols: 80, rows: 24, attention: null, ai: "claude" },
     ]);
     expect(app.list("https://outro.exemplo", USER)).toEqual([]);
     expect(events).toContainEqual({ type: "changed" });
@@ -231,7 +231,7 @@ describe("LocalAgents", () => {
     const { app, events, records } = newApp();
     expect(await app.deliver(id, START, { user: USER, folder: "C:\\proj\\teste" })).toBe(true);
     expect(records.list()[0]!.folder).toBe("C:\\proj\\teste");
-    expect(app.openAgents()).toEqual([{ agentId, label: START.label, folder: "C:\\proj\\teste" }]);
+    expect(app.openAgents()).toEqual([{ agentId, label: START.label, folder: "C:\\proj\\teste", ai: "claude" }]);
     events.length = 0;
 
     await channel.close();
@@ -496,6 +496,18 @@ describe("LocalAgents", () => {
     shared = 7;
     channel.send({ type: "info", agentId, label: "agente", office: OFFICE, cols: 80, rows: 24, state: "idle", canShare: true, sharedWith: 7 });
     await waitUntil(() => app.list(OFFICE, USER)[0]?.sharedWith === 7, "trava armada na lista");
+    app.closeAll();
+  });
+
+  it("a lista e os abertos dizem qual IA é; ponte antiga é Claude (#9)", async () => {
+    const codex = await openChannel(newId(), { ai: "codex" });
+    const old = await openChannel();
+    const { app } = newApp();
+    await app.deliver(codex.id, START, OWNER);
+    await app.deliver(old.id, START, OWNER);
+    const ais = (agents: { agentId: string; ai: string }[]) => Object.fromEntries(agents.map((agent) => [agent.agentId, agent.ai]));
+    expect(ais(app.list(OFFICE, USER))).toEqual({ [codex.agentId]: "codex", [old.agentId]: "claude" });
+    expect(ais(app.openAgents())).toEqual({ [codex.agentId]: "codex", [old.agentId]: "claude" });
     app.closeAll();
   });
 

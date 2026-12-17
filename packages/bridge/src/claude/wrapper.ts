@@ -43,12 +43,14 @@ export interface PtyRunOptions {
   log?: (message: string) => void;
   /** O dono digitou no terminal (não conta o aviso de foco que o terminal manda sozinho) (#72). */
   onOwnerInput?: () => void;
+  /** A saída do programa, para quem lê o estado que ele diz no terminal (#9). */
+  onOutput?: (data: string) => void;
 }
 
 /** O terminal avisa sozinho quando a janela ganha ou perde o foco (CSI I / CSI O): isso não é o dono digitando. */
 const FOCUS_REPORT = /^(?:\x1b\[[IO])+$/;
 
-/** O Claude rodando num PTY. Até o `connect`, nada vai ao escritório. */
+/** A IA rodando num PTY. Até o `connect`, nada vai ao escritório. */
 export interface PtySession {
   readonly exit: Promise<number>;
   /** Padrões de máscara extras (os do app): valem para a tela local e para o escritório, a partir da próxima foto. */
@@ -103,6 +105,7 @@ export function startPty(options: PtyRunOptions): PtySession {
   child.onData((data) => {
     io.stdout.write(data);
     mirror.write(data);
+    options.onOutput?.(data);
   });
 
   // Regra de entrada: o PTY só recebe o stdin local e a digitação do painel do app, pelo canal local do mesmo usuário.
@@ -132,7 +135,7 @@ export function startPty(options: PtyRunOptions): PtySession {
   io.stdout.on("resize", onResize);
 
   // Janela do terminal fechada por fora (no Windows o Node recebe SIGHUP quando o console fecha):
-  // fecha a conexão primeiro, para o escritório tirar o agente na hora, e depois encerra o Claude.
+  // fecha a conexão primeiro, para o escritório tirar o agente na hora, e depois encerra a IA.
   const onHangup = () => {
     options.log?.("the terminal window was closed; shutting the agent down");
     try {
@@ -143,7 +146,7 @@ export function startPty(options: PtyRunOptions): PtySession {
     try {
       child.kill();
     } catch (error) {
-      options.log?.(`error shutting Claude down: ${errorMessage(error)}`);
+      options.log?.(`error shutting the agent down: ${errorMessage(error)}`);
     }
   };
   process.on("SIGHUP", onHangup);
@@ -208,7 +211,7 @@ export function startPty(options: PtyRunOptions): PtySession {
   };
 }
 
-/** Sem terminal (pipes, scripts): roda o claude direto, sem PTY e sem espelhar. */
+/** Sem terminal (pipes, scripts): roda a IA direto, sem PTY e sem espelhar. */
 export function runDirect(command: ResolvedCommand, cwd: string, env: NodeJS.ProcessEnv): Promise<number> {
   // Ctrl+C/Ctrl+Break: o filho recebe o sinal do console e decide; o invólucro só repassa o código dele.
   const ignoreSignal = (): void => {};

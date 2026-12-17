@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { LocalStart, SpawnError, SpawnOutcome } from "@workforces/protocol";
+import type { AiId, LocalStart, SpawnError, SpawnOutcome } from "@workforces/protocol";
 import { chooseAgent, type OpenAgent } from "./agent-choice.js";
 import type { AgentIdStore } from "./agent-ids.js";
 import type { TokenResult } from "./bridge-token.js";
@@ -42,8 +42,10 @@ export interface AgentLauncherDeps {
   /** A identidade do último agente de cada pasta, nome e conta: chamar de novo volta ao mesmo agente. */
   agentIds: Pick<AgentIdStore, "get" | "set">;
   findNode(): Promise<string | null>;
-  /** A pasta já teve conversa do Claude: só então o primeiro agente dela abre com `--continue` (#44). */
-  hasConversation(folder: string): boolean;
+  /** O programa da IA está instalado neste computador? Na dúvida, sim: a janela do agente diz o que faltou. */
+  hasProgram(ai: AiId, node: string): Promise<boolean>;
+  /** A pasta já teve conversa desta IA: só então o primeiro agente dela volta à última (#44). */
+  hasConversation(ai: AiId, folder: string): boolean;
   /** Recebe o mesmo escritório do pedido: o aberto pode mudar enquanto a contagem e a busca do Node rodam. */
   ensureToken(office: SpawnOffice): Promise<TokenResult>;
   spawner: Spawner;
@@ -68,25 +70,29 @@ export class AgentLauncher {
 
   constructor(private readonly deps: AgentLauncherDeps) {}
 
-  /** Dá para abrir um agente agora? (plataforma, um pedido em andamento, o intervalo de 5 s) — só pergunta, não conta como tentativa. */
-  canSpawn(): SpawnError | null {
+  /** Dá para abrir um agente agora? (plataforma, um pedido em andamento, o intervalo de 5 s, a IA instalada) — só pergunta, não conta como tentativa. */
+  async canSpawn(ai: AiId): Promise<SpawnError | null> {
     if (!SPAWN_PLATFORMS.has(this.deps.platform)) return "unsupported";
     if (this.busy || this.deps.now() - this.last < SPAWN_INTERVAL_MS) return "rate-limited";
-    return null;
+    // O Claude segue como sempre: sem ele, a janela do agente volta à tela com o motivo.
+    if (ai === "claude") return null;
+    const node = await this.deps.findNode();
+    if (node === null) return "no-node";
+    return (await this.deps.hasProgram(ai, node)) ? null : `no-${ai}`;
   }
 
-  async spawn(alias: string, office: SpawnOffice | null): Promise<SpawnOutcome> {
+  async spawn(alias: string, ai: AiId, office: SpawnOffice | null): Promise<SpawnOutcome> {
     // A contagem pode demorar mais que o intervalo de 5 s: com um pedido em andamento, outro veria a mesma contagem e abriria também.
     if (this.busy) return { ok: false, error: "rate-limited" };
     this.busy = true;
     try {
-      return await this.run(alias, office);
+      return await this.run(alias, ai, office);
     } finally {
       this.busy = false;
     }
   }
 
-  private async run(alias: string, office: SpawnOffice | null): Promise<SpawnOutcome> {
+  private async run(alias: string, ai: AiId, office: SpawnOffice | null): Promise<SpawnOutcome> {
     const { deps } = this;
     if (!SPAWN_PLATFORMS.has(deps.platform)) return { ok: false, error: "unsupported" };
     // Toda tentativa gasta a vez, dando certo ou não.
@@ -110,20 +116,20 @@ export class AgentLauncher {
     if (node === null) return { ok: false, error: "no-node" };
     const token = await deps.ensureToken(office);
     if (!token.ok) return { ok: false, error: token.error };
-    // O nome, a identidade e o --continue saem dos agentes abertos agora e do que foi guardado das chamadas anteriores.
-    const keyOf = (label: string) => ({ office: office.url, user: office.userName, folder: folder.path, label });
+    // O nome, a identidade e a volta à conversa saem dos agentes abertos agora e do que foi guardado das chamadas anteriores.
+    const keyOf = (label: string) => ({ office: office.url, user: office.userName, folder: folder.path, label, ai });
     const openNow = await deps.openAgents();
     const recorded = new Set(deps.recordedAgentIds());
     const remembered = (label: string) => {
       const id = deps.agentIds.get(keyOf(label));
       return id !== null && !recorded.has(id) ? id : null;
     };
-    const choice = chooseAgent(alias, folder.path, deps.hasConversation(folder.path), openNow, remembered);
+    const choice = chooseAgent(alias, ai, folder.path, deps.hasConversation(ai, folder.path), openNow, remembered);
     const agentId = choice.agentId ?? randomUUID();
     const channelId = randomBytes(16).toString("hex");
     const title = windowTitle(choice.label, agentId);
     try {
-      await deps.spawner.open({ folder: folder.path, title, node, agentId, channelId, resume: choice.resume });
+      await deps.spawner.open({ ai, folder: folder.path, title, node, agentId, channelId, resume: choice.resume });
     } catch (error) {
       deps.log(`não consegui abrir a janela: ${(error as Error).message}`);
       return { ok: false, error: error instanceof SpawnFailure ? error.reason : "spawn-failed" };

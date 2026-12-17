@@ -65,6 +65,19 @@ describe("Hub", () => {
     expect(hub.addClient(new FakeClient(3))).toHaveLength(1);
   });
 
+  it("diz aos navegadores qual IA é, e segue a da última conexão; sem o campo, não inventa (#9)", () => {
+    const hub = new Hub();
+    const client = new FakeClient();
+    hub.addClient(client);
+    hub.registerAgent(ana, { ...hello(), ai: "codex" }, new FakeBridge());
+    expect(client.messages.at(-1)).toMatchObject({ type: "agentAdded", agent: { ai: "codex" } });
+    hub.registerAgent(ana, { ...hello(), ai: "gemini" }, new FakeBridge());
+    expect(client.messages.at(-1)).toMatchObject({ type: "agentUpdated", agent: { ai: "gemini" } });
+    hub.registerAgent(ana, hello(), new FakeBridge());
+    const last = client.messages.at(-1) as Extract<ServerToClient, { type: "agentUpdated" }>;
+    expect(last.agent).not.toHaveProperty("ai");
+  });
+
   it("agente de quem não está com o escritório aberto aparece como dono fora", () => {
     const hub = new Hub();
     const watcher = new FakeClient(bia.id);

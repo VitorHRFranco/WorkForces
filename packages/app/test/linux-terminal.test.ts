@@ -9,11 +9,11 @@ const AGENT = "123e4567-e89b-42d3-a456-426614174000";
 const CHANNEL = "ab".repeat(16);
 
 function agentWindow(folder: string, resume = false): AgentWindow {
-  return { folder, title: windowTitle("loja", AGENT), node: "/opt/WorkForces/node", agentId: AGENT, channelId: CHANNEL, resume };
+  return { ai: "claude", folder, title: windowTitle("loja", AGENT), node: "/opt/WorkForces/node", agentId: AGENT, channelId: CHANNEL, resume };
 }
 
 describe("comando do agente no Linux", () => {
-  it("o sh fixo recebe o tmp e o invólucro como argumentos, com o --continue no fim", () => {
+  it("o sh fixo recebe o tmp e o invólucro como argumentos, com o --resume no fim", () => {
     const folder = `/home/u/a "b" $HOME; rm -rf`;
     const command = agentCommand(agentWindow(folder, true), CLI, "/tmp");
     expect(command).toEqual([
@@ -29,10 +29,14 @@ describe("comando do agente no Linux", () => {
       AGENT,
       "--channel",
       CHANNEL,
-      "--continue",
+      "--resume",
     ]);
     // A pasta nem entra no comando (vai no cwd e nos argumentos do terminal), e o script é fixo.
     expect(command.join(" ")).not.toContain("rm -rf");
+  });
+
+  it("a IA escolhida vai no comando (#9)", () => {
+    expect(agentCommand({ ...agentWindow("/p"), ai: "gemini" }, CLI, "/tmp")).toContain("gemini");
   });
 
   it("sem resume, termina no canal", () => {

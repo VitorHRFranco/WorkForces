@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { readFile, readdir, readlink } from "node:fs/promises";
 import { posix } from "node:path";
+import { AiId } from "@workforces/protocol";
 
 /** Quanto a contagem pode levar; sem conseguir contar, o app recusa. */
 export const COUNT_TIMEOUT_MS = 15_000;
@@ -14,7 +15,7 @@ export const COUNT_TIMEOUT_MS = 15_000;
  * Além disso, quem chama só aceita um stdout que seja só dígitos, com código de saída 0.
  */
 export const COUNT_SCRIPT = `$ErrorActionPreference = 'Stop'
-try { $cli = $env:WF_CLI.ToLowerInvariant(); $n = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($cli) -and $_.CommandLine -match '\\sclaude(\\s|"|$)' }).Count; [Console]::Out.Write($n) } catch { [Console]::Error.Write($_); exit 1 }
+try { $cli = $env:WF_CLI.ToLowerInvariant(); $n = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($cli) -and $_.CommandLine -match '\\s(claude|codex|gemini)(\\s|"|$)' }).Count; [Console]::Out.Write($n) } catch { [Console]::Error.Write($_); exit 1 }
 `;
 
 export interface PowerShellResult {
@@ -56,7 +57,7 @@ export const runPowerShell: PowerShellRunner = (script, cliPath, timeoutMs) =>
   });
 
 /**
- * Agentes abertos neste computador, pela lista de processos do Windows: os `workforces claude` cuja linha de comando tem o caminho deste cli.js.
+ * Agentes abertos neste computador, pela lista de processos do Windows: as pontes (`workforces <ia>`) cuja linha de comando tem o caminho deste cli.js.
  * Rejeita se não conseguir contar: quem chama recusa o pedido.
  */
 export async function countOpenAgents(cliPath: string, timeoutMs: number = COUNT_TIMEOUT_MS, run: PowerShellRunner = runPowerShell): Promise<number> {
@@ -90,7 +91,7 @@ const vanished = (error: unknown) => ["ENOENT", "ESRCH", "EACCES", "EPERM"].incl
 
 /**
  * Agentes abertos neste computador, pelo `/proc` (#16): o mesmo critério do PowerShell (um `node` cuja linha de comando
- * tem o caminho deste cli.js e um `claude`), diferenciando maiúsculas. Só o `node` conta: o `sh` que segura a janela e
+ * tem o caminho deste cli.js e o nome de uma IA), diferenciando maiúsculas. Só o `node` conta: o `sh` que segura a janela e
  * o próprio terminal também levam o cli.js na linha de comando. O Node é reconhecido pelo executável, não pelo `comm`:
  * o Node 24 chama a thread principal de "MainThread". Rejeita se não conseguir contar.
  */
@@ -101,7 +102,7 @@ export async function countOpenAgentsLinux(cliPath: string, proc: ProcReader = p
       // Com o runtime atualizado e o Node antigo apagado, o link termina em " (deleted)".
       if (posix.basename((await proc.exe(pid)).replace(/ \(deleted\)$/, "")) !== "node") continue;
       const args = await proc.cmdline(pid);
-      if (args.some((arg) => arg.includes(cliPath)) && args.includes("claude")) count++;
+      if (args.some((arg) => arg.includes(cliPath)) && args.some((arg) => AiId.safeParse(arg).success)) count++;
     } catch (error) {
       if (!vanished(error)) throw error;
     }

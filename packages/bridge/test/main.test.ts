@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpsServer } from "node:https";
 import { connect, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -235,6 +235,116 @@ describe("main", () => {
     expect(await done).toBe(7);
     // O arquivo dos hooks some com a sessão.
     expect(() => readFileSync(settingsFile)).toThrow();
+  });
+
+  describe.each([
+    { ai: "codex", program: "codex", bin: "WORKFORCES_CODEX_BIN" },
+    { ai: "gemini", program: "agy", bin: "WORKFORCES_GEMINI_BIN" },
+  ])("$ai segue as regras da ponte do Claude (#9)", ({ ai, program, bin }) => {
+    it("só o app abre: sem o canal sai com 2; sem o programa, 127 com o nome dele; `which` diz se está instalado", async () => {
+      const outside = context([ai, FAKE, "--once"], { ...process.env, WORKFORCES_HOME: home(), [bin]: process.execPath });
+      expect(await main(outside.ctx)).toBe(2);
+      expect(outside.io.err()).toContain(APP_MESSAGE);
+      const empty = { WORKFORCES_HOME: home(), PATH: home() };
+      const missing = context([ai, ...agentArgs()], empty);
+      expect(await main(missing.ctx)).toBe(127);
+      expect(missing.io.err()).toContain(`couldn't find \`${program}\``);
+      const absent = context(["which", ai], empty);
+      expect(await main(absent.ctx)).toBe(127);
+      const present = context(["which", ai], { ...empty, [bin]: process.execPath });
+      expect(await main(present.ctx)).toBe(0);
+      expect(absent.io.out() + absent.io.err() + present.io.out() + present.io.err()).toBe("");
+    });
+
+    it("espelha com máscara, diz qual IA é, avisa pelo estado do terminal e só o dono digita", async () => {
+      const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+      servers.push(wss);
+      await once(wss, "listening");
+      const office: Record<string, unknown>[] = [];
+      wss.on("connection", (socket) => {
+        socket.on("message", (data) => office.push(JSON.parse(data.toString()) as Record<string, unknown>));
+        // Ninguém foi liberado: o que um colega mandar não chega ao terminal.
+        socket.once("message", () => socket.send(JSON.stringify({ type: "remoteInput", userId: 9, data: "intruso\r" })));
+      });
+      const stdin = Object.assign(new PassThrough(), { isTTY: true });
+      const stdout = Object.assign(new PassThrough(), { isTTY: true, columns: 200, rows: 30 });
+      let out = "";
+      stdout.on("data", (chunk: Buffer) => {
+        out += chunk.toString("utf8");
+      });
+      const channel = channelId();
+      const homeDir = home();
+      const done = main({
+        argv: [ai, ...agentArgs(randomUUID(), channel), FAKE],
+        env: { ...process.env, WORKFORCES_HOME: homeDir, [bin]: process.execPath },
+        cwd: process.cwd(),
+        io: { stdin, stdout, stderr: new PassThrough() },
+        platform: process.platform,
+        self: { node: process.execPath, cli: "/caminho/do/cli.js" },
+      });
+      await waitUntil(() => /hook=\S+\s/.test(stripAnsi(out)), 15_000, "saída do falso");
+      // Nada do Claude vai para a outra IA: nem o --settings nem o canal dos hooks.
+      expect(stripAnsi(out)).toContain("hook=-");
+      expect(stripAnsi(out)).not.toContain("--settings");
+
+      const app = await channelClient(channelPath(channel));
+      const of = (type: string) => app.messages().filter((message) => message.type === type);
+      app.send({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
+      await waitUntil(() => of("info").length >= 1, 5000, "info");
+      expect(of("info")[0]).toMatchObject({ ai, attention: null, canShare: true, sharedWith: null });
+      const token = "wf_" + "t".repeat(43);
+      app.send({ type: "start", server: `http://127.0.0.1:${(wss.address() as AddressInfo).port}`, token, label: "loja", secretPatterns: ["segredo-[0-9]+"] });
+      await waitUntil(() => office.length >= 1, 10_000, "hello no escritório");
+      expect(office[0]).toMatchObject({ type: "hello", label: "loja", ai });
+
+      app.send({ type: "watch" });
+      stdin.write("segredo-123\r");
+      await waitUntil(() => JSON.stringify(app.messages()).includes("eco:"), 10_000, "eco na tela local");
+      const seen = JSON.stringify(app.messages());
+      expect(seen).not.toContain("segredo-123");
+      expect(seen).not.toContain("ghp_aaaa");
+      expect(stripAnsi(out)).not.toContain("intruso");
+
+      stdin.write("estado done\r");
+      await waitUntil(() => of("attention").length >= 1, 5000, "aviso de terminou");
+      expect(of("attention")[0]).toEqual({ type: "attention", kind: "done" });
+      app.send({ type: "input", data: "x" });
+      await waitUntil(() => of("attention").length >= 2, 5000, "aviso apagado");
+      expect(of("attention")[1]).toEqual({ type: "attention", kind: null });
+
+      stdin.write("\rsair\r");
+      expect(await done).toBe(7);
+      for (const file of filesUnder(homeDir)) expect(readFileSync(file, "utf8")).not.toContain(token);
+    });
+  });
+
+  it.each([
+    { ai: "claude", bin: "WORKFORCES_CLAUDE_BIN", expected: "--continue" },
+    { ai: "codex", bin: "WORKFORCES_CODEX_BIN", expected: "resume|--last" },
+    { ai: "gemini", bin: "WORKFORCES_GEMINI_BIN", expected: "--continue" },
+  ])("--resume volta à última conversa do jeito de cada IA: $ai (#9)", async ({ ai, bin, expected }) => {
+    const stdin = Object.assign(new PassThrough(), { isTTY: true });
+    const stdout = Object.assign(new PassThrough(), { isTTY: true, columns: 200, rows: 30 });
+    let out = "";
+    stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+    });
+    // O programa falso é um script à parte: os argumentos dele são só os que a ponte montou.
+    const dir = home();
+    const windows = process.platform === "win32";
+    const fake = join(dir, windows ? "falso.cmd" : "falso.sh");
+    writeFileSync(fake, windows ? `@"${process.execPath}" "${FAKE}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+    const done = main({
+      argv: [ai, ...agentArgs(), "--resume"],
+      env: { ...process.env, WORKFORCES_HOME: dir, [bin]: fake },
+      cwd: process.cwd(),
+      io: { stdin, stdout, stderr: new PassThrough() },
+      platform: process.platform,
+    });
+    await waitUntil(() => /hook=\S+\s/.test(stripAnsi(out)), 15_000, "saída do falso");
+    expect(/args=(\S+)/.exec(stripAnsi(out))![1]!.startsWith(expected)).toBe(true);
+    stdin.write("sair\r");
+    expect(await done).toBe(7);
   });
 
   it("a âncora do start chega à conexão com o escritório: com ela, o hello passa pelo TLS próprio (#22)", async () => {

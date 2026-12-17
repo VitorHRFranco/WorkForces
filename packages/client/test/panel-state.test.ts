@@ -19,7 +19,8 @@ describe("a bolinha de estado dos agentes", () => {
     expect(stateText("offline")).toBe("reconectando…");
   });
 
-  it("todo agente é Claude até a #9", () => {
+  it("a IA do agente; de uma ponte antiga, que não diz, é Claude (#9)", () => {
+    expect(aiOf({ ai: "codex" })).toBe("codex");
     expect(aiOf({})).toBe("claude");
   });
 

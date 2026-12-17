@@ -101,6 +101,9 @@ export class Hub {
       existing.canShare = hello.canShare === true;
       existing.shared = null;
       existing.info = { ...this.withoutShare(existing.info, existing.canShare), label: hello.label, connected: true };
+      // A IA é a desta conexão; uma ponte que não diz não herda a da anterior.
+      if (hello.ai === undefined) delete existing.info.ai;
+      else existing.info.ai = hello.ai;
       this.broadcast({ type: "agentUpdated", agent: existing.info });
       if (existing.viewers.size > 0) link.sendViewers(existing.viewers.size);
       return { ok: true };
@@ -115,6 +118,7 @@ export class Hub {
         connected: true,
         ownerAway: !this.online.has(owner.id),
         ...(hello.canShare === true ? { canShare: true } : {}),
+        ...(hello.ai !== undefined ? { ai: hello.ai } : {}),
       },
       link,
       viewers: new Set(),

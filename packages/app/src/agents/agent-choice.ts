@@ -1,11 +1,14 @@
+import type { AiId } from "@workforces/protocol";
+
 /** Um agente aberto neste computador (canal vivo), com a pasta do registro (null: registro antigo, sem pasta). */
 export interface OpenAgent {
+  ai: AiId;
   agentId: string;
   label: string;
   folder: string | null;
 }
 
-/** `agentId` null: gerar um novo. `resume`: abrir o `claude` com `--continue`. */
+/** `agentId` null: gerar um novo. `resume`: voltar à última conversa da IA na pasta. */
 export interface AgentChoice {
   label: string;
   agentId: string | null;
@@ -19,13 +22,14 @@ export function labelFor(alias: string, n: number): string {
 
 /**
  * O que uma chamada de "Chamar agente" abre na pasta `folder`:
- * - o nome é o menor livre entre os agentes abertos da pasta;
+ * - o nome é o menor livre entre os agentes abertos da pasta, de qualquer IA;
  * - a identidade é a do agente fechado guardado com esse nome (`remembered`), se nenhum agente aberto a usa;
- * - sem nenhum agente aberto na pasta, volta à última conversa dela (`--continue`), se ela já teve conversa do Claude
- *   (`hasConversation`); com um aberto, ou sem conversa nenhuma, conversa nova (#44).
+ * - sem nenhum agente desta IA aberto na pasta, volta à última conversa dela, se já teve uma (`hasConversation`); com um
+ *   aberto, ou sem conversa nenhuma, conversa nova (#44).
  */
 export function chooseAgent(
   alias: string,
+  ai: AiId,
   folder: string,
   hasConversation: boolean,
   open: readonly OpenAgent[],
@@ -38,5 +42,5 @@ export function chooseAgent(
   const label = labelFor(alias, n);
   const kept = remembered(label);
   const agentId = kept !== null && !open.some((agent) => agent.agentId === kept) ? kept : null;
-  return { label, agentId, resume: inFolder.length === 0 && hasConversation };
+  return { label, agentId, resume: hasConversation && !inFolder.some((agent) => agent.ai === ai) };
 }

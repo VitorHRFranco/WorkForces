@@ -3,7 +3,7 @@ import type { EventEmitter } from "node:events";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { posix } from "node:path";
-import { SpawnFailure, type AgentWindow, type Spawner } from "./spawner.js";
+import { SpawnFailure, bridgeArgs, type AgentWindow, type Spawner } from "./spawner.js";
 
 /** Um terminal do Linux e como ele recebe o título, a pasta e o comando (sempre em array, sem string de shell). */
 export interface LinuxTerminal {
@@ -47,13 +47,7 @@ export function agentCommand(window: AgentWindow, cliPath: string, tmp: string):
     tmp,
     window.node,
     cliPath,
-    "claude",
-    "--agent-id",
-    window.agentId,
-    "--channel",
-    window.channelId,
-    // Depois do canal, o resto vai para o `claude`.
-    ...(window.resume ? ["--continue"] : []),
+    ...bridgeArgs(window),
   ];
 }
 

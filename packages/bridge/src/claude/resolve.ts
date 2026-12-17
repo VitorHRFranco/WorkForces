@@ -1,5 +1,7 @@
 import { statSync } from "node:fs";
 import { posix, win32 } from "node:path";
+import type { AiId } from "@workforces/protocol";
+import { AIS } from "../ai/catalog.js";
 
 export interface ResolvedCommand {
   /** O executável, ou o script .cmd/.bat quando `viaCmd`. */
@@ -31,10 +33,12 @@ function defaultIsFile(path: string): boolean {
 
 const isScript = (path: string) => /\.(cmd|bat)$/i.test(path);
 
-export function resolveClaude(userArgs: string[], options: ResolveOptions): ResolvedCommand | null {
+/** Acha o programa de uma IA: a variável de teste, o PATH e, por fim, as pastas em que o instalador dele o põe. */
+export function resolveProgram(ai: AiId, userArgs: string[], options: ResolveOptions): ResolvedCommand | null {
+  const spec = AIS[ai];
   const windows = options.platform === "win32";
   const isFile = options.isFile ?? defaultIsFile;
-  const override = envValue(options.env, "WORKFORCES_CLAUDE_BIN");
+  const override = envValue(options.env, spec.binEnv);
   if (override) return { file: override, args: userArgs, viaCmd: windows && isScript(override) };
 
   const join = windows ? win32.join : posix.join;
@@ -42,18 +46,11 @@ export function resolveClaude(userArgs: string[], options: ResolveOptions): Reso
   const extensions = windows
     ? (envValue(options.env, "PATHEXT") ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)
     : [""];
-  for (const dir of dirs) {
+  const bases = [...dirs.map((dir) => join(dir, spec.program)), ...spec.fallbacks((name) => envValue(options.env, name), windows)];
+  for (const base of bases) {
     for (const extension of extensions) {
-      const candidate = join(dir, `claude${extension.toLowerCase()}`);
+      const candidate = base + extension.toLowerCase();
       if (isFile(candidate)) return { file: candidate, args: userArgs, viaCmd: windows && isScript(candidate) };
-    }
-  }
-  // No Linux, o instalador do Claude Code põe o `claude` em ~/.local/bin (ou, nos antigos, em ~/.claude/local), e a sessão
-  // gráfica nem sempre tem essas pastas no PATH (#16).
-  const home = envValue(options.env, "HOME");
-  if (!windows && home && posix.isAbsolute(home)) {
-    for (const candidate of [posix.join(home, ".local", "bin", "claude"), posix.join(home, ".claude", "local", "claude")]) {
-      if (isFile(candidate)) return { file: candidate, args: userArgs, viaCmd: false };
     }
   }
   return null;

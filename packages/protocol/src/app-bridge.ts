@@ -1,3 +1,4 @@
+import type { AiId } from "./ai.js";
 import type { Lang } from "./i18n/index.js";
 import type { Appearance } from "./appearance.js";
 import type { DeskStyle } from "./desk-style.js";
@@ -72,6 +73,8 @@ export type SpawnError =
   | "no-terminal"
   | "no-linux-terminal"
   | "no-node"
+  | "no-codex"
+  | "no-gemini"
   | "spawn-failed"
   | "no-answer"
   | "channel-unsafe"
@@ -178,7 +181,7 @@ export interface AppBridge {
   agents: {
     spawn(alias: string): Promise<SpawnOutcome>;
     /** Abre o seletor de pastas do Windows, registra a pasta escolhida e abre o agente nela; só "claude" por enquanto. */
-    pickAndSpawn(ai: "claude"): Promise<PickOutcome>;
+    pickAndSpawn(ai: AiId): Promise<PickOutcome>;
     list(): Promise<LocalAgentInfo[]>;
     watch(agentId: string): void;
     /** O dono viu o aviso do agente (#72): apaga no app e na ponte. */
@@ -242,6 +245,8 @@ export interface LocalAgentInfo {
   rows: number;
   /** O aviso de agora (#72): terminou, esperando você, ou nada. */
   attention: AgentAttention;
+  /** Qual IA roda nele (#9). */
+  ai: AiId;
   /** Quem a ponte deste agente aceita digitando agora (#73); null = ninguém (ou ponte antiga). */
   sharedWith?: number | null;
 }

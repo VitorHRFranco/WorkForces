@@ -15,6 +15,9 @@ process.stdout.write(`hook=${process.env.WORKFORCES_HOOK ?? "-"}\r\n`);
 
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
+  // O estado que o Codex e o agy dizem no terminal (#9).
+  const state = /^estado (\w+)/.exec(line.trim());
+  if (state) process.stdout.write(`\x1b]7501;state=${state[1]}:app=falso:msg=c2VncmVkbw==\x07`);
   if (line.trim() === "sair") process.exit(7);
   process.stdout.write(`eco:${line.trim()}\r\n`);
 });
