@@ -603,6 +603,17 @@ button.person-row:focus-visible {
   color: var(--warn);
 }
 
+.office-top .agent-waiting {
+  border: 0;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.office-top .agent-waiting:hover {
+  text-decoration: underline;
+}
+
 .office-top .notice {
   border-radius: 10px;
   background: rgb(35 39 42 / 92%);

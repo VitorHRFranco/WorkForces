@@ -1,4 +1,4 @@
-import { ROBOT_ACCESSORIES, ROBOT_COLORS, parseRobotStyle, type AgentInfo, type DeskInfo, type OfficeMap, type Point, type RobotStyle } from "@workforces/protocol";
+import { ROBOT_ACCESSORIES, ROBOT_COLORS, parseRobotStyle, type AgentAttention, type AgentInfo, type DeskInfo, type OfficeMap, type Point, type RobotStyle } from "@workforces/protocol";
 import { compareAgents } from "../office/office-state";
 import { t } from "../i18n";
 
@@ -67,18 +67,18 @@ export function robotAccessoryKey(accessory: string | null | undefined): string 
 
 /**
  * Visual do robô conforme o estado do agente (spec 8: "dono fora" e "reconectando" esmaecidos) e o estilo do dono (#75).
- * `attention`: o agente terminou ou espera o dono (#72), e o robô ganha um "!" (só na tela do dono: só ele sabe do aviso).
+ * `attention`: o agente terminou ou espera o dono (#72), e o robô ganha um "!" e o motivo escrito (só na tela do dono: só ele sabe do aviso).
  */
 export function robotLook(
   agent: AgentInfo,
-  attention = false,
+  attention: AgentAttention = null,
   style?: unknown,
 ): { alpha: number; accessoryAlpha: number; dot: number; note: string | null; alert: boolean; texture: string; accessory: string | null } {
   const parsed = parseRobotStyle(style);
   const texture = robotTextureKey(parsed?.color);
   const accessory = robotAccessoryKey(parsed?.accessory);
-  if (!agent.connected) return { alpha: 0.5, accessoryAlpha: 0.5, dot: YELLOW, note: t("map.reconnecting"), alert: attention, texture, accessory };
+  if (!agent.connected) return { alpha: 0.5, accessoryAlpha: 0.5, dot: YELLOW, note: t("map.reconnecting"), alert: attention !== null, texture, accessory };
   const dot = agent.status === "working" ? GREEN : GRAY;
   const alpha = agent.ownerAway ? 0.5 : 1;
-  return { alpha, accessoryAlpha: alpha, dot, note: agent.ownerAway ? t("panel.ownerAway") : null, alert: attention, texture, accessory };
+  return { alpha, accessoryAlpha: alpha, dot, note: attention !== null ? t(attention === "waiting" ? "map.waiting" : "map.done") : agent.ownerAway ? t("panel.ownerAway") : null, alert: attention !== null, texture, accessory };
 }

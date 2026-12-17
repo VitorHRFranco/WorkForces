@@ -200,6 +200,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "office.noteCount": "{count}/{max}",
   "office.noteTooLong": "O recado cabe em até {max} caracteres.",
   "office.noteInvalid": "Use uma linha de texto visível.",
+  "map.waiting": "esperando você",
+  "map.done": "terminou",
   "agent.done": "{name} terminou",
   "agent.waiting": "{name} está esperando você",
   "agent.unnamed": "Agente",

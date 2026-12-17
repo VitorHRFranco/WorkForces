@@ -2,7 +2,7 @@
 // precisa mascarar antes de mandar a tela ao escritório, e fica rodando até a ponte fechar. Cada linha digitada volta
 // como "recebi: <linha>": é assim que o teste vê a digitação do painel do dono chegar ao agente. A linha "avisar" roda o
 // hook de Stop que a ponte pôs no --settings, como o Claude faria ao terminar a vez (#72); sem ele, diz que terminou no
-// próprio terminal, como o Codex e o Antigravity (#9).
+// próprio terminal, como o Codex e o Antigravity (#9), que com "perguntar" dizem que esperam uma permissão.
 import { exec } from "node:child_process";
 import { readFileSync } from "node:fs";
 const ESC = String.fromCharCode(27);
@@ -32,6 +32,7 @@ process.stdin.on("data", (chunk) => {
     if (char === CR || char === LF) {
       // Um pouco depois, como uma vez de verdade: dá tempo de o teste fechar o painel (com a aba aberta, o aviso já chega visto).
       if (pending === "avisar") setTimeout(finishTurn, 1_500);
+      if (pending === "perguntar") setTimeout(() => report("blocked"), 1_500);
       process.stdout.write(`recebi: ${pending}` + NEWLINE);
       pending = "";
     } else {
@@ -41,10 +42,14 @@ process.stdin.on("data", (chunk) => {
 });
 setInterval(() => {}, 60_000);
 
+function report(state) {
+  process.stdout.write(`${ESC}]7501;state=${state}:app=falso${String.fromCharCode(7)}`);
+}
+
 function finishTurn() {
   const at = process.argv.indexOf("--settings");
   if (at < 0) {
-    process.stdout.write(`${ESC}]7501;state=done:app=falso${String.fromCharCode(7)}`);
+    report("done");
     return;
   }
   const settings = JSON.parse(readFileSync(process.argv[at + 1], "utf8"));

@@ -21,13 +21,13 @@ const notifications = (app: ElectronApplication) =>
   app.evaluate(() => ((globalThis as unknown as { __wfNotifications?: { title: string }[] }).__wfNotifications ?? []).map((n) => n.title));
 
 /** Digita "avisar" no agente pelo painel e fecha o painel: o agente de brinquedo roda o hook de Stop de verdade da ponte. */
-async function finishTurn(page: Page) {
+async function finishTurn(page: Page, line = "avisar") {
   await page.getByRole("button", { name: "Meus agentes" }).click();
   const panel = page.getByRole("region", { name: "Meus agentes" });
   await panel.locator(".xterm").click();
-  await page.keyboard.type("avisar");
+  await page.keyboard.type(line);
   await page.keyboard.press("Enter");
-  await expect(panel).toContainText("recebi: avisar");
+  await expect(panel).toContainText(`recebi: ${line}`);
   await panel.getByRole("button", { name: "Fechar" }).click();
   await expect(panel).toHaveCount(0);
 }
@@ -87,3 +87,16 @@ for (const ai of ["codex", "gemini"] as const) {
     expect(await alerts(otherPage)).toEqual([]);
   });
 }
+
+test("o agente pede permissão: o app diz \"está esperando você\" por conta própria, e o clique abre o agente (#9)", async () => {
+  const caio = await office.account("caio");
+  const page = await office.login(caio);
+  await office.startAgent(caio, undefined, { ai: "codex" });
+  await finishTurn(page, "perguntar");
+  const notice = page.getByRole("button", { name: "projeto-caio está esperando você" });
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  await notice.click();
+  await expect(page.getByRole("region", { name: "Meus agentes" })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  expect(await alerts(page)).toEqual([]);
+});

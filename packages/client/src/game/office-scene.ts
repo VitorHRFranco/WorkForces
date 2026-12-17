@@ -860,7 +860,7 @@ export class OfficeScene extends Phaser.Scene {
     const { state, map } = this.deps;
     // Só redesenha quando agentes ou mesas mudam (o estado também muda a cada passo dos outros jogadores).
     // O idioma entra na assinatura: trocar de idioma redesenha "livre" e "fechada".
-    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention.keys()]]);
+    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention]]);
     if (signature === this.deskSignature) return;
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
@@ -873,7 +873,7 @@ export class OfficeScene extends Phaser.Scene {
       this.deskObjects.push(this.smallText(view.plate.x, view.plate.y, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2"));
       if (view.closed) this.deskObjects.push(...this.closedSign(view.plate.x, view.plate.y + CLOSED_SIGN_BELOW));
       for (const { agent, at } of view.robots) {
-        const look = robotLook(agent, state.attention.has(agent.id), view.robotStyle);
+        const look = robotLook(agent, state.attention.get(agent.id) ?? null, view.robotStyle);
         const robot = this.add
           .sprite(at.x, at.y, look.texture, 0)
           .setDisplayOrigin(ROBOT_SIZE.width / 2, ROBOT_SIZE.height)

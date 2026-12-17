@@ -37,13 +37,13 @@ describe("chaves e visual do robô na cena (#75)", () => {
   });
 
   it("com o dono fora, robô e acessório recebem alpha 0.5; valor desconhecido cai em classic/none", () => {
-    const away = robotLook(agent({ ownerAway: true }), false, { v: 1, color: "red", accessory: "hat" });
+    const away = robotLook(agent({ ownerAway: true }), null, { v: 1, color: "red", accessory: "hat" });
     expect(away).toMatchObject({ alpha: 0.5, accessoryAlpha: 0.5, texture: "robot-red", accessory: "robot-acc-hat" });
 
-    const present = robotLook(agent(), false, { v: 1, color: "teal", accessory: "crown" });
+    const present = robotLook(agent(), null, { v: 1, color: "teal", accessory: "crown" });
     expect(present).toMatchObject({ alpha: 1, accessoryAlpha: 1, texture: "robot-teal", accessory: "robot-acc-crown" });
 
-    const unknown = robotLook(agent(), false, { v: 9, color: "gold", accessory: "cape" });
+    const unknown = robotLook(agent(), null, { v: 9, color: "gold", accessory: "cape" });
     expect(unknown).toMatchObject({ alpha: 1, accessoryAlpha: 1, texture: "robot-classic", accessory: null });
   });
 

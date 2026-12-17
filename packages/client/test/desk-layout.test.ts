@@ -98,8 +98,10 @@ describe("robotLook", () => {
 });
 
 describe("robotLook: o aviso do agente (#72)", () => {
-  it("com aviso, o robô ganha o \"!\"; sem aviso, não", () => {
-    expect(robotLook(agent(1, "a", { status: "working" }), true).alert).toBe(true);
-    expect(robotLook(agent(1, "a", { status: "working" })).alert).toBe(false);
+  it("com aviso, o robô ganha o \"!\" e diz o motivo, sem depender da notificação do sistema (#9); sem aviso, nada", () => {
+    expect(robotLook(agent(1, "a", { status: "working" }), "waiting")).toMatchObject({ alert: true, note: "esperando você" });
+    expect(robotLook(agent(1, "a"), "done")).toMatchObject({ alert: true, note: "terminou" });
+    expect(robotLook(agent(1, "a", { connected: false }), "waiting").note).toBe("reconectando");
+    expect(robotLook(agent(1, "a", { status: "working" }))).toMatchObject({ alert: false, note: null });
   });
 });
