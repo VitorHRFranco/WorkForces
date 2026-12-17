@@ -111,6 +111,18 @@ export interface AgentOptions {
   /** Tamanho do terminal do agente (padrão: 100 × 30). */
   cols?: number;
   rows?: number;
+  /** Pasta do projeto já pronta, no lugar de uma nova dentro da pasta do teste (as gravações do README usam o projeto de brinquedo). */
+  cwd?: string;
+  /** A IA instalada de verdade, no lugar do agente de brinquedo (só nas gravações locais do README, nunca nos testes). */
+  real?: boolean;
+}
+
+/** O terminal de um agente aberto por `startAgent`. */
+export interface AgentTerminal {
+  /** Digita no terminal, como o dono no teclado dele. */
+  write(data: string): void;
+  /** O que o terminal mostrou até agora (só o fim). */
+  output(): string;
 }
 
 /** A variável que troca o programa de cada IA pelo de brinquedo. */
@@ -341,12 +353,12 @@ export class Office {
    * app faz: o endereço e o token vão pelo canal local do agente, num `start`, e nunca pela linha de comando. Com o app
    * da conta aberto, o agente entra no registro dele, como se o próprio app o tivesse aberto ("Meus agentes" só mostra esses).
    */
-  async startAgent(account: Account, agentScript: string = FAKE_AGENT, options: AgentOptions = {}): Promise<void> {
+  async startAgent(account: Account, agentScript: string = FAKE_AGENT, options: AgentOptions = {}): Promise<AgentTerminal> {
     const created = await this.post("/api/tokens", { name: "e2e" }, account);
     expect(created.status).toBe(201);
     const { token } = (await created.json()) as { token: string };
     const label = options.project ?? `projeto-${account.name}`;
-    const project = join(this.dir, label);
+    const project = options.cwd ?? join(this.dir, label);
     mkdirSync(project, { recursive: true });
     const agentId = randomUUID();
     const channelId = randomBytes(16).toString("hex");
@@ -356,7 +368,7 @@ export class Office {
       cols: options.cols ?? 100,
       rows: options.rows ?? 30,
       cwd: project,
-      env: { ...process.env, [AI_BIN[options.ai ?? "claude"]]: fakeClaude(this.dir, account.name, agentScript) },
+      env: options.real ? { ...process.env } : { ...process.env, [AI_BIN[options.ai ?? "claude"]]: fakeClaude(this.dir, account.name, agentScript) },
     });
     this.agents.push(agent);
     this.channels.push(channel);
@@ -377,6 +389,7 @@ export class Office {
     }
     const dataDir = this.appData.get(account.name);
     if (dataDir !== undefined) await recordAgent(dataDir, { channelId, agentId, office: this.url, user: account.name, at: Date.now() });
+    return { write: (data) => agent.write(data), output: () => output };
   }
 
   /** Entra no escritório só com a conexão do cliente, sem abrir o app (um app a menos desenhando o jogo). */

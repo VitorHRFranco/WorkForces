@@ -6,7 +6,7 @@ export default defineConfig({
   testDir: "demo",
   testMatch: "*.capture.ts",
   workers: 1,
-  timeout: 120_000,
+  timeout: 300_000,
   expect: { timeout: 15_000 },
   reporter: "list",
 });
