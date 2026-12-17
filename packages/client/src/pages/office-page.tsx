@@ -1,5 +1,5 @@
 import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
+  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { uiSound } from "../audio/ui-sound";
@@ -19,6 +19,7 @@ import { IpcSocket } from "../office/ipc-socket";
 import { ChatBox } from "../office/chat-box";
 import { shouldAlert } from "../office/mention-alert";
 import type { ChatTabId } from "../office/chat-tabs";
+import { AgentContextMenu, type AgentMenuTarget } from "../office/agent-context-menu";
 import { AgentMenu } from "../office/agent-menu";
 import { ComputersModal } from "../office/computers-modal";
 import { CornerStack } from "../office/corner-stack";
@@ -70,6 +71,8 @@ export function OfficePage() {
   const [modal, setModal] = useState<"computers" | "customize" | "note" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
+  /** O menu do botão direito num agente seu (#83). */
+  const [agentMenu, setAgentMenu] = useState<AgentMenuTarget | null>(null);
   /** Menu de pausa no Esc (#80): fechado, nos itens ou nas configurações. */
   const [pause, setPause] = useState<PauseView>(null);
   const pauseRef = useRef(pause);
@@ -785,6 +788,9 @@ export function OfficePage() {
           panelOpen={panelOpen}
           sceneRef={scene}
           walkTo={walkTo}
+          onRobotMenu={(agent, at) => {
+            if (agent.ownerId === state.me?.id) setAgentMenu({ agentId: agent.id, label: agent.label, ...at });
+          }}
           onWalkFailed={() => {
             if (noPathTimer.current) clearTimeout(noPathTimer.current);
             setNoPathToast(true);
@@ -920,6 +926,7 @@ export function OfficePage() {
                 onFocusChange={setOwnFocused}
                 focusAgent={focusAgent}
                 onViewing={onViewing}
+                onAgentMenu={setAgentMenu}
                 share={
                   hasShare && bridge.agents.share
                     ? {
@@ -1001,6 +1008,14 @@ export function OfficePage() {
         )}
         {adminToast && !mentionToast && !noPathToast && !claimToast && <Aviso>{adminToast}</Aviso>}
       </main>
+      {agentMenu && (
+        <AgentContextMenu
+          key={`${agentMenu.agentId} ${agentMenu.x} ${agentMenu.y}`}
+          target={agentMenu}
+          canRename={state.features.includes(FEATURE_AGENT_RENAME)}
+          onClose={() => setAgentMenu(null)}
+        />
+      )}
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
       {modal === "note" && (
         <StatusNoteField

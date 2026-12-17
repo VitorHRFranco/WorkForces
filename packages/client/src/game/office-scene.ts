@@ -1,4 +1,4 @@
-import { AiId, FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, parseDeskStyle, roomAt, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { AiId, FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, parseDeskStyle, roomAt, type AgentInfo, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
@@ -123,6 +123,8 @@ export interface WorkforcesHook {
   robotsOf(name: string): { texture: string; accessory: string | null }[];
   /** A IA do selo de cada robô da pessoa com esse nome (#9). */
   robotAisOf(name: string): AiId[];
+  /** Os robôs da pessoa com esse nome: o nome do agente e o meio do desenho em coordenadas da página (#83). */
+  robotPointsOf(name: string): { label: string; x: number; y: number }[];
   /** O recado que a dica ao passar o mouse mostra agora (#77); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -182,7 +184,7 @@ export class OfficeScene extends Phaser.Scene {
   /** Tudo o que foi desenhado para mesas e robôs; refeito quando agentes ou mesas mudam. */
   private deskObjects: Phaser.GameObjects.GameObject[] = [];
   /** Os sprites desenhados para os robôs de cada dono (para o gancho de teste ler as texturas reais da cena, #75). */
-  private robotSprites: { ownerName: string | null; ai: AiId; robot: Phaser.GameObjects.Sprite; accessory: Phaser.GameObjects.Sprite | null }[] = [];
+  private robotSprites: { agent: AgentInfo; ownerName: string | null; ai: AiId; robot: Phaser.GameObjects.Sprite; accessory: Phaser.GameObjects.Sprite | null }[] = [];
   private deskSignature = "";
   /** A imagem de cada móvel do mapa, para a mesa trocar de quadro com o estilo do dono (#63). */
   private readonly propImages = new Map<MapProp, Phaser.GameObjects.Image>();
@@ -323,6 +325,10 @@ export class OfficeScene extends Phaser.Scene {
       },
       robotAlerts: () => [...this.deps.state.attention.keys()].filter((id) => this.deps.state.agents.has(id)),
       robotAisOf: (name) => this.robotSprites.filter((entry) => entry.ownerName === name).map((entry) => entry.ai),
+      robotPointsOf: (name) =>
+        this.robotSprites
+          .filter((entry) => entry.ownerName === name)
+          .map(({ agent, robot }) => ({ label: agent.label, ...this.toPage(robot.x, robot.y - ROBOT_SIZE.height / 2) })),
       robotsOf: (name) =>
         this.robotSprites
           .filter((entry) => entry.ownerName === name)
@@ -369,6 +375,17 @@ export class OfficeScene extends Phaser.Scene {
     const rect = this.game.canvas.getBoundingClientRect();
     const scale = rect.width / this.scale.width;
     return { x: rect.left + (x - camera.worldView.x) * camera.zoom * scale, y: rect.top + (y - camera.worldView.y) * camera.zoom * scale };
+  }
+
+  /** O robô neste ponto da página (#83): o da frente, se houver mais de um; null fora de todos. */
+  robotAt(page: Point): AgentInfo | null {
+    if (!this.ready || this.choosingShown) return null;
+    const hit = this.robotSprites.filter(({ robot }) => {
+      const a = this.toPage(robot.x - ROBOT_SIZE.width / 2, robot.y - ROBOT_SIZE.height);
+      const b = this.toPage(robot.x + ROBOT_SIZE.width / 2, robot.y);
+      return page.x >= a.x && page.x <= b.x && page.y >= a.y && page.y <= b.y;
+    });
+    return hit.reduce<(typeof hit)[number] | null>((front, entry) => (front === null || entry.robot.y > front.robot.y ? entry : front), null)?.agent ?? null;
   }
 
   private deskScreenPoint(deskId: string): Point | null {
@@ -895,7 +912,7 @@ export class OfficeScene extends Phaser.Scene {
         }
         if (agent.connected && agent.status === "working") robot.play(robotWorkingAnim(look.texture));
         const ai = aiOf(agent);
-        this.robotSprites.push({ ownerName: view.ownerName, ai, robot, accessory: accessorySprite });
+        this.robotSprites.push({ agent, ownerName: view.ownerName, ai, robot, accessory: accessorySprite });
         const dot = this.add
           .graphics()
           .fillStyle(look.dot, 1)

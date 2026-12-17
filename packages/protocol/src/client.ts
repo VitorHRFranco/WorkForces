@@ -153,6 +153,8 @@ export const PRIVATE_HISTORY = 50;
 export const FEATURE_ROOMS = "rooms";
 /** O servidor leva ao agente o que o colega liberado digita (#73): `agentInput` e `AgentInfo.sharedWith`. */
 export const FEATURE_SHARE = "share";
+/** O servidor entende o agente mudar de nome (#83): um servidor antigo derruba a ponte que manda `renamed`. */
+export const FEATURE_AGENT_RENAME = "agentRename";
 /** Quantas mensagens o servidor guarda por sala (só na memória, e só enquanto há alguém nela). */
 export const ROOM_HISTORY = 100;
 

@@ -25,7 +25,7 @@ function setup(overrides: Partial<AgentLauncherDeps> = {}) {
     countOpenAgents: async () => 0,
     openAgents: async () => [],
     recordedAgentIds: () => [],
-    agentIds: { get: (key) => ids.get(keyOf(key)) ?? null, set: (key, agentId) => void ids.set(keyOf(key), agentId) },
+    agentIds: { get: (key) => ids.get(keyOf(key)) ?? null, set: (key, agentId) => void ids.set(keyOf(key), agentId), nameOf: () => null },
     hasConversation: () => true,
     hasProgram: async () => true,
     findNode: async () => "C:\\node\\node.exe",
@@ -59,7 +59,7 @@ describe("AgentLauncher", () => {
       {
         channelId: window.channelId,
         start: { type: "start", server: OFFICE.url, token: "tok", label: "loja", secretPatterns: ["segredo-\\d+"], anchor: null },
-        owner: { user: OFFICE.userName, folder: "C:\\proj\\loja" },
+        owner: { user: OFFICE.userName, folder: "C:\\proj\\loja", slot: "loja" },
       },
     ]);
   });
@@ -117,6 +117,14 @@ describe("AgentLauncher", () => {
     ids.set(keyOf({ office: OFFICE.url, user: "ana", folder: "C:\\proj\\loja", label: "loja" }), kept);
     expect(await new AgentLauncher(deps).spawn("loja", "claude", OFFICE)).toEqual({ ok: true });
     expect(opened[0]!.agentId).toBe(kept);
+  });
+
+  it("o agente que o dono renomeou volta com o nome dele, e o lugar na pasta continua o da chamada (#83)", async () => {
+    const kept = "5b1f6c1e-2a4d-4c3b-9e8f-0a1b2c3d4e5f";
+    const { deps, delivered } = setup({ agentIds: { get: () => kept, set: () => {}, nameOf: (id) => (id === kept ? "Vitrine" : null) } });
+    expect(await new AgentLauncher(deps).spawn("loja", "claude", OFFICE)).toEqual({ ok: true });
+    expect(delivered[0]!.start.label).toBe("Vitrine");
+    expect(delivered[0]!.owner).toMatchObject({ slot: "loja" });
   });
 
   it("a identidade guardada de um agente que ainda está nos registros (talvez vivo, não adotado) não é reaproveitada", async () => {
@@ -269,7 +277,7 @@ describe("AgentLauncher", () => {
     expect(delivered).toHaveLength(1);
     expect(delivered[0]!.start.server).toBe(office.url);
     expect(delivered[0]!.start.token).toBe("tok-a");
-    expect(delivered[0]!.owner).toEqual({ user: "bia", folder: "C:\\proj\\loja" });
+    expect(delivered[0]!.owner).toEqual({ user: "bia", folder: "C:\\proj\\loja", slot: "loja" });
   });
 
   it("no Linux abre como no Windows; sem terminal, no-linux-terminal (#16)", async () => {

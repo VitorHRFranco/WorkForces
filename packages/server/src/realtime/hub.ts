@@ -166,6 +166,14 @@ export class Hub {
     this.broadcast({ type: "agentUpdated", agent: entry.info });
   }
 
+  /** O dono deu outro nome ao agente (#83). */
+  agentRenamed(link: BridgeLink, agentId: string, label: string): void {
+    const entry = this.current(link, agentId);
+    if (!entry || entry.info.label === label) return;
+    entry.info = { ...entry.info, label };
+    this.broadcast({ type: "agentUpdated", agent: entry.info });
+  }
+
   agentDisconnected(link: BridgeLink, agentId: string): void {
     const entry = this.current(link, agentId);
     if (!entry) return;

@@ -7,6 +7,7 @@ import {
   FEATURE_PRIVATE_CHAT,
   FEATURE_ROOMS,
   FEATURE_SHARE,
+  FEATURE_AGENT_RENAME,
   LOCAL_INPUT_MAX,
   FEATURE_STATUS_NOTE,
   FEATURE_CLAIM_DESK,
@@ -326,6 +327,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (message.type === "frame") hub.agentFrame(link, agentId!, message);
       else if (message.type === "status") hub.agentStatus(link, agentId!, message.state);
       else if (message.type === "shareChanged") hub.share(link, agentId!, message.userId);
+      else if (message.type === "renamed") hub.agentRenamed(link, agentId!, message.label);
       else ws.close(CLOSE_CODES.invalidMessage, "repeated hello");
     });
 
@@ -386,7 +388,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */

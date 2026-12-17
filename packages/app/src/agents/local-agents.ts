@@ -10,7 +10,9 @@ import {
   type AgentToApp,
   type LocalAgentEvent,
   type LocalAgentInfo,
+  type LocalRename,
   type LocalStart,
+  type LocalStop,
   type PastePart,
 } from "@workforces/protocol";
 import { AgentChannelClient, ProtocolRefused } from "./channel-client.js";
@@ -105,7 +107,7 @@ export class LocalAgents {
   }
 
   /** Manda o `start` a um agente recém-aberto; true quando ele confirma o escritório. Confirmado, o agente fica registrado em nome de `owner`. */
-  async deliver(channelId: string, start: LocalStart, owner: { user: string; folder?: string; pin?: string | null }, timeoutMs = DELIVER_TIMEOUT_MS): Promise<boolean> {
+  async deliver(channelId: string, start: LocalStart, owner: { user: string; folder?: string; pin?: string | null; slot?: string }, timeoutMs = DELIVER_TIMEOUT_MS): Promise<boolean> {
     if (!isChannelId(channelId)) return false;
     const deadline = Date.now() + timeoutMs;
     const left = () => deadline - Date.now();
@@ -133,6 +135,7 @@ export class LocalAgents {
               const record: AgentRecord = { channelId, agentId: client.info.agentId, office: start.server, user: owner.user, at: Date.now() };
               if (owner.folder !== undefined) record.folder = owner.folder;
               if (owner.pin !== undefined) record.pin = owner.pin;
+              if (owner.slot !== undefined) record.slot = owner.slot;
               this.deps.records.add(record);
               if (this.closedAll) {
                 client.close();
@@ -164,14 +167,17 @@ export class LocalAgents {
       const { info } = client;
       if (!urls.includes(record.office) || record.user !== user || info.office !== record.office) continue;
       if (pin !== undefined && record.pin !== undefined && record.pin !== pin) continue;
-      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention, ai: info.ai ?? "claude", ...(info.sharedWith !== undefined ? { sharedWith: info.sharedWith } : {}) });
+      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention, ai: info.ai ?? "claude", canManage: info.canManage === true, ...(info.sharedWith !== undefined ? { sharedWith: info.sharedWith } : {}) });
     }
     return agents;
   }
 
-  /** Todos os agentes abertos neste computador (canal vivo), de qualquer escritório ou conta, com a pasta do registro. */
+  /**
+   * Todos os agentes abertos neste computador (canal vivo), de qualquer escritório ou conta, com a pasta do registro. O
+   * nome é o da chamada, e não o que o dono deu depois (#83): é ele que diz qual é o próximo livre da pasta.
+   */
   openAgents(): OpenAgent[] {
-    return [...this.entries.values()].map(({ client, record }) => ({ agentId: client.info.agentId, label: client.info.label ?? "", folder: record.folder ?? null, ai: client.info.ai ?? "claude" }));
+    return [...this.entries.values()].map(({ client, record }) => ({ agentId: client.info.agentId, label: record.slot ?? client.info.label ?? "", folder: record.folder ?? null, ai: client.info.ai ?? "claude" }));
   }
 
   watch(agentId: string): void {
@@ -207,6 +213,22 @@ export class LocalAgents {
     const entry = this.find(agentId);
     if (!entry || entry.client.info.canShare !== true) return false;
     return entry.client.send(name === undefined ? { type: "share", userId } : { type: "share", userId, name });
+  }
+
+  /** O nome novo do agente (#83): a ponte muda o dela, avisa o escritório e responde com outro `info`. */
+  rename(agentId: string, label: string): boolean {
+    return this.manage(agentId, { type: "rename", label });
+  }
+
+  /** Encerra o agente (#83): a ponte para a IA e fecha o canal, e ele some daqui. */
+  stop(agentId: string): boolean {
+    return this.manage(agentId, { type: "stop" });
+  }
+
+  /** Só vai à ponte que anuncia `canManage`: a antiga fecharia o canal com uma mensagem que não conhece. */
+  private manage(agentId: string, message: LocalRename | LocalStop): boolean {
+    const entry = this.find(agentId);
+    return entry?.client.info.canManage === true && entry.client.send(message);
   }
 
   input(agentId: string, data: string, paste?: PastePart): boolean {

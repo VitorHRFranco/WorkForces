@@ -40,7 +40,7 @@ export interface AgentLauncherDeps {
   /** As identidades dos registros (agentes que podem estar vivos): nunca são reaproveitadas, nem se não responderam à busca. */
   recordedAgentIds(): string[];
   /** A identidade do último agente de cada pasta, nome e conta: chamar de novo volta ao mesmo agente. */
-  agentIds: Pick<AgentIdStore, "get" | "set">;
+  agentIds: Pick<AgentIdStore, "get" | "set" | "nameOf">;
   findNode(): Promise<string | null>;
   /** O programa da IA está instalado neste computador? Na dúvida, sim: a janela do agente diz o que faltou. */
   hasProgram(ai: AiId, node: string): Promise<boolean>;
@@ -58,7 +58,7 @@ export interface AgentLauncherDeps {
   onNoAnswer(title: string): Promise<void>;
   /** Por que a entrega falhou sem ser culpa do agente (o app saindo, a pasta dos canais insegura); null: veja a janela dele. */
   deliveryBlocker?(): Promise<"closing" | "unsafe" | null>;
-  deliver(channelId: string, start: LocalStart, owner: { user: string; folder: string; pin?: string | null }): Promise<boolean>;
+  deliver(channelId: string, start: LocalStart, owner: { user: string; folder: string; slot: string; pin?: string | null }): Promise<boolean>;
   now(): number;
   log(message: string): void;
 }
@@ -125,7 +125,9 @@ export class AgentLauncher {
     const choice = chooseAgent(alias, ai, folder.path, deps.hasConversation(ai, folder.path), openNow, remembered);
     const agentId = choice.agentId ?? randomUUID();
     const channelId = randomBytes(16).toString("hex");
-    const title = windowTitle(choice.label, agentId);
+    // O nome que o dono deu a este agente (#83) volta com ele.
+    const label = (choice.agentId !== null ? deps.agentIds.nameOf(choice.agentId) : null) ?? choice.label;
+    const title = windowTitle(label, agentId);
     try {
       await deps.spawner.open({ ai, folder: folder.path, title, node, agentId, channelId, resume: choice.resume });
     } catch (error) {
@@ -135,8 +137,8 @@ export class AgentLauncher {
     const minimizing = deps.minimize(title).catch(() => {});
     const answered = await deps.deliver(
       channelId,
-      { type: "start", server: office.url, token: token.token, label: choice.label, secretPatterns: deps.folders.secretPatterns(), anchor: office.anchor },
-      { user: office.userName, folder: folder.path, ...(office.pin !== undefined ? { pin: office.pin } : {}) },
+      { type: "start", server: office.url, token: token.token, label, secretPatterns: deps.folders.secretPatterns(), anchor: office.anchor },
+      { user: office.userName, folder: folder.path, slot: choice.label, ...(office.pin !== undefined ? { pin: office.pin } : {}) },
     );
     if (answered) {
       // Só o agente que abriu de verdade é lembrado: chamar a pasta de novo com ele fechado volta a ele.

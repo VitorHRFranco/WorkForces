@@ -21,7 +21,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AiId, type AppRoute, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
+import { AgentLabel, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AiId, type AppRoute, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
@@ -782,6 +782,14 @@ async function start(): Promise<void> {
     if (userId !== null && (typeof userId !== "number" || !Number.isInteger(userId) || userId < 1)) return;
     agents.share(agentId, userId as number | null, typeof name === "string" && name.length <= 64 ? name : undefined);
   });
+  // Renomear e encerrar (#83): só os agentes desta conta neste computador.
+  handle("agents:rename", (agentId, label) => {
+    const name = AgentLabel.safeParse(label);
+    if (!knownAgent(agentId) || !name.success || !agents.rename(agentId, name.data)) return false;
+    agentIds.rename(agentId, name.data);
+    return true;
+  });
+  handle("agents:stop", (agentId) => knownAgent(agentId) && agents.stop(agentId));
   on("agents:input", (agentId, data, paste) => {
     if (!knownAgent(agentId) || !isInput(data)) return;
     // Parte de uma colagem (#19): só os quatro valores conhecidos; outro valor é digitação comum.

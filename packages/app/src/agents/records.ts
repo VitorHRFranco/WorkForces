@@ -18,6 +18,8 @@ export interface AgentRecord {
   folder?: string;
   /** O pino do escritório (null: certificado comum); ausente nos registros de antes dele. Separa dois escritórios no mesmo endereço (#17). */
   pin?: string | null;
+  /** O nome com que o agente foi chamado ("teste 2"): ele pode ter outro depois (#83). Ausente nos registros antigos. */
+  slot?: string;
 }
 
 const RecordsFile = z.object({ version: z.literal(1), agents: z.array(z.unknown()) });
@@ -29,6 +31,7 @@ const Entry = z.object({
   at: z.number(),
   folder: z.string().min(1).optional(),
   pin: z.string().max(64).nullable().optional(),
+  slot: z.string().optional(),
 });
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));

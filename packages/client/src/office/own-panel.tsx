@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
 import { PostIt } from "../theme/postit";
+import type { AgentMenuTarget } from "./agent-context-menu";
 import { chunkInput, pastePart } from "./chunk-input";
 import { HistoryView } from "./history-view";
 import { whoCanType } from "./share-state";
@@ -21,6 +22,7 @@ export function OwnPanel({
   onFocusChange,
   focusAgent = null,
   onViewing,
+  onAgentMenu,
   share,
 }: {
   onClose: () => void;
@@ -29,6 +31,8 @@ export function OwnPanel({
   focusAgent?: { agentId: string; nonce: number } | null;
   /** O agente da aba aberta, ou null ao fechar: quem o está vendo já viu o aviso dele (#72). */
   onViewing?: (agentId: string | null) => void;
+  /** O botão direito na aba de um agente (#83). */
+  onAgentMenu?: (target: AgentMenuTarget) => void;
   /** Deixar um colega digitar (#73): só num servidor com `FEATURE_SHARE`. */
   share?: {
     myId: number;
@@ -114,6 +118,7 @@ export function OwnPanel({
           tabs={agents.map((candidate) => ({ id: candidate.agentId, label: candidate.label, dot: dotState(candidate), ai: aiOf(candidate) }))}
           active={showingHistory ? null : active}
           onSelect={setSelected}
+          onMenu={(agentId, at) => onAgentMenu?.({ agentId, label: agents.find((candidate) => candidate.agentId === agentId)?.label ?? "", ...at })}
           extra={
             <PostIt
               paper={showingHistory ? "amarelo" : "neutro"}

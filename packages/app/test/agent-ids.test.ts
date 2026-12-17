@@ -34,6 +34,19 @@ describe("AgentIdStore", () => {
     expect(store.get(KEY)).toBe(second);
   });
 
+  it("guarda o nome que o dono deu, também depois de o agente ser chamado de novo (#83)", () => {
+    const store = new AgentIdStore(file);
+    const id = randomUUID();
+    store.set(KEY, id);
+    expect(store.nameOf(id)).toBeNull();
+    store.rename(id, "Vitrine");
+    store.set(KEY, id);
+    expect(new AgentIdStore(file).nameOf(id)).toBe("Vitrine");
+    expect(store.get(KEY)).toBe(id);
+    store.set(KEY, randomUUID());
+    expect(store.nameOf(id)).toBeNull();
+  });
+
   it("outra pasta (ou conta) com o mesmo nome não reaproveita", () => {
     const store = new AgentIdStore(file);
     store.set(KEY, randomUUID());
