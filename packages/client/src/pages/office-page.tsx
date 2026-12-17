@@ -182,6 +182,13 @@ export function OfficePage() {
     setOwnOpen(false);
     setFocusAgent(null);
   }, []);
+  /** "Meus agentes" aberto neste agente: o clique na notificação do sistema (#72) ou no aviso do topo (#9). */
+  const openAgent = (agentId: string) => {
+    setFocusAgent((current) => ({ agentId, nonce: (current?.nonce ?? 0) + 1 }));
+    setOwnOpen(true);
+    setMenu(null);
+    dropPause();
+  };
   const loadSounds = useCallback(() => {
     void bridge?.prefs?.sounds
       ?.get()
@@ -231,11 +238,7 @@ export function OfficePage() {
           if (had !== event.kind) uiSound.play("bloop");
         }
       } else if (event.type === "focus") {
-        // Clique na notificação: "Meus agentes" aberto naquele agente.
-        setFocusAgent((current) => ({ agentId: event.agentId, nonce: (current?.nonce ?? 0) + 1 }));
-        setOwnOpen(true);
-        setMenu(null);
-        dropPause();
+        openAgent(event.agentId);
       }
     });
   }, [state, loadAgentAlerts]);
@@ -791,6 +794,16 @@ export function OfficePage() {
         <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
           <OfficeStatus name={state.me.name} online={state.players.size} peopleOpen={peopleOpen && !state.choosing} onTogglePeople={() => setPeopleOpen(!peopleOpen)} disabled={state.choosing} />
           <UpdateNotice />
+          {/* Um agente seu parado à sua espera: também dentro do app, porque a notificação do sistema pode estar desligada (#9). */}
+          {[...state.attention].map(([agentId, kind]) => {
+            const agent = state.agents.get(agentId);
+            if (kind !== "waiting" || !agent) return null;
+            return (
+              <button key={agentId} type="button" class="notice agent-waiting" title={t("agent.alertBody")} onClick={() => openAgent(agentId)}>
+                {t("agent.waiting", { name: agent.label })}
+              </button>
+            );
+          })}
           {nameNotice && (
             <p class="notice" role="status">
               {nameNotice}

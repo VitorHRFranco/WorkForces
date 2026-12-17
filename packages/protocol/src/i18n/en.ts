@@ -198,6 +198,8 @@ export const en = {
   "office.noteCount": "{count}/{max}",
   "office.noteTooLong": "A note fits up to {max} characters.",
   "office.noteInvalid": "Use one line of visible text.",
+  "map.waiting": "waiting for you",
+  "map.done": "finished",
   "agent.done": "{name} finished",
   "agent.waiting": "{name} is waiting for you",
   "agent.unnamed": "Agent",
