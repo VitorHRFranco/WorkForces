@@ -205,7 +205,7 @@ export async function minimizeWindow(marker: string, focusApp?: () => void, time
 
 /**
  * Restaura a janela do agente pelo título único e tenta trazê-la para a frente: quando o agente não responde, o motivo
- * (Claude não instalado, erro do invólucro) está escrito nela. Melhor esforço: qualquer erro vira `false`; nunca lança.
+ * (a IA não instalada, erro do invólucro) está escrito nela. Melhor esforço: qualquer erro vira `false`; nunca lança.
  */
 export async function restoreWindow(marker: string, timeoutMs = 2_000): Promise<boolean> {
   try {

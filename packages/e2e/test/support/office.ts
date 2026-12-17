@@ -337,7 +337,7 @@ export class Office {
   }
 
   /**
-   * `workforces claude` de verdade, num PTY, rodando um agente de brinquedo (um .mjs) no lugar do Claude Code. Como o
+   * A ponte de verdade, num PTY, rodando um agente de brinquedo (um .mjs) no lugar da IA. Como o
    * app faz: o endereço e o token vão pelo canal local do agente, num `start`, e nunca pela linha de comando. Com o app
    * da conta aberto, o agente entra no registro dele, como se o próprio app o tivesse aberto ("Meus agentes" só mostra esses).
    */
@@ -428,13 +428,13 @@ export class Office {
     });
   }
 
-  /** O `WORKFORCES_CLAUDE_BIN` do agente de brinquedo, para o app que chama o agente pelo menu (`fakeClaude`). */
+  /** O programa de brinquedo para as variáveis de `AI_BIN`, para o app que chama o agente pelo menu (`fakeClaude`). */
   fakeClaude(name: string): string {
     return fakeClaude(this.dir, name);
   }
 }
 
-/** WORKFORCES_CLAUDE_BIN precisa ser um executável: um .cmd no Windows, um script de shell nos outros. */
+/** O programa das variáveis de `AI_BIN` precisa ser um executável: um .cmd no Windows, um script de shell nos outros. */
 export function fakeClaude(dir: string, name: string, script: string = FAKE_AGENT): string {
   if (process.platform === "win32") {
     const file = join(dir, `agente-${name}.cmd`);

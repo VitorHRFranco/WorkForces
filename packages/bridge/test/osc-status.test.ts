@@ -24,6 +24,19 @@ describe("o estado que o Codex e o Antigravity dizem no terminal (OSC 7501, #9)"
     expect(read("\x1b]0;state=done\x07\x1b]7501;state=clear\x07\x1b]75010;state=done\x07\x1b]8;;http://x\x1b\\")).toEqual([]);
   });
 
+  it("só o programa principal conta: o de um subagente (`id`) não; a ordem das chaves não importa e a repetida vale pela última", () => {
+    expect(read("\x1b]7501;state=done:id=build/test\x07", "\x1b]7501;id=a:state=blocked\x07")).toEqual([]);
+    expect(read("\x1b]7501;app=codex:state=done\x07", "\x1b]7501;state=idle:lixo:state = working\x07")).toEqual(["done", "working"]);
+  });
+
+  it("a vez que falhou (`error`) também é fim de vez", () => {
+    expect(read("\x1b]7501;state=error\x07")).toEqual(["done"]);
+  });
+
+  it("largada com o ESC da seguinte no fim do bloco, a seguinte ainda vale", () => {
+    expect(read(`\x1b]7501;msg=${"a".repeat(5000)}\x1b`, "]7501;state=done\x07")).toEqual(["done"]);
+  });
+
   it("uma sequência que não fecha é largada, e a seguinte vale", () => {
     expect(read(`\x1b]7501;state=done:msg=${"a".repeat(10_000)}`, "\x1b]7501;state=idle\x07")).toEqual(["idle"]);
   });
@@ -57,6 +70,16 @@ describe("o aviso a partir desse estado", () => {
     expect(sent).toEqual(["waiting"]);
     attention.report("idle");
     expect(sent).toEqual(["waiting", null]);
+  });
+
+  it("respondida uma pergunta, a próxima avisa de novo, mesmo sem trabalho entre elas", () => {
+    const { sent, attention } = make();
+    attention.report("blocked");
+    vi.advanceTimersByTime(600);
+    attention.ownerInput();
+    attention.report("blocked");
+    vi.advanceTimersByTime(600);
+    expect(sent).toEqual(["waiting", null, "waiting"]);
   });
 
   it("o mesmo estado repetido não avisa de novo depois de visto, nem com o dono já respondendo", () => {

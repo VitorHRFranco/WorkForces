@@ -9,7 +9,7 @@ import type { AgentFrame, AgentToServer } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import { resolveProgram, type ResolvedCommand } from "../src/claude/resolve.js";
-import { pasteBytes, runDirect, shouldUsePty, startPty, type Connector } from "../src/claude/wrapper.js";
+import { isTerminalReport, pasteBytes, runDirect, shouldUsePty, startPty, type Connector } from "../src/claude/wrapper.js";
 import { BUILTIN_PATTERNS } from "../src/masking/patterns.js";
 import { AgentConnection, type AgentLink } from "../src/net/agent-connection.js";
 import { stripAnsi } from "./helpers/ansi.js";
@@ -205,5 +205,12 @@ describe("colagem do painel (#19)", () => {
 
   it("sem o modo ligado, vai só o texto, como digitação", () => {
     expect(pasteBytes("um\ndois", "whole", false)).toBe("um\rdois");
+  });
+});
+
+describe("isTerminalReport: o que o terminal responde sozinho não é digitação (#9)", () => {
+  it("foco, tipo do terminal, cursor, modos e cores não contam; teclas, setas e colagens contam", () => {
+    for (const report of ["\x1b[I", "\x1b[?61;4c", "\x1b[12;40R", "\x1b[?2026;2$y", "\x1b]11;rgb:0c0c/0c0c/0c0c\x1b\\", "\x1b]10;rgb:ffff/ffff/ffff\x07\x1b[?61c"]) expect(isTerminalReport(report), JSON.stringify(report)).toBe(true);
+    for (const typed of ["a", "\r", "\x1b", "\x1b[A", "\x1b[3~", "\x1b[200~oi\x1b[201~", "\x1b[?61cx"]) expect(isTerminalReport(typed), JSON.stringify(typed)).toBe(false);
   });
 });

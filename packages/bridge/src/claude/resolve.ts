@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { accessSync, constants, statSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import type { AiId } from "@workforces/protocol";
 import { AIS } from "../ai/catalog.js";
@@ -23,9 +23,12 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return key === undefined ? undefined : env[key];
 }
 
+/** Fora do Windows, só o que dá para executar: um arquivo sem a permissão não esconde o bom de outra pasta. */
 function defaultIsFile(path: string): boolean {
   try {
-    return statSync(path).isFile();
+    if (!statSync(path).isFile()) return false;
+    if (process.platform !== "win32") accessSync(path, constants.X_OK);
+    return true;
   } catch {
     return false;
   }
