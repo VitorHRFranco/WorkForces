@@ -1,7 +1,7 @@
 /** As cores de papel do post-it (variáveis `--wf-<papel>` em theme.css). */
-export type Paper = "amarelo" | "rosa" | "azul" | "verde" | "laranja" | "roxo" | "neutro" | "escuro" | "escuro-2" | "claude" | "codex" | "gemini";
+export type Paper = "amarelo" | "rosa" | "vermelho" | "azul" | "verde" | "laranja" | "roxo" | "neutro" | "escuro" | "escuro-2" | "claude" | "codex" | "gemini";
 
-export const PAPERS: readonly Paper[] = ["amarelo", "rosa", "azul", "verde", "laranja", "roxo", "neutro", "escuro", "escuro-2", "claude", "codex", "gemini"];
+export const PAPERS: readonly Paper[] = ["amarelo", "rosa", "vermelho", "azul", "verde", "laranja", "roxo", "neutro", "escuro", "escuro-2", "claude", "codex", "gemini"];
 
 /** `grande`: os botões da pilha; `pequeno`: minis, abas e opções; `menu`: os post-its largos da tela inicial. */
 export type PostItSize = "grande" | "pequeno" | "menu";

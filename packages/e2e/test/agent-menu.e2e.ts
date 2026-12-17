@@ -43,18 +43,14 @@ test("Chamar agente: cancelar o seletor não faz nada", async () => {
 
   // O fundo de um modal cobre também o chat do canto (o modal vai para o body, fora das camadas do escritório).
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Configurações" }).click();
-  await page.getByRole("button", { name: "Ver computadores" }).click();
-  const dialog = page.getByRole("dialog", { name: "Computadores" });
+  const dialog = page.getByRole("dialog", { name: "Pausa" });
   await expect(dialog).toBeVisible();
   const chat = await page.getByRole("button", { name: "Chat", exact: true }).boundingBox();
   expect(chat).not.toBeNull();
   const covered = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest(".modal-backdrop") !== null, [chat!.x + chat!.width / 2, chat!.y + chat!.height / 2]);
   expect(covered).toBe(true);
-  await dialog.getByRole("button", { name: "Fechar" }).click();
+  await dialog.getByRole("button", { name: "Continuar" }).click();
   await expect(dialog).toBeHidden();
-  // Computadores volta para as Configurações, de onde abriu (#82).
-  await expect(page.getByRole("dialog", { name: "Configurações" })).toBeVisible();
 });
 
 test("Chamar agente: a pasta escolhida vira apelido e, no Linux, o agente abre no terminal e aparece em Meus agentes", async () => {

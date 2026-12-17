@@ -74,6 +74,17 @@ export function OfficePage() {
   const [pause, setPause] = useState<PauseView>(null);
   const pauseRef = useRef(pause);
   pauseRef.current = pause;
+  /** Quantos computadores têm acesso à conta, relido ao abrir a pausa: com um só, Computadores não aparece (#82). */
+  const [computerCount, setComputerCount] = useState(0);
+  useEffect(() => {
+    if (pause !== "main") return;
+    let active = true;
+    // Sem resposta, fica o último número: a lista é só um atalho.
+    api.listTokens().then((tokens) => active && setComputerCount(tokens.length), () => {});
+    return () => {
+      active = false;
+    };
+  }, [pause]);
   /** Um modal aberto pelo teclado a partir do menu Escritório devolve o foco a ele ao fechar. */
   const returnToOffice = useRef(false);
   const focusOfficeMenu = () => {
@@ -1038,6 +1049,7 @@ export function OfficePage() {
           onViewChange={setPause}
           onClose={closePause}
           onAgentAlertsChange={(on) => void applyAgentAlerts(on)}
+          computers={computerCount > 1}
           onComputers={() => {
             uiSound.play("open");
             setPause(null);

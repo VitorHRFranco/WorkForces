@@ -22,6 +22,7 @@ export function Modal({
   wide = false,
   look,
   onBack,
+  quietFocus = false,
 }: {
   title: string;
   onClose: () => void;
@@ -35,6 +36,8 @@ export function Modal({
   look?: "pausa" | "ficha";
   /** Uma seta "Voltar" antes do título. */
   onBack?: () => void;
+  /** Sem o anel de foco, até a pessoa usar o teclado para andar (o menu do Esc, #82). */
+  quietFocus?: boolean;
 }) {
   // Só fecha pelo fundo se o botão desceu e subiu no fundo: selecionar um token arrastando e soltar fora não fecha.
   const pressedOnBackdrop = useRef(false);
@@ -91,7 +94,7 @@ export function Modal({
         pressedOnBackdrop.current = false;
       }}
     >
-      <div class={["modal", wide ? "wide" : "", look ? `is-${look}` : ""].filter(Boolean).join(" ")} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
+      <div class={["modal", wide ? "wide" : "", look ? `is-${look}` : "", quietFocus ? "is-foco-calmo" : ""].filter(Boolean).join(" ")} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
         <header>
           {onBack && (
             <PostIt paper="amarelo" size="pequeno" class="modal-back" label={t("pause.back")} onClick={onBack}>

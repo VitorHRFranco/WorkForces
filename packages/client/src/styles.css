@@ -2763,7 +2763,7 @@ button.launcher-link:hover {
 }
 
 .wf-postit.pause-item:hover:not(:disabled),
-.wf-postit.pause-item:focus-visible {
+.modal:not(.is-foco-calmo) .wf-postit.pause-item:focus-visible {
   transform: translateX(6px) rotate(-1.5deg);
 }
 
@@ -2796,6 +2796,10 @@ button.launcher-link:hover {
 .modal.is-ficha :focus-visible {
   outline: 3px solid var(--wf-ink);
   outline-offset: 3px;
+}
+
+.modal.is-foco-calmo :focus-visible {
+  outline: none;
 }
 
 .pause-row {
