@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
-import { useEffect, useId, useRef } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { nextFocusIndex } from "./focus-trap";
@@ -71,7 +71,9 @@ export function Modal({
     };
   }, []);
 
-  useEffect(() => {
+  // Entra e sai junto com o modal na tela. Num useEffect, o Preact só tira o ouvinte depois da pintura: o Esc logo depois de
+  // trocar de modal ia para o que já tinha fechado, e a Pausa reabria atrás de Computadores (visto no Linux do CI).
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // Um Esc já tratado por outro (o que abriu a pausa, #80) não fecha o modal: os efeitos podem rodar no meio do
       // evento que abriu o modal (visto no Linux do CI), e este listener pegaria o mesmo Esc.
