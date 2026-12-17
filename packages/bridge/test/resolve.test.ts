@@ -64,6 +64,9 @@ describe("resolveProgram", () => {
     const npm = "C:\\Users\\u\\AppData\\Roaming\\npm\\codex.cmd";
     const agy = "C:\\Users\\u\\AppData\\Local\\agy\\bin\\agy.exe";
     expect(resolveProgram("codex", ["resume", "--last"], { env: win, platform: "win32", isFile: fakeFs(npm) })).toEqual({ file: npm, args: ["resume", "--last"], viaCmd: true });
+    // O instalador oficial do Codex no Windows.
+    const official = "C:\\Users\\u\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe";
+    expect(resolveProgram("codex", [], { env: win, platform: "win32", isFile: fakeFs(official) })?.file).toBe(official);
     expect(resolveProgram("gemini", [], { env: win, platform: "win32", isFile: fakeFs(agy) })).toEqual({ file: agy, args: [], viaCmd: false });
     const linux = { PATH: "/usr/bin", HOME: "/home/u" };
     expect(resolveProgram("codex", [], { env: linux, platform: "linux", isFile: fakeFs("/home/u/.npm-global/bin/codex") })?.file).toBe("/home/u/.npm-global/bin/codex");
