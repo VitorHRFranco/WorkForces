@@ -1,6 +1,8 @@
-import { FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, parseDeskStyle, roomAt, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { AiId, FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, parseDeskStyle, roomAt, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
+import { aiOf } from "../office/panel-state";
+import { AI_LOGOS } from "../theme/ai-logos";
 import { HOVER_BODY, hoverTarget, hoverTipFor } from "../office/hover-tip";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
@@ -26,6 +28,11 @@ const TILES_KEY = "tiles";
 const PART_PREFIX = "part:";
 const PROPS_KEY = "props";
 const MAP_KEY = "office";
+/** O selo da IA ao lado do robô (#9): o logo num círculo, em pixels do mapa. */
+const AI_BADGE_SIZE = 10;
+/** A textura tem mais pixels que o selo, para o logo ficar nítido com o zoom da câmera. */
+const AI_BADGE_PX = 64;
+const aiBadgeKey = (ai: AiId): string => `ai-badge-${ai}`;
 const robotWorkingAnim = (textureKey: string): string => `${textureKey}-working`;
 /** Imagens de packages/client/public/sprites (geradas por tools/art/build_art.py). */
 const SPRITES_URL = "/sprites";
@@ -114,6 +121,8 @@ export interface WorkforcesHook {
   robotAlerts(): string[];
   /** As texturas desenhadas para os robôs da pessoa com esse nome (#75). */
   robotsOf(name: string): { texture: string; accessory: string | null }[];
+  /** A IA do selo de cada robô da pessoa com esse nome (#9). */
+  robotAisOf(name: string): AiId[];
   /** O recado que a dica ao passar o mouse mostra agora (#77); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -173,7 +182,7 @@ export class OfficeScene extends Phaser.Scene {
   /** Tudo o que foi desenhado para mesas e robôs; refeito quando agentes ou mesas mudam. */
   private deskObjects: Phaser.GameObjects.GameObject[] = [];
   /** Os sprites desenhados para os robôs de cada dono (para o gancho de teste ler as texturas reais da cena, #75). */
-  private robotSprites: { ownerName: string | null; robot: Phaser.GameObjects.Sprite; accessory: Phaser.GameObjects.Sprite | null }[] = [];
+  private robotSprites: { ownerName: string | null; ai: AiId; robot: Phaser.GameObjects.Sprite; accessory: Phaser.GameObjects.Sprite | null }[] = [];
   private deskSignature = "";
   /** A imagem de cada móvel do mapa, para a mesa trocar de quadro com o estilo do dono (#63). */
   private readonly propImages = new Map<MapProp, Phaser.GameObjects.Image>();
@@ -218,6 +227,7 @@ export class OfficeScene extends Phaser.Scene {
       unregister: (key) => this.unregisterPerson(key),
     });
     this.createAnimations();
+    this.createAiBadges();
     const { walls, wallRects } = this.createTilemap();
     const solids = this.createProps();
     this.grid = new WalkGrid(office.widthPx, office.heightPx, [...wallRects, ...office.props.flatMap((prop) => solidRect(prop) ?? [])]);
@@ -312,6 +322,7 @@ export class OfficeScene extends Phaser.Scene {
         return at ? this.toPage(at.x, at.y - HOVER_BODY.height / 2) : null;
       },
       robotAlerts: () => [...this.deps.state.attention.keys()].filter((id) => this.deps.state.agents.has(id)),
+      robotAisOf: (name) => this.robotSprites.filter((entry) => entry.ownerName === name).map((entry) => entry.ai),
       robotsOf: (name) =>
         this.robotSprites
           .filter((entry) => entry.ownerName === name)
@@ -726,6 +737,32 @@ export class OfficeScene extends Phaser.Scene {
     return null;
   }
 
+  /** O selo de cada IA: o logo oficial no centro de um círculo da cor do post-it dela. */
+  private createAiBadges(): void {
+    for (const ai of AiId.options) {
+      const { path, color, paper } = AI_LOGOS[ai];
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = AI_BADGE_PX;
+      const context = canvas.getContext("2d")!;
+      const middle = AI_BADGE_PX / 2;
+      context.beginPath();
+      context.arc(middle, middle, middle - 2, 0, Math.PI * 2);
+      context.fillStyle = paper;
+      context.fill();
+      context.lineWidth = 3;
+      context.strokeStyle = "#14161b";
+      context.stroke();
+      // O logo tem 24 x 24 e ocupa 60% do círculo.
+      const scale = (AI_BADGE_PX * 0.6) / 24;
+      context.translate(middle - 12 * scale, middle - 12 * scale);
+      context.scale(scale, scale);
+      context.fillStyle = color;
+      context.fill(new Path2D(path));
+      // O jogo é em pixel art; o selo, não: suavizado, o logo continua legível reduzido.
+      this.textures.addCanvas(aiBadgeKey(ai), canvas)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    }
+  }
+
   private createAnimations(): void {
     for (const color of ROBOT_COLORS) {
       const key = robotTextureKey(color);
@@ -857,13 +894,20 @@ export class OfficeScene extends Phaser.Scene {
           this.deskObjects.push(accessorySprite);
         }
         if (agent.connected && agent.status === "working") robot.play(robotWorkingAnim(look.texture));
-        this.robotSprites.push({ ownerName: view.ownerName, robot, accessory: accessorySprite });
+        const ai = aiOf(agent);
+        this.robotSprites.push({ ownerName: view.ownerName, ai, robot, accessory: accessorySprite });
         const dot = this.add
           .graphics()
           .fillStyle(look.dot, 1)
           .fillCircle(at.x + 11, at.y - ROBOT_SIZE.height + 3, 2.5)
           .setDepth(SMALL_TEXT_DEPTH);
-        this.deskObjects.push(robot, dot, this.smallText(at.x, at.y - ROBOT_SIZE.height - 1, agent.label.slice(0, 14), "#e6e8ec"));
+        // Do lado oposto ao ponto de estado: de quem olha o mapa, qual IA é esse robô (#9).
+        const badge = this.add
+          .image(at.x - 11, at.y - ROBOT_SIZE.height + 3, aiBadgeKey(ai))
+          .setDisplaySize(AI_BADGE_SIZE, AI_BADGE_SIZE)
+          .setAlpha(look.alpha)
+          .setDepth(SMALL_TEXT_DEPTH);
+        this.deskObjects.push(robot, dot, badge, this.smallText(at.x, at.y - ROBOT_SIZE.height - 1, agent.label.slice(0, 14), "#e6e8ec"));
         if (look.note) this.deskObjects.push(this.smallText(at.x, at.y + 9, look.note, "#f4b41b"));
         // O aviso (#72): um "!" amarelo acima do rótulo, para o dono ver de longe.
         if (look.alert) {

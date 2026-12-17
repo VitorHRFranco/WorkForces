@@ -1,3 +1,4 @@
+import { AI_NAMES, AiId } from "@workforces/protocol";
 import { Aviso } from "./aviso";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
@@ -14,8 +15,8 @@ interface SpawnStatus {
 const STATUS_MS = 8_000;
 
 /**
- * "Chamar agente" na pilha do canto (spec 8 e 12): o post-it amarelo abre os minis das IAs. Claude abre na hora o seletor de pastas
- * do Windows, no processo principal; a página nunca vê o caminho, só o resultado e o apelido. Qual menu está aberto vem da página.
+ * "Chamar agente" na pilha do canto (spec 8 e 12): o post-it amarelo abre os minis das IAs. Cada um abre na hora o seletor de pastas
+ * do sistema, no processo principal; a página nunca vê o caminho, só o resultado e o apelido. Qual menu está aberto vem da página.
  */
 export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle: () => void; onClose: () => void }) {
   const [status, setStatus] = useState<SpawnStatus | null>(null);
@@ -34,13 +35,13 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
     if (next && next.state !== "pending") timer.current = setTimeout(() => setStatus(null), STATUS_MS);
   };
 
-  const callClaude = async () => {
+  const call = async (ai: AiId) => {
     // Com o seletor aberto (o aviso "escolha a pasta…" na tela), outro clique não manda nada.
     if (status?.state === "pending") return;
     onClose();
-    show({ state: "pending", text: t("office.pickFolder") });
+    show({ state: "pending", text: t("office.pickFolder", { ai: AI_NAMES[ai] }) });
     try {
-      const outcome = await bridge.agents.pickAndSpawn("claude");
+      const outcome = await bridge.agents.pickAndSpawn(ai);
       if (outcome.status === "opened") show({ state: "ok", text: t("office.agentOpened", { alias: outcome.alias }) });
       else if (outcome.status === "cancelled") show(null);
       else if (outcome.status === "folder-error") show({ state: "error", text: outcome.message });
@@ -54,15 +55,11 @@ export function AgentMenu({ open, onToggle, onClose }: { open: boolean; onToggle
     <StackRow>
       {open && (
         <Minis label={t("office.callAgent")}>
-          <StackButton mini paper="claude" label="Claude" onClick={() => void callClaude()}>
-            <AiIcon ai="claude" />
-          </StackButton>
-          <StackButton mini paper="codex" label="Codex" hint={t("office.soon")} disabled>
-            <AiIcon ai="codex" />
-          </StackButton>
-          <StackButton mini paper="gemini" label="Gemini" hint={t("office.soon")} disabled>
-            <AiIcon ai="gemini" />
-          </StackButton>
+          {AiId.options.map((ai) => (
+            <StackButton key={ai} mini paper={ai} label={AI_NAMES[ai]} onClick={() => void call(ai)}>
+              <AiIcon ai={ai} />
+            </StackButton>
+          ))}
         </Minis>
       )}
       <StackButton paper="amarelo" icon="robo" label={t("office.callAgent")} open={open} onClick={onToggle} />

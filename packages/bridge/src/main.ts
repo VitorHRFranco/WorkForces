@@ -1,12 +1,14 @@
-import { LIMITS } from "@workforces/protocol";
+import { AiId, LIMITS } from "@workforces/protocol";
 import { z } from "zod";
 import { LocalChannel, channelPath, isChannelId } from "./channel/index.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AIS } from "./ai/catalog.js";
+import { OscStatus } from "./ai/osc-status.js";
 import { Attention } from "./claude/attention.js";
 import { HOOK_ENV, hookSettings, hookSocketPath, runHookCommand, startHookListener } from "./claude/hooks.js";
-import { resolveClaude } from "./claude/resolve.js";
+import { resolveProgram } from "./claude/resolve.js";
 import { runDirect, shouldUsePty, startPty, type WrapperIO } from "./claude/wrapper.js";
 import { configDir } from "./config.js";
 import { withSessionGuard } from "./guard.js";
@@ -16,7 +18,9 @@ import { BUILTIN_PATTERNS } from "./masking/patterns.js";
 import { AgentConnection, ServerUrlError, bridgeSocketUrl } from "./net/agent-connection.js";
 import { RemoteShare } from "./share.js";
 
-const USAGE = `usage: workforces claude --agent-id <uuid> --channel <id> [claude args…]
+const USAGE = `usage: workforces claude --agent-id <uuid> --channel <id> [--resume] [args…]
+       workforces codex|gemini --agent-id <uuid> --channel <id> [--resume] [args…]
+       workforces which claude|codex|gemini
 
 Internal command: the WorkForces app runs it when calling an agent.
 The office address and the bridge token come through the local channel, never on the command line.
@@ -37,7 +41,14 @@ export interface MainContext {
 
 export async function main(ctx: MainContext): Promise<number> {
   const [command, ...rest] = ctx.argv;
-  if (command === "claude") return runClaudeCommand(rest, ctx);
+  const ai = AiId.safeParse(command);
+  if (ai.success) return runAgentCommand(ai.data, rest, ctx);
+  // O app pergunta se a IA está instalada antes de abrir a janela (#9): só o código de saída responde.
+  if (command === "which") {
+    const asked = AiId.safeParse(rest[0]);
+    if (!asked.success) return 2;
+    return resolveProgram(asked.data, [], { env: ctx.env, platform: ctx.platform }) ? 0 : 127;
+  }
   // Chamado pelos hooks do Claude (#72): sempre 0 e calado, com ou sem a ponte do outro lado.
   if (command === "hook") {
     await runHookCommand(rest[0] ?? "", ctx.env);
@@ -51,15 +62,17 @@ export async function main(ctx: MainContext): Promise<number> {
   return 2;
 }
 
-interface ClaudeArgs {
+interface AgentArgs {
   agentId: string;
   channel: string;
-  /** O resto vai para o Claude. */
-  claudeArgs: string[];
+  /** `--resume` logo depois do canal: volta à última conversa da pasta, do jeito de cada IA. */
+  resume: boolean;
+  /** O resto vai para a IA. */
+  programArgs: string[];
 }
 
 /** `--agent-id <uuid> --channel <id>` no começo, em qualquer ordem; null se faltar, repetir ou for inválido. */
-function parseClaudeArgs(args: string[]): ClaudeArgs | null {
+function parseAgentArgs(args: string[]): AgentArgs | null {
   const found = new Map<string, string>();
   let i = 0;
   while (args[i] === "--agent-id" || args[i] === "--channel") {
@@ -72,40 +85,47 @@ function parseClaudeArgs(args: string[]): ClaudeArgs | null {
   const agentId = found.get("--agent-id");
   const channel = found.get("--channel");
   if (!agentId || !z.uuid().safeParse(agentId).success || !channel || !isChannelId(channel)) return null;
-  return { agentId, channel, claudeArgs: args.slice(i) };
+  const resume = args[i] === "--resume";
+  return { agentId, channel, resume, programArgs: args.slice(resume ? i + 1 : i) };
 }
 
-async function runClaudeCommand(args: string[], ctx: MainContext): Promise<number> {
-  const parsed = parseClaudeArgs(args);
+async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Promise<number> {
+  const spec = AIS[ai];
+  const parsed = parseAgentArgs(args);
   if (!parsed) {
     ctx.io.stderr.write(NEEDS_APP);
     return 2;
   }
   const { agentId } = parsed;
+  const programArgs = parsed.resume ? [...spec.resumeArgs, ...parsed.programArgs] : parsed.programArgs;
+  const sessionEnv = { ...spec.env, ...ctx.env };
+  const notFound = `workforces: couldn't find \`${spec.program}\` on the PATH\n`;
   const log = fileLogger(configDir(ctx.env));
 
   if (!shouldUsePty(ctx.io)) {
-    const direct = resolveClaude(parsed.claudeArgs, { env: ctx.env, platform: ctx.platform });
+    const direct = resolveProgram(ai, programArgs, { env: ctx.env, platform: ctx.platform });
     if (!direct) {
-      ctx.io.stderr.write("workforces: couldn't find `claude` on the PATH\n");
+      ctx.io.stderr.write(notFound);
       return 127;
     }
-    return runDirect(direct, ctx.cwd, ctx.env);
+    return runDirect(direct, ctx.cwd, sessionEnv);
   }
 
-  // O aviso de terminou / esperando (#72): os hooks do Claude falam com a ponte por um canal só desta sessão.
+  // O aviso de terminou / esperando (#72): os hooks do Claude falam com a ponte por um canal só desta sessão;
+  // o Codex e o Antigravity dizem o estado no próprio terminal (#9).
   let channel: LocalChannel | null = null;
   const attention = new Attention((kind) => channel?.send({ type: "attention", kind }));
-  const hooks = await setUpHooks(parsed.claudeArgs, ctx, (kind, startedAt) => attention.hook(kind, startedAt), log);
-  const env = hooks ? { ...ctx.env, [HOOK_ENV]: hooks.listener.path } : ctx.env;
-  const resolved = resolveClaude(hooks ? [...parsed.claudeArgs, "--settings", hooks.settingsFile] : parsed.claudeArgs, { env: ctx.env, platform: ctx.platform });
+  const hooks = spec.hooks ? await setUpHooks(programArgs, ctx, (kind, startedAt) => attention.hook(kind, startedAt), log) : null;
+  const oscStatus = spec.hooks ? null : new OscStatus((state) => attention.report(state));
+  const env = hooks ? { ...sessionEnv, [HOOK_ENV]: hooks.listener.path } : sessionEnv;
+  const resolved = resolveProgram(ai, hooks ? [...programArgs, "--settings", hooks.settingsFile] : programArgs, { env: ctx.env, platform: ctx.platform });
   if (!resolved) {
     hooks?.close();
-    ctx.io.stderr.write("workforces: couldn't find `claude` on the PATH\n");
+    ctx.io.stderr.write(notFound);
     return 127;
   }
 
-  // Durante a sessão, a ponte não escreve no terminal: os avisos vão para o log e aparecem depois que o Claude sai.
+  // Durante a sessão, a ponte não escreve no terminal: os avisos vão para o log e aparecem depois que a IA sai.
   const warnings: string[] = [];
   const warn = (message: string) => {
     warnings.push(message);
@@ -123,11 +143,13 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
       agentId,
       patterns: BUILTIN_PATTERNS,
       local: (message) => {
-        if (message.type === "status") attention.status(message.state);
+        // Nas outras IAs o "trabalhando" delas diz mais do que o movimento da tela.
+        if (message.type === "status" && spec.hooks) attention.status(message.state);
         return channel?.send(message) ?? false;
       },
       log,
       onOwnerInput: () => attention.ownerInput(),
+      ...(oscStatus ? { onOutput: (data: string) => oscStatus.push(data) } : {}),
     });
 
     let label: string | null = null;
@@ -156,6 +178,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
         state: session.state(),
         attention: attention.kind,
         canShare: true,
+        ai,
         sharedWith: share.current,
       };
     };
@@ -181,7 +204,7 @@ async function runClaudeCommand(args: string[], ctx: MainContext): Promise<numbe
               url,
               token: start.token,
               anchor: start.anchor ?? null,
-              hello: { agentId, label: start.label, ...size },
+              hello: { agentId, label: start.label, ai, ...size },
               log,
               handlers: {
                 ...events,

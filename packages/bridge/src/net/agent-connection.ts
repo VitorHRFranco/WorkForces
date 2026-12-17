@@ -27,14 +27,14 @@ export interface AgentConnectionOptions {
   url: string;
   token: string;
   anchor?: string | null;
-  hello: Pick<AgentHello, "agentId" | "label" | "cols" | "rows">;
+  hello: Pick<AgentHello, "agentId" | "label" | "cols" | "rows" | "ai">;
   handlers: AgentConnectionHandlers;
   log: (message: string) => void;
   random?: () => number;
   stableMs?: number;
 }
 
-/** A conexão de um `workforces claude`: manda hello, quadros, status e `shareChanged`; do servidor chegam `viewers`, `remoteInput` e `shareRevoked`. */
+/** A conexão de um agente: manda hello, quadros, status e `shareChanged`; do servidor chegam `viewers`, `remoteInput` e `shareRevoked`. */
 export class AgentConnection implements AgentLink {
   private readonly socket: BridgeSocket;
   private hello: AgentConnectionOptions["hello"];
@@ -54,6 +54,7 @@ export class AgentConnection implements AgentLink {
         kind: "agent",
         agentId: this.hello.agentId,
         label: this.hello.label,
+        ...(this.hello.ai !== undefined ? { ai: this.hello.ai } : {}),
         cols: Math.max(1, Math.min(this.hello.cols, LIMITS.maxCols)),
         rows: Math.max(1, Math.min(this.hello.rows, LIMITS.maxRows)),
         canShare: true,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiField } from "./ai.js";
 import { AgentFrame, AgentState, AgentStatus } from "./bridge.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameShape } from "./frame.js";
@@ -82,6 +83,8 @@ export const LocalInfo = z.object({
   attention: AgentAttention.optional(),
   /** A ponte entende `share` (#73); ausente numa ponte antiga. */
   canShare: z.boolean().optional(),
+  /** Qual IA roda neste agente (#9); ausente numa ponte antiga: Claude. */
+  ai: aiField,
   /** Quem a ponte aceita digitando agora (#73); null = ninguém. Ausente numa ponte antiga. */
   sharedWith: z.number().int().min(1).nullable().optional(),
 });

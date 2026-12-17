@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
-import { closeAgentTerminals, startOffice, stubPicker, type Office } from "./support/office.js";
+import { AI_BIN, closeAgentTerminals, startOffice, stubPicker, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -26,8 +26,10 @@ const pickedCount = (app: ElectronApplication) => app.evaluate(() => (globalThis
  * O agente de brinquedo no lugar do Claude Code, em todo sistema: no Windows, rodando local, o Claude de verdade abria e
  * parava perguntando se confia na pasta temporária. No Linux (#16) ele abre no xterm do runner.
  */
-const agentEnv = (name: string): Record<string, string> =>
-  process.platform === "linux" ? { WF_TERMINAL: "xterm", WORKFORCES_CLAUDE_BIN: office.fakeClaude(name) } : { WORKFORCES_CLAUDE_BIN: office.fakeClaude(name) };
+const agentEnv = (name: string): Record<string, string> => ({
+  ...(process.platform === "linux" ? { WF_TERMINAL: "xterm" } : {}),
+  ...Object.fromEntries(Object.values(AI_BIN).map((bin) => [bin, office.fakeClaude(name)])),
+});
 
 test("Chamar agente: cancelar o seletor não faz nada", async () => {
   const ana = await office.account("ana");
@@ -53,9 +55,27 @@ test("Chamar agente: cancelar o seletor não faz nada", async () => {
   await expect(dialog).toBeHidden();
 });
 
-test("Chamar agente: a pasta escolhida vira apelido e, no Linux, o agente abre no terminal e aparece em Meus agentes", async () => {
-  const bia = await office.account("bia");
-  const page = await office.login(bia, undefined, agentEnv("bia"));
+test("Chamar agente: IA que não está instalada diz como instalar, sem abrir o seletor (#9)", async () => {
+  const leo = await office.account("leo");
+  // Sem o Codex em lugar nenhum, mesmo na máquina de quem o tem.
+  const empty = mkdtempSync(join(tmpdir(), "wf-sem-codex-"));
+  try {
+    const page = await office.login(leo, undefined, { PATH: process.platform === "win32" ? `${process.env.SystemRoot}\\System32` : "/usr/bin:/bin", APPDATA: empty, WF_NODE: process.execPath });
+    const app = office.appFor(page);
+    await stubPicker(app, null);
+    await page.getByRole("button", { name: "Chamar agente" }).click();
+    await page.getByRole("button", { name: "Codex", exact: true }).click();
+    await expect(page.getByText("não achei o Codex neste computador")).toBeVisible();
+    expect(await pickedCount(app)).toBe(0);
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+for (const name of ["Claude", "Codex", "Gemini"]) test(`Chamar agente (${name}): a pasta escolhida vira apelido e, no Linux, o agente abre no terminal e aparece em Meus agentes`, async () => {
+  const user = `bia-${name.toLowerCase()}`;
+  const bia = await office.account(user);
+  const page = await office.login(bia, undefined, agentEnv(user));
   const app = office.appFor(page);
   const parent = mkdtempSync(join(tmpdir(), "wf-pasta-"));
   try {
@@ -64,7 +84,7 @@ test("Chamar agente: a pasta escolhida vira apelido e, no Linux, o agente abre n
     await stubPicker(app, folder);
 
     await page.getByRole("button", { name: "Chamar agente" }).click();
-    await page.getByRole("button", { name: "Claude", exact: true }).click();
+    await page.getByRole("button", { name, exact: true }).click();
     await expect.poll(() => foldersOf(office.dataDirFor(page)).folders?.map((entry) => entry.alias) ?? []).toEqual(["meu-projeto-a"]);
     expect(await pickedCount(app)).toBe(1);
     await expect(page.getByText(WAITING)).toBeHidden();

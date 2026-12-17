@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { posix, win32 } from "node:path";
-import { SpawnFailure, type AgentWindow, type Spawner } from "./spawner.js";
+import { SpawnFailure, bridgeArgs, type AgentWindow, type Spawner } from "./spawner.js";
 
 /** Os argumentos do `wt.exe`, sempre em array, sem montar string de shell. */
 export function windowCommand(window: AgentWindow, cliPath: string): string[] {
@@ -15,13 +15,7 @@ export function windowCommand(window: AgentWindow, cliPath: string): string[] {
     window.folder,
     window.node,
     cliPath,
-    "claude",
-    "--agent-id",
-    window.agentId,
-    "--channel",
-    window.channelId,
-    // Depois do canal, o resto vai para o `claude`.
-    ...(window.resume ? ["--continue"] : []),
+    ...bridgeArgs(window),
   ];
   // O Windows Terminal usa ";" para separar comandos.
   if (args.some((arg) => arg.includes(";"))) throw new SpawnFailure("spawn-failed", "o Windows Terminal não aceita ; no caminho");

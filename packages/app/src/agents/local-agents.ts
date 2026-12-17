@@ -164,14 +164,14 @@ export class LocalAgents {
       const { info } = client;
       if (!urls.includes(record.office) || record.user !== user || info.office !== record.office) continue;
       if (pin !== undefined && record.pin !== undefined && record.pin !== pin) continue;
-      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention, ...(info.sharedWith !== undefined ? { sharedWith: info.sharedWith } : {}) });
+      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention, ai: info.ai ?? "claude", ...(info.sharedWith !== undefined ? { sharedWith: info.sharedWith } : {}) });
     }
     return agents;
   }
 
   /** Todos os agentes abertos neste computador (canal vivo), de qualquer escritório ou conta, com a pasta do registro. */
   openAgents(): OpenAgent[] {
-    return [...this.entries.values()].map(({ client, record }) => ({ agentId: client.info.agentId, label: client.info.label ?? "", folder: record.folder ?? null }));
+    return [...this.entries.values()].map(({ client, record }) => ({ agentId: client.info.agentId, label: client.info.label ?? "", folder: record.folder ?? null, ai: client.info.ai ?? "claude" }));
   }
 
   watch(agentId: string): void {

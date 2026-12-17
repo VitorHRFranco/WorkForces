@@ -47,7 +47,8 @@ import { PageLogGate } from "./log/page-log.js";
 import { ensureFirewall, shouldAskFirewall } from "./runtime/firewall-permit.js";
 import { probeFirewall, shouldProbeFirewall } from "./runtime/firewall-probe.js";
 import { cleanupRuntimes, ensureRuntime } from "./runtime/install.js";
-import { hasClaudeConversation } from "./agents/claude-history.js";
+import { hasConversation } from "./agents/ai-history.js";
+import { hasProgram } from "./agents/has-program.js";
 import { packagedSource, pageFiles, runtimeRootDir, userDataDir, type Runtime } from "./runtime/layout.js";
 import { checkReachable } from "./net/forward.js";
 import { SocketRelay } from "./net/office-socket.js";
@@ -469,7 +470,7 @@ async function start(): Promise<void> {
     platform: process.platform,
     folders,
     isDirectory,
-    // Instalado, conta pela pasta do runtime: acha agentes de qualquer versão do app (o filtro `claude` deixa o servidor de fora).
+    // Instalado, conta pela pasta do runtime: acha agentes de qualquer versão do app (o nome da IA deixa o servidor de fora).
     countOpenAgents: () => (process.platform === "linux" ? countOpenAgentsLinux(runtime?.root ?? cliPath) : countOpenAgents(runtime?.root ?? cliPath)),
     async openAgents() {
       await agents.scan();
@@ -478,7 +479,8 @@ async function start(): Promise<void> {
     recordedAgentIds: () => records.list().map((record) => record.agentId),
     agentIds,
     findNode: nodePath,
-    hasConversation: (folder) => hasClaudeConversation(folder, homedir(), process.env),
+    hasProgram: (ai, node) => hasProgram(node, cliPath, ai),
+    hasConversation: (ai, folder) => hasConversation(ai, folder, homedir(), process.env),
     // O escritório é a foto tirada no pedido (agents:spawn): o token e o endereço do start saem do mesmo, mesmo que o aberto mude.
     async ensureToken(office) {
       const result = await ensureBridgeToken(office, tokenName(hostname()));
@@ -732,7 +734,7 @@ async function start(): Promise<void> {
   const knownAgent = (agentId: unknown): agentId is string => isAgentId(agentId) && myAgents().some((agent) => agent.agentId === agentId);
   handle("agents:spawn", (alias) => {
     if (!isAlias(alias)) throw new Error("argumento inválido");
-    return launcher.spawn(alias, appState.agentOffice());
+    return launcher.spawn(alias, "claude", appState.agentOffice());
   });
   // "Chamar agente" pelo seletor de pastas (spec 12): o caminho sai do seletor nativo, aqui, e não vai para a página por aqui.
   // A exceção é o histórico (#74), que mostra a pasta de cada agente da conta aberta (decisão do plano).
@@ -745,9 +747,9 @@ async function start(): Promise<void> {
     },
     folders,
     inUse: (path) => agents.openAgents().some((agent) => agent.folder !== null && folderKey(agent.folder, process.platform) === folderKey(path, process.platform)),
-    spawn: (alias, office) => launcher.spawn(alias, office),
+    spawn: (alias, ai, office) => launcher.spawn(alias, ai, office),
     now: () => Date.now(),
-    canSpawn: () => launcher.canSpawn(),
+    canSpawn: (ai) => launcher.canSpawn(ai),
   });
   handle("agents:pickAndSpawn", (ai) => pickAndSpawn(ai));
   handle("agents:list", async () => {

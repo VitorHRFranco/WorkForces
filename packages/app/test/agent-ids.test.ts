@@ -69,4 +69,17 @@ describe("AgentIdStore.renameUser", () => {
     expect(store.get(KEY)).toBeNull();
     expect(store.get({ ...KEY, office: "https://outro.exemplo" })).toBe(other);
   });
+
+  it("cada IA tem a sua identidade; a guardada antes da #9, sem IA, é do Claude", () => {
+    const store = new AgentIdStore(file);
+    const [old, codex] = [randomUUID(), randomUUID()];
+    store.set(KEY, old);
+    store.set({ ...KEY, ai: "codex" }, codex);
+    expect(store.get({ ...KEY, ai: "claude" })).toBe(old);
+    expect(store.get({ ...KEY, ai: "codex" })).toBe(codex);
+    expect(store.get({ ...KEY, ai: "gemini" })).toBeNull();
+    const renewed = randomUUID();
+    store.set({ ...KEY, ai: "claude" }, renewed);
+    expect(store.get(KEY)).toBe(renewed);
+  });
 });

@@ -37,11 +37,11 @@ describe("contagem de agentes abertos: falha fechada", () => {
 });
 
 describe("contagem de agentes abertos", () => {
-  it.skipIf(process.platform !== "win32")(
-    "conta só os node.exe com este cli.js e o comando claude, com acento no caminho",
-    async () => {
+  it.skipIf(process.platform !== "win32").each(["claude", "codex", "gemini"])(
+    "conta só os node.exe com este cli.js e o comando %s, com acento no caminho",
+    async (ai) => {
       const cli = "C:\\Pasta Ação\\cli.js";
-      const child = spawn(process.execPath, ["-e", "setTimeout(()=>{}, 30000)", cli, "claude"], { stdio: "ignore", windowsHide: true });
+      const child = spawn(process.execPath, ["-e", "setTimeout(()=>{}, 30000)", cli, ai], { stdio: "ignore", windowsHide: true });
       try {
         await new Promise((resolve) => setTimeout(resolve, 500));
         expect(await countOpenAgents(cli, 50_000)).toBeGreaterThanOrEqual(1);
@@ -58,7 +58,7 @@ describe("contagem de agentes abertos no Linux, pelo /proc (#16)", () => {
   const gone = () => Promise.reject(Object.assign(new Error("sumiu"), { code: "ENOENT" }));
   // O `exe` é o link /proc/<pid>/exe. O `comm` não serve: o Node 24 chama a thread principal de "MainThread" (#16).
   const procs: Record<string, { exe: string; cmdline: string[] | null }> = {
-    "10": { exe: "/r/node-24/node", cmdline: ["/r/node-24/node", "/r/bridge/cli.js", "claude", "--agent-id", "a", "--channel", "c"] },
+    "10": { exe: "/r/node-24/node", cmdline: ["/r/node-24/node", "/r/bridge/cli.js", "codex", "--agent-id", "a", "--channel", "c"] },
     "11": { exe: "/usr/bin/dash", cmdline: ["/bin/sh", "-c", "script", "workforces-agent", "/tmp", "/r/node-24/node", "/r/bridge/cli.js", "claude"] },
     "12": { exe: "/usr/bin/xterm", cmdline: ["xterm", "-T", "t", "-e", "/bin/sh", "-c", "script", "/r/bridge/cli.js", "claude"] },
     "13": { exe: "/r/node-24/node", cmdline: ["/r/node-24/node", "/r/server/cli.js"] },

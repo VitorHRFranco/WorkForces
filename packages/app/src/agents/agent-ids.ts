@@ -1,25 +1,28 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { AiId } from "@workforces/protocol";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
 
-/** De quem é a identidade: a conta (escritório e nome), a pasta (o caminho, não o apelido) e o nome do agente. */
+/** De quem é a identidade: a conta (escritório e nome), a pasta (o caminho, não o apelido), o nome do agente e a IA. */
 export interface AgentKey {
   office: string;
   user: string;
   folder: string;
   label: string;
+  /** Ausente: Claude (as identidades guardadas antes da #9). */
+  ai?: AiId | undefined;
 }
 
 /** Bem acima do que uma pessoa usa: os mais antigos saem primeiro. */
 export const MAX_AGENT_IDS = 200;
 
-const Entry = z.object({ office: z.string(), user: z.string(), folder: z.string(), label: z.string(), agentId: z.uuid(), at: z.number() });
+const Entry = z.object({ office: z.string(), user: z.string(), folder: z.string(), label: z.string(), ai: AiId.optional(), agentId: z.uuid(), at: z.number() });
 type StoredId = z.infer<typeof Entry>;
 const IdsFile = z.object({ version: z.literal(1), ids: z.array(z.unknown()) });
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const same = (a: AgentKey, b: AgentKey) => a.office === b.office && a.user === b.user && a.folder === b.folder && a.label === b.label;
+const same = (a: AgentKey, b: AgentKey) => a.office === b.office && a.user === b.user && a.folder === b.folder && a.label === b.label && (a.ai ?? "claude") === (b.ai ?? "claude");
 
 /**
  * O `agent-ids.json`: a identidade do último agente de cada pasta, nome e conta. Chamar a pasta de novo com esse agente
@@ -40,7 +43,7 @@ export class AgentIdStore {
 
   set(key: AgentKey, agentId: string): void {
     const kept = this.list().filter((entry) => !same(entry, key));
-    const all = [...kept, { office: key.office, user: key.user, folder: key.folder, label: key.label, agentId, at: Date.now() }];
+    const all = [...kept, { office: key.office, user: key.user, folder: key.folder, label: key.label, ...(key.ai ? { ai: key.ai } : {}), agentId, at: Date.now() }];
     this.save(all.slice(Math.max(0, all.length - MAX_AGENT_IDS)));
   }
 

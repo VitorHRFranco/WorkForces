@@ -21,12 +21,12 @@ function deps(overrides: Partial<PickDeps> = {}) {
       lastUsedPath: () => "C:/projetos/ultima",
     },
     inUse: () => false,
-    spawn: async (alias): Promise<SpawnOutcome> => {
-      calls.spawn.push(alias);
+    spawn: async (alias, ai): Promise<SpawnOutcome> => {
+      calls.spawn.push(`${ai} ${alias}`);
       return { ok: true };
     },
     now: () => 1000,
-    canSpawn: () => null,
+    canSpawn: async () => null,
   };
   return { deps: { ...base, ...overrides }, calls };
 }
@@ -49,7 +49,7 @@ describe("Chamar agente pelo seletor de pastas", () => {
     expect(await makePickAndSpawn(d)("claude")).toEqual({ status: "opened", alias: "api" });
     expect(calls.pick).toEqual(["C:/projetos/ultima"]);
     expect(calls.register).toEqual(["C:/projetos/api"]);
-    expect(calls.spawn).toEqual(["api"]);
+    expect(calls.spawn).toEqual(["claude api"]);
   });
 
   it("a recusa da pasta volta como texto, sem abrir agente", async () => {
@@ -70,20 +70,21 @@ describe("Chamar agente pelo seletor de pastas", () => {
     const pickAndSpawn = makePickAndSpawn(d);
     const first = pickAndSpawn("claude");
     expect(await pickAndSpawn("claude")).toEqual({ status: "error", error: "rate-limited" });
-    expect(pick).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
     release(null);
     expect(await first).toEqual({ status: "cancelled" });
     // Terminada a primeira, a próxima volta a abrir o seletor.
     const third = pickAndSpawn("claude");
+    await vi.waitFor(() => expect(pick).toHaveBeenCalledTimes(2));
     release(null);
     expect(await third).toEqual({ status: "cancelled" });
     expect(pick).toHaveBeenCalledTimes(2);
   });
 
-  it("só Claude: um caminho, outra IA ou um objeto são recusados sem abrir nada", async () => {
+  it("só as três IAs: um caminho, outro nome ou um objeto são recusados sem abrir nada", async () => {
     const { deps: d, calls } = deps();
     const pickAndSpawn = makePickAndSpawn(d);
-    for (const bad of ["C:/Windows", "codex", {}, undefined]) await expect(pickAndSpawn(bad)).rejects.toThrow("argumento inválido");
+    for (const bad of ["C:/Windows", "gpt", {}, undefined]) await expect(pickAndSpawn(bad)).rejects.toThrow("argumento inválido");
     expect(calls.pick).toHaveLength(0);
   });
 
@@ -95,9 +96,18 @@ describe("Chamar agente pelo seletor de pastas", () => {
   });
 
   it("o limite de 5 s e o \"só no Windows\" recusam antes de abrir o seletor", async () => {
-    const { deps: d, calls } = deps({ canSpawn: () => "rate-limited" });
+    const { deps: d, calls } = deps({ canSpawn: async () => "rate-limited" });
     expect(await makePickAndSpawn(d)("claude")).toEqual({ status: "error", error: "rate-limited" });
     expect(calls.pick).toHaveLength(0);
     expect(calls.register).toHaveLength(0);
+  });
+
+  it.each(["codex", "gemini"] as const)("%s abre pela pasta escolhida; sem o programa, nem abre o seletor (#9)", async (ai) => {
+    const ok = deps();
+    expect(await makePickAndSpawn(ok.deps)(ai)).toEqual({ status: "opened", alias: "api" });
+    expect(ok.calls.spawn).toEqual([`${ai} api`]);
+    const missing = deps({ canSpawn: async (asked) => (asked === "codex" ? "no-codex" : "no-gemini") });
+    expect(await makePickAndSpawn(missing.deps)(ai)).toEqual({ status: "error", error: `no-${ai}` });
+    expect(missing.calls.pick).toHaveLength(0);
   });
 });

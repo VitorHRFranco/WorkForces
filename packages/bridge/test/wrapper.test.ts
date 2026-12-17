@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { AgentFrame, AgentToServer } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
-import { resolveClaude, type ResolvedCommand } from "../src/claude/resolve.js";
+import { resolveProgram, type ResolvedCommand } from "../src/claude/resolve.js";
 import { pasteBytes, runDirect, shouldUsePty, startPty, type Connector } from "../src/claude/wrapper.js";
 import { BUILTIN_PATTERNS } from "../src/masking/patterns.js";
 import { AgentConnection, type AgentLink } from "../src/net/agent-connection.js";
@@ -170,7 +170,7 @@ describe("startPty", () => {
   it.runIf(process.platform === "win32")("roda um claude.cmd numa pasta com espaços", async () => {
     const dir = mkdtempSync(join(tmpdir(), "wf cmd "));
     writeFileSync(join(dir, "claude.cmd"), `@"${process.execPath}" "${FAKE}" %*\r\n`);
-    const resolved = resolveClaude(["um arg", "dois"], { env: { PATH: dir, PATHEXT: ".EXE;.CMD" }, platform: "win32" });
+    const resolved = resolveProgram("claude", ["um arg", "dois"], { env: { PATH: dir, PATHEXT: ".EXE;.CMD" }, platform: "win32" });
     expect(resolved?.viaCmd).toBe(true);
     const { fake, done } = run(resolved!, null);
     await fake.waitFor("args=um_arg|dois");

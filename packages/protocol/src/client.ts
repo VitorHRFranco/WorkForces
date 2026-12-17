@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiField } from "./ai.js";
 import { AgentState } from "./bridge.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
@@ -12,6 +13,8 @@ export const AgentInfo = z.object({
   status: AgentState,
   connected: z.boolean(),
   ownerAway: z.boolean(),
+  /** Qual IA roda neste agente (#9); ausente numa ponte ou num servidor antigos: Claude. */
+  ai: aiField,
   /** A ponte sabe deixar um colega digitar (#73); ausente numa ponte antiga (o app esconde "Deixar digitar…"). */
   canShare: z.boolean().optional(),
   /** Quem o dono deixou digitar neste agente agora (#73); null ou ausente = ninguém. */

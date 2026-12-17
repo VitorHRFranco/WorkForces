@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiField } from "./ai.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
 
@@ -15,6 +16,8 @@ export const AgentHello = z.object({
   rows: frameShape.rows,
   /** A ponte sabe deixar um colega digitar (#73): entende `remoteInput` e `shareRevoked`. Ponte antiga não manda. */
   canShare: z.boolean().optional(),
+  /** Qual IA roda neste agente (#9). */
+  ai: aiField,
 });
 export type AgentHello = z.infer<typeof AgentHello>;
 

@@ -71,7 +71,7 @@ export function AgentTabs({
           onClick={() => onSelect(tab.id)}
         >
           <Dot state={tab.dot} />
-          <AiIcon ai={tab.ai} size={18} />
+          <AiIcon ai={tab.ai} size={20} badge />
           <span class="wf-tab-name">{tab.label}</span>
         </PostIt>
       ))}

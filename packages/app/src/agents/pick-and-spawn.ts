@@ -1,4 +1,4 @@
-import type { PickOutcome, SpawnError, SpawnOutcome } from "@workforces/protocol";
+import { AiId, type PickOutcome, type SpawnError, type SpawnOutcome } from "@workforces/protocol";
 import type { FolderStore } from "./folders.js";
 import type { SpawnOffice } from "./launcher.js";
 
@@ -10,10 +10,10 @@ export interface PickDeps {
   folders: Pick<FolderStore, "register" | "lastUsedPath">;
   /** Há agente aberto naquela pasta (o limite de 50 não a esquece). */
   inUse: (path: string) => boolean;
-  spawn: (alias: string, office: SpawnOffice) => Promise<SpawnOutcome>;
+  spawn: (alias: string, ai: AiId, office: SpawnOffice) => Promise<SpawnOutcome>;
   now: () => number;
-  /** As recusas que não dependem da pasta (plataforma, o intervalo entre agentes): vêm antes do seletor, para não abri-lo à toa. */
-  canSpawn: () => SpawnError | null;
+  /** As recusas que não dependem da pasta (plataforma, o intervalo entre agentes, a IA não instalada): vêm antes do seletor, para não abri-lo à toa. */
+  canSpawn: (ai: AiId) => Promise<SpawnError | null>;
 }
 
 /**
@@ -23,14 +23,16 @@ export interface PickDeps {
  */
 export function makePickAndSpawn(deps: PickDeps): (ai: unknown) => Promise<PickOutcome> {
   let busy = false;
-  return async (ai) => {
-    // Só Claude abre o seletor; um caminho ou qualquer outra coisa vinda da página é recusado antes de tudo.
-    if (ai !== "claude") throw new Error("argumento inválido");
+  return async (asked) => {
+    // Só uma IA conhecida abre o seletor; um caminho ou qualquer outra coisa vinda da página é recusado antes de tudo.
+    const parsed = AiId.safeParse(asked);
+    if (!parsed.success) throw new Error("argumento inválido");
+    const ai = parsed.data;
     if (busy) return { status: "error", error: "rate-limited" };
     busy = true;
     try {
       if (deps.office() === null) return { status: "error", error: "no-office" };
-      const blocked = deps.canSpawn();
+      const blocked = await deps.canSpawn(ai);
       if (blocked !== null) return { status: "error", error: blocked };
       const path = await deps.pick(deps.folders.lastUsedPath());
       if (path === null) return { status: "cancelled" };
@@ -39,7 +41,7 @@ export function makePickAndSpawn(deps: PickDeps): (ai: unknown) => Promise<PickO
       if (office === null) return { status: "error", error: "no-office" };
       const registered = deps.folders.register(path, deps.inUse, deps.now());
       if (!registered.ok) return { status: "folder-error", message: registered.error };
-      const outcome = await deps.spawn(registered.alias, office);
+      const outcome = await deps.spawn(registered.alias, ai, office);
       return outcome.ok ? { status: "opened", alias: registered.alias } : { status: "error", error: outcome.error };
     } finally {
       busy = false;

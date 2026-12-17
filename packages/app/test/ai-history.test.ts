@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { claudeProjectDir, hasClaudeConversation } from "../src/agents/claude-history.js";
+import { claudeProjectDir, hasClaudeConversation, hasConversation } from "../src/agents/ai-history.js";
 
 let home: string;
 beforeEach(() => {
@@ -32,5 +32,24 @@ describe("hasClaudeConversation", () => {
     expect(hasClaudeConversation(folder, home, {})).toBe(false);
     writeFileSync(join(dir, "abc.jsonl"), "{}");
     expect(hasClaudeConversation(folder, home, {})).toBe(true);
+  });
+});
+
+describe("hasConversation: de cada IA (#9)", () => {
+  it("codex sempre pode continuar: sem conversa na pasta, ele mesmo abre uma nova", () => {
+    expect(hasConversation("codex", "C:\\x", home, {})).toBe(true);
+  });
+
+  it("gemini só com a pasta exata na lista do Antigravity; a de cima não serve, nem um arquivo estragado", () => {
+    const cache = join(home, ".gemini", "antigravity-cli", "cache");
+    expect(hasConversation("gemini", "C:\\x\\loja", home, {})).toBe(false);
+    mkdirSync(cache, { recursive: true });
+    const file = join(cache, "last_conversations.json");
+    writeFileSync(file, JSON.stringify({ "C:\\x\\loja": "id" }));
+    expect(hasConversation("gemini", "C:\\x\\loja", home, {})).toBe(true);
+    expect(hasConversation("gemini", "C:\\x\\loja\\dentro", home, {})).toBe(false);
+    expect(hasConversation("gemini", "toString", home, {})).toBe(false);
+    writeFileSync(file, "{");
+    expect(hasConversation("gemini", "C:\\x\\loja", home, {})).toBe(false);
   });
 });

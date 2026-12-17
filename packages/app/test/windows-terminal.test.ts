@@ -6,7 +6,7 @@ const CLI = "C:\\ProjLocais\\WorkForces\\packages\\bridge\\dist\\cli.js";
 const AGENT = "123e4567-e89b-42d3-a456-426614174000";
 
 function agentWindow(folder: string): AgentWindow {
-  return { folder, title: windowTitle("loja", AGENT), node: "C:\\node\\node.exe", agentId: AGENT, channelId: "ab".repeat(16), resume: false };
+  return { ai: "claude", folder, title: windowTitle("loja", AGENT), node: "C:\\node\\node.exe", agentId: AGENT, channelId: "ab".repeat(16), resume: false };
 }
 
 describe("janela do agente", () => {
@@ -33,10 +33,12 @@ describe("janela do agente", () => {
 });
 
 describe("continuar a conversa", () => {
-  it("com resume, o --continue vai para o claude, depois do canal", () => {
-    const command = windowCommand({ ...agentWindow("C:\\proj\\loja"), resume: true }, CLI);
-    expect(command.slice(-3)).toEqual(["--channel", "ab".repeat(16), "--continue"]);
-    expect(windowCommand(agentWindow("C:\\proj\\loja"), CLI)).not.toContain("--continue");
+  it("com resume, o pedido vai à ponte depois do canal, com a IA escolhida (#9)", () => {
+    for (const ai of ["claude", "codex", "gemini"] as const) {
+      const command = windowCommand({ ...agentWindow("C:\\proj\\loja"), ai, resume: true }, CLI);
+      expect(command.slice(-7)).toEqual([CLI, ai, "--agent-id", AGENT, "--channel", "ab".repeat(16), "--resume"].slice(-7));
+    }
+    expect(windowCommand(agentWindow("C:\\proj\\loja"), CLI)).not.toContain("--resume");
   });
 });
 

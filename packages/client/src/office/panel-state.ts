@@ -22,7 +22,7 @@ export function tabLabel(label: string, dot: DotState): string {
   return `${label}, ${stateText(dot)}`;
 }
 
-/** Com qual IA o agente roda. Até a #9 todo agente é Claude; a #9 troca aqui. */
-export function aiOf(_agent: unknown): AiId {
-  return "claude";
+/** Com qual IA o agente roda (#9); de uma ponte ou de um servidor antigos, que não dizem, é Claude. */
+export function aiOf(agent: { ai?: AiId | undefined }): AiId {
+  return agent.ai ?? "claude";
 }
