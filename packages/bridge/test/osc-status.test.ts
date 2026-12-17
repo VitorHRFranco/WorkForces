@@ -29,6 +29,25 @@ describe("o estado que o Codex e o Antigravity dizem no terminal (OSC 7501, #9)"
     expect(read("\x1b]7501;app=codex:state=done\x07", "\x1b]7501;state=idle:lixo:state = working\x07")).toEqual(["done", "working"]);
   });
 
+  it("o título \"[ ! ] Action Required\" do Codex é esperar o dono: a permissão no meio da vez, e a pergunta que fica no fim dela", () => {
+    const title = (text: string) => `\x1b]0;${text}\x07`;
+    expect(
+      read(
+        "\x1b]7501;state=working:app=codex\x07",
+        title("Pergunte algo | codex"),
+        title("[ ! ] Action Required | Pergunte algo | codex"),
+        title("[ ! ] Action Required | outro resumo | codex"),
+        "\x1b]7501;state=done:app=codex\x07",
+        title("Pergunte algo | codex"),
+        "\x1b]7501;state=idle:app=codex\x07",
+        "\x1b]7501;state=working:app=codex\x07",
+      ),
+    ).toEqual(["working", "blocked", "blocked", "working"]);
+    // A permissão respondida no meio da vez: o título some com ele trabalhando.
+    expect(read("\x1b]7501;state=working\x07", title("[ ! ] Action Required | x"), title("x"), "\x1b]7501;state=done\x07")).toEqual(["working", "blocked", "working", "done"]);
+    expect(read("\x1b]2;[ ! ] Action Required\x1b\\")).toEqual(["blocked"]);
+  });
+
   it("a vez que falhou (`error`) também é fim de vez", () => {
     expect(read("\x1b]7501;state=error\x07")).toEqual(["done"]);
   });
