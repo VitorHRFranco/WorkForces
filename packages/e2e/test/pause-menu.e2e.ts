@@ -23,6 +23,11 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   await expect(pause).toHaveAttribute("aria-labelledby", /.+/);
   const cont = pause.getByRole("button", { name: "Continuar" });
   await expect(cont).toBeFocused();
+  // O anel de foco só aparece quando a pessoa anda pelo teclado: depois do Esc parecia seleção (#82).
+  const ring = () => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
+  expect(await ring()).toBe("none");
+  await page.keyboard.press("Tab");
+  await expect.poll(ring).toBe("solid");
   await cont.click();
   await expect(pause).toHaveCount(0);
 
@@ -37,6 +42,8 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   const volume = settings.getByRole("slider", { name: "Volume" });
   const agentAlerts = settings.getByRole("checkbox", { name: /Avisos dos agentes/ });
   await expect(soundsOn).toBeVisible();
+  // Com um computador só (ou nenhum), Computadores não aparece.
+  await expect(settings.getByRole("button", { name: "Ver computadores" })).toHaveCount(0);
   await expect(soundsOn).toBeChecked();
   await expect(volume).toBeVisible();
   await expect(agentAlerts).toBeVisible();
@@ -88,7 +95,10 @@ test("o menu Escritório abre a pausa pelo mouse, e Sair do escritório volta ao
 });
 
 test("pelo teclado: um Esc por passo, e o foco volta para onde a pessoa estava (#82)", async () => {
-  const page = await office.login(await office.account("enzo"));
+  const enzo = await office.account("enzo");
+  const page = await office.login(enzo);
+  // Só com mais de um computador na conta há uma lista para ver.
+  for (const name of ["casa", "trabalho"]) await page.evaluate((n) => fetch("/api/tokens", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: n }) }), name);
   const officeButton = page.getByRole("button", { name: "Escritório", exact: true });
   const pause = page.getByRole("dialog", { name: "Pausa" });
   const settings = page.getByRole("dialog", { name: "Configurações" });

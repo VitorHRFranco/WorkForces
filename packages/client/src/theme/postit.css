@@ -121,6 +121,10 @@
   --paper: var(--wf-rosa);
 }
 
+.wf-p-vermelho {
+  --paper: var(--wf-vermelho);
+}
+
 .wf-p-azul {
   --paper: var(--wf-azul);
 }

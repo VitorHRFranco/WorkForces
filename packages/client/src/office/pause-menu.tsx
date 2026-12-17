@@ -22,6 +22,7 @@ export function PauseMenu({
   onViewChange,
   onClose,
   onAgentAlertsChange,
+  computers,
   onComputers,
   onLeave,
 }: {
@@ -29,9 +30,23 @@ export function PauseMenu({
   onViewChange: (next: "main" | "settings") => void;
   onClose: () => void;
   onAgentAlertsChange: (on: boolean) => void;
+  /** A conta tem acesso em mais de um computador: só aí vale mostrar a lista para cortar um (#82). */
+  computers: boolean;
   onComputers: () => void;
   onLeave: () => void;
 }) {
+  /**
+   * O foco já entra no primeiro item (o Enter vale na hora), mas o anel só aparece quando a pessoa anda com o teclado:
+   * logo depois do Esc ele parecia uma opção selecionada.
+   */
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab" || event.key.startsWith("Arrow")) setKeyboard(true);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
   const [sounds, setSounds] = useState<SoundPrefs | null>(null);
   const soundsRef = useRef<SoundPrefs>(DEFAULT_SOUNDS);
   if (sounds !== null) soundsRef.current = sounds;
@@ -203,6 +218,7 @@ export function PauseMenu({
     <Modal
       title={t(settings ? "pause.settings" : "pause.title")}
       look={settings ? "ficha" : "pausa"}
+      quietFocus={!keyboard}
       onBack={settings ? () => onViewChange("main") : undefined}
       onClose={onClose}
       onEscape={handleEscape}
@@ -217,7 +233,7 @@ export function PauseMenu({
             <Icon name="ajustes" size={20} />
             <span>{t("pause.settings")}</span>
           </PostIt>
-          <PostIt paper="rosa" size="pequeno" class="pause-item" label={t("office.leave")} hint={null} onClick={onLeave}>
+          <PostIt paper="vermelho" size="pequeno" class="pause-item" label={t("office.leave")} hint={null} onClick={onLeave}>
             <Icon name="sair" size={20} />
             <span>{t("office.leave")}</span>
           </PostIt>
@@ -278,12 +294,14 @@ export function PauseMenu({
             </label>
             <small id="pause-alerts-hint">{t("prefs.agentAlertsHint")}</small>
           </div>
-          <div class="pause-row">
-            <span>{t("office.computers")}</span>
-            <PostIt paper="azul" size="pequeno" class="pause-ver" label={t("prefs.computersView")} hint={null} onClick={onComputers}>
-              {t("prefs.computersOpen")}
-            </PostIt>
-          </div>
+          {computers && (
+            <div class="pause-row">
+              <span>{t("office.computers")}</span>
+              <PostIt paper="azul" size="pequeno" class="pause-ver" label={t("prefs.computersView")} hint={null} onClick={onComputers}>
+                {t("prefs.computersOpen")}
+              </PostIt>
+            </div>
+          )}
         </div>
       )}
     </Modal>
