@@ -197,6 +197,10 @@ export interface AppBridge {
     input(agentId: string, data: string, paste?: PastePart): void;
     /** Deixa um colega digitar neste agente, ou tira (null) (#73). `name` só vai ao log da ponte. */
     share?(agentId: string, userId: number | null, name?: string): void;
+    /** Muda o nome do agente no escritório e em "Meus agentes" (#83). False: o agente não está mais aqui, ou a ponte é antiga. */
+    rename(agentId: string, label: string): Promise<boolean>;
+    /** Encerra o agente: a IA para e a janela dele fecha (#83). False como no `rename`. */
+    stop(agentId: string): Promise<boolean>;
     onEvent(listener: (event: LocalAgentEvent) => void): () => void;
   };
   /** Preferências deste computador (#72, #65): valem na hora, sem o "Concluir" do Personalizar. */
@@ -255,6 +259,8 @@ export interface LocalAgentInfo {
   ai: AiId;
   /** Quem a ponte deste agente aceita digitando agora (#73); null = ninguém (ou ponte antiga). */
   sharedWith?: number | null;
+  /** A ponte deste agente sabe mudar de nome e encerrar (#83); falso numa de versão anterior. */
+  canManage: boolean;
 }
 
 export type LocalAgentEvent =

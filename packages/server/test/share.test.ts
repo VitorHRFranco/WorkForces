@@ -214,4 +214,15 @@ describe("compartilhar o agente (#73)", () => {
     expect(remoteInputs(bridge)).toEqual([]);
     expect(biaTab.messages.some(sharedWith(agentId, bia.user.id))).toBe(false);
   });
+
+  it("o agente muda de nome para todos; um nome inválido derruba só a ponte dele (#83)", async () => {
+    const s = await scene();
+    expect(s.owner.messages.find((m) => m.type === "welcome")!.features).toContain("agentRename");
+    const named = (label: string) => (m: Message) => m.type === "agentUpdated" && (m.agent as Message).id === s.agentId && (m.agent as Message).label === label;
+    s.bridge.send({ type: "renamed", label: "Vitrine" });
+    await s.carlaTab.waitFor(named("Vitrine"), "nome novo");
+    s.bridge.send({ type: "renamed", label: "linha\nquebrada" });
+    await s.carlaTab.waitFor((m) => m.type === "agentUpdated" && (m.agent as Message).id === s.agentId && (m.agent as Message).connected === false, "ponte derrubada");
+    expect(s.carlaTab.messages.some(named("linha\nquebrada"))).toBe(false);
+  });
 });

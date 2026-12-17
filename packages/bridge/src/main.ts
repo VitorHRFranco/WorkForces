@@ -131,7 +131,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
     warnings.push(message);
     log(message);
   };
-  const state = { fatal: null as string | null };
+  const state = { fatal: null as string | null, stopped: false };
 
   const runSession = () => withSessionGuard(log, async () => {
     // Só os padrões embutidos até o app mandar os extras no `start`.
@@ -178,6 +178,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
         state: session.state(),
         attention: attention.kind,
         canShare: true,
+        canManage: true,
         ai,
         sharedWith: share.current,
       };
@@ -204,7 +205,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
               url,
               token: start.token,
               anchor: start.anchor ?? null,
-              hello: { agentId, label: start.label, ai, ...size },
+              hello: { agentId, label: label ?? start.label, ai, ...size },
               log,
               handlers: {
                 ...events,
@@ -233,6 +234,16 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
         },
         onWatch: (on) => session.watchLocal(on),
         onShare: (userId, name) => share.local(userId, name),
+        onRename: (next) => {
+          // Antes do `start` não há nome nem escritório para mudar.
+          if (label === null) return;
+          label = next;
+          connection?.rename(next);
+        },
+        onStop: () => {
+          state.stopped = true;
+          session.stop();
+        },
         info,
       },
       log,
@@ -257,6 +268,8 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
   } finally {
     hooks?.close();
   }
+  // Encerrado pelo dono no app (#83): sai sem erro, para o terminal fechar a janela em vez de esperar.
+  if (state.stopped) return 0;
   // No Windows o ConPTY limpa a tela ao iniciar: os avisos só aparecem ao sair.
   for (const warning of warnings) ctx.io.stderr.write(`workforces: ${warning}\n`);
   if (state.fatal) ctx.io.stderr.write(`workforces: ${state.fatal}\n`);

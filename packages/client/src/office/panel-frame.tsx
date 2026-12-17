@@ -49,11 +49,14 @@ export function AgentTabs({
   tabs,
   active,
   onSelect,
+  onMenu,
   extra,
 }: {
   tabs: { id: string; label: string; dot: DotState; ai: AiId }[];
   active: string | null;
   onSelect: (id: string) => void;
+  /** O botão direito na aba (ou a tecla de menu) (#83). */
+  onMenu?: ((id: string, at: { x: number; y: number }) => void) | undefined;
   /** Abas extras ao lado das dos agentes (ex.: "Histórico" em Meus agentes, #74). */
   extra?: ComponentChildren;
 }) {
@@ -69,6 +72,12 @@ export function AgentTabs({
           label={tabLabel(tab.label, tab.dot)}
           hint={`${tab.label}: ${stateText(tab.dot)}`}
           onClick={() => onSelect(tab.id)}
+          onContextMenu={(event) => {
+            if (!onMenu) return;
+            event.preventDefault();
+            const tabBox = event.currentTarget.getBoundingClientRect();
+            onMenu(tab.id, { x: tabBox.left, y: tabBox.bottom + 4 });
+          }}
         >
           <Dot state={tab.dot} />
           <AiIcon ai={tab.ai} size={20} badge />

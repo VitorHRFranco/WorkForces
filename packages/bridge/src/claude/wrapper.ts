@@ -6,6 +6,8 @@ import { Mirror, type MirrorMessage } from "../mirror/mirror.js";
 import type { AgentLink, LinkEvents } from "../net/agent-connection.js";
 import { cmdArguments, comspec, type ResolvedCommand } from "./resolve.js";
 
+/** Quanto a IA tem para sair sozinha quando o dono a encerra (#83). */
+const STOP_GRACE_MS = 3_000;
 /** As marcas do bracketed paste (o programa as pede com CSI ?2004h). */
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
@@ -66,6 +68,8 @@ export interface PtySession {
   input(data: string, paste?: PastePart): void;
   /** Liga ou desliga os quadros para o painel do app. */
   watchLocal(on: boolean): void;
+  /** Encerra a IA a pedido do dono (#83); o `exit` sai em seguida. */
+  stop(): void;
   size(): { cols: number; rows: number };
   state(): AgentState;
 }
@@ -141,8 +145,9 @@ export function startPty(options: PtyRunOptions): PtySession {
 
   // Janela do terminal fechada por fora (no Windows o Node recebe SIGHUP quando o console fecha):
   // fecha a conexão primeiro, para o escritório tirar o agente na hora, e depois encerra a IA.
-  const onHangup = () => {
-    options.log?.("the terminal window was closed; shutting the agent down");
+  const onHangup = () => shutDown("the terminal window was closed; shutting the agent down");
+  const shutDown = (reason: string) => {
+    options.log?.(reason);
     try {
       link?.close();
     } catch (error) {
@@ -208,6 +213,16 @@ export function startPty(options: PtyRunOptions): PtySession {
         child.write(pasteBytes(data, paste, pasteWrapped));
       } catch (error) {
         options.log?.(`error forwarding typing from the panel: ${errorMessage(error)}`);
+      }
+    },
+    stop() {
+      if (exited) return;
+      shutDown("the owner closed the agent in the app");
+      // Fora do Windows, o `kill` é só um SIGHUP, que a IA pode ignorar.
+      if (process.platform !== "win32") {
+        setTimeout(() => {
+          if (!exited) child.kill("SIGKILL");
+        }, STOP_GRACE_MS).unref();
       }
     },
     watchLocal: (on) => mirror.setLocalWatching(on),

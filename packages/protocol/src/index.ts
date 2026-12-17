@@ -1,5 +1,6 @@
 export * from "./constants.js";
 export * from "./frame.js";
+export * from "./agent-label.js";
 export * from "./ai.js";
 export * from "./bridge.js";
 export * from "./client.js";

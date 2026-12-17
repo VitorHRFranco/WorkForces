@@ -55,8 +55,8 @@ function newId(): string {
  * Um invólucro de mentira no prefixo do teste. Com `office`, responde como se já tivesse recebido o start; com
  * `confirm: false`, recebe o start e nunca confirma o escritório.
  */
-async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; sharedWith?: () => number | null; ai?: AiId } = {}) {
-  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, seen: 0, shares: [] as [number | null, string | undefined][] };
+async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; canManage?: boolean; sharedWith?: () => number | null; ai?: AiId } = {}) {
+  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, seen: 0, stops: 0, shares: [] as [number | null, string | undefined][] };
   const agentId = randomUUID();
   let office: string | null = options.office ?? null;
   let label: string | null = options.office === undefined ? null : "agente";
@@ -70,11 +70,13 @@ async function openChannel(id = newId(), options: { office?: string; confirm?: b
     onInput: (data) => calls.inputs.push(data),
     onWatch: (on) => calls.watch.push(on),
     onSeen: () => calls.seen++,
+    onRename: (next) => void (label = next),
+    onStop: () => calls.stops++,
     onShare: (userId, name) => calls.shares.push([userId, name]),
     info: () => {
       calls.infos++;
       // `attention` no info: uma ponte que entende o `seen` (#72).
-      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.ai ? { ai: options.ai } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
+      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.canManage ? { canManage: true } : {}), ...(options.ai ? { ai: options.ai } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
     },
   };
   const channel = new LocalChannel(join(dir, PREFIX + id), handlers, () => {});
@@ -125,6 +127,28 @@ function newApp(records = newRecords()) {
   return { app, events, logs, records };
 }
 
+describe("LocalAgents: renomear e encerrar (#83)", () => {
+  it("o nome novo aparece na lista, o lugar na pasta continua o da chamada, e o stop chega à ponte", async () => {
+    const { id, calls, agentId } = await openChannel(newId(), { canManage: true });
+    const { app } = newApp();
+    expect(await app.deliver(id, START, { ...OWNER, folder: "C:\\loja", slot: START.label })).toBe(true);
+    expect(app.rename(agentId, "Vitrine")).toBe(true);
+    await waitUntil(() => app.list(OFFICE, USER)[0]?.label === "Vitrine", "nome novo");
+    expect(app.openAgents()[0]?.label).toBe(START.label);
+    expect(app.stop(agentId)).toBe(true);
+    await waitUntil(() => calls.stops === 1, "stop");
+  });
+
+  it("uma ponte antiga não recebe mensagem que não conhece", async () => {
+    const { id, calls, agentId } = await openChannel();
+    const { app } = newApp();
+    await app.deliver(id, START, OWNER);
+    expect([app.rename(agentId, "Vitrine"), app.stop(agentId)]).toEqual([false, false]);
+    expect(calls.stops).toBe(0);
+    expect(app.list(OFFICE, USER)).toHaveLength(1);
+  });
+});
+
 describe("LocalAgents", () => {
   it("entrega o start, e o agente aparece no escritório certo", async () => {
     const { id, calls, agentId } = await openChannel();
@@ -134,7 +158,7 @@ describe("LocalAgents", () => {
 
     expect(calls.starts).toEqual([START]);
     expect(app.list(START.server, USER)).toEqual([
-      { agentId, label: START.label, office: OFFICE, state: "idle", cols: 80, rows: 24, attention: null, ai: "claude" },
+      { agentId, label: START.label, office: OFFICE, state: "idle", cols: 80, rows: 24, attention: null, ai: "claude", canManage: false },
     ]);
     expect(app.list("https://outro.exemplo", USER)).toEqual([]);
     expect(events).toContainEqual({ type: "changed" });

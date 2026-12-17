@@ -1,3 +1,4 @@
+import type { AgentInfo, Point } from "@workforces/protocol";
 import Phaser from "phaser";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { OfficeScene, type OfficeSceneDeps } from "./office-scene";
@@ -10,6 +11,7 @@ export function GameView({
   sceneRef,
   walkTo,
   onWalkFailed,
+  onRobotMenu,
 }: {
   deps: OfficeSceneDeps;
   keyboardEnabled: boolean;
@@ -19,9 +21,14 @@ export function GameView({
   walkTo?: { personId: number; nonce: number } | null;
   /** O pedido de `walkTo` não achou caminho (ou a pessoa já saiu): o personagem não anda. */
   onWalkFailed?: () => void;
+  /** O botão direito num robô (#83), com o ponto da página. */
+  onRobotMenu?: (agent: AgentInfo, at: Point) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
+
+  const robotMenu = useRef(onRobotMenu);
+  robotMenu.current = onRobotMenu;
 
   useEffect(() => {
     const element = host.current!;
@@ -43,7 +50,16 @@ export function GameView({
       if (active instanceof HTMLElement && active !== document.body) active.blur();
     };
     element.addEventListener("pointerdown", releaseFocus);
+    const onContext = (event: MouseEvent) => {
+      const at = { x: event.clientX, y: event.clientY };
+      const agent = officeScene.robotAt(at);
+      if (!agent) return;
+      event.preventDefault();
+      robotMenu.current?.(agent, at);
+    };
+    element.addEventListener("contextmenu", onContext);
     return () => {
+      element.removeEventListener("contextmenu", onContext);
       element.removeEventListener("pointerdown", releaseFocus);
       scene.current = null;
       if (sceneRef) sceneRef.current = null;

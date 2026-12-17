@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { AiId } from "@workforces/protocol";
+import { AiId, LIMITS } from "@workforces/protocol";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
 
@@ -17,7 +17,7 @@ export interface AgentKey {
 /** Bem acima do que uma pessoa usa: os mais antigos saem primeiro. */
 export const MAX_AGENT_IDS = 200;
 
-const Entry = z.object({ office: z.string(), user: z.string(), folder: z.string(), label: z.string(), ai: AiId.optional(), agentId: z.uuid(), at: z.number() });
+const Entry = z.object({ office: z.string(), user: z.string(), folder: z.string(), label: z.string(), ai: AiId.optional(), agentId: z.uuid(), at: z.number(), name: z.string().min(1).max(LIMITS.maxLabelLength).optional() });
 type StoredId = z.infer<typeof Entry>;
 const IdsFile = z.object({ version: z.literal(1), ids: z.array(z.unknown()) });
 
@@ -42,9 +42,21 @@ export class AgentIdStore {
   }
 
   set(key: AgentKey, agentId: string): void {
+    const name = this.nameOf(agentId);
     const kept = this.list().filter((entry) => !same(entry, key));
-    const all = [...kept, { office: key.office, user: key.user, folder: key.folder, label: key.label, ...(key.ai ? { ai: key.ai } : {}), agentId, at: Date.now() }];
+    const all = [...kept, { office: key.office, user: key.user, folder: key.folder, label: key.label, ...(key.ai ? { ai: key.ai } : {}), agentId, at: Date.now(), ...(name !== null ? { name } : {}) }];
     this.save(all.slice(Math.max(0, all.length - MAX_AGENT_IDS)));
+  }
+
+  /** O nome que o dono deu a este agente (#83); null: o da chamada. */
+  nameOf(agentId: string): string | null {
+    return this.list().find((entry) => entry.agentId === agentId)?.name ?? null;
+  }
+
+  /** O dono deu outro nome ao agente: chamar a pasta de novo volta com ele (#83). */
+  rename(agentId: string, name: string): void {
+    const ids = this.list();
+    if (ids.some((entry) => entry.agentId === agentId)) this.save(ids.map((entry) => (entry.agentId === agentId ? { ...entry, name } : entry)));
   }
 
   /** A conta trocou de nome (#49): as identidades dela naqueles endereços passam para o nome novo. */

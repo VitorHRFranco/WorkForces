@@ -83,6 +83,12 @@ export class AgentConnection implements AgentLink {
     return this.socket.send(message);
   }
 
+  /** O nome novo vale já e nas próximas conexões (#83). */
+  rename(label: string): void {
+    this.hello = { ...this.hello, label };
+    this.socket.send({ type: "renamed", label });
+  }
+
   updateSize(cols: number, rows: number): void {
     this.hello = { ...this.hello, cols, rows };
   }

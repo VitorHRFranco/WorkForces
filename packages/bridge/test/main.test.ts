@@ -259,6 +259,40 @@ describe("main", () => {
       expect(absent.io.out() + absent.io.err() + present.io.out() + present.io.err()).toBe("");
     });
 
+    it("o dono muda o nome e encerra o agente pelo app (#83)", async () => {
+      const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+      servers.push(wss);
+      await once(wss, "listening");
+      const office: Record<string, unknown>[] = [];
+      wss.on("connection", (socket) => socket.on("message", (data) => office.push(JSON.parse(data.toString()) as Record<string, unknown>)));
+      const stdin = Object.assign(new PassThrough(), { isTTY: true });
+      const stdout = Object.assign(new PassThrough(), { isTTY: true, columns: 200, rows: 30 });
+      stdout.resume();
+      const channel = channelId();
+      const done = main({
+        argv: [ai, ...agentArgs(randomUUID(), channel), FAKE],
+        env: { ...process.env, WORKFORCES_HOME: home(), [bin]: process.execPath },
+        cwd: process.cwd(),
+        io: { stdin, stdout, stderr: new PassThrough() },
+        platform: process.platform,
+        self: { node: process.execPath, cli: "/caminho/do/cli.js" },
+      });
+      const app = await channelClient(channelPath(channel));
+      const infos = () => app.messages().filter((message) => message.type === "info");
+      app.send({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
+      await waitUntil(() => infos().length >= 1, 15_000, "info");
+      expect(infos()[0]).toMatchObject({ canManage: true });
+      app.send({ type: "start", server: `http://127.0.0.1:${(wss.address() as AddressInfo).port}`, token: "wf_" + "t".repeat(43), label: "loja", secretPatterns: [] });
+      await waitUntil(() => office.length >= 1, 10_000, "hello no escritório");
+      app.send({ type: "rename", label: "Vitrine" });
+      await waitUntil(() => office.some((message) => message.type === "renamed"), 5000, "nome novo no escritório");
+      expect(office.find((message) => message.type === "renamed")).toEqual({ type: "renamed", label: "Vitrine" });
+      await waitUntil(() => infos().some((info) => info.label === "Vitrine"), 5000, "nome novo no app");
+      // Encerrado pelo dono: código 0, e o terminal fecha a janela.
+      app.send({ type: "stop" });
+      expect(await done).toBe(0);
+    });
+
     it("espelha com máscara, diz qual IA é, avisa pelo estado do terminal e só o dono digita", async () => {
       const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
       servers.push(wss);

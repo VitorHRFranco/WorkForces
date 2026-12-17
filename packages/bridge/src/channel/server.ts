@@ -18,6 +18,10 @@ export interface LocalChannelHandlers {
   onSeen?(): void;
   /** O dono deixou um colega digitar, ou tirou (null) (#73). */
   onShare?(userId: number | null, name?: string): void;
+  /** O dono deu outro nome ao agente (#83). */
+  onRename?(label: string): void;
+  /** O dono mandou encerrar o agente (#83). */
+  onStop?(): void;
   info(): Omit<LocalInfo, "type">;
 }
 
@@ -173,6 +177,13 @@ export class LocalChannel {
         return;
       case "share":
         this.call("onShare", () => this.handlers.onShare?.(message.userId, message.name));
+        return;
+      case "rename":
+        this.call("onRename", () => this.handlers.onRename?.(message.label));
+        this.sendInfo();
+        return;
+      case "stop":
+        this.call("onStop", () => this.handlers.onStop?.());
         return;
       case "seen":
         this.call("onSeen", () => this.handlers.onSeen?.());

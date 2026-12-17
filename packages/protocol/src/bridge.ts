@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AgentLabel } from "./agent-label.js";
 import { aiField } from "./ai.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
@@ -38,8 +39,12 @@ export type BridgeHello = AgentHello;
 export const ShareChanged = z.object({ type: z.literal("shareChanged"), userId: z.number().int().min(1).nullable() });
 export type ShareChanged = z.infer<typeof ShareChanged>;
 
+/** O dono deu outro nome ao agente (#83). Só vai a um servidor que anunciou `FEATURE_AGENT_RENAME` (o app confere antes). */
+export const AgentRenamed = z.object({ type: z.literal("renamed"), label: AgentLabel });
+export type AgentRenamed = z.infer<typeof AgentRenamed>;
+
 /** Tudo o que a conexão de um agente pode mandar ao servidor. */
-export const AgentToServer = z.discriminatedUnion("type", [AgentHello, AgentFrame, AgentStatus, ShareChanged]);
+export const AgentToServer = z.discriminatedUnion("type", [AgentHello, AgentFrame, AgentStatus, ShareChanged, AgentRenamed]);
 export type AgentToServer = z.infer<typeof AgentToServer>;
 
 export const Viewers = z.object({ type: z.literal("viewers"), n: z.number().int().min(0) });

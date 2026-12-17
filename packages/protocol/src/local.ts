@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AgentLabel } from "./agent-label.js";
 import { aiField } from "./ai.js";
 import { AgentFrame, AgentState, AgentStatus } from "./bridge.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
@@ -59,7 +60,13 @@ export type LocalSeen = z.infer<typeof LocalSeen>;
 export const LocalShare = z.object({ type: z.literal("share"), userId: z.number().int().min(1).nullable(), name: z.string().max(64).optional() });
 export type LocalShare = z.infer<typeof LocalShare>;
 
-export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput, LocalSeen, LocalShare]);
+/** O dono deu outro nome ao agente, ou mandou encerrá-lo (#83). Só vão a uma ponte que manda `canManage` no `info`. */
+export const LocalRename = z.object({ type: z.literal("rename"), label: AgentLabel });
+export type LocalRename = z.infer<typeof LocalRename>;
+export const LocalStop = z.object({ type: z.literal("stop") });
+export type LocalStop = z.infer<typeof LocalStop>;
+
+export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput, LocalSeen, LocalShare, LocalRename, LocalStop]);
 export type AppToAgent = z.infer<typeof AppToAgent>;
 
 /** O aviso de um agente (#72): terminou a vez, espera você, ou nada. */
@@ -83,6 +90,8 @@ export const LocalInfo = z.object({
   attention: AgentAttention.optional(),
   /** A ponte entende `share` (#73); ausente numa ponte antiga. */
   canShare: z.boolean().optional(),
+  /** A ponte entende `rename` e `stop` (#83); ausente numa ponte antiga. */
+  canManage: z.boolean().optional(),
   /** Qual IA roda neste agente (#9); ausente numa ponte antiga: Claude. */
   ai: aiField,
   /** Quem a ponte aceita digitando agora (#73); null = ninguém. Ausente numa ponte antiga. */
