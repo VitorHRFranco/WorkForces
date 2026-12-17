@@ -33,6 +33,17 @@ def durations(timing, speed, fast):
     return result
 
 
+def thin(durations_ms, min_ms):
+    """Junta quadros curtos ao anterior até cada um durar `min_ms`: menos quadros, mesmo tempo. Devolve (índice, ms)."""
+    kept = []
+    for i, ms in enumerate(durations_ms):
+        if kept and kept[-1][1] < min_ms and i != len(durations_ms) - 1:
+            kept[-1] = (kept[-1][0], kept[-1][1] + ms)
+        else:
+            kept.append((i, ms))
+    return kept
+
+
 def build_palette(frames):
     """Paleta tirada de quadros espalhados pela gravação inteira."""
     step = max(1, len(frames) // PALETTE_SAMPLES)
@@ -62,12 +73,14 @@ def main():
     )
     parser.add_argument("--width", type=int, default=0, help="largura final em px (0 = a da gravação vezes --scale)")
     parser.add_argument("--fast", type=float, default=1.0, help="quanto mais rápido tocam os trechos marcados (caminhada, espera)")
+    parser.add_argument("--max-fps", type=float, default=20.0, help="quadros por segundo no máximo (o app grava uns 45)")
     args = parser.parse_args()
 
     with open(os.path.join(args.frames, "timing.json"), encoding="utf-8") as file:
         timing = json.load(file)
+    kept = thin(durations(timing, args.speed, args.fast), round(1000 / args.max_fps))
     frames = []
-    for entry in timing:
+    for entry in (timing[i] for i, _ in kept):
         frame = Image.open(os.path.join(args.frames, entry["file"])).convert("RGB")
         if args.scale != 1.0:
             frame = frame.resize((round(frame.width * args.scale), round(frame.height * args.scale)), Image.Resampling.NEAREST)
@@ -77,7 +90,7 @@ def main():
     palette = build_palette(frames)
     indexed = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
     os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
-    indexed[0].save(args.output, save_all=True, append_images=indexed[1:], duration=durations(timing, args.speed, args.fast), loop=0, optimize=True, disposal=1)
+    indexed[0].save(args.output, save_all=True, append_images=indexed[1:], duration=[ms for _, ms in kept], loop=0, optimize=True, disposal=1)
     print(f"{args.output}: {len(indexed)} quadros, {os.path.getsize(args.output) // 1024} KB")
 
 
