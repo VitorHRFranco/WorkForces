@@ -20,7 +20,8 @@ const foldersOf = (dataDir: string): Folders => {
   const file = join(dataDir, "agents.json");
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Folders) : {};
 };
-const WAITING = "Claude: escolha a pasta na janela que abriu…";
+const waitingText = (name: string) => `${name}: escolha a pasta na janela que vai abrir…`;
+const WAITING = waitingText("Claude");
 const pickedCount = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __wfPicked?: number }).__wfPicked ?? 0);
 /**
  * O agente de brinquedo no lugar do Claude Code, em todo sistema: no Windows, rodando local, o Claude de verdade abria e
@@ -60,7 +61,7 @@ test("Chamar agente: IA que não está instalada diz como instalar, sem abrir o 
   // Sem o Codex em lugar nenhum, mesmo na máquina de quem o tem.
   const empty = mkdtempSync(join(tmpdir(), "wf-sem-codex-"));
   try {
-    const page = await office.login(leo, undefined, { PATH: process.platform === "win32" ? `${process.env.SystemRoot}\\System32` : "/usr/bin:/bin", APPDATA: empty, WF_NODE: process.execPath });
+    const page = await office.login(leo, undefined, { PATH: process.platform === "win32" ? `${process.env.SystemRoot}\\System32` : empty, APPDATA: empty, HOME: empty, WF_NODE: process.execPath });
     const app = office.appFor(page);
     await stubPicker(app, null);
     await page.getByRole("button", { name: "Chamar agente" }).click();
@@ -87,13 +88,16 @@ for (const name of ["Claude", "Codex", "Gemini"]) test(`Chamar agente (${name}):
     await page.getByRole("button", { name, exact: true }).click();
     await expect.poll(() => foldersOf(office.dataDirFor(page)).folders?.map((entry) => entry.alias) ?? []).toEqual(["meu-projeto-a"]);
     expect(await pickedCount(app)).toBe(1);
-    await expect(page.getByText(WAITING)).toBeHidden();
+    await expect(page.getByText(waitingText(name))).toBeHidden();
     if (process.platform === "linux") {
       // O app abriu o xterm, o invólucro recebeu o start pelo canal e o agente entrou no escritório como da bia.
       await page.getByRole("button", { name: "Meus agentes" }).click();
       const panel = page.getByRole("region", { name: "Meus agentes" });
       await expect(panel).toContainText("agente de brinquedo", { timeout: 30_000 });
       await expect(panel).toContainText("token de teste: ••••");
+      // A ponte certa abriu: é a IA que ela diz ao escritório.
+      const ais = () => page.evaluate((who) => (window as unknown as { __workforces: { robotAisOf(name: string): string[] } }).__workforces.robotAisOf(who), user);
+      await expect.poll(ais).toEqual([name.toLowerCase()]);
     }
   } finally {
     closeAgentTerminals();

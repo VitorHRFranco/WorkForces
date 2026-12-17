@@ -5,7 +5,7 @@ import type { OscState } from "../ai/osc-status.js";
 const BLOCKED_MS = 500;
 
 /**
- * O aviso de um agente (#72): "done" quando o Claude terminou a vez, "waiting" quando espera você; null de novo quando
+ * O aviso de um agente (#72): "done" quando a IA terminou a vez, "waiting" quando espera você; null de novo quando
  * ele volta a trabalhar ou o dono digita. O resto da saída logo depois do Stop não conta: só volta a trabalhar quem
  * parou antes.
  */
@@ -60,6 +60,8 @@ export class Attention {
   ownerInput(): void {
     this.lastInputAt = this.now();
     this.cancelBlocked();
+    // Respondida (ou mexida) a pergunta, a próxima pode vir sem "working" no meio, e também avisa.
+    if (this.reported === "blocked") this.reported = null;
     this.set(null);
   }
 

@@ -91,7 +91,7 @@ describe("main", () => {
   it("sem argumentos mostra o uso", async () => {
     const { ctx, io } = context([], { WORKFORCES_HOME: home() });
     expect(await main(ctx)).toBe(0);
-    expect(io.out()).toContain("workforces claude --agent-id <uuid> --channel <id>");
+    expect(io.out()).toContain("workforces claude|codex|gemini --agent-id <uuid> --channel <id>");
     expect(io.out()).not.toContain("login");
   });
 

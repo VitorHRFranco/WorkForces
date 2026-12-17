@@ -18,8 +18,7 @@ import { BUILTIN_PATTERNS } from "./masking/patterns.js";
 import { AgentConnection, ServerUrlError, bridgeSocketUrl } from "./net/agent-connection.js";
 import { RemoteShare } from "./share.js";
 
-const USAGE = `usage: workforces claude --agent-id <uuid> --channel <id> [--resume] [args…]
-       workforces codex|gemini --agent-id <uuid> --channel <id> [--resume] [args…]
+const USAGE = `usage: workforces claude|codex|gemini --agent-id <uuid> --channel <id> [--resume] [args…]
        workforces which claude|codex|gemini
 
 Internal command: the WorkForces app runs it when calling an agent.

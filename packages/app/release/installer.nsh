@@ -186,7 +186,7 @@ Var wfChar
     !insertmacro wfDropStaleUserLink
 
     ; Agentes abertos usam o node.exe do runtime, que então não sai. Com janela, pede para fechá-los; em silêncio, os
-    ; arquivos em uso ficam. Encerrar os agentes à força perderia o trabalho do Claude.
+    ; arquivos em uso ficam. Encerrar os agentes à força perderia o trabalho deles.
     ${ifNot} ${Silent}
       wfAgentsOpen:
       nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -C "if ((Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$LOCALAPPDATA\WorkForces\runtime', 'CurrentCultureIgnoreCase')}).Count -gt 0) { exit 0 } else { exit 1 }"`

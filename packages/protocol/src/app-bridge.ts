@@ -180,7 +180,7 @@ export interface AppBridge {
   };
   agents: {
     spawn(alias: string): Promise<SpawnOutcome>;
-    /** Abre o seletor de pastas do Windows, registra a pasta escolhida e abre o agente nela; só "claude" por enquanto. */
+    /** Abre o seletor de pastas do sistema, registra a pasta escolhida e abre nela um agente da IA pedida. */
     pickAndSpawn(ai: AiId): Promise<PickOutcome>;
     list(): Promise<LocalAgentInfo[]>;
     watch(agentId: string): void;

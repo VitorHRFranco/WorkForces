@@ -50,7 +50,8 @@ export const AIS: Record<AiId, AiSpec> = {
     binEnv: "WORKFORCES_GEMINI_BIN",
     fallbacks: (value, windows) => (windows ? under(value("LOCALAPPDATA"), true, ["agy", "bin", "agy"]) : under(value("HOME"), false, [".local", "bin", "agy"])),
     resumeArgs: ["--continue"],
-    // Ele só diz o estado a um terminal que responde que o entende: aqui quem lê é a ponte. `brief` deixa a mensagem de fora.
+    // Ele só diz o estado a um terminal que responde que o entende: aqui quem lê é a ponte. `brief` encurta a mensagem,
+    // que a ponte ignora de todo modo.
     env: { AGY_CLI_OSC7501: "on", AGY_CLI_OSC7501_MESSAGES: "brief" },
     hooks: false,
   },

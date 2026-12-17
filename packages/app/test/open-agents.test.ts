@@ -73,7 +73,7 @@ describe("contagem de agentes abertos no Linux, pelo /proc (#16)", () => {
     cmdline: async (pid) => procs[pid]!.cmdline ?? gone(),
   };
 
-  it("conta só o node com o cli.js deste app e o claude, mesmo com o Node antigo apagado; o sh e o terminal ficam de fora", async () => {
+  it("conta só o node com o cli.js deste app e uma das IAs, mesmo com o Node antigo apagado; o sh e o terminal ficam de fora", async () => {
     expect(await countOpenAgentsLinux("/r", proc)).toBe(2);
   });
 

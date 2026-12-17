@@ -178,7 +178,7 @@ export class Hub {
     entry.removal.unref();
   }
 
-  /** A ponte encerrou de propósito (o `claude` terminou): o agente some na hora, sem prazo de reconexão. */
+  /** A ponte encerrou de propósito (a IA terminou): o agente some na hora, sem prazo de reconexão. */
   agentEnded(link: BridgeLink, agentId: string): void {
     const entry = this.current(link, agentId);
     if (!entry) return;

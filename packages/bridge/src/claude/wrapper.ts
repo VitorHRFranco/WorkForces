@@ -41,14 +41,19 @@ export interface PtyRunOptions {
   local: (message: MirrorMessage) => boolean;
   /** Log em arquivo da ponte; nunca escreve no terminal. */
   log?: (message: string) => void;
-  /** O dono digitou no terminal (não conta o aviso de foco que o terminal manda sozinho) (#72). */
+  /** O dono digitou no terminal (não conta o que o terminal manda sozinho) (#72). */
   onOwnerInput?: () => void;
   /** A saída do programa, para quem lê o estado que ele diz no terminal (#9). */
   onOutput?: (data: string) => void;
 }
 
-/** O terminal avisa sozinho quando a janela ganha ou perde o foco (CSI I / CSI O): isso não é o dono digitando. */
-const FOCUS_REPORT = /^(?:\x1b\[[IO])+$/;
+/**
+ * O que o terminal manda sozinho, e não é o dono digitando: a janela ganhou ou perdeu o foco (CSI I / CSI O), e as respostas
+ * às perguntas que o programa faz ao abrir (o tipo do terminal, a posição do cursor, os modos, o tamanho, as cores).
+ */
+const TERMINAL_REPORT = /^(?:\x1b\[(?:[IO]|[?>=]?[\d;]*c|\??\d+;\d+R|\??\d*n|\??[\d;]+\$y|\?\d+u|[\d;]+t)|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$/;
+
+export const isTerminalReport = (text: string): boolean => TERMINAL_REPORT.test(text);
 
 /** A IA rodando num PTY. Até o `connect`, nada vai ao escritório. */
 export interface PtySession {
@@ -111,7 +116,7 @@ export function startPty(options: PtyRunOptions): PtySession {
   // Regra de entrada: o PTY só recebe o stdin local e a digitação do painel do app, pelo canal local do mesmo usuário.
   const onInput = (chunk: string | Buffer) => {
     const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
-    if (!FOCUS_REPORT.test(text)) options.onOwnerInput?.();
+    if (!isTerminalReport(text)) options.onOwnerInput?.();
     child.write(text);
   };
   if (io.stdin.isTTY) io.stdin.setRawMode?.(true);

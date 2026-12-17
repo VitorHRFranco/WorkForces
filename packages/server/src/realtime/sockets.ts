@@ -333,7 +333,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       clearTimeout(helloTimer);
       bridges.delete(connection);
       if (agentId === null) return;
-      // 1000: a ponte fechou de propósito (o claude terminou); queda de rede chega como 1006.
+      // 1000: a ponte fechou de propósito (a IA terminou); queda de rede chega como 1006.
       if (code === 1000) hub.agentEnded(link, agentId);
       else hub.agentDisconnected(link, agentId);
     });

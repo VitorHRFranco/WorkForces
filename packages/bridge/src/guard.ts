@@ -3,7 +3,7 @@ import type { Logger } from "./log.js";
 const describe = (error: unknown) => (error instanceof Error ? (error.stack ?? error.message) : String(error));
 
 /**
- * Durante a sessão do Claude, nada da ponte pode derrubar o processo nem escrever no terminal:
+ * Durante a sessão da IA, nada da ponte pode derrubar o processo nem escrever no terminal:
  * erros soltos e avisos do Node vão para o log. Os ouvintes anteriores voltam no fim.
  */
 export async function withSessionGuard<T>(log: Logger, run: () => Promise<T>): Promise<T> {
