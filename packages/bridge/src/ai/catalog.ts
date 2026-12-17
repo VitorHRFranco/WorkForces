@@ -38,7 +38,10 @@ export const AIS: Record<AiId, AiSpec> = {
     program: "codex",
     binEnv: "WORKFORCES_CODEX_BIN",
     fallbacks: (value, windows) =>
-      windows ? under(value("APPDATA"), true, ["npm", "codex"]) : under(value("HOME"), false, [".local", "bin", "codex"], [".npm-global", "bin", "codex"]),
+      windows
+        ? // O instalador oficial e o npm.
+          [...under(value("LOCALAPPDATA"), true, ["Programs", "OpenAI", "Codex", "bin", "codex"]), ...under(value("APPDATA"), true, ["npm", "codex"])]
+        : under(value("HOME"), false, [".local", "bin", "codex"], [".npm-global", "bin", "codex"]),
     // Sem conversa na pasta, ele abre uma nova.
     resumeArgs: ["resume", "--last"],
     env: {},
