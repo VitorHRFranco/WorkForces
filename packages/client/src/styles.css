@@ -696,8 +696,11 @@ button.person-row:focus-visible {
   min-width: 0;
 }
 
+/* A caixa do terminal tem o tamanho da grade do agente (terminal-panel.tsx mede e ajusta), centrada no painel. */
 .terminal-host {
-  flex: 1;
+  flex: none;
+  align-self: center;
+  max-width: calc(100% - 32px);
   min-height: 0;
   margin: 0 16px 16px;
   padding: 8px;
@@ -922,6 +925,12 @@ button.person-row:focus-visible {
     opacity: 0;
     transform: translateX(24px);
   }
+}
+
+/* Com um terminal, o painel acaba onde a caixa acaba, como uma janela de terminal: nada de painel alto e vazio embaixo. */
+.desk-panel:has(.terminal-host) {
+  bottom: auto;
+  max-height: calc(100% - 24px);
 }
 
 .sem-animacao .desk-panel {
