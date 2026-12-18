@@ -191,6 +191,17 @@ async function aside(app: ElectronApplication): Promise<void> {
 
 const robotCount = (page: Page, owner: string) => page.evaluate((who) => (window as unknown as Hook).__workforces.robotPointsOf(who).length, owner);
 
+/** Espera o robô aparecer; se não vier, o erro leva os avisos que o app mostrou nesse tempo (o motivo da recusa). */
+async function robotArrives(page: Page, owner: string, count: number): Promise<void> {
+  const said = new Set<string>();
+  const end = Date.now() + 90_000;
+  while ((await robotCount(page, owner)) !== count) {
+    for (const text of await page.locator('[role="status"], [role="alert"]').allInnerTexts()) if (text.trim()) said.add(text.trim());
+    if (Date.now() > end) throw new Error(`o robô de ${owner} não apareceu; o app disse: ${[...said].join(" | ") || "nada"}`);
+    await page.waitForTimeout(200);
+  }
+}
+
 async function deskOf(page: Page): Promise<string> {
   const id = await page.evaluate(() => (window as unknown as Hook).__workforces.myDeskId());
   if (!id) throw new Error("sem mesa");
@@ -369,7 +380,7 @@ test("gravação contínua das demonstrações", async () => {
     await page.waitForTimeout(900);
     await page.getByRole("button", { name: ai, exact: true }).click();
     cuts.mark("wait");
-    await expect.poll(() => robotCount(page, "ana"), { timeout: 90_000 }).toBe(i + 1);
+    await robotArrives(page, "ana", i + 1);
     // O app pede 5 s entre um "Chamar agente" e outro.
     await page.waitForTimeout(i < 2 ? 5_200 : 1_000);
     cuts.mark(null);
@@ -454,7 +465,7 @@ test("gravação contínua das demonstrações", async () => {
   await stubPicker(bia.app, loja);
   await bia.page.getByRole("button", { name: "Chamar agente" }).click();
   await bia.page.getByRole("button", { name: "Claude", exact: true }).click();
-  await expect.poll(() => robotCount(bia.page, "bia"), { timeout: 90_000 }).toBe(1);
+  await robotArrives(bia.page, "bia", 1);
   await bia.page.getByRole("button", { name: "Meus agentes" }).click();
   const biaTerminal = bia.page.getByRole("region", { name: "Meus agentes" }).locator(".xterm-screen");
   const biaScreen = biaTerminal.locator(".xterm-rows");
