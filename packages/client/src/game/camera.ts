@@ -1,6 +1,6 @@
 /**
  * Medidas do .desk-panel em styles.css: `right: 12px` e
- * `width: min(760px, max(480px, calc(100% - 264px)), calc(100% - 24px))` (264 = as duas margens + MIN_VISIBLE).
+ * `width: min(760px, max(480px, calc(100% - 404px)), calc(100% - 24px))` (404 = as duas margens + CORNER_ROW_WIDTH).
  */
 const PANEL_MAX_WIDTH = 760;
 /** Abaixo disso o terminal fica apertado demais: o painel para de encolher e passa a cobrir o mapa. */
@@ -9,9 +9,15 @@ const PANEL_MARGIN = 12;
 /** Com menos mapa que isso à vista, não vale a pena desviar a câmera. */
 const MIN_VISIBLE = 240;
 
-/** A largura do painel aberto: encolhe para deixar MIN_VISIBLE de mapa à vista (#10), até PANEL_MIN_WIDTH. */
+/** O que a linha mais larga da pilha ocupa: o botão grande (64), o vão (14) e 5 minis de 50 com 4 vãos de 10, mais a margem. */
+const CORNER_ROW_WIDTH = 64 + 14 + 5 * 50 + 4 * 10 + PANEL_MARGIN;
+
+/**
+ * A largura do painel aberto: encolhe para a pilha de botões (com um menu aberto) caber à esquerda dele, como na janela
+ * grande, e com isso também sobra mapa à vista (#10). Para em PANEL_MIN_WIDTH: daí para baixo a pilha passa por cima.
+ */
 function panelWidth(canvasWidth: number): number {
-  return Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, canvasWidth - 2 * PANEL_MARGIN - MIN_VISIBLE), canvasWidth - 2 * PANEL_MARGIN);
+  return Math.min(PANEL_MAX_WIDTH, Math.max(PANEL_MIN_WIDTH, canvasWidth - 2 * PANEL_MARGIN - CORNER_ROW_WIDTH), canvasWidth - 2 * PANEL_MARGIN);
 }
 
 /** Quantos px de tela, a partir da direita do canvas, o painel do terminal cobre (0 se fechado ou se a janela for estreita demais). */
@@ -20,9 +26,6 @@ export function panelInset(canvasWidth: number, open: boolean): number {
   const inset = panelWidth(canvasWidth) + PANEL_MARGIN;
   return canvasWidth - inset >= MIN_VISIBLE ? inset : 0;
 }
-
-/** O que a linha mais larga da pilha ocupa: o botão grande (64), o vão (14) e 5 minis de 50 com 4 vãos de 10, mais a margem. */
-const CORNER_ROW_WIDTH = 64 + 14 + 5 * 50 + 4 * 10 + PANEL_MARGIN;
 
 /**
  * Distância da pilha de botões do canto até a direita do palco: encosta na borda esquerda do painel aberto. Se ali não cabe um menu
