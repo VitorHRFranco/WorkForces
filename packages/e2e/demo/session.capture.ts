@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { parseOfficeMap } from "@workforces/protocol";
 import { AI_BIN, PASSWORD, closeApp, deskSpot, fakeClaude, freePort, launchApp, pickFirstFreeDesk, positionOf, stubPicker, walkTo, type LaunchedApp } from "../test/support/office.js";
-import { DEMO_DIR, demoAi, recordScene, toyProject, type Recording } from "./scene.js";
+import { DEMO_DIR, SCENE_SIZE, demoAi, recordScene, toyProject, type Recording } from "./scene.js";
 
 /**
  * A gravação contínua das demonstrações (#48, #56): uma sessão só, vista pela janela da ana, que depois vira os mini GIFs
@@ -130,21 +130,33 @@ async function stopAgents(page: Page): Promise<void> {
   });
 }
 
-/** A janela da ana: no OBS, tela cheia no monitor principal e com título próprio; no ensaio, 1280 × 720 no segundo monitor. */
-async function placeCamera(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ BrowserWindow, screen }, { obs, title }) => {
-    const win = BrowserWindow.getAllWindows()[0]!;
-    win.on("page-title-updated", (event) => event.preventDefault());
-    win.setTitle(title);
-    if (obs) {
-      win.setBounds(screen.getPrimaryDisplay().bounds);
-      win.setFullScreen(true);
-      return;
-    }
-    const other = screen.getAllDisplays().find((display) => display.id !== screen.getPrimaryDisplay().id);
-    if (other) win.setPosition(other.workArea.x + 20, other.workArea.y + 20);
-    win.setContentSize(1280, 720);
-  }, { obs: OBS, title: CAMERA_TITLE });
+/**
+ * A janela da ana: no OBS, tela cheia no monitor principal e com título próprio; no ensaio, 1280 × 720 no segundo monitor.
+ * Outro programa pode mexer na janela logo que ela aparece: confere o tamanho dentro da página e repete até acertar.
+ */
+async function placeCamera(app: ElectronApplication, page: Page): Promise<void> {
+  const want = OBS ? { width: 1920, height: 1080 } : { width: SCENE_SIZE.width, height: SCENE_SIZE.height };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await app.evaluate(({ BrowserWindow, screen }, { obs, title }) => {
+      const win = BrowserWindow.getAllWindows()[0]!;
+      win.removeAllListeners("page-title-updated");
+      win.on("page-title-updated", (event) => event.preventDefault());
+      win.setTitle(title);
+      if (obs) {
+        win.setFullScreen(false);
+        win.setBounds(screen.getPrimaryDisplay().bounds);
+        win.setFullScreen(true);
+        return;
+      }
+      const other = screen.getAllDisplays().find((display) => display.id !== screen.getPrimaryDisplay().id);
+      if (other) win.setPosition(other.workArea.x + 20, other.workArea.y + 20);
+      win.setContentSize(1280, 720);
+    }, { obs: OBS, title: CAMERA_TITLE });
+    await page.waitForTimeout(1_500);
+    const size = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+    if (size.width === want.width && size.height === want.height) return;
+  }
+  throw new Error(`a janela da ana não ficou em ${want.width}x${want.height}: a gravação não começa`);
 }
 
 /** O app da bia fica no segundo monitor, fora da gravação. */
@@ -253,7 +265,7 @@ test("gravação contínua das demonstrações", async () => {
   await expect(bia.page.getByRole("heading", { name: `Entrar em ${OFFICE_NAME}` })).toBeVisible({ timeout: 60_000 });
 
   const ana = await open("ana", { lang: "en", env: agentEnv("ana") });
-  await placeCamera(ana.app);
+  await placeCamera(ana.app, ana.page);
   const page = ana.page;
   await page.getByRole("button", { name: "Join an office" }).waitFor();
   await page.waitForTimeout(1_500);
