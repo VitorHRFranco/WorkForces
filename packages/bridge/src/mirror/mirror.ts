@@ -56,7 +56,7 @@ export class Mirror {
     this.patterns = [...options.patterns];
     this.now = options.now ?? (() => performance.now());
     this.settleMs = options.settleMs ?? 30;
-    this.maxDeferMs = options.maxDeferMs ?? 500;
+    this.maxDeferMs = options.maxDeferMs ?? 100;
   }
 
   /** Saída do PTY. */
@@ -127,8 +127,12 @@ export class Mirror {
       if (settling) {
         this.deferringSince ??= now;
         if (now - this.deferringSince < this.maxDeferMs) return;
+        // Ainda escrevendo (o Claude Code redesenha a tela o tempo todo): o próximo quadro conta a partir deste, e a tela
+        // segue no ritmo do tick em vez de ficar parada até a saída assentar.
+        this.deferringSince = now;
+      } else {
+        this.deferringSince = null;
       }
-      this.deferringSince = null;
       this.dirty = false;
       await this.headless.flush();
       if (this.stopped || !this.watched()) return;
