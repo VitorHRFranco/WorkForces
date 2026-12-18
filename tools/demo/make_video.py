@@ -26,6 +26,10 @@ SIZE = (1920, 1080)
 FPS = 30
 CARD_MS = 2_500
 FADE_S = 0.25
+# O formato vai fixo: sem sample_fmts, o silêncio dos cartões (anullsrc) puxa o áudio inteiro para 8 bits, que chia e ronca.
+AUDIO = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
+# Entrada e saída curtas em cada trecho, para o corte não estalar.
+AUDIO_FADE_S = 0.01
 BACKGROUND = "#2b2f36"
 TEXT = "#f3efe6"
 SUBTEXT = "#b9c0cc"
@@ -108,7 +112,7 @@ def main():
                 inputs += ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
                 vi, ai = inputs.count("-i") - 2, inputs.count("-i") - 1
                 filters.append(f"[{vi}:v]format=yuv420p,setsar=1,fade=in:st=0:d={FADE_S},fade=out:st={seconds - FADE_S:.3f}:d={FADE_S}[v{n}]")
-                filters.append(f"[{ai}:a]aformat=sample_rates=48000:channel_layouts=stereo[a{n}]")
+                filters.append(f"[{ai}:a]{AUDIO}[a{n}]")
                 labels.append(n)
                 continue
             scene = scenes[item["scene"]]
@@ -117,7 +121,9 @@ def main():
                 inputs += ["-ss", f"{begin / 1000:.3f}", "-to", f"{end / 1000:.3f}", "-i", video]
                 i = inputs.count("-i") - 1
                 filters.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{speed},fps={FPS},scale={SIZE[0]}:{SIZE[1]}:flags=lanczos,format=yuv420p,setsar=1[v{n}]")
-                filters.append(f"[{i}:a]asetpts=PTS-STARTPTS,{atempo(speed)},aformat=sample_rates=48000:channel_layouts=stereo[a{n}]")
+                seconds = (end - begin) / 1000 / speed
+                fades = f"afade=in:st=0:d={AUDIO_FADE_S},afade=out:st={max(0, seconds - AUDIO_FADE_S):.3f}:d={AUDIO_FADE_S}"
+                filters.append(f"[{i}:a]{AUDIO},asetpts=PTS-STARTPTS,{atempo(speed)},{fades}[a{n}]")
                 labels.append(n)
         joined = "".join(f"[v{n}][a{n}]" for n in labels)
         filters.append(f"{joined}concat=n={len(labels)}:v=1:a=1[v][a]")
