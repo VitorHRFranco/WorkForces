@@ -14,6 +14,8 @@ describe("janela do agente", () => {
     expect(windowCommand(agentWindow("C:\\proj\\minha loja"), CLI)).toEqual([
       "-w",
       "new",
+      "--size",
+      "100,30",
       "--title",
       "WorkForces · loja · 123e4567",
       "--suppressApplicationTitle",
