@@ -28,7 +28,7 @@ describe("configuração do electron-builder", () => {
   it("Linux: AppImage x64 (o que o electron-updater atualiza), com o executável workforces (#16)", () => {
     expect(config.linux?.target).toEqual([{ target: "AppImage", arch: ["x64"] }]);
     expect(config.linux?.executableName).toBe("workforces");
-    expect(config.linux?.artifactName).toBe("WorkForces-${version}-x86_64.${ext}");
+    expect(config.linux?.artifactName).toBe("WorkForces.${ext}");
   });
 
   it("leva só os idiomas do Chromium que o app usa (#28)", () => {
@@ -36,10 +36,11 @@ describe("configuração do electron-builder", () => {
     expect(config.electronLanguages).toEqual(["en-US", "pt-BR"]);
   });
 
-  it("mantém a identidade do app e o nome do instalador", () => {
+  // Sem a versão no nome (#53): o site aponta para releases/latest/download/<nome>, que só existe se o nome não mudar.
+  it("mantém a identidade do app e o nome fixo do instalador", () => {
     expect(config.appId).toBe("io.github.vitorhrfranco.workforces");
     expect(config.productName).toBe("WorkForces");
-    expect(config.artifactName).toBe("WorkForces-Setup-${version}.${ext}");
+    expect(config.artifactName).toBe("WorkForces-Setup.${ext}");
   });
 
   it("assistente: só para mim por padrão, para todos pedindo administrador, pasta escolhida e licença", () => {
