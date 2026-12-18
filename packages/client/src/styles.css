@@ -906,8 +906,8 @@ button.person-row:focus-visible {
   top: 12px;
   right: 12px;
   bottom: 12px;
-  /* Encolhe para deixar 240 px de mapa à vista (o avatar fica fora do painel, #10), até 480 px. */
-  width: min(760px, max(480px, calc(100% - 264px)), calc(100% - 24px));
+  /* Encolhe para a pilha de botões caber à esquerda (380 px com um menu aberto; o avatar também fica fora, #10), até 480 px. */
+  width: min(760px, max(480px, calc(100% - 404px)), calc(100% - 24px));
   display: flex;
   flex-direction: column;
   background: var(--wf-panel);
@@ -927,11 +927,10 @@ button.person-row:focus-visible {
   }
 }
 
-/* Com um terminal, o painel acaba onde a caixa acaba, como uma janela de terminal, e fica no meio da altura do palco. */
+/* Com um terminal, o painel acaba onde a caixa acaba, como uma janela de terminal, e fica encostado embaixo do palco. */
 .desk-panel:has(.terminal-host) {
-  height: fit-content;
+  top: auto;
   max-height: calc(100% - 24px);
-  margin-block: auto;
 }
 
 .sem-animacao .desk-panel {
