@@ -1,0 +1,418 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
+import { parseOfficeMap } from "@workforces/protocol";
+import { AI_BIN, PASSWORD, closeApp, deskSpot, fakeClaude, freePort, launchApp, pickFirstFreeDesk, positionOf, stubPicker, walkTo, type LaunchedApp } from "../test/support/office.js";
+import { DEMO_DIR, demoAi, recordScene, toyProject, type Recording } from "./scene.js";
+
+/**
+ * A gravação contínua das demonstrações (#48, #56): uma sessão só, vista pela janela da ana, que depois vira os mini GIFs
+ * e o vídeo pelos cortes de `cortes.json`. A bia hospeda o escritório pelo app dela (no segundo monitor, fora da gravação),
+ * e a ana entra pelo IP da rede.
+ *
+ * Câmera: com WF_DEMO_OBS=1, o OBS grava só a janela da ana em tela cheia no monitor principal (tools/demo/obs_record.py);
+ * sem ela, o screencast do app (o CI e os ensaios). Agentes: WF_DEMO_AI=claude abre as IAs instaladas (só o Claude recebe
+ * pedidos); sem ela, o agente de brinquedo no lugar de todas.
+ */
+
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const MAP = parseOfficeMap(JSON.parse(readFileSync(join(ROOT, "assets", "map", "office.tmj"), "utf8")));
+const DEMO_AGENT = fileURLToPath(new URL("./demo-agent.mjs", import.meta.url));
+const WT_SIZE = fileURLToPath(new URL("./wt-size.ps1", import.meta.url));
+const OBS_RECORD = join(ROOT, "tools", "demo", "obs_record.py");
+const OUT = join(DEMO_DIR, "session");
+const OBS = process.env.WF_DEMO_OBS === "1";
+const REAL = demoAi() === "claude";
+/** O título da janela da ana: é por ele que o OBS acha a janela certa (a da bia também se chama WorkForces). */
+const CAMERA_TITLE = "WorkForces demo";
+const OFFICE_NAME = "Loja";
+const OFFICE_PASSWORD = "loja-2026";
+/** O que a ana pergunta ao Claude dela, e o que a bia pede ao dela: só leitura, sem pedir permissão no meio. */
+const ANA_ASK = "what does cartTotal do? one line";
+const BIA_ASK = "print config.env, then tell me in one line the shipping bug in cart.js";
+const COLS = 64;
+
+type Hook = {
+  __workforces: {
+    robotPointsOf(name: string): { label: string; x: number; y: number }[];
+    robotAisOf(name: string): string[];
+    myDeskId(): string | null;
+  };
+};
+type Agents = { workforces: { agents: { list(): Promise<{ agentId: string; cols: number; label: string; ai?: string }[]>; stop(id: string): Promise<boolean> } } };
+
+/** Os tempos de cada trecho e das marcas, em ms desde o começo da gravação: o make_gif corta e acelera por eles. */
+class Cuts {
+  private t0 = Date.now();
+  private readonly scenes: { name: string; from: number; to?: number }[] = [];
+  private readonly marks: { kind: "walk" | "wait"; from: number; to?: number }[] = [];
+  started(): void {
+    this.t0 = Date.now();
+  }
+  private now(): number {
+    return Date.now() - this.t0;
+  }
+  start(name: string): void {
+    this.scenes.push({ name, from: this.now() });
+  }
+  end(): void {
+    this.scenes.at(-1)!.to = this.now();
+  }
+  mark(kind: "walk" | "wait" | null): void {
+    const open = this.marks.at(-1);
+    if (open && open.to === undefined) open.to = this.now();
+    if (kind) this.marks.push({ kind, from: this.now() });
+  }
+  save(video: string | null): void {
+    writeFileSync(join(OUT, "cortes.json"), JSON.stringify({ video, scenes: this.scenes, marks: this.marks }, null, 2));
+  }
+}
+
+let dir: string;
+const apps: ElectronApplication[] = [];
+const pages: Page[] = [];
+test.beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "wf-demo-session-"));
+  rmSync(OUT, { recursive: true, force: true });
+  mkdirSync(OUT, { recursive: true });
+});
+test.afterAll(async () => {
+  if (OBS) execFileSync("python", [OBS_RECORD, "restore"], { stdio: "inherit" });
+  for (const page of pages) await stopAgents(page).catch(() => {});
+  await Promise.all(apps.map((app) => closeApp(app)));
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+async function open(name: string, options: Parameters<typeof launchApp>[1]): Promise<LaunchedApp> {
+  const launched = await launchApp(dir, { name, ...options });
+  apps.push(launched.app);
+  pages.push(launched.page);
+  return launched;
+}
+
+/** Excluir agente (#83): a IA para e a janela dela fecha. */
+async function stopAgents(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { agents } = (window as unknown as Agents).workforces;
+    for (const agent of await agents.list()) await agents.stop(agent.agentId);
+  });
+}
+
+/** A janela da ana: no OBS, tela cheia no monitor principal e com título próprio; no ensaio, 1280 × 720 no segundo monitor. */
+async function placeCamera(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ BrowserWindow, screen }, { obs, title }) => {
+    const win = BrowserWindow.getAllWindows()[0]!;
+    win.on("page-title-updated", (event) => event.preventDefault());
+    win.setTitle(title);
+    if (obs) {
+      win.setBounds(screen.getPrimaryDisplay().bounds);
+      win.setFullScreen(true);
+      return;
+    }
+    const other = screen.getAllDisplays().find((display) => display.id !== screen.getPrimaryDisplay().id);
+    if (other) win.setPosition(other.workArea.x + 20, other.workArea.y + 20);
+    win.setContentSize(1280, 720);
+  }, { obs: OBS, title: CAMERA_TITLE });
+}
+
+/** O app da bia fica no segundo monitor, fora da gravação. */
+async function aside(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ BrowserWindow, screen }) => {
+    const other = screen.getAllDisplays().find((display) => display.id !== screen.getPrimaryDisplay().id);
+    const win = BrowserWindow.getAllWindows()[0];
+    if (other && win) win.setPosition(other.workArea.x + 20, other.workArea.y + 760);
+  });
+}
+
+const robotCount = (page: Page, owner: string) => page.evaluate((who) => (window as unknown as Hook).__workforces.robotPointsOf(who).length, owner);
+
+async function deskOf(page: Page): Promise<string> {
+  const id = await page.evaluate(() => (window as unknown as Hook).__workforces.myDeskId());
+  if (!id) throw new Error("sem mesa");
+  return id;
+}
+
+/** Espera o texto do terminal parar de mudar (o agente terminou de responder). */
+async function settled(screen: Locator, quietMs = 3_000, timeout = 180_000): Promise<void> {
+  const end = Date.now() + timeout;
+  let last = await screen.innerText();
+  let since = Date.now();
+  while (Date.now() - since < quietMs) {
+    if (Date.now() > end) throw new Error("o terminal não parou de mudar");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const now = await screen.innerText();
+    if (now !== last || /esc to interrupt/i.test(now)) {
+      last = now;
+      since = Date.now();
+    }
+  }
+}
+
+/** O Claude de verdade pronto, fora dos cortes: pasta aceita e modo normal só nesta sessão (nada é salvo). */
+async function claudeReady(page: Page, terminal: Locator, screen: Locator): Promise<void> {
+  await expect(screen).toContainText("Claude Code", { timeout: 90_000 });
+  await settled(screen);
+  await terminal.click();
+  if (/trust this folder/i.test(await screen.innerText())) {
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await settled(screen);
+  }
+  for (let i = 0; i < 5 && /auto mode on|plan mode on|accept edits on|bypass/i.test(await screen.innerText()); i++) {
+    await page.keyboard.press("Shift+Tab");
+    await settled(screen, 1_500);
+  }
+}
+
+/** No Windows, a janela do agente vem com 120 colunas (letra pequena no painel): a gravação a estreita até umas 64. */
+async function narrow(page: Page, title: string, label: string): Promise<void> {
+  if (process.platform !== "win32") return;
+  const cols = () => page.evaluate(async (l) => (await (window as unknown as Agents).workforces.agents.list()).find((a) => a.label === l)?.cols ?? 0, label);
+  let width = 700;
+  for (let i = 0; i < 3; i++) {
+    execFileSync("pwsh", ["-NoProfile", "-File", WT_SIZE, "-Title", title, "-Width", String(width), "-Height", "560"]);
+    await page.waitForTimeout(1_000);
+    const now = await cols();
+    if (Math.abs(now - COLS) <= 3 || now === 0) return;
+    width = Math.round((width * COLS) / now);
+  }
+}
+
+function agentEnv(name: string): Record<string, string> {
+  if (REAL) return process.platform === "linux" ? { WF_TERMINAL: "xterm" } : {};
+  const program = fakeClaude(dir, name, DEMO_AGENT);
+  return {
+    ...(process.platform === "linux" ? { WF_TERMINAL: "xterm" } : {}),
+    ...Object.fromEntries(Object.values(AI_BIN).map((bin) => [bin, program])),
+  };
+}
+
+test("gravação contínua das demonstrações", async () => {
+  test.setTimeout(900_000);
+  const cuts = new Cuts();
+  const site = toyProject("site");
+  const loja = toyProject("loja");
+
+  // 0. Fora da gravação: a bia cria o escritório pelo app dela, na rede local, e ainda não entra.
+  const port = await freePort();
+  const bia = await open("bia", { firstPort: port, env: agentEnv("bia") });
+  await aside(bia.app);
+  await bia.page.getByRole("button", { name: "Criar escritório" }).click();
+  await bia.page.getByRole("textbox", { name: "Nome do escritório" }).fill(OFFICE_NAME);
+  await bia.page.locator("input[type=password]").fill(OFFICE_PASSWORD);
+  await expect(bia.page.getByRole("radio", { name: /Hospedar LAN/ })).toBeChecked();
+  const lan = await bia.page.getByRole("combobox", { name: "Endereço na rede" }).inputValue();
+  expect(lan).not.toBe("");
+  await bia.page.getByRole("button", { name: "Criar e entrar" }).click();
+  await expect(bia.page.getByRole("heading", { name: `Entrar em ${OFFICE_NAME}` })).toBeVisible({ timeout: 60_000 });
+
+  const ana = await open("ana", { lang: "en", env: agentEnv("ana") });
+  await placeCamera(ana.app);
+  const page = ana.page;
+  await page.getByRole("button", { name: "Join an office" }).waitFor();
+  await page.waitForTimeout(1_500);
+
+  let screencast: Recording | null = null;
+  if (OBS) execFileSync("python", [OBS_RECORD, "start", CAMERA_TITLE], { stdio: "inherit" });
+  else screencast = await recordScene(page, "session");
+  cuts.started();
+  await page.waitForTimeout(800);
+
+  // 1. A ana entra pelo IP da rede e pela porta que o app da bia mostrou.
+  cuts.start("join");
+  await page.getByRole("button", { name: "Join an office" }).click();
+  await page.waitForTimeout(500);
+  // O campo da porta já vem com 4600 (e aceita 5 dígitos): limpa antes de digitar, como uma pessoa faria.
+  for (const [name, value, delay] of [["IP", lan, 60], ["Port", String(port), 70]] as const) {
+    const box = page.getByRole("textbox", { name });
+    await box.fill("");
+    await box.pressSequentially(value, { delay });
+  }
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("textbox", { name: "Password", exact: true }).pressSequentially(PASSWORD, { delay: 25 });
+  await page.getByRole("textbox", { name: "Office password" }).pressSequentially(OFFICE_PASSWORD, { delay: 40 });
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForFunction(() => "__workforces" in window, undefined, { timeout: 60_000 });
+  await page.waitForTimeout(1_200);
+  await pickFirstFreeDesk(page);
+  await page.waitForTimeout(1_800);
+  cuts.end();
+  const anaDesk = await deskOf(page);
+
+  // 2. A bia entra também (o escritório é dela: sem a senha do escritório) e vem cumprimentar.
+  cuts.start("arrive");
+  await bia.page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
+  await bia.page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await bia.page.waitForFunction(() => "__workforces" in window, undefined, { timeout: 60_000 });
+  await pickFirstFreeDesk(bia.page);
+  const biaDesk = await deskOf(bia.page);
+  const anaSpot = await positionOf(bia.page, "ana");
+  cuts.mark("walk");
+  await walkTo(bia.page, anaSpot ? { x: anaSpot.x + 40, y: anaSpot.y } : deskSpot(MAP, anaDesk));
+  cuts.mark(null);
+  await bia.page.getByRole("button", { name: "Chat", exact: true }).click();
+  await bia.page.keyboard.type("hi ana! welcome to the shop 👋", { delay: 20 });
+  await bia.page.keyboard.press("Enter");
+  await bia.page.keyboard.press("Escape");
+  await page.waitForTimeout(2_500);
+  cuts.end();
+
+  // 3. A ana personaliza o personagem.
+  cuts.start("customize");
+  await page.getByRole("button", { name: "Customize character" }).click();
+  const dialog = page.getByRole("dialog", { name: "Customize" });
+  const pick = async (name: string) => {
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await page.waitForTimeout(650);
+  };
+  await page.waitForTimeout(600);
+  await pick("Hair");
+  await pick("Quiff");
+  await pick("Clothes");
+  await dialog.getByLabel("Other color: Shirt").fill("#3a7d44");
+  await page.waitForTimeout(650);
+  await pick("Extras");
+  await pick("Bow tie");
+  await pick("With");
+  await pick("Done");
+  await expect(dialog).toBeHidden();
+  await page.waitForTimeout(1_500);
+  cuts.end();
+
+  // Fora dos cortes: a ana vai até a mesa dela, e a bia volta para a dela.
+  await Promise.all([walkTo(page, deskSpot(MAP, anaDesk)), walkTo(bia.page, deskSpot(MAP, biaDesk))]);
+  await stubPicker(ana.app, site);
+  await page.waitForTimeout(800);
+
+  // 4. A ana chama as três IAs: um robô para cada, com o logo da IA.
+  cuts.start("call-agent");
+  for (const [i, ai] of ["Claude", "Codex", "Gemini"].entries()) {
+    await page.getByRole("button", { name: "Call agent" }).click();
+    await page.waitForTimeout(900);
+    await page.getByRole("button", { name: ai, exact: true }).click();
+    cuts.mark("wait");
+    await expect.poll(() => robotCount(page, "ana"), { timeout: 90_000 }).toBe(i + 1);
+    // O app pede 5 s entre um "Chamar agente" e outro.
+    await page.waitForTimeout(i < 2 ? 5_200 : 1_000);
+    cuts.mark(null);
+    await page.waitForTimeout(800);
+  }
+  await page.waitForTimeout(1_500);
+  cuts.end();
+
+  // Fora dos cortes: o terminal do Claude da ana estreito, e ele pronto.
+  const myAgents = page.getByRole("button", { name: "My agents" });
+  const panel = page.getByRole("region", { name: "My agents" });
+  const claudeLabel = (await page.evaluate(async () => (await (window as unknown as Agents).workforces.agents.list()).find((a) => (a.ai ?? "claude") === "claude")?.label))!;
+  await narrow(page, "WorkForces · site", claudeLabel);
+  await myAgents.click();
+  await panel.getByRole("button", { name: new RegExp(`^${claudeLabel},`) }).click();
+  const terminal = panel.locator(".xterm-screen");
+  const screen = terminal.locator(".xterm-rows");
+  if (REAL) await claudeReady(page, terminal, screen);
+  await myAgents.click();
+  await page.waitForTimeout(800);
+
+  // 5. Em "My agents", a ana pergunta algo ao Claude dela.
+  cuts.start("my-agents");
+  await myAgents.click();
+  await page.waitForTimeout(1_000);
+  await terminal.click();
+  await page.keyboard.type(ANA_ASK, { delay: 40 });
+  await page.keyboard.press("Enter");
+  cuts.mark("wait");
+  if (REAL) await settled(screen);
+  else await page.waitForTimeout(4_000);
+  cuts.mark(null);
+  await page.waitForTimeout(2_000);
+  await myAgents.click();
+  await page.waitForTimeout(600);
+  cuts.end();
+
+  // 6. Botão direito no robô do Codex: renomear.
+  cuts.start("rename");
+  const [ais, robots] = await page.evaluate(() => {
+    const h = (window as unknown as Hook).__workforces;
+    return [h.robotAisOf("ana"), h.robotPointsOf("ana")] as const;
+  });
+  const codex = robots[ais.indexOf("codex")] ?? robots[1]!;
+  await page.mouse.click(codex.x, codex.y, { button: "right" });
+  const menu = page.getByRole("group", { name: /^Options for / });
+  await expect(menu).toBeVisible();
+  await page.waitForTimeout(700);
+  await menu.getByRole("button", { name: "Rename" }).click();
+  const field = menu.getByRole("textbox", { name: "Agent name" });
+  await field.fill("");
+  await field.pressSequentially("checkout", { delay: 60 });
+  await page.waitForTimeout(400);
+  await menu.getByRole("button", { name: "Save" }).click();
+  await page.waitForTimeout(2_000);
+  cuts.end();
+
+  // Fora dos cortes: a bia chama o Claude dela, pelo app dela, e o deixa pronto.
+  await stubPicker(bia.app, loja);
+  await bia.page.getByRole("button", { name: "Chamar agente" }).click();
+  await bia.page.getByRole("button", { name: "Claude", exact: true }).click();
+  await expect.poll(() => robotCount(bia.page, "bia"), { timeout: 90_000 }).toBe(1);
+  await narrow(bia.page, "WorkForces · loja", "loja");
+  await bia.page.getByRole("button", { name: "Meus agentes" }).click();
+  const biaTerminal = bia.page.getByRole("region", { name: "Meus agentes" }).locator(".xterm-screen");
+  const biaScreen = biaTerminal.locator(".xterm-rows");
+  if (REAL) await claudeReady(bia.page, biaTerminal, biaScreen);
+  await page.waitForTimeout(1_000);
+
+  // 7. A ana vai até a mesa da bia e vê o Claude dela trabalhando, com o token mascarado.
+  cuts.start("watch-colleague");
+  cuts.mark("walk");
+  await walkTo(page, deskSpot(MAP, biaDesk));
+  cuts.mark(null);
+  const desk = page.getByRole("region", { name: "Desk terminal" }).locator(".xterm-rows");
+  await expect(desk).toBeVisible();
+  await page.waitForTimeout(900);
+  await biaTerminal.click();
+  if (REAL) {
+    await bia.page.keyboard.type(BIA_ASK, { delay: 30 });
+    await bia.page.keyboard.press("Enter");
+  }
+  cuts.mark("wait");
+  await expect(desk).toContainText("••••", { timeout: 120_000 });
+  if (REAL) await settled(desk);
+  cuts.mark(null);
+  await page.waitForTimeout(2_000);
+  cuts.end();
+
+  // 8. Chat: a ana marca a bia, a bia responde, e a ana reage.
+  cuts.start("chat");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("@bia nice catch!", { delay: 45 });
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(1_000);
+  await bia.page.getByRole("button", { name: "Chat", exact: true }).click();
+  await bia.page.keyboard.type("thanks! fixing it now", { delay: 20 });
+  await bia.page.keyboard.press("Enter");
+  await page.waitForTimeout(1_200);
+  await page.getByRole("group", { name: "Reactions" }).getByRole("button").first().click();
+  await page.waitForTimeout(2_500);
+  cuts.end();
+
+  // 9. A ana volta à mesa dela e exclui os agentes: os robôs saem e as janelas fecham.
+  await page.keyboard.press("Escape");
+  await walkTo(page, deskSpot(MAP, anaDesk));
+  await page.waitForTimeout(800);
+  cuts.start("end");
+  await stopAgents(page);
+  await expect.poll(() => robotCount(page, "ana"), { timeout: 30_000 }).toBe(0);
+  await page.waitForTimeout(2_000);
+  cuts.end();
+
+  let video: string | null = null;
+  if (OBS) video = execFileSync("python", [OBS_RECORD, "stop"], { encoding: "utf8" }).trim();
+  else await screencast!.stop();
+  cuts.save(video);
+  await stopAgents(bia.page);
+});

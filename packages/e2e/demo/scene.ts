@@ -32,8 +32,8 @@ export function demoAi(): "claude" | "toy" {
  * O projeto de brinquedo que os agentes abrem, recriado a cada gravação. Fora da pasta do usuário, porque o Claude Code
  * mostra a pasta em que está; o `config.env` tem o token de brinquedo do e2e, que o escritório mascara.
  */
-export function toyProject(): string {
-  const dir = process.platform === "win32" ? "C:\\wf-demo\\loja" : join(tmpdir(), "wf-demo", "loja");
+export function toyProject(name = "loja"): string {
+  const dir = process.platform === "win32" ? `C:\\wf-demo\\${name}` : join(tmpdir(), "wf-demo", name);
   rmSync(dir, { recursive: true, force: true });
   // As conversas que as gravações anteriores deixaram no Claude Code: sem elas, o app não continua uma conversa velha.
   const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
