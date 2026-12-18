@@ -18,5 +18,5 @@
   {"scene": "chat"},
   {"card": "Done for the day", "sub": "Remove your agents and their robots leave"},
   {"scene": "end"},
-  {"card": "WorkForces", "sub": "Free and open source, for Windows and Linux"}
+  {"card": "WorkForces", "sub": "github.com/VitorHRFranco/WorkForces"}
 ]

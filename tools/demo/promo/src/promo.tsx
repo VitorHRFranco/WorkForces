@@ -101,7 +101,7 @@ function Arrivals() {
   ));
 }
 
-function Brand({ sub, small }: { sub: string; small?: string }) {
+function Brand({ sub, small }: { sub?: string; small?: string }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const rise = (delay: number): CSSProperties => {
@@ -114,7 +114,7 @@ function Brand({ sub, small }: { sub: string; small?: string }) {
         <Img src={staticFile("logo.svg")} style={{ width: 170, height: 170 }} />
         <div style={{ font: "600 168px/1 Fredoka" }}>WorkForces</div>
       </div>
-      <div style={{ font: "500 60px/1.25 Fredoka", marginTop: 40, ...rise(10) }}>{sub}</div>
+      {sub && <div style={{ font: "500 60px/1.25 Fredoka", marginTop: 40, ...rise(10) }}>{sub}</div>}
       {small && <div style={{ font: "400 46px/1.3 'Patrick Hand'", marginTop: 30, color: YELLOW, ...rise(18) }}>{small}</div>}
     </AbsoluteFill>
   );
@@ -177,7 +177,7 @@ const scenes: { length: number; view: ReactNode }[] = [
     length: END,
     view: (
       <AbsoluteFill style={{ background: NIGHT }}>
-        <Brand sub="Free and open source, for Windows and Linux" small="github.com/VitorHRFranco/WorkForces" />
+        <Brand small="github.com/VitorHRFranco/WorkForces" />
       </AbsoluteFill>
     ),
   },
