@@ -136,6 +136,20 @@ describe("Mirror", () => {
     expect(forcedAt).toBe(50);
   });
 
+  it("com o agente escrevendo sem parar, a tela ainda atualiza a cada tick (não trava em 2 quadros por segundo)", async () => {
+    // Os tempos padrão (settleMs e maxDeferMs sem mudar): o Claude Code redesenha a tela o tempo todo enquanto trabalha.
+    const t = setup({ settleMs: undefined });
+    t.mirror.setViewers(1);
+    await t.mirror.tick();
+    const before = t.frames().length;
+    for (let ms = 10; ms <= 1_000; ms += 10) {
+      t.advance(10);
+      t.mirror.write(String(ms % 7));
+      if (ms % 100 === 0) await t.mirror.tick(); // o tick padrão é de 100 ms
+    }
+    expect(t.frames().length - before).toBeGreaterThanOrEqual(8);
+  });
+
   it("a primeira rajada depois de um período quieto também espera assentar", async () => {
     const t = setup({ settleMs: 30, maxDeferMs: 500 });
     t.mirror.setViewers(1);

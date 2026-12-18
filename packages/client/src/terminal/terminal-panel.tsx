@@ -4,7 +4,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "preact/hooks";
 import { applyFrame, type FrameState } from "./apply-frame";
-import { DEFAULT_LINE_RATIO, fontSizeFor, measureLineRatio } from "./terminal-size";
+import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
 
 export interface TerminalHandle {
   readonly agentId: string;
@@ -98,13 +98,49 @@ export function TerminalPanel({
     let cols = 80;
     let rows = 24;
     let lineRatio = DEFAULT_LINE_RATIO;
-    const fit = () => {
-      term.options.fontSize = fontSizeFor(element.clientWidth, element.clientHeight, cols, rows, lineRatio);
-    };
-    // A fonte acompanha a largura do painel, não só os quadros-chave.
-    const resize = new ResizeObserver(fit);
-    resize.observe(element);
     let disposed = false;
+    // A caixa fica do tamanho da grade desenhada, como a janela de um terminal: sem faixa vazia à direita nem embaixo. O xterm
+    // mede a letra nova ao desenhar, então a medida vem no quadro seguinte.
+    // Se nem a letra mínima cabe (janela do app pequena, terminal enorme), a grade inteira encolhe para dentro do painel.
+    let pending = 0;
+    let area = { width: 0, height: 0 };
+    const hug = () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        const screen = element.querySelector<HTMLElement>(".xterm-screen");
+        const drawn = term.element;
+        if (disposed || !screen || !drawn) return;
+        const width = screen.offsetWidth;
+        const height = screen.offsetHeight;
+        const scale = fitScale({ width, height }, area);
+        drawn.style.transformOrigin = "0 0";
+        drawn.style.transform = scale < 1 ? `scale(${scale})` : "";
+        element.style.width = `${Math.ceil(width * scale) + HOST_CHROME}px`;
+        element.style.height = `${Math.ceil(height * scale) + HOST_CHROME}px`;
+      });
+    };
+    const panel = element.closest<HTMLElement>(".desk-panel");
+    const stage = panel?.parentElement ?? null;
+    const fit = () => {
+      area =
+        panel && stage
+          ? terminalArea({ panelWidth: panel.clientWidth, stageHeight: stage.clientHeight, hostTop: element.getBoundingClientRect().top - panel.getBoundingClientRect().top })
+          : { width: element.clientWidth, height: element.clientHeight };
+      const size = fontSizeFor(area.width, area.height, cols, rows, lineRatio);
+      if (term.options.fontSize !== size) term.options.fontSize = size;
+      hug();
+    };
+    // A letra acompanha o tamanho do palco e do painel, não só os quadros-chave.
+    const resize = new ResizeObserver(fit);
+    if (panel && stage) {
+      resize.observe(panel);
+      resize.observe(stage);
+      // O que fica acima da caixa (a barra do agente, a fileira de "Permitir uso de IA"): com o painel no limite de altura,
+      // ela cresce sem o painel mudar de tamanho, e a caixa precisa encolher.
+      for (const above of Array.from(element.parentElement?.children ?? [])) if (above !== element) resize.observe(above);
+    } else {
+      resize.observe(element);
+    }
     // Trocar a família faz o xterm medir de novo; com a fonte já em cache, a troca é imediata.
     // O negrito também: senão as células em negrito aparecem um instante na fonte do sistema.
     // Sem `document.fonts` não há como esperar a fonte carregar: fica a do sistema, sem trocar no meio.
@@ -124,17 +160,22 @@ export function TerminalPanel({
     handle.current = {
       agentId,
       apply: (frame) => {
-        if (frame.key && (frame.cols !== cols || frame.rows !== rows)) {
+        const regrid = frame.key && (frame.cols !== cols || frame.rows !== rows);
+        if (regrid) {
           cols = frame.cols;
           rows = frame.rows;
           fit();
         }
-        return applyFrame(term, frame, state);
+        const result = applyFrame(term, frame, state);
+        // A grade nova só existe depois do quadro: a caixa se ajusta a ela.
+        if (regrid) hug();
+        return result;
       },
     };
     onReady();
     return () => {
       disposed = true;
+      cancelAnimationFrame(pending);
       resize.disconnect();
       if (handle.current?.agentId === agentId) handle.current = null;
       for (const subscription of subscriptions) subscription.dispose();
