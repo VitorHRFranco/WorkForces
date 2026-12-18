@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ElectronApplication, Page } from "@playwright/test";
@@ -36,8 +36,7 @@ export function toyProject(name = "loja"): string {
   const dir = process.platform === "win32" ? `C:\\wf-demo\\${name}` : join(tmpdir(), "wf-demo", name);
   rmSync(dir, { recursive: true, force: true });
   // As conversas que as gravações anteriores deixaram no Claude Code: sem elas, o app não continua uma conversa velha.
-  const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
-  rmSync(join(claudeHome, "projects", dir.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true, force: true });
+  forgetConversations(dir);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "README.md"), "# loja\n\nA tiny online shop: cart and shipping.\n");
   writeFileSync(
@@ -57,6 +56,27 @@ export function toyProject(name = "loja"): string {
   );
   writeFileSync(join(dir, "config.env"), `SHOP_NAME=loja\nGITHUB_TOKEN=${FAKE_TOKEN}\n`);
   return dir;
+}
+
+/**
+ * As conversas que as gravações anteriores deixaram nessa pasta de brinquedo, no Claude Code e no Codex: o app continua a
+ * última conversa da pasta, e a cena precisa começar do zero. Só as da pasta de brinquedo; nenhuma outra é tocada.
+ */
+function forgetConversations(dir: string): void {
+  const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+  rmSync(join(claudeHome, "projects", dir.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true, force: true });
+  const sessions = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "sessions");
+  if (!existsSync(sessions)) return;
+  for (const name of readdirSync(sessions, { recursive: true }) as string[]) {
+    if (!name.endsWith(".jsonl")) continue;
+    const file = join(sessions, name);
+    const first = readFileSync(file, "utf8").split("\n", 1)[0] ?? "";
+    try {
+      if ((JSON.parse(first) as { payload?: { cwd?: string } }).payload?.cwd === dir) rmSync(file);
+    } catch {
+      // Uma linha que não é JSON não é uma sessão: fica.
+    }
+  }
 }
 
 /** Gravando num PC de alguém: a janela vai para o monitor que não é o principal (se houver), sem atrapalhar o principal. */
