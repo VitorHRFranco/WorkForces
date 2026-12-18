@@ -12,10 +12,11 @@ export const COUNT_TIMEOUT_MS = 15_000;
  * Falha fechada de forma explícita: qualquer erro cai no `catch`, que escreve no stderr e sai com código 1, sem nada no stdout.
  * (Com `-Command -`, o `$ErrorActionPreference = 'Stop'` sozinho não encerra o script nem muda o código de saída.)
  * O `try` fica numa linha só: com `-Command -`, um bloco de várias linhas sem linha em branco no fim não roda e não imprime nada.
+ * O `which <ia>` fica de fora: é o app perguntando se a IA está instalada (o menu pergunta das três ao abrir), não um agente.
  * Além disso, quem chama só aceita um stdout que seja só dígitos, com código de saída 0.
  */
 export const COUNT_SCRIPT = `$ErrorActionPreference = 'Stop'
-try { $cli = $env:WF_CLI.ToLowerInvariant(); $n = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($cli) -and $_.CommandLine -match '\\s(claude|codex|gemini)(\\s|"|$)' }).Count; [Console]::Out.Write($n) } catch { [Console]::Error.Write($_); exit 1 }
+try { $cli = $env:WF_CLI.ToLowerInvariant(); $n = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($cli) -and $_.CommandLine -match '(?<!\\swhich)\\s(claude|codex|gemini)(\\s|"|$)' }).Count; [Console]::Out.Write($n) } catch { [Console]::Error.Write($_); exit 1 }
 `;
 
 export interface PowerShellResult {
@@ -92,7 +93,7 @@ const vanished = (error: unknown) => ["ENOENT", "ESRCH", "EACCES", "EPERM"].incl
 /**
  * Agentes abertos neste computador, pelo `/proc` (#16): o mesmo critério do PowerShell (um `node` cuja linha de comando
  * tem o caminho deste cli.js e o nome de uma IA), diferenciando maiúsculas. Só o `node` conta: o `sh` que segura a janela e
- * o próprio terminal também levam o cli.js na linha de comando. O Node é reconhecido pelo executável, não pelo `comm`:
+ * o próprio terminal também levam o cli.js na linha de comando, e o `which <ia>` é só uma pergunta do app. O Node é reconhecido pelo executável, não pelo `comm`:
  * o Node 24 chama a thread principal de "MainThread". Rejeita se não conseguir contar.
  */
 export async function countOpenAgentsLinux(cliPath: string, proc: ProcReader = procFs): Promise<number> {
@@ -102,7 +103,7 @@ export async function countOpenAgentsLinux(cliPath: string, proc: ProcReader = p
       // Com o runtime atualizado e o Node antigo apagado, o link termina em " (deleted)".
       if (posix.basename((await proc.exe(pid)).replace(/ \(deleted\)$/, "")) !== "node") continue;
       const args = await proc.cmdline(pid);
-      if (args.some((arg) => arg.includes(cliPath)) && args.some((arg) => AiId.safeParse(arg).success)) count++;
+      if (args.some((arg) => arg.includes(cliPath)) && args.some((arg, i) => AiId.safeParse(arg).success && args[i - 1] !== "which")) count++;
     } catch (error) {
       if (!vanished(error)) throw error;
     }

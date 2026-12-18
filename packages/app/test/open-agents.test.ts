@@ -54,6 +54,20 @@ describe("contagem de agentes abertos", () => {
   );
 });
 
+describe("a pergunta \"esta IA está instalada?\" (#56)", () => {
+  it.skipIf(process.platform !== "win32")("não conta como agente aberto no Windows", async () => {
+    const cli = "C:\\Pasta which\\cli.js";
+    const open = (...args: string[]) => spawn(process.execPath, ["-e", "setTimeout(()=>{}, 30000)", cli, ...args], { stdio: "ignore", windowsHide: true });
+    const children = [open("which", "claude"), open("which", "codex"), open("claude", "--agent-id", "a")];
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(await countOpenAgents(cli, 50_000)).toBe(1);
+    } finally {
+      for (const child of children) child.kill();
+    }
+  }, 60_000);
+});
+
 describe("contagem de agentes abertos no Linux, pelo /proc (#16)", () => {
   const gone = () => Promise.reject(Object.assign(new Error("sumiu"), { code: "ENOENT" }));
   // O `exe` é o link /proc/<pid>/exe. O `comm` não serve: o Node 24 chama a thread principal de "MainThread" (#16).
@@ -66,6 +80,8 @@ describe("contagem de agentes abertos no Linux, pelo /proc (#16)", () => {
     "15": { exe: "/outro/node", cmdline: ["/outro/node", "/outro/bridge/cli.js", "claude"] },
     // O runtime foi atualizado com o agente aberto: a pasta do Node antigo foi apagada, e o link ganha " (deleted)".
     "16": { exe: "/r/node-22/node (deleted)", cmdline: ["/r/node-22/node", "/r/bridge/cli.js", "claude"] },
+    // A pergunta "esta IA está instalada?" que o menu faz para as três ao abrir: não é um agente (#56).
+    "17": { exe: "/r/node-24/node", cmdline: ["/r/node-24/node", "/r/bridge/cli.js", "which", "claude"] },
   };
   const proc: ProcReader = {
     pids: async () => Object.keys(procs),
