@@ -927,10 +927,11 @@ button.person-row:focus-visible {
   }
 }
 
-/* Com um terminal, o painel acaba onde a caixa acaba, como uma janela de terminal: nada de painel alto e vazio embaixo. */
+/* Com um terminal, o painel acaba onde a caixa acaba, como uma janela de terminal, e fica no meio da altura do palco. */
 .desk-panel:has(.terminal-host) {
-  bottom: auto;
+  height: fit-content;
   max-height: calc(100% - 24px);
+  margin-block: auto;
 }
 
 .sem-animacao .desk-panel {
@@ -3012,40 +3013,112 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 }
 
 /* Compartilhar o agente (#73): a faixa com quem pode digitar e os botões do dono em "Meus agentes". */
+/* A barra do agente em "Meus agentes" (#73): o estado à esquerda e o "Permitir uso de IA" à direita, dentro do painel. */
+.agent-bar {
+  padding: 0 20px 12px;
+}
+
+.agent-bar-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.agent-bar .panel-status {
+  padding: 0;
+}
+
 .share-banner {
   margin: 0;
-  padding: 6px 12px;
+  padding: 4px 10px;
   border-radius: 8px;
   background: var(--wf-amarelo, #ffd84d);
   color: var(--wf-escuro, #1f1b2d);
   font-weight: 600;
+  font-size: 14px;
 }
 
-.share-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.share-picker p {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-.share-button {
+.allow-ai {
+  margin-left: auto;
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 14px;
   border: 0;
   border-radius: 8px;
   background: var(--wf-escuro-2);
-  color: inherit;
+  color: var(--wf-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.allow-ai[aria-expanded="true"] {
+  background: var(--wf-amarelo, #ffd84d);
+  color: var(--wf-escuro, #1f1b2d);
+}
+
+/* A fileira desliza para baixo do botão: fotinha, nome e a bolinha (vermelha não pode, verde pode). */
+.allow-row {
+  margin-top: 10px;
+  overflow: hidden;
+  animation: wf-fileira-in 0.2s cubic-bezier(0.2, 1, 0.4, 1) both;
+}
+
+@keyframes wf-fileira-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.sem-animacao .allow-row {
+  animation: none;
+}
+
+.allow-row ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.allow-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 6px;
+  border: 1px solid var(--wf-line);
+  border-radius: 10px;
+  background: var(--wf-escuro-2);
+  color: var(--wf-text);
   font: inherit;
   cursor: pointer;
 }
 
-.share-button:hover,
-.share-button:focus-visible {
+.allow-person[aria-pressed="true"] {
+  border-color: var(--wf-verde);
+}
+
+.allow-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--wf-vermelho);
+}
+
+.allow-dot--on {
+  background: var(--wf-verde);
+}
+
+.allow-hint {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--wf-text-2);
+}
+
+.allow-ai:focus-visible,
+.allow-person:hover,
+.allow-person:focus-visible {
   outline: 2px solid var(--wf-amarelo, #ffd84d);
 }

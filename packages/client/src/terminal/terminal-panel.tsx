@@ -4,7 +4,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "preact/hooks";
 import { applyFrame, type FrameState } from "./apply-frame";
-import { DEFAULT_LINE_RATIO, fontSizeFor, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
+import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
 
 export interface TerminalHandle {
   readonly agentId: string;
@@ -101,22 +101,30 @@ export function TerminalPanel({
     let disposed = false;
     // A caixa fica do tamanho da grade desenhada, como a janela de um terminal: sem faixa vazia à direita nem embaixo. O xterm
     // mede a letra nova ao desenhar, então a medida vem no quadro seguinte.
+    // Se nem a letra mínima cabe (janela do app pequena, terminal enorme), a grade inteira encolhe para dentro do painel.
     let pending = 0;
+    let area = { width: 0, height: 0 };
     const hug = () => {
       cancelAnimationFrame(pending);
       pending = requestAnimationFrame(() => {
         const screen = element.querySelector<HTMLElement>(".xterm-screen");
-        if (disposed || !screen) return;
-        element.style.width = `${Math.ceil(screen.offsetWidth) + HOST_CHROME}px`;
-        element.style.height = `${Math.ceil(screen.offsetHeight) + HOST_CHROME}px`;
+        const drawn = term.element;
+        if (disposed || !screen || !drawn) return;
+        const width = screen.offsetWidth;
+        const height = screen.offsetHeight;
+        const scale = fitScale({ width, height }, area);
+        drawn.style.transformOrigin = "0 0";
+        drawn.style.transform = scale < 1 ? `scale(${scale})` : "";
+        element.style.width = `${Math.ceil(width * scale) + HOST_CHROME}px`;
+        element.style.height = `${Math.ceil(height * scale) + HOST_CHROME}px`;
       });
     };
     const panel = element.closest<HTMLElement>(".desk-panel");
     const stage = panel?.parentElement ?? null;
     const fit = () => {
-      const area =
+      area =
         panel && stage
-          ? terminalArea({ panelWidth: panel.clientWidth, stageHeight: stage.clientHeight, panelHeight: panel.offsetHeight, hostHeight: element.offsetHeight })
+          ? terminalArea({ panelWidth: panel.clientWidth, stageHeight: stage.clientHeight, hostTop: element.getBoundingClientRect().top - panel.getBoundingClientRect().top })
           : { width: element.clientWidth, height: element.clientHeight };
       const size = fontSizeFor(area.width, area.height, cols, rows, lineRatio);
       if (term.options.fontSize !== size) term.options.fontSize = size;
@@ -127,6 +135,9 @@ export function TerminalPanel({
     if (panel && stage) {
       resize.observe(panel);
       resize.observe(stage);
+      // O que fica acima da caixa (a barra do agente, a fileira de "Permitir uso de IA"): com o painel no limite de altura,
+      // ela cresce sem o painel mudar de tamanho, e a caixa precisa encolher.
+      for (const above of Array.from(element.parentElement?.children ?? [])) if (above !== element) resize.observe(above);
     } else {
       resize.observe(element);
     }
