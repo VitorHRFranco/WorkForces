@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-// Grava os quadros do GIF do README (`pnpm demo` na raiz); não roda com os testes nem no CI. A janela do app tem o
-// tamanho que o readme.capture.ts pede.
+// Grava a sessão das demonstrações (`pnpm demo` na raiz), que o `pnpm demo:gifs` corta nos GIFs do README; não roda com os
+// testes. A janela do app tem o tamanho que o session.capture.ts pede.
 export default defineConfig({
   testDir: "demo",
   testMatch: "*.capture.ts",
