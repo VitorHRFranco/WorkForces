@@ -39,3 +39,10 @@ jobs:
           name: demo-gifs
           path: docs/media/*.gif
           retention-days: 14
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-falha
+          path: packages/e2e/test-results
+          retention-days: 7
+          if-no-files-found: ignore
