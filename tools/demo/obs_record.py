@@ -14,6 +14,7 @@ obsws-python`. A senha é lida da configuração do próprio OBS e nunca é impr
 import json
 import os
 import sys
+import time
 import tempfile
 
 import obsws_python as obs
@@ -65,6 +66,16 @@ def start(title):
         c.set_input_settings(SOURCE, settings, True)
     else:
         c.create_input(SCENE, SOURCE, "window_capture", settings, True)
+    # Trocar perfil, resolução e coleção reinicia o vídeo do OBS; gravar logo em seguida o derrubou (33.0.3). Espera
+    # o vídeo assentar nas configurações novas antes de gravar.
+    deadline = time.monotonic() + 15
+    while True:
+        time.sleep(3)
+        video = c.get_video_settings()
+        if (video.fps_numerator, video.output_width, video.output_height) == (30, 1920, 1080):
+            break
+        if time.monotonic() > deadline:
+            sys.exit("o OBS não ficou em 1920x1080 a 30 fps: não gravo")
     c.start_record()
     print("OBS gravando")
 
