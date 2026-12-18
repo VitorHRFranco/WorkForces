@@ -1,4 +1,6 @@
-from make_gif import play_times, resample, trim_holds
+from PIL import Image
+
+from make_gif import build_palette, play_times, resample, trim_holds
 
 
 def frames(*marks, ms=100):
@@ -29,3 +31,12 @@ def test_trim_holds_cuts_only_the_excess_of_a_still_stretch():
 
 def test_old_timing_without_mark():
     assert play_times([{"file": "a.png", "ms": 100}, {"file": "b.png", "ms": 3000}], speed=2.0, fast=3.0) == [50, 3000]
+
+
+def test_small_areas_keep_their_color():
+    # Um degradê marrom enche o quadro; a camiseta vermelha é pequena e não pode virar marrom.
+    frame = Image.new("RGB", (640, 360))
+    frame.putdata([(100 + x % 80, 60 + y % 60, 30 + (x + y) % 40) for y in range(360) for x in range(640)])
+    frame.paste((220, 40, 60), (300, 170, 312, 182))
+    shown = frame.quantize(palette=build_palette([frame]), dither=Image.Dither.NONE).convert("RGB").getpixel((306, 176))
+    assert all(abs(a - b) <= 8 for a, b in zip(shown, (220, 40, 60)))
