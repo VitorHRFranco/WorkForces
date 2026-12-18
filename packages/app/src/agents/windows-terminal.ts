@@ -3,11 +3,17 @@ import { statSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { SpawnFailure, bridgeArgs, type AgentWindow, type Spawner } from "./spawner.js";
 
+/** Colunas e linhas da janela do agente (o padrão do Windows Terminal é 120×30; 100 colunas deixam a letra do painel maior). */
+export const TERMINAL_SIZE = "100,30";
+
 /** Os argumentos do `wt.exe`, sempre em array, sem montar string de shell. */
 export function windowCommand(window: AgentWindow, cliPath: string): string[] {
   const args = [
     "-w",
     "new",
+    // Um tamanho de terminal de verdade: o painel "Meus agentes" mostra a mesma grade, com letra legível.
+    "--size",
+    TERMINAL_SIZE,
     "--title",
     window.title,
     "--suppressApplicationTitle",
