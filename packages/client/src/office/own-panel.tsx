@@ -1,4 +1,5 @@
-import { LOCAL_INPUT_MAX, type AgentInfo, type LocalAgentInfo } from "@workforces/protocol";
+import { LOCAL_INPUT_MAX, type AgentInfo, type Appearance, type LocalAgentInfo } from "@workforces/protocol";
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
@@ -6,7 +7,8 @@ import { PostIt } from "../theme/postit";
 import type { AgentMenuTarget } from "./agent-context-menu";
 import { chunkInput, pastePart } from "./chunk-input";
 import { HistoryView } from "./history-view";
-import { whoCanType } from "./share-state";
+import { PersonThumb } from "./person-thumb";
+import { allowRow, nextAllowed, whoCanType } from "./share-state";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
 import { t } from "../i18n";
@@ -39,6 +41,8 @@ export function OwnPanel({
     /** O agente como o escritório o vê: `canShare`, `sharedWith`, `watchers`. */
     infoOf: (agentId: string) => AgentInfo | undefined;
     nameOf: (userId: number) => string;
+    /** A aparência de quem está no escritório: a fotinha na fileira de "Permitir uso de IA". */
+    appearanceOf: (userId: number) => Appearance;
     onShare: (agentId: string, userId: number | null, name?: string) => void;
   };
 }) {
@@ -140,10 +144,7 @@ export function OwnPanel({
           key={agent.agentId}
           agentId={agent.agentId}
           header={
-            <>
-              <PanelStatus dot={dotState(agent)} />
-              {share && <ShareControls key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} />}
-            </>
+            <AllowAi key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} status={<PanelStatus dot={dotState(agent)} />} />
           }
           handle={handle}
           onReady={() => bridge.agents.watch(agent.agentId)}
@@ -166,62 +167,78 @@ export function OwnPanel({
   );
 }
 
-/** "Deixar digitar…" com quem assiste este agente agora, ou "Tirar a permissão de bia" (#73). Some numa ponte antiga. */
-function ShareControls({
+/**
+ * A barra do agente: o estado e o "Permitir uso de IA" (#73). O botão desliza a fileira de quem está na sua mesa agora, com
+ * a fotinha, o nome e uma bolinha: vermelha não pode usar, verde pode. Vale só para este agente, e uma pessoa por vez.
+ * O botão some numa ponte antiga (sem compartilhamento).
+ */
+function AllowAi({
   agentId,
   bridgeShared,
   share,
+  status,
 }: {
   agentId: string;
   /** Quem a ponte aceita agora (vem do canal local, não do servidor). */
   bridgeShared: number | null | undefined;
-  share: NonNullable<Parameters<typeof OwnPanel>[0]["share"]>;
+  share: Parameters<typeof OwnPanel>[0]["share"];
+  status: ComponentChildren;
 }) {
-  const [picking, setPicking] = useState(false);
-  const info = share.infoOf(agentId);
-  const sharedWith = whoCanType(info?.sharedWith, bridgeShared);
-  // A ponte com alguém liberado sempre mostra o "Tirar", mesmo que o escritório não anuncie mais o agente.
-  if (!info?.canShare && sharedWith === null) return null;
-  if (sharedWith !== null) {
-    const name = share.nameOf(sharedWith);
-    return (
-      <div class="share-controls">
-        <p class="share-banner" role="status">{t("share.banner", { name })}</p>
-        <button type="button" class="share-button" onClick={() => share.onShare(agentId, null)}>
-          {t("share.revoke", { name })}
-        </button>
-      </div>
-    );
-  }
-  if (!picking) {
-    return (
-      <div class="share-controls">
-        <button type="button" class="share-button" aria-haspopup="true" onClick={() => setPicking(true)}>
-          {t("share.allow")}
-        </button>
-      </div>
-    );
-  }
-  const watchers = (info?.watchers ?? []).filter((id) => id !== share.myId);
+  const [open, setOpen] = useState(false);
+  const info = share?.infoOf(agentId);
+  const allowed = whoCanType(info?.sharedWith, bridgeShared);
+  // A ponte com alguém liberado sempre mostra o controle, mesmo que o escritório não anuncie mais o agente.
+  const canShare = share !== undefined && (info?.canShare === true || allowed !== null);
+  const row = share ? allowRow(info?.watchers ?? [], allowed, share.myId) : [];
   return (
-    <div class="share-controls share-picker" role="group" aria-label={t("share.allow")}>
-      <p>{watchers.length > 0 ? t("share.pick") : t("share.nobodyWatching")}</p>
-      {watchers.map((id) => (
-        <button
-          key={id}
-          type="button"
-          class="share-button"
-          onClick={() => {
-            setPicking(false);
-            share.onShare(agentId, id, share.nameOf(id));
-          }}
-        >
-          {share.nameOf(id)}
-        </button>
-      ))}
-      <button type="button" class="share-button share-cancel" onClick={() => setPicking(false)}>
-        {t("share.cancel")}
-      </button>
+    <div class="agent-bar">
+      <div class="agent-bar-top">
+        {status}
+        {canShare && allowed !== null && !open && (
+          <p class="share-banner" role="status">
+            {t("share.banner", { name: share.nameOf(allowed) })}
+          </p>
+        )}
+        {canShare && (
+          <button type="button" class="allow-ai" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {t("share.allow")}
+          </button>
+        )}
+      </div>
+      {canShare && open && (
+        <div class="allow-row" role="group" aria-label={t("share.allow")}>
+          {row.length === 0 ? (
+            <p class="allow-hint">{t("share.nobodyWatching")}</p>
+          ) : (
+            <>
+              <ul>
+                {row.map((person) => {
+                  const name = share.nameOf(person.id);
+                  return (
+                    <li key={person.id}>
+                      <button
+                        type="button"
+                        class="allow-person"
+                        aria-pressed={person.allowed}
+                        title={t(person.allowed ? "share.canUse" : "share.cannotUse", { name })}
+                        onClick={() => {
+                          const next = nextAllowed(person.id, allowed);
+                          share.onShare(agentId, next, next === null ? undefined : name);
+                        }}
+                      >
+                        <PersonThumb appearance={share.appearanceOf(person.id)} />
+                        <span class="allow-name">{name}</span>
+                        <span class={`allow-dot${person.allowed ? " allow-dot--on" : ""}`} aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p class="allow-hint">{t("share.hint")}</p>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -933,6 +933,7 @@ export function OfficePage() {
                         myId: state.me.id,
                         infoOf: (agentId) => state.agents.get(agentId),
                         nameOf,
+                        appearanceOf: (id) => appearanceOf(state.players.get(id) ?? { id }),
                         onShare: (agentId, userId, name) => bridge.agents.share?.(agentId, userId, name),
                       }
                     : undefined
