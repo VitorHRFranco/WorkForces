@@ -109,6 +109,12 @@ test.beforeAll(() => {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
 });
+test.afterEach(async ({}, info) => {
+  // A gravação falhou: as telas das duas dizem onde o roteiro parou (o workflow sobe o test-results).
+  if (info.status !== info.expectedStatus) {
+    for (const [i, page] of pages.entries()) await page.screenshot({ path: info.outputPath(`tela-${i}.png`), timeout: 10_000 }).catch(() => {});
+  }
+});
 test.afterAll(async () => {
   if (OBS) execFileSync("python", [OBS_RECORD, "restore"], { stdio: "inherit" });
   for (const page of pages) await stopAgents(page).catch(() => {});
