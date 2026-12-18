@@ -26,6 +26,8 @@ from cut_session import load_cuts, video_ms
 SIZE = (1920, 1080)
 FPS = 30
 CARD_MS = 2_500
+CARD_WIDTH = 1500  # largura máxima do texto: sobra margem dos dois lados
+CARD_GAP = 44
 FADE_S = 0.25
 # O formato vai fixo: sem sample_fmts, o silêncio dos cartões (anullsrc) puxa o áudio inteiro para 8 bits, que chia e ronca.
 AUDIO = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo"
@@ -41,16 +43,29 @@ def demo_dir():
     return os.environ.get("WF_DEMO_DIR") or os.path.join(tempfile.gettempdir(), "wf-demo")
 
 
+def balanced(text, font, width):
+    """O texto em uma linha, se couber em `width`; senão em duas, no espaço que deixa as duas mais parecidas."""
+    if font.getlength(text) <= width:
+        return text
+    words = text.split()
+    breaks = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+    return "\n".join(min(breaks, key=lambda lines: max(map(font.getlength, lines))))
+
+
 def card(title, sub=None):
-    """Cartão com o título centrado na fonte do app (Fredoka) e uma linha menor embaixo, se houver."""
+    """Cartão com o título na fonte do app (Fredoka) e uma linha menor embaixo, se houver: o conjunto fica no meio da tela."""
     image = Image.new("RGB", SIZE, BACKGROUND)
     draw = ImageDraw.Draw(image)
     big = ImageFont.truetype(os.path.join(FONTS, "fredoka-600.woff2"), 96)
     small = ImageFont.truetype(os.path.join(FONTS, "fredoka-500.woff2"), 48)
-    middle = SIZE[1] // 2 - (45 if sub else 0)
-    draw.text((SIZE[0] // 2, middle), title, font=big, fill=TEXT, anchor="mm")
+    parts = [(balanced(title, big, CARD_WIDTH), big, TEXT)]
     if sub:
-        draw.text((SIZE[0] // 2, middle + 105), sub, font=small, fill=SUBTEXT, anchor="mm")
+        parts.append((balanced(sub, small, CARD_WIDTH), small, SUBTEXT))
+    boxes = [draw.multiline_textbbox((0, 0), text, font=font, anchor="ma", align="center", spacing=14) for text, font, _ in parts]
+    y = (SIZE[1] - sum(box[3] - box[1] for box in boxes) - CARD_GAP * (len(parts) - 1)) / 2
+    for (text, font, color), box in zip(parts, boxes):
+        draw.multiline_text((SIZE[0] / 2, y - box[1]), text, font=font, fill=color, anchor="ma", align="center", spacing=14)
+        y += box[3] - box[1] + CARD_GAP
     return image
 
 
