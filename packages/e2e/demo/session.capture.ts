@@ -81,7 +81,7 @@ class Cuts {
   started(already = 0): void {
     this.t0 = Date.now() - already;
   }
-  private now(): number {
+  now(): number {
     return Date.now() - this.t0;
   }
   start(name: string): void {
