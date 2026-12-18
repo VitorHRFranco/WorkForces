@@ -84,16 +84,43 @@ def rescale(cuts, factor):
                 item[key] = round(item[key] * factor)
 
 
+def anchor(cuts):
+    """
+    Corrige os cortes por pontos conferidos no vídeo: "anchors": [[ms do roteiro, ms do vídeo], ...], à mão no cortes.json.
+    O OBS pode travar de uma vez só (e não aos poucos, como o rescale supõe): aí só os pontos dão o tempo certo.
+    """
+    points = cuts["anchors"]
+
+    def at(ms):
+        for (a, va), (b, vb) in zip(points, points[1:]):
+            if ms <= b:
+                return round(va + (ms - a) * (vb - va) / (b - a))
+        return round(points[-1][1] + ms - points[-1][0])
+
+    for item in [*cuts["scenes"], *cuts["marks"]]:
+        for key in ("from", "to"):
+            if key in item:
+                item[key] = at(item[key])
+
+
+def load_cuts(session):
+    """O cortes.json da gravação, já no tempo do vídeo. Todo montador lê os cortes por aqui."""
+    with open(os.path.join(session, "cortes.json"), encoding="utf-8") as file:
+        cuts = json.load(file)
+    if cuts.get("anchors"):
+        anchor(cuts)
+    elif cuts.get("video") and cuts.get("stopAt"):
+        rescale(cuts, video_ms(cuts["video"]) / cuts["stopAt"])
+    return cuts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pad", type=int, default=300, help="ms a mais antes e depois de cada trecho")
     args = parser.parse_args()
     base = demo_dir()
     session = os.path.join(base, "session")
-    with open(os.path.join(session, "cortes.json"), encoding="utf-8") as file:
-        cuts = json.load(file)
-    if cuts.get("video") and cuts.get("stopAt"):
-        rescale(cuts, video_ms(cuts["video"]) / cuts["stopAt"])
+    cuts = load_cuts(session)
     for scene in cuts["scenes"]:
         out = os.path.join(base, scene["name"])
         shutil.rmtree(out, ignore_errors=True)
