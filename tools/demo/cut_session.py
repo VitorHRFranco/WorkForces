@@ -22,6 +22,8 @@ import imageio_ffmpeg
 FPS = 30
 # A pausa do último quadro, antes de o GIF recomeçar.
 LAST_MS = 2_500
+# O fim de cada trecho sai um pouco antes: o roteiro já emenda a ação seguinte, e ela não pode aparecer no último quadro.
+TAIL_MS = 150
 
 
 def demo_dir():
@@ -37,7 +39,7 @@ def mark_at(marks, ms):
 
 def from_video(video, scene, marks, out, pad):
     start = max(0, scene["from"] - pad)
-    end = scene["to"] + pad
+    end = scene["to"]
     subprocess.run(
         [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-ss", f"{start / 1000:.3f}", "-to", f"{end / 1000:.3f}",
          "-i", video, "-vf", f"fps={FPS}", os.path.join(out, "%04d.png")],
@@ -53,7 +55,7 @@ def from_frames(session, scene, marks, out, pad):
         timing = json.load(file)
     timing_out, at = [], 0
     for entry in timing:
-        if scene["from"] - pad <= at <= scene["to"] + pad:
+        if scene["from"] - pad <= at <= scene["to"]:
             shutil.copy(os.path.join(session, entry["file"]), os.path.join(out, entry["file"]))
             timing_out.append({"file": entry["file"], "ms": entry["ms"], "mark": mark_at(marks, at)})
         at += entry["ms"]
@@ -111,12 +113,14 @@ def load_cuts(session):
         anchor(cuts)
     elif cuts.get("video") and cuts.get("stopAt"):
         rescale(cuts, video_ms(cuts["video"]) / cuts["stopAt"])
+    for scene in cuts["scenes"]:
+        scene["to"] -= TAIL_MS
     return cuts
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pad", type=int, default=300, help="ms a mais antes e depois de cada trecho")
+    parser.add_argument("--pad", type=int, default=300, help="ms a mais antes de cada trecho")
     args = parser.parse_args()
     base = demo_dir()
     session = os.path.join(base, "session")

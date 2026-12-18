@@ -10,11 +10,15 @@ import argparse
 import json
 import os
 
+import numpy as np
 from PIL import Image
 
 # Paleta única para todos os quadros: sem ela, cada quadro escolhe cores diferentes e a imagem pisca.
 PALETTE_SAMPLES = 12
 COLORS = 255
+# Vagas da paleta para as cores de pouca área, e a distância (em RGB) a partir da qual uma cor conta como perdida.
+RARE_COLORS = 72
+RARE_DISTANCE = 24
 
 
 # Abaixo disso os navegadores tocam o quadro devagar (100 ms).
@@ -96,7 +100,17 @@ def build_palette(frames):
     sheet = Image.new("RGB", (width, height * len(samples)))
     for i, frame in enumerate(samples):
         sheet.paste(frame, (0, i * height))
-    return sheet.quantize(colors=COLORS, method=Image.Quantize.MEDIANCUT)
+    main_colors = sheet.quantize(colors=COLORS - RARE_COLORS, method=Image.Quantize.MEDIANCUT)
+    # O corte pela mediana segue a área: um botão ou uma camiseta pequena perde a cor. As que saíram longe ganham vaga.
+    pixels = np.asarray(sheet, dtype=np.int32)
+    off = ((pixels - np.asarray(main_colors.convert("RGB"), dtype=np.int32)) ** 2).sum(axis=2) > RARE_DISTANCE**2
+    colors = main_colors.getpalette()[: (COLORS - RARE_COLORS) * 3]
+    if off.any():
+        rare = Image.fromarray(np.unique(pixels[off], axis=0).astype(np.uint8)[None])
+        colors += rare.quantize(colors=RARE_COLORS, method=Image.Quantize.MEDIANCUT).getpalette()[: RARE_COLORS * 3]
+    palette = Image.new("P", (1, 1))
+    palette.putpalette(colors)
+    return palette
 
 
 def main():
