@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,15 +104,17 @@ class Cuts {
 let dir: string;
 const apps: ElectronApplication[] = [];
 const pages: Page[] = [];
+const dataDirs: string[] = [];
 test.beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "wf-demo-session-"));
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
 });
 test.afterEach(async ({}, info) => {
-  // A gravação falhou: as telas das duas dizem onde o roteiro parou (o workflow sobe o test-results).
+  // A gravação falhou: as telas e os logs das duas dizem onde o roteiro parou (o workflow sobe o test-results).
   if (info.status !== info.expectedStatus) {
     for (const [i, page] of pages.entries()) await page.screenshot({ path: info.outputPath(`tela-${i}.png`), timeout: 10_000 }).catch(() => {});
+    for (const [i, data] of dataDirs.entries()) cpSync(join(data, "logs"), info.outputPath(`logs-${i}`), { recursive: true, force: true });
   }
 });
 test.afterAll(async () => {
@@ -126,6 +128,7 @@ async function open(name: string, options: Parameters<typeof launchApp>[1]): Pro
   const launched = await launchApp(dir, { name, ...options });
   apps.push(launched.app);
   pages.push(launched.page);
+  dataDirs.push(launched.dataDir);
   return launched;
 }
 
