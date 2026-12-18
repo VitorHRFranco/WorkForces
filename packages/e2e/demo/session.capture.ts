@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
@@ -42,7 +42,36 @@ type Hook = {
     myDeskId(): string | null;
   };
 };
-type Agents = { workforces: { agents: { list(): Promise<{ agentId: string; cols: number; label: string; ai?: string }[]>; stop(id: string): Promise<boolean> } } };
+type Agents = {
+  workforces: { agents: { list(): Promise<{ agentId: string; cols: number; label: string; ai?: string; state: string }[]>; stop(id: string): Promise<boolean> } };
+};
+const EMAIL = /[\w.+-]+@[\w-]+\.[\w.]+/;
+
+/**
+ * Nada de conta na tela: a abertura do agy mostra o e-mail e o nome da conta. Guarda o nome antes do @ quando aparece um
+ * e-mail, e recusa qualquer tela com um dos dois (a gravação para antes de mostrar).
+ */
+const accountNames = new Set<string>([userInfo().username]);
+function assertNoAccount(text: string, where: string): void {
+  const email = text.match(EMAIL);
+  if (email) accountNames.add(email[0].split("@")[0]!);
+  const leak = email !== null || [...accountNames].some((name) => name.length > 2 && text.toLowerCase().includes(name.toLowerCase()));
+  if (leak) throw new Error(`dado da conta na tela (${where}): a gravação para aqui e não é usada`);
+}
+
+/** Espera o agente começar a trabalhar e parar (o estado que a ponte lê da IA), sem depender do texto da tela. */
+async function untilDone(page: Page, label: string, timeout = 180_000): Promise<void> {
+  const state = () => page.evaluate(async (l) => (await (window as unknown as Agents).workforces.agents.list()).find((a) => a.label === l)?.state ?? "gone", label);
+  await expect.poll(state, { timeout: 20_000 }).toBe("working").catch(() => {});
+  // Entre uma ferramenta e outra a IA fica parada por instantes: só conta como pronta 3 s seguidos sem trabalhar.
+  const end = Date.now() + timeout;
+  let quietSince = Date.now();
+  while (Date.now() - quietSince < 3_000) {
+    if (Date.now() > end) throw new Error(`o agente ${label} não terminou`);
+    await page.waitForTimeout(400);
+    if ((await state()) === "working") quietSince = Date.now();
+  }
+}
 
 /** Os tempos de cada trecho e das marcas, em ms desde o começo da gravação: o make_gif corta e acelera por eles. */
 class Cuts {
@@ -165,6 +194,20 @@ async function claudeReady(page: Page, terminal: Locator, screen: Locator): Prom
     await page.keyboard.press("Shift+Tab");
     await settled(screen, 1_500);
   }
+}
+
+/**
+ * Codex e agy na primeira vez numa pasta perguntam se confiam nela, fora dos cortes. No agy o "Yes" vem marcado; no Codex,
+ * se o marcado não for o "Yes", desce um. A resposta vale só para a pasta de brinquedo.
+ */
+async function trustFolder(page: Page, terminal: Locator, screen: Locator): Promise<void> {
+  await settled(screen, 3_000, 90_000);
+  const text = await screen.innerText();
+  if (!/trust/i.test(text)) return;
+  await terminal.click();
+  if (!/[›❯>]\s*(1\.\s*)?Yes/.test(text)) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await settled(screen, 3_000, 90_000);
 }
 
 /** No Windows, a janela do agente vem com 120 colunas (letra pequena no painel): a gravação a estreita até umas 64. */
@@ -305,31 +348,55 @@ test("gravação contínua das demonstrações", async () => {
   await page.waitForTimeout(1_500);
   cuts.end();
 
-  // Fora dos cortes: o terminal do Claude da ana estreito, e ele pronto.
+  // Fora dos cortes: os terminais da ana estreitos, e as três IAs prontas (pasta aceita; o Claude no modo normal).
   const myAgents = page.getByRole("button", { name: "My agents" });
   const panel = page.getByRole("region", { name: "My agents" });
-  const claudeLabel = (await page.evaluate(async () => (await (window as unknown as Agents).workforces.agents.list()).find((a) => (a.ai ?? "claude") === "claude")?.label))!;
-  await narrow(page, "WorkForces · site", claudeLabel);
-  await myAgents.click();
-  await panel.getByRole("button", { name: new RegExp(`^${claudeLabel},`) }).click();
   const terminal = panel.locator(".xterm-screen");
   const screen = terminal.locator(".xterm-rows");
-  if (REAL) await claudeReady(page, terminal, screen);
+  const labels = await page.evaluate(async () => (await (window as unknown as Agents).workforces.agents.list()).map((a) => ({ ai: a.ai ?? "claude", label: a.label })));
+  const labelOf = (ai: string) => labels.find((entry) => entry.ai === ai)!.label;
+  const tab = (ai: string) => panel.getByRole("button", { name: new RegExp(`^${labelOf(ai)},`) });
+  for (const { label } of labels) await narrow(page, `WorkForces · ${label} ·`, label);
+  await myAgents.click();
+  for (const ai of ["claude", "codex", "gemini"]) {
+    await tab(ai).click();
+    if (!REAL) continue;
+    if (ai === "claude") await claudeReady(page, terminal, screen);
+    else await trustFolder(page, terminal, screen);
+    if (ai === "gemini") {
+      // A abertura do agy (com a conta) não sai com /clear: um aquecimento curto a empurra para fora do terminal visível.
+      const opening = await screen.innerText();
+      const email = opening.match(EMAIL);
+      if (email) accountNames.add(email[0].split("@")[0]!);
+      await terminal.click();
+      await page.keyboard.type("reply with the numbers 1 to 40, one per line, nothing else");
+      await page.keyboard.press("Enter");
+      await untilDone(page, labelOf("gemini"));
+      await settled(screen, 2_000);
+    }
+    assertNoAccount(await screen.innerText(), ai);
+  }
   await myAgents.click();
   await page.waitForTimeout(800);
 
-  // 5. Em "My agents", a ana pergunta algo ao Claude dela.
+  // 5. Em "My agents", a ana usa as três IAs: a mesma pergunta curta para o Claude, o Codex e o agy.
   cuts.start("my-agents");
   await myAgents.click();
   await page.waitForTimeout(1_000);
-  await terminal.click();
-  await page.keyboard.type(ANA_ASK, { delay: 40 });
-  await page.keyboard.press("Enter");
-  cuts.mark("wait");
-  if (REAL) await settled(screen);
-  else await page.waitForTimeout(4_000);
-  cuts.mark(null);
-  await page.waitForTimeout(2_000);
+  for (const ai of ["claude", "codex", "gemini"]) {
+    await tab(ai).click();
+    await page.waitForTimeout(700);
+    await terminal.click();
+    await page.keyboard.type(ANA_ASK, { delay: 35 });
+    await page.keyboard.press("Enter");
+    cuts.mark("wait");
+    if (REAL) await untilDone(page, labelOf(ai));
+    else await page.waitForTimeout(3_000);
+    if (REAL) await settled(screen, 2_000);
+    cuts.mark(null);
+    assertNoAccount(await screen.innerText(), ai);
+    await page.waitForTimeout(1_800);
+  }
   await myAgents.click();
   await page.waitForTimeout(600);
   cuts.end();
@@ -381,7 +448,9 @@ test("gravação contínua das demonstrações", async () => {
   }
   cuts.mark("wait");
   await expect(desk).toContainText("••••", { timeout: 120_000 });
-  if (REAL) await settled(desk);
+  if (REAL) await untilDone(bia.page, "loja");
+  if (REAL) await settled(desk, 2_000);
+  assertNoAccount(await desk.innerText(), "mesa da bia");
   cuts.mark(null);
   await page.waitForTimeout(2_000);
   cuts.end();
@@ -415,4 +484,5 @@ test("gravação contínua das demonstrações", async () => {
   else await screencast!.stop();
   cuts.save(video);
   await stopAgents(bia.page);
+  await bia.page.waitForTimeout(5_000); // a ponte sai e a janela do terminal fecha antes de o app fechar
 });
