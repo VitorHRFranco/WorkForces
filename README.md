@@ -8,7 +8,9 @@
 
 Each person joins through the desktop app (Windows or Linux) and starts their own coding agents (Claude Code, Codex or Gemini), which run on their computer and show up as robots at their desk. Whoever walks up to the desk sees the agent's terminal live, read-only.
 
-<!-- video -->
+
+https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
+
 
 ## See it in action
 
