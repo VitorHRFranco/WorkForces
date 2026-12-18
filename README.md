@@ -1,10 +1,8 @@
 **English** | [Português](README.pt-BR.md)
 
-<p align="center">
-  <img src="packages/client/public/brand/logo.svg" width="96" alt="WorkForces logo: a coffee mug with WF">
-</p>
-
-<h1 align="center">WorkForces</h1>
+<h1 align="center">
+  <img src="docs/media/banner.webp" width="100%" alt="WorkForces: the logo, a coffee mug with WF, over a pixel-art office with desks, people and robots">
+</h1>
 
 <p align="center">A 2D virtual office for teams that work with coding agents.</p>
 

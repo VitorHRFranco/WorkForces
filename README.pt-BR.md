@@ -1,10 +1,8 @@
 [English](README.md) | **Português**
 
-<p align="center">
-  <img src="packages/client/public/brand/logo.svg" width="96" alt="Logo do WorkForces: uma caneca de café com WF">
-</p>
-
-<h1 align="center">WorkForces</h1>
+<h1 align="center">
+  <img src="docs/media/banner.webp" width="100%" alt="WorkForces: o logo, uma caneca de café com WF, sobre um escritório em pixel art com mesas, pessoas e robôs">
+</h1>
 
 <p align="center">Um escritório virtual 2D para times que trabalham com agentes de código.</p>
 
