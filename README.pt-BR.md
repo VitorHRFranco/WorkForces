@@ -10,7 +10,40 @@
 
 Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes (Claude Code, Codex ou Gemini), que rodam no computador dela e aparecem como robôs na mesa. Quem chega perto da mesa vê o terminal do agente ao vivo, só olhando.
 
-![O avatar anda até a mesa de outra pessoa, vê o terminal do agente dela ao vivo, com o token mascarado, e as duas conversam no chat](docs/media/demo.gif)
+<!-- video -->
+
+## Veja funcionando
+
+<table>
+  <tr>
+    <td width="34%"><h3>Entre no escritório do time</h3>Digite o IP e a porta de quem hospeda e escolha uma mesa livre. Não há serviço de fora no meio.</td>
+    <td><img src="docs/media/join.gif" alt="Entrando num escritório por IP e porta e escolhendo a mesa"></td>
+  </tr>
+  <tr>
+    <td width="34%"><h3>Deixe o personagem com a sua cara</h3>Cabelo, roupas, acessórios, a sua mesa e até os seus robôs.</td>
+    <td><img src="docs/media/customize.gif" alt="Trocando o cabelo e a roupa do personagem no Personalizar"></td>
+  </tr>
+  <tr>
+    <td width="34%"><h3>Chame os seus agentes</h3>Claude, Codex ou Gemini: escolha uma pasta e o robô do agente aparece na sua mesa.</td>
+    <td><img src="docs/media/call-agent.gif" alt="Três agentes são chamados e os robôs aparecem na mesa"></td>
+  </tr>
+  <tr>
+    <td width="34%"><h3>Converse com eles no app</h3>Todos os agentes num painel só, com o terminal de verdade. Digite e leia a resposta sem sair do escritório.</td>
+    <td><img src="docs/media/my-agents.gif" alt="A mesma pergunta vai para o Claude, o Codex e o Gemini em Meus agentes"></td>
+  </tr>
+  <tr>
+    <td width="34%"><h3>Mantenha tudo organizado</h3>Clique com o botão direito num robô para renomear ou excluir o agente.</td>
+    <td><img src="docs/media/rename.gif" alt="Um robô é renomeado para checkout"></td>
+  </tr>
+  <tr>
+    <td width="34%"><h3>Veja o agente de um colega</h3>Chegue perto de uma mesa e veja o terminal ao vivo. Tokens e senhas são mascarados antes de sair do computador da pessoa.</td>
+    <td><img src="docs/media/watch-colleague.gif" alt="O personagem anda até a mesa de uma pessoa do time e vê o agente dela, com o token mascarado"></td>
+  </tr>
+  <tr>
+    <td width="34%"><h3>Converse lado a lado</h3>A mensagem aparece numa bolha em cima de quem escreveu, e reagir leva um clique.</td>
+    <td><img src="docs/media/chat.gif" alt="Duas pessoas conversam e uma reage com um joinha"></td>
+  </tr>
+</table>
 
 ## Por que usar
 
@@ -80,7 +113,7 @@ pnpm test
 pnpm app      # abre o app a partir do build
 ```
 
-- `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava o GIF deste README (precisa de Python com Pillow; melhor num computador com placa de vídeo).
+- `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava a sessão de demonstração e `pnpm demo:gifs` monta com ela os GIFs deste README (precisa de Python com Pillow, NumPy e imageio-ffmpeg; melhor num computador com placa de vídeo).
 - A arte vem do [LPC Revised](https://github.com/ElizaWy/LPC) e é gerada por `tools/art/build_art.py`.
 - **Lançar uma versão:** mude a `version` em `packages/app/package.json`, faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
 

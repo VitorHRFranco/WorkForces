@@ -12,7 +12,8 @@
     "app": "pnpm --filter @workforces/app start",
     "test": "vitest run",
     "e2e": "pnpm --filter @workforces/e2e run e2e",
-    "demo": "pnpm --filter @workforces/e2e run demo && python tools/demo/make_gif.py packages/e2e/demo-frames docs/media/demo.gif"
+    "demo": "pnpm --filter @workforces/e2e run demo",
+    "demo:gifs": "python tools/demo/make_gifs.py"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
