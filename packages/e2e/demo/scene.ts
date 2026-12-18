@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ElectronApplication, Page } from "@playwright/test";
 import { FAKE_TOKEN } from "../test/support/office.js";
@@ -35,6 +35,9 @@ export function demoAi(): "claude" | "toy" {
 export function toyProject(): string {
   const dir = process.platform === "win32" ? "C:\\wf-demo\\loja" : join(tmpdir(), "wf-demo", "loja");
   rmSync(dir, { recursive: true, force: true });
+  // As conversas que as gravações anteriores deixaram no Claude Code: sem elas, o app não continua uma conversa velha.
+  const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+  rmSync(join(claudeHome, "projects", dir.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "README.md"), "# loja\n\nA tiny online shop: cart and shipping.\n");
   writeFileSync(
