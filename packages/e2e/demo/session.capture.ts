@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { parseOfficeMap } from "@workforces/protocol";
 import { AI_BIN, PASSWORD, closeApp, deskSpot, fakeClaude, freePort, launchApp, pickFirstFreeDesk, positionOf, stubPicker, walkTo, type LaunchedApp } from "../test/support/office.js";
+import { showCursor } from "./cursor.js";
 import { DEMO_DIR, SCENE_SIZE, demoAi, recordScene, toyProject, type Recording } from "./scene.js";
 
 /**
@@ -76,8 +77,9 @@ class Cuts {
   private t0 = Date.now();
   private readonly scenes: { name: string; from: number; to?: number }[] = [];
   private readonly marks: { kind: "walk" | "wait"; from: number; to?: number }[] = [];
-  started(): void {
-    this.t0 = Date.now();
+  /** `already`: quantos ms o vídeo já tinha quando o roteiro soube que ele começou. */
+  started(already = 0): void {
+    this.t0 = Date.now() - already;
   }
   private now(): number {
     return Date.now() - this.t0;
@@ -93,8 +95,9 @@ class Cuts {
     if (open && open.to === undefined) open.to = this.now();
     if (kind) this.marks.push({ kind, from: this.now() });
   }
-  save(video: string | null): void {
-    writeFileSync(join(OUT, "cortes.json"), JSON.stringify({ video, scenes: this.scenes, marks: this.marks }, null, 2));
+  /** `stopAt`: onde o roteiro estava ao parar o OBS; o cortador compara com a duração do vídeo e corrige os quadros perdidos. */
+  save(video: string | null, stopAt?: number): void {
+    writeFileSync(join(OUT, "cortes.json"), JSON.stringify({ video, stopAt, scenes: this.scenes, marks: this.marks }, null, 2));
   }
 }
 
@@ -263,6 +266,7 @@ test("gravação contínua das demonstrações", async () => {
   await placeCamera(ana.app, ana.page);
   const page = ana.page;
   await page.getByRole("button", { name: "Join an office" }).waitFor();
+  await showCursor(page);
   await page.waitForTimeout(1_500);
 
   if (OBS && !(await onPrimary(ana.app))) throw new Error("a janela da ana saiu do monitor principal: a gravação não começa");
@@ -272,9 +276,13 @@ test("gravação contínua das demonstrações", async () => {
     return;
   }
   let screencast: Recording | null = null;
-  if (OBS) execFileSync("python", [OBS_RECORD, "start", CAMERA_TITLE], { stdio: "inherit" });
-  else screencast = await recordScene(page, "session");
-  cuts.started();
+  let already = 0;
+  if (OBS) {
+    const said = execFileSync("python", [OBS_RECORD, "start", CAMERA_TITLE], { encoding: "utf8" }).trim();
+    console.log(said);
+    already = Number(/OBS gravando (\d+)/.exec(said)?.[1] ?? 0);
+  } else screencast = await recordScene(page, "session");
+  cuts.started(already);
   await page.waitForTimeout(800);
 
   // 1. A ana entra pelo IP da rede e pela porta que o app da bia mostrou.
@@ -491,9 +499,10 @@ test("gravação contínua das demonstrações", async () => {
   cuts.end();
 
   let video: string | null = null;
+  const stopAt = cuts.now();
   if (OBS) video = execFileSync("python", [OBS_RECORD, "stop"], { encoding: "utf8" }).trim();
   else await screencast!.stop();
-  cuts.save(video);
+  cuts.save(video, OBS ? stopAt : undefined);
   await stopAgents(bia.page);
   await bia.page.waitForTimeout(5_000); // a ponte sai e a janela do terminal fecha antes de o app fechar
 });

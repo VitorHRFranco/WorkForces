@@ -1,0 +1,22 @@
+[
+  {"card": "WorkForces", "sub": "A pixel-art office where your team works next to its AI agents"},
+  {"card": "Join your team's office", "sub": "Type the host's address on the local network"},
+  {"scene": "join"},
+  {"card": "Your teammates show up too"},
+  {"scene": "arrive"},
+  {"card": "Make the avatar yours"},
+  {"scene": "customize"},
+  {"card": "Call an agent", "sub": "Claude, Codex or Gemini: each gets a robot by your desk"},
+  {"scene": "call-agent"},
+  {"card": "Talk to them in My agents"},
+  {"scene": "my-agents"},
+  {"card": "Rename or remove a robot"},
+  {"scene": "rename"},
+  {"card": "Walk to a desk to watch a teammate's agent", "sub": "Secrets stay masked on screen"},
+  {"scene": "watch-colleague"},
+  {"card": "Chat with the office"},
+  {"scene": "chat"},
+  {"card": "Done for the day", "sub": "Remove your agents and their robots leave"},
+  {"scene": "end"},
+  {"card": "WorkForces", "sub": "Free and open source, for Windows and Linux"}
+]

@@ -19,29 +19,73 @@ COLORS = 255
 
 # Abaixo disso os navegadores tocam o quadro devagar (100 ms).
 MIN_MS = 20
+# Quanto um quadro pode mudar (soma das diferenças numa miniatura em cinza) e ainda contar como parado.
+STILL_DIFF = 80
 
 
-def durations(timing, speed, fast):
-    """Duração de cada quadro no GIF, em ms (múltiplos de 10, como o GIF guarda). O último é a pausa do fim e não muda."""
+def play_times(timing, speed, fast):
+    """Quanto cada quadro dura na reprodução, em ms (sem arredondar). O último é a pausa do fim e não muda."""
     last = len(timing) - 1
-    result = []
-    for i, entry in enumerate(timing):
-        ms = entry["ms"]
-        if i != last:
-            ms = ms / speed / (fast if entry.get("mark") else 1)
-        result.append(max(MIN_MS, round(ms / 10) * 10))
+    return [entry["ms"] if i == last else entry["ms"] / speed / (fast if entry.get("mark") else 1) for i, entry in enumerate(timing)]
+
+
+def trim_holds(times, still, max_hold):
+    """Encurta as paradas: num trecho sem movimento, o que passa de `max_hold` ms some. O último quadro não muda."""
+    result, held = [], 0.0
+    for i, ms in enumerate(times):
+        if i == len(times) - 1 or not still[i]:
+            held = 0.0
+            result.append(ms)
+            continue
+        keep = max(0.0, min(ms, max_hold - held))
+        held += ms
+        result.append(keep)
     return result
 
 
-def thin(durations_ms, min_ms):
-    """Junta quadros curtos ao anterior até cada um durar `min_ms`: menos quadros, mesmo tempo. Devolve (índice, ms)."""
-    kept = []
-    for i, ms in enumerate(durations_ms):
-        if kept and kept[-1][1] < min_ms and i != len(durations_ms) - 1:
-            kept[-1] = (kept[-1][0], kept[-1][1] + ms)
+def resample(times, fps):
+    """
+    Amostra a linha do tempo em passos fixos de 1000/fps ms e devolve [(índice do quadro, ms)]: o mesmo ritmo do começo
+    ao fim, sem o erro de arredondar cada quadro. As durações são múltiplos de 10 (como o GIF guarda), com o resto passado
+    adiante. O último quadro (a pausa do fim) entra com a duração dele.
+    """
+    step = 1000 / fps
+    last = len(times) - 1
+    starts, at = [], 0.0
+    for ms in times[:last]:
+        starts.append(at)
+        at += ms
+    total = at
+    picks, frame, n = [], 0, 0
+    while n * step < total - 1e-6:
+        tick = n * step + 1e-6
+        while frame + 1 < last and starts[frame + 1] <= tick:
+            frame += 1
+        if picks and picks[-1][0] == frame:
+            picks[-1][1] += step
         else:
-            kept.append((i, ms))
+            picks.append([frame, step])
+        n += 1
+    kept, carry = [], 0.0
+    for index, ms in picks:
+        exact = ms + carry
+        rounded = max(MIN_MS, round(exact / 10) * 10)
+        carry = exact - rounded
+        kept.append((index, rounded))
+    kept.append((last, max(MIN_MS, round(times[last] / 10) * 10)))
     return kept
+
+
+def stillness(paths):
+    """Para cada quadro, se ele é quase igual ao anterior (miniatura em cinza)."""
+    from PIL import ImageChops, ImageStat
+
+    still, prev = [], None
+    for path in paths:
+        small = Image.open(path).convert("L").resize((320, 180))
+        still.append(prev is not None and ImageStat.Stat(ImageChops.difference(small, prev)).sum[0] < STILL_DIFF)
+        prev = small
+    return still
 
 
 def build_palette(frames):
@@ -73,12 +117,16 @@ def main():
     )
     parser.add_argument("--width", type=int, default=0, help="largura final em px (0 = a da gravação vezes --scale)")
     parser.add_argument("--fast", type=float, default=1.0, help="quanto mais rápido tocam os trechos marcados (caminhada, espera)")
-    parser.add_argument("--max-fps", type=float, default=20.0, help="quadros por segundo no máximo (o app grava uns 45)")
+    parser.add_argument("--max-fps", type=float, default=15.0, help="quadros por segundo do GIF, em passos iguais")
+    parser.add_argument("--max-hold", type=float, default=1200.0, help="ms no máximo de tela parada no meio do GIF (0 = não encurta)")
     args = parser.parse_args()
 
     with open(os.path.join(args.frames, "timing.json"), encoding="utf-8") as file:
         timing = json.load(file)
-    kept = thin(durations(timing, args.speed, args.fast), round(1000 / args.max_fps))
+    times = play_times(timing, args.speed, args.fast)
+    if args.max_hold > 0:
+        times = trim_holds(times, stillness([os.path.join(args.frames, entry["file"]) for entry in timing]), args.max_hold)
+    kept = resample(times, args.max_fps)
     frames = []
     for entry in (timing[i] for i, _ in kept):
         frame = Image.open(os.path.join(args.frames, entry["file"])).convert("RGB")

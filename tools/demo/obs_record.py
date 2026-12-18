@@ -81,7 +81,17 @@ def start(title):
         if time.monotonic() > deadline:
             sys.exit("o OBS não ficou em 1920x1080 a 30 fps: não gravo")
     c.start_record()
-    print("OBS gravando")
+    # O arquivo só começa depois que a saída sobe, e isso pode levar segundos: espera ela andar e diz quantos ms o
+    # vídeo já tem, para quem marca os cortes contar o tempo a partir do primeiro quadro de verdade.
+    deadline = time.monotonic() + 30
+    while True:
+        status = c.get_record_status()
+        if status.output_active and status.output_duration > 0:
+            break
+        if time.monotonic() > deadline:
+            sys.exit("a gravação do OBS não começou")
+        time.sleep(0.05)
+    print(f"OBS gravando {status.output_duration}")
 
 
 def stop():
