@@ -3,7 +3,6 @@
 
 Uso:
   python tools/demo/make_video.py tools/demo/video.json docs/media/workforces.mp4
-  python tools/demo/make_video.py tools/demo/promo.json docs/media/workforces-15s.mp4
 
 O roteiro é uma lista de:
   {"card": "título", "sub": "linha menor (opcional)", "ms": 2500 (opcional)}
@@ -21,6 +20,8 @@ import tempfile
 
 import imageio_ffmpeg
 from PIL import Image, ImageDraw, ImageFont
+
+from cut_session import load_cuts, video_ms
 
 SIZE = (1920, 1080)
 FPS = 30
@@ -84,22 +85,43 @@ def atempo(speed):
     return ",".join(steps)
 
 
+def music(path, volume, total, inputs):
+    """A faixa de música por baixo do som do app, com entrada e saída suaves; acrescenta as entradas dela em `inputs`."""
+    length, cross = video_ms(path) / 1000, 3.0
+    copies, covered = 1, length
+    while covered < total:
+        copies += 1
+        covered += length - cross
+    first = inputs.count("-i")
+    graph, last = [], f"{first}:a"
+    for k in range(copies):
+        inputs += ["-i", path]
+        if k:
+            graph.append(f"[{last}][{first + k}:a]acrossfade=d={cross}[m{k}]")
+            last = f"m{k}"
+    graph.append(f"[{last}]{AUDIO},atrim=0:{total:.3f},volume={volume},afade=in:st=0:d=1,afade=out:st={max(0, total - 3):.3f}:d=3[music]")
+    graph.append("[app][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9:level=0[a]")
+    return ";\n".join(graph)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("script", help="roteiro em JSON")
     parser.add_argument("output", help="MP4 de saída")
     parser.add_argument("--fast", type=float, default=3.0, help="aceleração dos trechos marcados (caminhada, espera)")
     parser.add_argument("--crf", type=int, default=18, help="qualidade do x264 (menor = melhor)")
+    parser.add_argument("--music", help="música de fundo (não vai para o repositório); repete com transição se for mais curta")
+    parser.add_argument("--music-volume", type=float, default=0.55, help="volume da música por baixo dos sons do app")
     args = parser.parse_args()
 
     with open(args.script, encoding="utf-8") as file:
         script = json.load(file)
-    with open(os.path.join(demo_dir(), "session", "cortes.json"), encoding="utf-8") as file:
-        cortes = json.load(file)
+    cortes = load_cuts(os.path.join(demo_dir(), "session"))
     video = cortes["video"]
     scenes = {scene["name"]: scene for scene in cortes["scenes"]}
     marks = cortes.get("marks", [])
 
+    total = 0.0  # duração do vídeo, em s
     with tempfile.TemporaryDirectory() as tmp:
         inputs, filters, labels = [], [], []
         for item in script:
@@ -108,6 +130,7 @@ def main():
                 path = os.path.join(tmp, f"card{n}.png")
                 card(item["card"], item.get("sub")).save(path)
                 seconds = item.get("ms", CARD_MS) / 1000
+                total += seconds
                 inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{seconds:.3f}", "-i", path]
                 inputs += ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
                 vi, ai = inputs.count("-i") - 2, inputs.count("-i") - 1
@@ -122,11 +145,14 @@ def main():
                 i = inputs.count("-i") - 1
                 filters.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{speed},fps={FPS},scale={SIZE[0]}:{SIZE[1]}:flags=lanczos,format=yuv420p,setsar=1[v{n}]")
                 seconds = (end - begin) / 1000 / speed
+                total += seconds
                 fades = f"afade=in:st=0:d={AUDIO_FADE_S},afade=out:st={max(0, seconds - AUDIO_FADE_S):.3f}:d={AUDIO_FADE_S}"
                 filters.append(f"[{i}:a]{AUDIO},asetpts=PTS-STARTPTS,{atempo(speed)},{fades}[a{n}]")
                 labels.append(n)
         joined = "".join(f"[v{n}][a{n}]" for n in labels)
-        filters.append(f"{joined}concat=n={len(labels)}:v=1:a=1[v][a]")
+        filters.append(f"{joined}concat=n={len(labels)}:v=1:a=1[v][{'app' if args.music else 'a'}]")
+        if args.music:
+            filters.append(music(args.music, args.music_volume, total, inputs))
         graph = os.path.join(tmp, "graph.txt")
         with open(graph, "w", encoding="utf-8") as file:
             file.write(";\n".join(filters))

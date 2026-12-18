@@ -1,8 +1,0 @@
-[
-  {"card": "WorkForces", "sub": "Your team's office, with its AI agents", "ms": 1800},
-  {"scene": "call-agent", "fast": 9},
-  {"scene": "my-agents", "from": 2000, "len": 9000, "fast": 3},
-  {"scene": "watch-colleague", "len": 9000, "fast": 3},
-  {"scene": "chat", "len": 8000, "fast": 4},
-  {"card": "WorkForces", "sub": "Free and open source · Windows & Linux", "ms": 2000}
-]
