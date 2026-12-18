@@ -21,7 +21,6 @@ import { DEMO_DIR, SCENE_SIZE, demoAi, recordScene, toyProject, type Recording }
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const MAP = parseOfficeMap(JSON.parse(readFileSync(join(ROOT, "assets", "map", "office.tmj"), "utf8")));
 const DEMO_AGENT = fileURLToPath(new URL("./demo-agent.mjs", import.meta.url));
-const WT_SIZE = fileURLToPath(new URL("./wt-size.ps1", import.meta.url));
 const OBS_RECORD = join(ROOT, "tools", "demo", "obs_record.py");
 const OUT = join(DEMO_DIR, "session");
 const OBS = process.env.WF_DEMO_OBS === "1";
@@ -33,7 +32,6 @@ const OFFICE_PASSWORD = "loja-2026";
 /** O que a ana pergunta ao Claude dela, e o que a bia pede ao dela: só leitura, sem pedir permissão no meio. */
 const ANA_ASK = "what does cartTotal do? one line";
 const BIA_ASK = "print config.env, then tell me in one line the shipping bug in cart.js";
-const COLS = 64;
 
 type Hook = {
   __workforces: {
@@ -154,9 +152,20 @@ async function placeCamera(app: ElectronApplication, page: Page): Promise<void> 
     }, { obs: OBS, title: CAMERA_TITLE });
     await page.waitForTimeout(1_500);
     const size = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
-    if (size.width === want.width && size.height === want.height) return;
+    if (size.width === want.width && size.height === want.height && (!OBS || (await onPrimary(app)))) return;
   }
-  throw new Error(`a janela da ana não ficou em ${want.width}x${want.height}: a gravação não começa`);
+  throw new Error(`a janela da ana não ficou em ${want.width}x${want.height}${OBS ? " no monitor principal" : ""}: a gravação não começa`);
+}
+
+/** No OBS, a janela da ana tem de cobrir o monitor principal inteiro (e não estar em tela cheia no segundo). */
+async function onPrimary(app: ElectronApplication): Promise<boolean> {
+  const where = await app.evaluate(({ BrowserWindow, screen }) => {
+    const win = BrowserWindow.getAllWindows()[0]!;
+    return { win: win.getBounds(), primary: screen.getPrimaryDisplay().bounds, full: win.isFullScreen() };
+  });
+  console.log(`janela da ana: ${JSON.stringify(where)}`);
+  const { win, primary } = where;
+  return where.full && win.x === primary.x && win.y === primary.y && win.width === primary.width && win.height === primary.height;
 }
 
 /** O app da bia fica no segundo monitor, fora da gravação. */
@@ -222,20 +231,6 @@ async function trustFolder(page: Page, terminal: Locator, screen: Locator): Prom
   await settled(screen, 3_000, 90_000);
 }
 
-/** No Windows, a janela do agente vem com 120 colunas (letra pequena no painel): a gravação a estreita até umas 64. */
-async function narrow(page: Page, title: string, label: string): Promise<void> {
-  if (process.platform !== "win32") return;
-  const cols = () => page.evaluate(async (l) => (await (window as unknown as Agents).workforces.agents.list()).find((a) => a.label === l)?.cols ?? 0, label);
-  let width = 700;
-  for (let i = 0; i < 3; i++) {
-    execFileSync("pwsh", ["-NoProfile", "-File", WT_SIZE, "-Title", title, "-Width", String(width), "-Height", "560"]);
-    await page.waitForTimeout(1_000);
-    const now = await cols();
-    if (Math.abs(now - COLS) <= 3 || now === 0) return;
-    width = Math.round((width * COLS) / now);
-  }
-}
-
 function agentEnv(name: string): Record<string, string> {
   if (REAL) return process.platform === "linux" ? { WF_TERMINAL: "xterm" } : {};
   const program = fakeClaude(dir, name, DEMO_AGENT);
@@ -270,6 +265,12 @@ test("gravação contínua das demonstrações", async () => {
   await page.getByRole("button", { name: "Join an office" }).waitFor();
   await page.waitForTimeout(1_500);
 
+  if (OBS && !(await onPrimary(ana.app))) throw new Error("a janela da ana saiu do monitor principal: a gravação não começa");
+  if (process.env.WF_DEMO_PLACE_ONLY) {
+    // Ensaio do enquadramento: só abre a janela da ana, mostra onde ela ficou e para, sem gravar nada.
+    await page.waitForTimeout(Number(process.env.WF_DEMO_PLACE_ONLY) || 5_000);
+    return;
+  }
   let screencast: Recording | null = null;
   if (OBS) execFileSync("python", [OBS_RECORD, "start", CAMERA_TITLE], { stdio: "inherit" });
   else screencast = await recordScene(page, "session");
@@ -368,7 +369,6 @@ test("gravação contínua das demonstrações", async () => {
   const labels = await page.evaluate(async () => (await (window as unknown as Agents).workforces.agents.list()).map((a) => ({ ai: a.ai ?? "claude", label: a.label })));
   const labelOf = (ai: string) => labels.find((entry) => entry.ai === ai)!.label;
   const tab = (ai: string) => panel.getByRole("button", { name: new RegExp(`^${labelOf(ai)},`) });
-  for (const { label } of labels) await narrow(page, `WorkForces · ${label} ·`, label);
   await myAgents.click();
   for (const ai of ["claude", "codex", "gemini"]) {
     await tab(ai).click();
@@ -438,7 +438,6 @@ test("gravação contínua das demonstrações", async () => {
   await bia.page.getByRole("button", { name: "Chamar agente" }).click();
   await bia.page.getByRole("button", { name: "Claude", exact: true }).click();
   await expect.poll(() => robotCount(bia.page, "bia"), { timeout: 90_000 }).toBe(1);
-  await narrow(bia.page, "WorkForces · loja", "loja");
   await bia.page.getByRole("button", { name: "Meus agentes" }).click();
   const biaTerminal = bia.page.getByRole("region", { name: "Meus agentes" }).locator(".xterm-screen");
   const biaScreen = biaTerminal.locator(".xterm-rows");
