@@ -58,9 +58,13 @@ def start(title):
     if SCENE not in scenes:
         c.create_scene(SCENE)
     c.set_current_program_scene(SCENE)
-    # Captura de janela pelo título (o app da ana ganha um título próprio); o cursor não aparece.
+    # Só o som do app: o do PC (vídeos, outros programas) e o microfone ficam mudos nesta coleção, que é só da gravação.
+    for entry in c.get_input_list().inputs:
+        if entry["inputKind"] in ("wasapi_output_capture", "wasapi_input_capture", "wasapi_process_output_capture"):
+            c.set_input_mute(entry["inputName"], True)
+    # Captura de janela pelo título (o app da ana ganha um título próprio), com o som dela; o cursor não aparece.
     window = f"{title}:Chrome_WidgetWin_1:electron.exe"
-    settings = {"window": window, "priority": 1, "method": 2, "cursor": False, "client_area": True}
+    settings = {"window": window, "priority": 1, "method": 2, "cursor": False, "client_area": True, "capture_audio": True}
     inputs = [entry["inputName"] for entry in c.get_input_list().inputs]
     if SOURCE in inputs:
         c.set_input_settings(SOURCE, settings, True)
