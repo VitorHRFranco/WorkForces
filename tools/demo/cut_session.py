@@ -11,8 +11,10 @@ trecho pelo ffmpeg a 30 fps; senão, usa os quadros do screencast (session/timin
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 import imageio_ffmpeg
@@ -58,6 +60,30 @@ def from_frames(session, scene, marks, out, pad):
     return timing_out
 
 
+def video_ms(video):
+    """A duração do vídeo, em ms, pelo que o ffmpeg diz dele."""
+    probe = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-i", video], capture_output=True, text=True)
+    found = re.search(r"Duration: (\d+):(\d+):(\d+\.\d+)", probe.stderr)
+    if not found:
+        sys.exit(f"não consegui ler a duração de {video}")
+    hours, minutes, seconds = found.groups()
+    return (int(hours) * 3600 + int(minutes) * 60 + float(seconds)) * 1000
+
+
+def rescale(cuts, factor):
+    """
+    O OBS perde quadros com a máquina carregada e o vídeo fica mais curto que o tempo do roteiro: os cortes encolhem na
+    mesma proporção (medida no fim, onde o roteiro parou a gravação).
+    """
+    if abs(factor - 1) < 0.002:
+        return
+    print(f"o vídeo tem {factor:.4f} do tempo do roteiro: cortes ajustados")
+    for item in [*cuts["scenes"], *cuts["marks"]]:
+        for key in ("from", "to"):
+            if key in item:
+                item[key] = round(item[key] * factor)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pad", type=int, default=300, help="ms a mais antes e depois de cada trecho")
@@ -66,6 +92,8 @@ def main():
     session = os.path.join(base, "session")
     with open(os.path.join(session, "cortes.json"), encoding="utf-8") as file:
         cuts = json.load(file)
+    if cuts.get("video") and cuts.get("stopAt"):
+        rescale(cuts, video_ms(cuts["video"]) / cuts["stopAt"])
     for scene in cuts["scenes"]:
         out = os.path.join(base, scene["name"])
         shutil.rmtree(out, ignore_errors=True)

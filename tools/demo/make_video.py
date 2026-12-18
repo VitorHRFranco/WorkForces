@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Monta o vídeo de apresentação: cartões de título e as cenas gravadas por `pnpm demo:scenes`.
+"""Monta um vídeo a partir da gravação contínua do OBS: cartões de título e trechos das cenas, em 1080p e com o som do app.
 
-Uso: python tools/demo/make_video.py tools/demo/video.json docs/media/workforces.mp4
+Uso:
+  python tools/demo/make_video.py tools/demo/video.json docs/media/workforces.mp4
+  python tools/demo/make_video.py tools/demo/promo.json docs/media/workforces-15s.mp4
 
-O roteiro é uma lista de {"card": "título", "sub": "linha menor (opcional)"} ou {"scene": "nome da cena"}. As cenas vêm
-de WF_DEMO_DIR (padrão: %TEMP%/wf-demo/<cena>) e tocam com as mesmas durações do GIF (make_gif.durations).
-Precisa do ffmpeg do pacote imageio-ffmpeg (pip install imageio-ffmpeg).
+O roteiro é uma lista de:
+  {"card": "título", "sub": "linha menor (opcional)", "ms": 2500 (opcional)}
+  {"scene": "nome", "from": ms desde o começo da cena (opcional), "len": ms de cena (opcional), "fast": aceleração (opcional)}
+
+As cenas e os trechos marcados (caminhada, espera) vêm do cortes.json que o roteiro do OBS grava em WF_DEMO_DIR/session
+(padrão: %TEMP%/wf-demo). Os trechos marcados tocam --fast vezes mais rápido, com o som junto; o resto toca em tempo real.
+Uma cena com "fast" toca inteira nessa velocidade. Precisa do ffmpeg do pacote imageio-ffmpeg (pip install imageio-ffmpeg).
 """
 import argparse
 import json
@@ -16,17 +22,17 @@ import tempfile
 import imageio_ffmpeg
 from PIL import Image, ImageDraw, ImageFont
 
-from make_gif import durations
-
-SIZE = (1280, 720)
+SIZE = (1920, 1080)
+FPS = 30
 CARD_MS = 2_500
+FADE_S = 0.25
 BACKGROUND = "#2b2f36"
 TEXT = "#f3efe6"
 SUBTEXT = "#b9c0cc"
 FONTS = os.path.join(os.path.dirname(__file__), "..", "..", "packages", "client", "public", "fonts")
 
 
-def frames_dir():
+def demo_dir():
     return os.environ.get("WF_DEMO_DIR") or os.path.join(tempfile.gettempdir(), "wf-demo")
 
 
@@ -34,69 +40,98 @@ def card(title, sub=None):
     """Cartão com o título centrado na fonte do app (Fredoka) e uma linha menor embaixo, se houver."""
     image = Image.new("RGB", SIZE, BACKGROUND)
     draw = ImageDraw.Draw(image)
-    big = ImageFont.truetype(os.path.join(FONTS, "fredoka-600.woff2"), 64)
-    small = ImageFont.truetype(os.path.join(FONTS, "fredoka-500.woff2"), 32)
-    middle = SIZE[1] // 2 - (30 if sub else 0)
+    big = ImageFont.truetype(os.path.join(FONTS, "fredoka-600.woff2"), 96)
+    small = ImageFont.truetype(os.path.join(FONTS, "fredoka-500.woff2"), 48)
+    middle = SIZE[1] // 2 - (45 if sub else 0)
     draw.text((SIZE[0] // 2, middle), title, font=big, fill=TEXT, anchor="mm")
     if sub:
-        draw.text((SIZE[0] // 2, middle + 70), sub, font=small, fill=SUBTEXT, anchor="mm")
+        draw.text((SIZE[0] // 2, middle + 105), sub, font=small, fill=SUBTEXT, anchor="mm")
     return image
 
 
-def fit(frame):
-    """O quadro no tamanho do vídeo, sem distorcer: sobra preenchida com o fundo dos cartões."""
-    frame = frame.convert("RGB")
-    if frame.size == SIZE:
-        return frame
-    scale = min(SIZE[0] / frame.width, SIZE[1] / frame.height)
-    resized = frame.resize((round(frame.width * scale), round(frame.height * scale)), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", SIZE, BACKGROUND)
-    canvas.paste(resized, ((SIZE[0] - resized.width) // 2, (SIZE[1] - resized.height) // 2))
-    return canvas
+def pieces(scene, marks, start=None, length=None, fast=3.0, whole=None):
+    """
+    Os pedaços de uma cena em [(de, até, velocidade)], em ms do vídeo do OBS: os trechos marcados ficam com `fast`, o resto
+    com 1. Com `whole`, a cena inteira toca nessa velocidade.
+    """
+    begin = scene["from"] + (start or 0)
+    end = min(scene["to"], begin + length) if length else scene["to"]
+    if whole:
+        return [(begin, end, whole)]
+    cuts = sorted({begin, end, *(m["from"] for m in marks if begin < m["from"] < end), *(m["to"] for m in marks if begin < m["to"] < end)})
+    result = []
+    for a, b in zip(cuts, cuts[1:]):
+        marked = any(m["from"] <= a and b <= m["to"] for m in marks)
+        speed = fast if marked else 1.0
+        if result and result[-1][2] == speed:
+            result[-1] = (result[-1][0], b, speed)
+        else:
+            result.append((a, b, speed))
+    return result
+
+
+def atempo(speed):
+    """O atempo aceita de 0,5 a 2: acima disso, em cadeia."""
+    steps = []
+    while speed > 2.0:
+        steps.append("atempo=2.0")
+        speed /= 2.0
+    steps.append(f"atempo={speed:.4f}")
+    return ",".join(steps)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("script", help="roteiro em JSON")
     parser.add_argument("output", help="MP4 de saída")
-    parser.add_argument("--fast", type=float, default=3.0, help="aceleração dos trechos marcados (como no make_gif)")
+    parser.add_argument("--fast", type=float, default=3.0, help="aceleração dos trechos marcados (caminhada, espera)")
+    parser.add_argument("--crf", type=int, default=18, help="qualidade do x264 (menor = melhor)")
     args = parser.parse_args()
+
     with open(args.script, encoding="utf-8") as file:
         script = json.load(file)
+    with open(os.path.join(demo_dir(), "session", "cortes.json"), encoding="utf-8") as file:
+        cortes = json.load(file)
+    video = cortes["video"]
+    scenes = {scene["name"]: scene for scene in cortes["scenes"]}
+    marks = cortes.get("marks", [])
 
-    with tempfile.TemporaryDirectory() as work:
-        entries = []  # (arquivo, ms)
-
-        def add(image, ms):
-            path = os.path.join(work, f"{len(entries):05d}.png")
-            image.save(path)
-            entries.append((path, ms))
-
-        for part in script:
-            if "card" in part:
-                add(card(part["card"], part.get("sub")), CARD_MS)
+    with tempfile.TemporaryDirectory() as tmp:
+        inputs, filters, labels = [], [], []
+        for item in script:
+            n = len(labels)
+            if "card" in item:
+                path = os.path.join(tmp, f"card{n}.png")
+                card(item["card"], item.get("sub")).save(path)
+                seconds = item.get("ms", CARD_MS) / 1000
+                inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{seconds:.3f}", "-i", path]
+                inputs += ["-f", "lavfi", "-t", f"{seconds:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+                vi, ai = inputs.count("-i") - 2, inputs.count("-i") - 1
+                filters.append(f"[{vi}:v]format=yuv420p,setsar=1,fade=in:st=0:d={FADE_S},fade=out:st={seconds - FADE_S:.3f}:d={FADE_S}[v{n}]")
+                filters.append(f"[{ai}:a]aformat=sample_rates=48000:channel_layouts=stereo[a{n}]")
+                labels.append(n)
                 continue
-            scene = os.path.join(frames_dir(), part["scene"])
-            with open(os.path.join(scene, "timing.json"), encoding="utf-8") as file:
-                timing = json.load(file)
-            # A pausa do fim da cena é para o GIF recomeçar; no vídeo, o próximo cartão já faz esse papel.
-            timing[-1] = {**timing[-1], "ms": min(timing[-1]["ms"], 800)}
-            for entry, ms in zip(timing, durations(timing, 1.0, args.fast)):
-                add(fit(Image.open(os.path.join(scene, entry["file"]))), ms)
-
-        listing = os.path.join(work, "list.txt")
-        with open(listing, "w", encoding="utf-8") as file:
-            for path, ms in entries:
-                file.write(f"file '{path.replace(os.sep, '/')}'\nduration {ms / 1000:.3f}\n")
-            file.write(f"file '{entries[-1][0].replace(os.sep, '/')}'\n")  # o concat ignora a duração do último sem isso
+            scene = scenes[item["scene"]]
+            for begin, end, speed in pieces(scene, marks, item.get("from"), item.get("len"), args.fast, item.get("fast")):
+                n = len(labels)
+                inputs += ["-ss", f"{begin / 1000:.3f}", "-to", f"{end / 1000:.3f}", "-i", video]
+                i = inputs.count("-i") - 1
+                filters.append(f"[{i}:v]setpts=(PTS-STARTPTS)/{speed},fps={FPS},scale={SIZE[0]}:{SIZE[1]}:flags=lanczos,format=yuv420p,setsar=1[v{n}]")
+                filters.append(f"[{i}:a]asetpts=PTS-STARTPTS,{atempo(speed)},aformat=sample_rates=48000:channel_layouts=stereo[a{n}]")
+                labels.append(n)
+        joined = "".join(f"[v{n}][a{n}]" for n in labels)
+        filters.append(f"{joined}concat=n={len(labels)}:v=1:a=1[v][a]")
+        graph = os.path.join(tmp, "graph.txt")
+        with open(graph, "w", encoding="utf-8") as file:
+            file.write(";\n".join(filters))
         os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
         subprocess.run(
-            [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listing,
-             "-vf", "fps=30,format=yuv420p", "-c:v", "libx264", "-crf", "28", "-movflags", "+faststart", args.output],
+            [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", *inputs, "-/filter_complex", graph,
+             "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", str(args.crf), "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", args.output],
             check=True,
         )
-    total = sum(ms for _, ms in entries) / 1000
-    print(f"{args.output}: {total:.0f} s, {os.path.getsize(args.output) // 1024} KB")
+    print(f"{args.output}: {os.path.getsize(args.output) // 1024} KB")
 
 
 if __name__ == "__main__":
