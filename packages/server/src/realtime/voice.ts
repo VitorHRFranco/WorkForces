@@ -1,4 +1,4 @@
-import { encodeVoiceDown, parseVoiceUp, VOICE } from "@workforces/protocol";
+import { CLOSE_CODES, encodeVoiceDown, parseVoiceUp, VOICE } from "@workforces/protocol";
 import type { WebSocket } from "ws";
 import { MessageRate } from "./rate.js";
 import type { World } from "./world.js";
@@ -22,7 +22,8 @@ export class VoiceRelay {
     this.drop(userId);
     this.links.set(userId, ws);
     ws.on("message", (data, isBinary) => {
-      if (isBinary && this.links.get(userId) === ws) this.speak(userId, data as Buffer);
+      if (!isBinary) return ws.close(CLOSE_CODES.invalidMessage, "binary only");
+      if (this.links.get(userId) === ws) this.speak(userId, data as Buffer);
     });
     ws.on("close", () => {
       if (this.links.get(userId) === ws) this.links.delete(userId);

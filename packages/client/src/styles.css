@@ -3183,8 +3183,10 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   position: absolute;
   right: 2px;
   bottom: 2px;
-  max-width: 40px;
+  max-width: 44px;
+  box-sizing: border-box;
   overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 4px;
   border-radius: 3px;
   background: var(--wf-neutro);

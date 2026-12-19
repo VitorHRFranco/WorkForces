@@ -1,4 +1,4 @@
-import { DEFAULT_VOICE_PREFS, roomAt, voiceGain, type AppBridge, type MapRoom, type Point, type VoiceState } from "@workforces/protocol";
+import { DEFAULT_VOICE_PREFS, roomAt, voiceGain, type AppBridge, type MapRoom, type Point, type VoicePrefs, type VoiceState } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { MicCapture } from "./capture";
 import { VoiceController } from "./controller";
@@ -6,6 +6,8 @@ import { VoiceLink } from "./link";
 import { VoicePlayback } from "./playback";
 
 const TICK_MS = 100;
+/** Arrastando o volume, grava só quando a pessoa para. */
+const SAVE_MS = 300;
 
 /** O volume entre duas pessoas (#89), com a mesma regra do servidor: a sala isola, e dentro dela todos se ouvem por igual. */
 export function gainBetween(map: { rooms: MapRoom[] }, speaker: Point, listener: Point): number {
@@ -58,6 +60,13 @@ export function createVoice(
     received++;
     controller.heard(playerId, seq, opus);
   });
+  let unsaved: VoicePrefs | null = null;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const save = () => {
+    clearTimeout(saveTimer);
+    if (unsaved) void bridge.prefs.voice.set(unsaved).catch(() => {});
+    unsaved = null;
+  };
   const controller: VoiceController = new VoiceController({
     mic,
     playback,
@@ -72,7 +81,11 @@ export function createVoice(
     },
     sendState: deps.sendState,
     gainOf: deps.gainOf,
-    savePrefs: (prefs) => void bridge.prefs.voice.set(prefs).catch(() => {}),
+    savePrefs: (prefs) => {
+      unsaved = prefs;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, SAVE_MS);
+    },
     now: () => performance.now(),
   });
   let loaded = false;
@@ -114,6 +127,7 @@ export function createVoice(
     },
     dispose: () => {
       disposed = true;
+      save();
       clearInterval(ticker);
       navigator.mediaDevices?.removeEventListener("devicechange", onDevices);
       controller.dispose();
@@ -136,8 +150,8 @@ void (navigator as Navigator & { keyboard?: { getLayoutMap(): Promise<ReadonlyMa
   .then((map) => (layout = map))
   .catch(() => {});
 
-/** O nome da tecla de falar; null para o Espaço, que tem nome em cada idioma. */
+/** O nome da tecla de falar; null para as que têm nome em cada idioma. */
 export function keyName(code: string): string | null {
-  if (code === "Space") return null;
+  if (code === "Space" || code === "ShiftRight" || code === "ControlRight") return null;
   return layout?.get(code)?.toUpperCase() ?? code.replace(/^(Key|Digit)/, "").replace(/([a-z])([A-Z0-9])/g, "$1 $2");
 }

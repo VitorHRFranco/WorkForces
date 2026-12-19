@@ -233,6 +233,8 @@ export const en = {
   "voice.micUnmute": "Unmute microphone",
   "voice.holdToTalk": "Hold {key} to talk. Click to mute.",
   "voice.keySpace": "Space",
+  "voice.keyShift": "Right Shift",
+  "voice.keyCtrl": "Right Ctrl",
   "voice.speaking": "Talking",
   "voice.muted": "Microphone muted",
   "voice.deaf": "Can't hear anyone",

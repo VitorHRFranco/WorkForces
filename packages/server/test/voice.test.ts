@@ -146,9 +146,8 @@ describe("voz por proximidade (#89)", () => {
     const bia = await enter("bia", DESK);
     ana.voice.ws.send(new Uint8Array(1));
     ana.voice.ws.send(encodeVoiceUp(0, new Uint8Array(VOICE.maxPacketBytes + 1)));
-    ana.voice.ws.send("texto");
     for (let i = 0; i < 100; i++) ana.voice.say(1);
-    // Só a volta de um pacote prova que os 103 de antes já passaram: espera a cota seguinte.
+    // Só a volta de um pacote prova que os 102 de antes já passaram: espera a cota seguinte.
     await waitUntil(() => bia.voice.heard.length === VOICE.packetsPerSecond - 2, 5000, "a cota");
     await settle(ana.tab);
     clock.now += 1000;
@@ -159,6 +158,13 @@ describe("voz por proximidade (#89)", () => {
 });
 
 describe("a conexão de voz (#89)", () => {
+  it("texto no lugar de voz derruba a conexão", async () => {
+    const { enter } = await setup();
+    const ana = await enter("ana", DESK);
+    ana.voice.ws.send("texto");
+    expect(await ana.voice.closed).toBe(4000);
+  });
+
   it("só para quem está no escritório, com a mesma sessão", async () => {
     const { server, enter } = await setup();
     const ana = await enter("ana", DESK);
@@ -194,6 +200,9 @@ describe("a conexão de voz (#89)", () => {
     const tab = clientSocket(server, sessionId);
     await tab.waitFor((m) => m.type === "welcome", "welcome");
     await ana.voice.closed;
+    // Até o app novo contar a própria voz, os outros veem que ele não ouve (um app antigo nunca conta).
+    await bia.tab.waitFor((m) => m.type === "playerVoice" && m.playerId === ana.id && !(m.state as { hearing: boolean }).hearing, "sem ouvir");
+    await set(tab, { hearing: true, mic: true });
     const voice = new VoiceSocket(server, sessionId);
     await voice.opened();
     bia.voice.say(5);

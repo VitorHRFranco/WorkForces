@@ -19,6 +19,8 @@ export class VoicePlayback {
   private readonly speakers = new Map<number, Speaker>();
   private volume = 1;
   private outputId: string | null = null;
+  /** A troca de saída em andamento. */
+  private switching: Promise<void> = Promise.resolve();
   /** O som mais alto tocado desde o último `clearPeak`, para os testes. */
   private loudest = 0;
 
@@ -27,6 +29,7 @@ export class VoicePlayback {
     const speaker = this.speakers.get(playerId) ?? this.addSpeaker(context, playerId);
     if (!speaker.playout.accept(seq, performance.now())) return;
     speaker.gain.gain.setTargetAtTime(gain, context.currentTime, RAMP_S);
+    if (speaker.decoder.state !== "configured") return this.remove(playerId);
     speaker.decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: 0, data: opus }));
   }
 
@@ -49,7 +52,7 @@ export class VoicePlayback {
     this.outputId = outputId;
     const context = this.context;
     if (!context?.setSinkId) return;
-    void context.setSinkId(outputId ?? "").catch(() => context.setSinkId?.("").catch(() => {}));
+    this.switching = context.setSinkId(outputId ?? "").catch(() => context.setSinkId?.("").catch(() => {}));
   }
 
   /** Um aparelho foi ligado ou desligado: a saída escolhida pode ter voltado, ou sumido. */
@@ -58,8 +61,10 @@ export class VoicePlayback {
   }
 
   /** Dois toques curtos na saída escolhida, para a pessoa saber se é a certa. */
-  test(): void {
+  async test(): Promise<void> {
     const context = this.ensureContext();
+    await this.switching;
+    if (context !== this.context) return;
     for (const [index, frequency] of [523, 784].entries()) {
       const at = context.currentTime + 0.05 + index * 0.18;
       const tone = context.createOscillator();
@@ -113,11 +118,11 @@ export class VoicePlayback {
     const playout = new Playout();
     const decoder = new AudioDecoder({
       output: (data) => {
+        if (this.speakers.get(playerId)?.decoder !== decoder) return data.close();
         const buffer = context.createBuffer(1, data.numberOfFrames, data.sampleRate);
         const samples = buffer.getChannelData(0);
         data.copyTo(samples, { planeIndex: 0, format: "f32-planar" });
         data.close();
-        if (this.speakers.get(playerId)?.decoder !== decoder) return;
         const at = playout.schedule(context.currentTime, buffer.duration);
         if (at === null) return;
         for (const sample of samples) this.loudest = Math.max(this.loudest, Math.abs(sample) * gain.gain.value * this.volume);

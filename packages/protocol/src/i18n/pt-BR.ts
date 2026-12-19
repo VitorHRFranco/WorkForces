@@ -235,6 +235,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "voice.micUnmute": "Desmutar microfone",
   "voice.holdToTalk": "Segure {key} para falar. Clique para mutar.",
   "voice.keySpace": "Espaço",
+  "voice.keyShift": "Shift direito",
+  "voice.keyCtrl": "Ctrl direito",
   "voice.speaking": "Falando",
   "voice.muted": "Microfone mutado",
   "voice.deaf": "Sem ouvir",

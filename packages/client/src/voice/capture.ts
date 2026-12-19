@@ -45,6 +45,8 @@ export async function listen(stream: MediaStream, onFrame: (samples: Float32Arra
     const node = new AudioWorkletNode(context, "voice-capture", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
     node.port.onmessage = (event: MessageEvent<Float32Array<ArrayBuffer>>) => onFrame(event.data);
     context.createMediaStreamSource(stream).connect(node);
+    // Reaberto sem um clique (o fone foi desligado no meio da conversa), o contexto pode nascer parado.
+    if (context.state === "suspended") void context.resume().catch(() => {});
     return () => {
       node.port.onmessage = null;
       void context.close().catch(() => {});

@@ -83,8 +83,8 @@ export interface VoicePrefs {
 
 export const DEFAULT_VOICE_PREFS: VoicePrefs = { mode: "ptt", pttKey: "KeyV", micId: null, outputId: null, volume: 1, hearing: true };
 
-/** As teclas que servem para falar: as outras já têm uso no app ou no sistema. */
-const PTT_KEYS = /^(Key[A-Z]|Digit[06-9]|F([1-9]|1[0-9]|2[0-4])|Numpad[06-9]|Space|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|IntlBackslash|IntlRo|CapsLock|ShiftRight|ControlRight|Insert|Home|End|PageUp|PageDown|Pause|ScrollLock)$/;
+/** As teclas que servem para falar: as outras já têm uso no app ou no sistema (o Caps Lock trocaria as maiúsculas a cada fala). */
+const PTT_KEYS = /^(Key[A-Z]|Digit[06-9]|F([1-9]|1[0-9]|2[0-4])|Numpad[06-9]|Space|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|IntlBackslash|IntlRo|ShiftRight|ControlRight|Insert|Home|End|PageUp|PageDown|Pause|ScrollLock)$/;
 const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 
 export function isPttKey(code: string): boolean {

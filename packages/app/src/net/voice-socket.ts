@@ -17,7 +17,8 @@ export class VoiceSocket {
   constructor(private readonly emit: (id: number, event: VoiceSocketEvent) => void) {}
 
   open(id: number, target: ForwardTarget | null): void {
-    this.closeAll();
+    // Em silêncio: depois de recarregada, a página conta de novo do 1, e o fim da conexão velha derrubaria a nova.
+    this.drop();
     if (target === null || target.session === null) return this.emit(id, { type: "close" });
     const ws = new WebSocket(`${new URL(target.url).origin.replace(/^http/, "ws")}/ws/voice`, {
       headers: { authorization: `Bearer ${target.session}` },
@@ -25,14 +26,17 @@ export class VoiceSocket {
       ...socketTls(target.anchor),
     });
     this.current = { id, ws };
-    ws.on("open", () => this.emit(id, { type: "open" }));
+    ws.on("open", () => {
+      if (this.current?.ws === ws) this.emit(id, { type: "open" });
+    });
     ws.on("message", (data, isBinary) => {
       if (isBinary && this.current?.ws === ws) this.emit(id, { type: "packet", data: new Uint8Array(data as Buffer) });
     });
     // O `ws` fecha em seguida, e é esse `close` que a página vê.
     ws.on("error", () => {});
     ws.on("close", () => {
-      if (this.current?.ws === ws) this.current = null;
+      if (this.current?.ws !== ws) return;
+      this.current = null;
       this.emit(id, { type: "close" });
     });
   }
@@ -48,8 +52,15 @@ export class VoiceSocket {
   }
 
   closeAll(): void {
+    const id = this.drop();
+    if (id !== null) this.emit(id, { type: "close" });
+  }
+
+  /** Solta a conexão de agora, sem avisar a página; devolve de quem era. */
+  private drop(): number | null {
     const old = this.current;
     this.current = null;
     old?.ws.close(NORMAL_CLOSE);
+    return old?.id ?? null;
   }
 }

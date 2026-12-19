@@ -308,7 +308,9 @@ export function OfficePage() {
         },
         gainOf: (playerId) => {
           const speaker = state.players.get(playerId);
-          return speaker && mapRef.current && myPosition.current ? gainBetween(mapRef.current, speaker, myPosition.current) : 0;
+          // Antes do primeiro quadro da cena, a posição com que o servidor recebeu você.
+          const me = myPosition.current ?? (state.me ? state.players.get(state.me.id) : undefined);
+          return speaker && mapRef.current && me ? gainBetween(mapRef.current, speaker, me) : 0;
         },
         onFellBack: () => showChatToast(t("voice.fellBack")),
       }),
@@ -572,7 +574,7 @@ export function OfficePage() {
 
   /** As teclas do jogo: desligadas com um campo, um terminal ou um modal na frente. */
   const gameKeys = !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
-  usePushToTalk(voice.controller, gameKeys && adminConfirm === null && !bannedOpen);
+  usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && gameKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
 
   // Ao trocar de mesa (ou sair de todas), recomeça: sem aba escolhida, sem recusa, painel não fechado.
   useEffect(() => {

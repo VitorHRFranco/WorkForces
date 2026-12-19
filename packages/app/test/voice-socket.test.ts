@@ -45,6 +45,19 @@ const until = async (check: () => boolean) => {
 const has = (events: [number, VoiceSocketEvent][], id: number, type: string) => events.some(([i, event]) => i === id && event.type === type);
 
 describe("VoiceSocket (#89)", () => {
+  it("reabrir com o mesmo número (a página recarregou) não derruba a conexão nova com o fim da velha", async () => {
+    const { conns, target } = await office();
+    const { events, socket } = voice();
+    socket.open(1, target);
+    await until(() => has(events, 1, "open"));
+    socket.open(1, target);
+    await until(() => conns.length === 2 && conns[0]!.closed && events.filter(([, event]) => event.type === "open").length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(has(events, 1, "close")).toBe(false);
+    socket.closeAll();
+    expect(has(events, 1, "close")).toBe(true);
+  });
+
   it("abre /ws/voice com a sessão e leva os pacotes nos dois sentidos", async () => {
     const { conns, target } = await office();
     const { events, socket } = voice();
