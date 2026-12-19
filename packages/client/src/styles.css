@@ -2857,6 +2857,8 @@ button.launcher-link:hover {
 
 /* As Configurações são uma folha de papel, como os post-its: faixa de cola em cima e o canto dobrado. */
 .modal.is-ficha {
+  /* Papel claro: rolagem, listas e botões de opção do sistema também claros. */
+  color-scheme: light;
   --paper: var(--wf-neutro);
   width: min(380px, 92vw);
   padding: 26px 24px 30px;
