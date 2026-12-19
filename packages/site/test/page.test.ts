@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderPage } from "../src/page.ts";
 import { detectPlatform } from "../src/platform.ts";
@@ -23,6 +24,14 @@ describe.each([en, ptBR])("a página em $lang", (text) => {
     expect(loaded.length).toBeGreaterThan(8);
     expect(loaded.filter((url) => !url.startsWith("/"))).toEqual([]);
   });
+});
+
+// O WhatsApp não mostra a imagem quando ela é WebP ou pesada.
+it("a imagem da prévia do link é um JPG de até 300 KB, com endereço completo", () => {
+  const [, path] = renderPage(en, SAMPLE_RELEASE).match(/og:image" content="https:\/\/vitorhrfranco\.github\.io\/WorkForces\/([^"]+)"/)!;
+  const image = readFileSync(new URL(`../public/${path}`, import.meta.url));
+  expect(image.subarray(0, 3).toString("hex")).toBe("ffd8ff");
+  expect(image.length).toBeLessThan(300 * 1024);
 });
 
 describe("o sistema de quem visita", () => {
