@@ -84,6 +84,11 @@ export class BridgeSocket {
     this.connect();
   }
 
+  /** Quantos bytes ainda estão por sair. */
+  backlog(): number {
+    return this.socket?.bufferedAmount ?? 0;
+  }
+
   /** false = sem conexão aberta, ou fila acima do limite. */
   send(message: unknown): boolean {
     const socket = this.socket;

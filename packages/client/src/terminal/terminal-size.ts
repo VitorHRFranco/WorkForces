@@ -12,6 +12,17 @@ export function fontSizeFor(width: number, height: number, cols: number, rows: n
   return Math.max(8, Math.min(MAX_FONT_SIZE, Math.floor(width / (cols * CHAR_WIDTH_RATIO)), Math.floor(height / (rows * lineRatio))));
 }
 
+/**
+ * O espaço entre letras (em pixels da tela) que devolve à grade a largura da fonte. A GPU só desenha letras em pixels
+ * inteiros e arredonda para baixo: na letra 8, 4,8 px viram 4, e o texto fica espremido (#94). Só quando o pixel a mais
+ * chega mais perto da largura certa e a grade ainda cabe.
+ */
+export function gpuLetterSpacing(fontSize: number, cols: number, width: number, pixelRatio: number): number {
+  const exact = fontSize * CHAR_WIDTH_RATIO * pixelRatio;
+  const whole = Math.floor(exact + 1e-6);
+  return exact - whole >= 0.5 && ((whole + 1) * cols) / pixelRatio <= width ? 1 : 0;
+}
+
 /** A margem da caixa do terminal no painel (16 de cada lado) e a moldura dela (8 de recuo e 1 de borda, de cada lado): styles.css. */
 const HOST_MARGIN_X = 32;
 export const HOST_CHROME = 18;

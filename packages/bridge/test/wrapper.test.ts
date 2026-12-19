@@ -69,6 +69,7 @@ describe("startPty", () => {
         sent.push(message);
         return true;
       },
+      ready: () => true,
       updateSize: () => {},
       close: () => {},
     };
@@ -158,7 +159,7 @@ describe("startPty", () => {
 
   it("fechar a janela do terminal (SIGHUP) avisa o escritório e encerra o Claude", async () => {
     const closes: string[] = [];
-    const link: AgentLink = { send: () => true, updateSize: () => {}, close: () => closes.push("close") };
+    const link: AgentLink = { send: () => true, ready: () => true, updateSize: () => {}, close: () => closes.push("close") };
     const { fake, done } = run(fakeCommand(), () => link);
     await fake.waitFor("OLÁ_DO_FALSO");
     process.emit("SIGHUP", "SIGHUP");

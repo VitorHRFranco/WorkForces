@@ -221,6 +221,8 @@ export const en = {
   "prefs.soundsOn": "Sounds on",
   "prefs.volume": "Volume",
   "prefs.animations": "Animations",
+  "prefs.gpu": "GPU acceleration",
+  "prefs.gpuHint": "Turn it off only if the screen glitches or flickers: without it, the processor works harder. Applies after you quit the app and open it again.",
   "prefs.agentAlerts": "Agent alerts",
   "prefs.agentAlertsHint": "A \"!\" on the robot and a notification when one of your agents finishes or waits for you.",
   "prefs.computersOpen": "View",

@@ -90,6 +90,8 @@ export interface LaunchOptions {
   lang?: "en" | "pt-BR" | null;
   /** Variáveis a mais no ambiente do app (por exemplo, o terminal e o agente de brinquedo do "Chamar agente" no Linux). */
   env?: Record<string, string>;
+  /** O terminal desenha com a GPU da máquina, se houver (padrão: nunca, para os testes lerem o texto dele na página). */
+  gpu?: boolean;
   /** A primeira porta que o app tenta ao criar o escritório (`WF_HOST_FIRST_PORT`); padrão: a 4600 do app. */
   firstPort?: number;
 }
@@ -191,6 +193,18 @@ function langEnv(lang: LaunchOptions["lang"]): Record<string, string> {
   return lang === null ? {} : { WF_LANG: lang ?? "pt-BR" };
 }
 
+/**
+ * Na página: a placa de vídeo se apresenta como uma de software, e o terminal fica no desenho comum, com o texto na página
+ * (#94). O mapa continua com a GPU da máquina: por software, com vários apps abertos, ele tomaria a CPU toda.
+ */
+function hideGpu(): void {
+  const UNMASKED_RENDERER_WEBGL = 0x9246;
+  const original = WebGL2RenderingContext.prototype.getParameter;
+  WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name: number): unknown {
+    return name === UNMASKED_RENDERER_WEBGL ? "SwiftShader (teste)" : (original.call(this, name) as unknown);
+  };
+}
+
 /** Quantos apps este processo já abriu: o perfil semeado vai variando entre as 12 aparências de hoje. */
 let launched = 0;
 
@@ -223,7 +237,9 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
     },
   });
   try {
+    if (!options.gpu) await app.context().addInitScript(hideGpu);
     const page = await app.firstWindow();
+    if (!options.gpu) await page.evaluate(hideGpu);
     await app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]?.setContentSize(s.width, s.height), options.size ?? APP_SIZE);
     return { app, page, dataDir };
   } catch (error) {
@@ -299,8 +315,8 @@ export class Office {
   }
 
   /** Abre o app (com o nome da conta no perfil) e entra por "Entrar num escritório" (IP e Porta, e depois a senha), e espera o mapa carregar. */
-  async login(account: Account, size?: Size, env?: Record<string, string>, options: { pickDesk?: boolean } = {}): Promise<Page> {
-    const { app, page, dataDir } = await this.launchApp({ size, name: account.name, ...(env ? { env } : {}) });
+  async login(account: Account, size?: Size, env?: Record<string, string>, options: { pickDesk?: boolean; gpu?: boolean } = {}): Promise<Page> {
+    const { app, page, dataDir } = await this.launchApp({ size, name: account.name, gpu: options.gpu, ...(env ? { env } : {}) });
     this.launched.set(page, { app, dataDir });
     const haveAccount = page.getByRole("button", { name: "Entrar num escritório" });
     // A tela inicial na janela é a página do app já carregada: o gravador fica nela até o fim do teste.

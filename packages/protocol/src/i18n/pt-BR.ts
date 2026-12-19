@@ -223,6 +223,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "prefs.soundsOn": "Sons ligados",
   "prefs.volume": "Volume",
   "prefs.animations": "Animações",
+  "prefs.gpu": "Aceleração por GPU",
+  "prefs.gpuHint": "Desligue só se a tela falhar ou piscar: sem ela, o processador trabalha mais. Vale depois de sair do app e abrir de novo.",
   "prefs.agentAlerts": "Avisos dos agentes",
   "prefs.agentAlertsHint": "Um \"!\" no robô e uma notificação quando um agente seu termina ou espera você.",
   "prefs.computersOpen": "Ver",
