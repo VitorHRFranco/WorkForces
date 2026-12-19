@@ -17,6 +17,8 @@ export function usePushToTalk(voice: VoiceController, enabled: boolean): void {
       if (event.code !== voice.prefs.pttKey || voice.prefs.mode !== "ptt" || !enabledRef.current || isTypingTarget(event.target as HTMLElement | null)) return;
       // Ctrl+V é colar, e não falar; a própria tecla pode ser o Ctrl da direita.
       if ((event.ctrlKey || event.altKey || event.metaKey) && !event.code.startsWith("Control")) return;
+      // Andando pelos botões com o Tab, o Espaço é do botão em foco.
+      if (event.code === "Space" && event.target instanceof Element && event.target.matches("button:focus-visible, a:focus-visible")) return;
       // O Espaço rolaria a página ou apertaria o botão em foco.
       event.preventDefault();
       if (!event.repeat) voice.press();

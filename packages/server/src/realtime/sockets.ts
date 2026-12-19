@@ -406,6 +406,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     if (previous) {
       hub.removeClient(previous.link);
       voice.drop(user.id);
+      // O app que entra no lugar conta a própria voz; um antigo, sem ela, não conta nada, e de fato não ouve.
+      const silent = { hearing: false, mic: false };
+      if (world.voiceOf(user.id) && world.setVoice(user.id, silent)) hub.broadcast({ type: "playerVoice", playerId: user.id, state: silent }, link);
     }
     const sendWelcome = (choosing: boolean) =>
       link.send({

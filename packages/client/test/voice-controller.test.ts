@@ -145,6 +145,7 @@ describe("microfone aberto (#89)", () => {
     controller.micLost();
     await settle();
     expect(mic.isOpen).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_000);
     world.fail = failure("NotFoundError");
     mic.isOpen = false;
     controller.micLost();
@@ -152,6 +153,45 @@ describe("microfone aberto (#89)", () => {
     expect(controller.error).toBe("none");
     expect(controller.micOn).toBe(false);
     expect(log.opened).toHaveLength(3);
+  });
+});
+
+describe("sem surpresa (#89)", () => {
+  it("testando o microfone nas Configurações, nada sai; depois do teste, volta", async () => {
+    const { controller, mic, log } = setup({ mode: "open" });
+    controller.toggleMic();
+    await settle();
+    controller.setTesting(true);
+    expect(mic.sending).toBe(false);
+    controller.packet(OPUS);
+    expect(log.sent).toBe(0);
+    controller.setTesting(false);
+    await settle();
+    expect(mic.sending).toBe(true);
+  });
+
+  it("uma queda da conexão não desmuta quem se mutou no apertar para falar", () => {
+    const { controller, log } = setup();
+    controller.toggleMic();
+    controller.leave();
+    controller.enter();
+    expect(controller.micOn).toBe(false);
+    expect(log.states.at(-1)).toEqual({ hearing: true, mic: false });
+  });
+
+  it("microfone que cai assim que abre não fica reabrindo para sempre", async () => {
+    const { controller, mic, log } = setup({ mode: "open" });
+    controller.toggleMic();
+    await settle();
+    for (let i = 0; i < 10; i++) {
+      if (!mic.isOpen) break;
+      mic.isOpen = false;
+      controller.micLost();
+      await settle();
+    }
+    expect(log.opened).toHaveLength(2);
+    expect(controller.error).toBe("failed");
+    expect(controller.micOn).toBe(false);
   });
 });
 

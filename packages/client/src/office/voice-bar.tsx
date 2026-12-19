@@ -7,7 +7,7 @@ import { keyName, useVoiceVersion } from "../voice";
 
 const ERROR_MS = 10_000;
 
-export const pttKeyLabel = (code: string): string => keyName(code) ?? t("voice.keySpace");
+export const pttKeyLabel = (code: string): string => keyName(code) ?? t(code === "ShiftRight" ? "voice.keyShift" : code === "ControlRight" ? "voice.keyCtrl" : "voice.keySpace");
 
 export function micErrorText(error: MicError): string {
   return t(error === "none" ? "voice.errorNone" : error === "blocked" ? "voice.errorBlocked" : "voice.errorFailed");

@@ -5,6 +5,8 @@ import { micErrorOf, type MicError } from "./capture";
 export const PTT_IDLE_MS = 30_000;
 /** Sem pacote por mais que isto, a pessoa parou de falar. */
 export const SPEAKING_MS = 250;
+/** Microfone que cai duas vezes neste tempo não reabre sozinho: um aparelho com defeito ficaria abrindo e fechando. */
+const LOST_AGAIN_MS = 5_000;
 
 export interface VoiceDeps {
   mic: { readonly isOpen: boolean; open(micId: string | null): Promise<void>; close(): void; setSending(sending: boolean, gated: boolean): void };
@@ -35,6 +37,9 @@ export class VoiceController {
   private keyDown = false;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private opening = false;
+  /** O teste das Configurações está ouvindo o microfone: nada sai enquanto isso. */
+  private testing = false;
+  private lostAt = Number.NEGATIVE_INFINITY;
   private reported: string | null = null;
   private readonly silenced = new Set<number>();
   private readonly heardAt = new Map<number, number>();
@@ -74,7 +79,8 @@ export class VoiceController {
   /** Entrou (ou voltou) ao escritório, num servidor com voz. */
   enter(): void {
     this.available = true;
-    this.micMuted = this.prefs.mode === "open";
+    // No apertar para falar, quem se mutou continua mutado depois de uma queda da conexão.
+    if (this.prefs.mode === "open") this.micMuted = true;
     this.keyDown = false;
     this.reported = null;
     this.deps.link.start();
@@ -115,6 +121,12 @@ export class VoiceController {
       return this.setPrefs({ hearing: true });
     }
     this.micMuted = !this.micMuted;
+    this.refresh();
+  }
+
+  /** O teste do microfone, nas Configurações, começou ou acabou. */
+  setTesting(testing: boolean): void {
+    this.testing = testing;
     this.refresh();
   }
 
@@ -163,6 +175,9 @@ export class VoiceController {
 
   /** O microfone sumiu: tenta de novo (o escolhido ou o padrão); se não há nenhum, fica o aviso. */
   micLost(): void {
+    const again = this.deps.now() - this.lostAt < LOST_AGAIN_MS;
+    this.lostAt = this.deps.now();
+    if (again) this.micFailed("failed");
     this.refresh();
   }
 
@@ -180,7 +195,7 @@ export class VoiceController {
   }
 
   private get transmitting(): boolean {
-    return this.available && this.micOn && (this.prefs.mode === "open" || this.keyDown);
+    return this.available && !this.testing && this.micOn && (this.prefs.mode === "open" || this.keyDown);
   }
 
   private apply(next: VoicePrefs): void {
@@ -225,16 +240,20 @@ export class VoiceController {
     } catch (error) {
       // Trocou de microfone enquanto este falhava: o `refresh` abaixo abre o novo.
       if (this.prefs.micId === micId) {
-        this.error = micErrorOf(error);
-        // Sem microfone não há o que transmitir: no modo aberto ele volta a mutado, e o próximo clique tenta de novo.
-        if (this.prefs.mode === "open") this.micMuted = true;
-        this.keyDown = false;
+        this.micFailed(micErrorOf(error));
       }
     } finally {
       this.opening = false;
     }
     // Enquanto abria, a pessoa pode ter mutado, soltado a tecla ou trocado de microfone.
     this.refresh();
+  }
+
+  /** Sem microfone não há o que transmitir: no modo aberto ele volta a mutado, e o próximo clique tenta de novo. */
+  private micFailed(error: MicError): void {
+    this.error = error;
+    if (this.prefs.mode === "open") this.micMuted = true;
+    this.keyDown = false;
   }
 
   private report(): void {

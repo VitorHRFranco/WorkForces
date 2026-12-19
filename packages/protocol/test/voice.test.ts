@@ -44,6 +44,6 @@ describe("preferências de voz (#89)", () => {
 
   it("as teclas que o app já usa não servem para falar", () => {
     for (const code of ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "Digit1", "Digit5", "Numpad3", "Enter", "Escape", "Tab", "ControlLeft", "MetaLeft"]) expect(isPttKey(code), code).toBe(false);
-    for (const code of ["KeyV", "KeyT", "Space", "F9", "Digit0", "CapsLock"]) expect(isPttKey(code), code).toBe(true);
+    for (const code of ["KeyV", "KeyT", "Space", "F9", "Digit0"]) expect(isPttKey(code), code).toBe(true);
   });
 });

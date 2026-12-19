@@ -131,7 +131,7 @@ test("barrinha e Configurações: mutar, trocar a tecla, microfone aberto (#89)"
   // O teste do microfone mexe a barra e não manda nada.
   await clear(anaPage);
   await anaPage.getByRole("button", { name: "Testar microfone" }).click();
-  await expect.poll(() => anaPage.locator(".voice-meter").evaluate((meter) => parseInt((meter as HTMLElement).style.getPropertyValue("--nivel") || "0", 10))).toBeGreaterThan(5);
+  await expect.poll(() => anaPage.locator(".voice-meter").evaluate((meter) => parseInt((meter as HTMLElement).style.getPropertyValue("--nivel") || "0", 10)), { intervals: [50] }).toBeGreaterThan(5); // o apito é curto: consultar a cada 1 s cairia sempre no silêncio
   await anaPage.screenshot({ path: "test-results/voz-configuracoes.png" });
   await anaPage.getByRole("button", { name: "Parar teste" }).click();
   expect((await voice(anaPage)).sent).toBe(0);

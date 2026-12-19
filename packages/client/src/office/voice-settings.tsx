@@ -9,6 +9,8 @@ import { micErrorText, pttKeyLabel } from "./voice-bar";
 
 /** A fala normal fica perto de 0,1 de volume médio: a barra enche aí, e não só no grito. */
 const FULL_LEVEL = 0.15;
+/** A barra sobe na hora e cai aos poucos (a cada quadro de 20 ms), em vez de piscar entre as sílabas. */
+const METER_FALL = 0.92;
 const MODES: VoiceMode[] = ["ptt", "open"];
 
 interface Device {
@@ -53,6 +55,7 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
   const [picking, setPicking] = useState<"wait" | "refused" | null>(null);
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<MicError | null>(null);
+  const loadDevices = useRef(() => {});
   const meter = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -61,6 +64,7 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
       void devicesOf("audioinput").then((list) => active && setMics(list), () => {});
       void devicesOf("audiooutput").then((list) => active && setOutputs(list), () => {});
     };
+    loadDevices.current = load;
     load();
     navigator.mediaDevices.addEventListener("devicechange", load);
     return () => {
@@ -97,13 +101,17 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
   useEffect(() => {
     if (!testing) return;
     let active = true;
+    controller.setTesting(true);
     let release = () => {};
     const run = async () => {
       const { stream } = await openMic(prefs.micId);
       if (!active) return stopStream(stream);
       release = () => stopStream(stream);
+      loadDevices.current(); // com o microfone liberado, os aparelhos ganham nome
+      let shown = 0;
       const stop = await listen(stream, (samples) => {
-        meter.current?.style.setProperty("--nivel", `${Math.min(100, Math.round((levelOf(samples) / FULL_LEVEL) * 100))}%`);
+        shown = Math.max(levelOf(samples), shown * METER_FALL);
+        meter.current?.style.setProperty("--nivel", `${Math.min(100, Math.round((shown / FULL_LEVEL) * 100))}%`);
       });
       release = () => {
         stop();
@@ -120,6 +128,7 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
     return () => {
       active = false;
       release();
+      controller.setTesting(false);
     };
   }, [testing, prefs.micId]);
 
@@ -173,7 +182,7 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
       </small>
       <DeviceSelect label={t("voice.output")} devices={outputs} chosen={prefs.outputId} onChoose={(outputId) => controller.setPrefs({ outputId })} />
       <div class="voice-test">
-        <PostIt paper="azul" size="pequeno" class="pause-ver" label={t("voice.testOutput")} hint={null} onClick={() => playback.test()}>
+        <PostIt paper="azul" size="pequeno" class="pause-ver" label={t("voice.testOutput")} hint={null} onClick={() => void playback.test()}>
           {t("voice.testOutput")}
         </PostIt>
       </div>
