@@ -7,7 +7,9 @@ import { applyAnimations } from "../motion";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { Modal } from "./modal";
-import { pauseAfterKey } from "./pause-state";
+import type { Voice } from "../voice";
+import { pauseAfterKey, type PauseView } from "./pause-state";
+import { VoiceSettings } from "./voice-settings";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
 const FIRST_CONTROL = "input:not([disabled]), button:not([disabled])";
@@ -25,15 +27,18 @@ export function PauseMenu({
   computers,
   onComputers,
   onLeave,
+  voice,
 }: {
-  view: "main" | "settings";
-  onViewChange: (next: "main" | "settings") => void;
+  view: Exclude<PauseView, null>;
+  onViewChange: (next: Exclude<PauseView, null>) => void;
   onClose: () => void;
   onAgentAlertsChange: (on: boolean) => void;
   /** A conta tem acesso em mais de um computador: só aí vale mostrar a lista para cortar um (#82). */
   computers: boolean;
   onComputers: () => void;
   onLeave: () => void;
+  /** A conversa por voz (#89); ausente num escritório que não a tem. */
+  voice?: Voice;
 }) {
   /**
    * O foco já entra no primeiro item (o Enter vale na hora), mas o anel só aparece quando a pessoa anda com o teclado:
@@ -126,11 +131,11 @@ export function PauseMenu({
   const lastView = useRef(view);
   // Foco no primeiro item ao abrir e ao entrar nas configurações; ao voltar, no item de onde a pessoa saiu.
   const soundsReady = sounds !== null;
-  const focusTarget = view === "main" ? "main" : soundsReady ? "settings-ready" : "settings-loading";
+  const focusTarget = view === "main" || view === "voice" ? view : soundsReady ? "settings-ready" : "settings-loading";
   useEffect(() => {
-    const back = view === "main" && lastView.current === "settings";
+    const back = view === "main" && lastView.current === "settings" ? ".pause-item.is-ajustes" : view === "settings" && lastView.current === "voice" ? ".pause-voz" : null;
     lastView.current = view;
-    const returnTo = fromComputers.current ? ".pause-ver" : back ? ".pause-item.is-ajustes" : null;
+    const returnTo = fromComputers.current ? ".pause-computadores" : back;
     fromComputers.current = false;
     if (returnTo !== null) {
       bodyRef.current?.querySelector<HTMLElement>(returnTo)?.focus();
@@ -213,13 +218,13 @@ export function PauseMenu({
   const currentSounds = sounds ?? DEFAULT_SOUNDS;
   const volumePercent = Math.round(currentSounds.volume * 100);
 
-  const settings = view === "settings";
+  const settings = view !== "main";
   return (
     <Modal
-      title={t(settings ? "pause.settings" : "pause.title")}
+      title={t(view === "voice" ? "voice.title" : settings ? "pause.settings" : "pause.title")}
       look={settings ? "ficha" : "pausa"}
       quietFocus={!keyboard}
-      onBack={settings ? () => onViewChange("main") : undefined}
+      onBack={settings ? () => onViewChange(view === "voice" ? "settings" : "main") : undefined}
       onClose={onClose}
       onEscape={handleEscape}
     >
@@ -237,6 +242,10 @@ export function PauseMenu({
             <Icon name="sair" size={20} />
             <span>{t("office.leave")}</span>
           </PostIt>
+        </div>
+      ) : view === "voice" && voice ? (
+        <div ref={bodyRef}>
+          <VoiceSettings voice={voice} />
         </div>
       ) : (
         <div class="pause-settings" ref={bodyRef}>
@@ -294,10 +303,18 @@ export function PauseMenu({
             </label>
             <small id="pause-alerts-hint">{t("prefs.agentAlertsHint")}</small>
           </div>
+          {voice && (
+            <div class="pause-row">
+              <span>{t("voice.title")}</span>
+              <PostIt paper="azul" size="pequeno" class="pause-ver pause-voz" label={t("voice.settings")} hint={null} onClick={() => onViewChange("voice")}>
+                {t("prefs.computersOpen")}
+              </PostIt>
+            </div>
+          )}
           {computers && (
             <div class="pause-row">
               <span>{t("office.computers")}</span>
-              <PostIt paper="azul" size="pequeno" class="pause-ver" label={t("prefs.computersView")} hint={null} onClick={onComputers}>
+              <PostIt paper="azul" size="pequeno" class="pause-ver pause-computadores" label={t("prefs.computersView")} hint={null} onClick={onComputers}>
                 {t("prefs.computersOpen")}
               </PostIt>
             </div>

@@ -19,6 +19,7 @@ import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
 import { statusAlpha, statusColor } from "./status-dot";
+import { ICON_PATHS, type VoiceMark } from "./voice-mark";
 import { Track, WALK_SPEED } from "./track";
 import { WalkGrid, deskTarget, findPath, personTarget } from "./walk-grid";
 import { lang, onLangChange, t } from "../i18n";
@@ -32,6 +33,9 @@ const MAP_KEY = "office";
 const AI_BADGE_SIZE = 10;
 /** A textura tem mais pixels que o selo, para o logo ficar nítido com o zoom da câmera. */
 const AI_BADGE_PX = 64;
+/** A marca da voz à direita do nome (#89), em pixels do mapa; a textura tem a folga do selo. */
+const VOICE_MARK_SIZE = 9;
+const voiceMarkKey = (mark: VoiceMark): string => `voice-${mark}`;
 const aiBadgeKey = (ai: AiId): string => `ai-badge-${ai}`;
 const robotWorkingAnim = (textureKey: string): string => `${textureKey}-working`;
 /** Imagens de packages/client/public/sprites (geradas por tools/art/build_art.py). */
@@ -81,6 +85,8 @@ export interface OfficeSceneDeps {
   onDeskClick(point: Point): void;
   /** Reação rápida pelas teclas 1 a 5 no mapa (#59). */
   onReact(reaction: Reaction): void;
+  /** O que mostrar da voz ao lado do nome da pessoa (#89); null sem nada. */
+  voiceMark(playerId: number): VoiceMark | null;
 }
 
 interface Remote {
@@ -88,6 +94,8 @@ interface Remote {
   name: Phaser.GameObjects.Text;
   /** Bolinha de status à esquerda do nome (#60). */
   statusDot: Phaser.GameObjects.Arc;
+  /** Falando, microfone mutado ou sem ouvir, à direita do nome (#89). */
+  voiceMark: Phaser.GameObjects.Image;
   /** A bolha do chat em cima dele (#57). */
   bubble: BubbleView;
   track: Track;
@@ -125,6 +133,8 @@ export interface WorkforcesHook {
   robotAisOf(name: string): AiId[];
   /** Os robôs da pessoa com esse nome: o nome do agente e o meio do desenho em coordenadas da página (#83). */
   robotPointsOf(name: string): { label: string; x: number; y: number }[];
+  /** A marca da voz ao lado do nome da pessoa (#89); null sem marca. */
+  voiceMarkOf(name: string): string | null;
   /** O recado que a dica ao passar o mouse mostra agora (#77); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -141,6 +151,7 @@ export class OfficeScene extends Phaser.Scene {
   private player!: Phaser.Types.Physics.Arcade.SpriteWithDynamicBody;
   private nameTag!: Phaser.GameObjects.Text;
   private myStatusDot!: Phaser.GameObjects.Arc;
+  private myVoiceMark!: Phaser.GameObjects.Image;
   private cursors!: ArrowKeys;
   private wasd!: WasdKeys;
   /** A folha da sua aparência. */
@@ -230,6 +241,7 @@ export class OfficeScene extends Phaser.Scene {
     });
     this.createAnimations();
     this.createAiBadges();
+    this.createVoiceMarks();
     const { walls, wallRects } = this.createTilemap();
     const solids = this.createProps();
     this.grid = new WalkGrid(office.widthPx, office.heightPx, [...wallRects, ...office.props.flatMap((prop) => solidRect(prop) ?? [])]);
@@ -251,6 +263,7 @@ export class OfficeScene extends Phaser.Scene {
     this.physics.add.collider(this.player, solids);
     this.nameTag = this.label(me.name);
     this.myStatusDot = this.createStatusDot();
+    this.myVoiceMark = this.createVoiceMark();
     // A física (60 passos/s) move o avatar só depois do `update()`, no POST_UPDATE, e só nos quadros em que deu um passo:
     // posicionado no `update()`, o nome ficava um passo para trás nesses quadros e "tremia" em telas acima de 60 Hz.
     // Este ouvinte vem depois do da física (registrado ao iniciar a cena), então lê a posição já atualizada.
@@ -266,6 +279,7 @@ export class OfficeScene extends Phaser.Scene {
       const meId = this.deps.state.me?.id;
       const mePlayer = meId !== undefined ? this.deps.state.players.get(meId) : undefined;
       this.placeStatusDot(this.myStatusDot, this.nameTag, mePlayer ? (mePlayer.status ?? "available") : undefined);
+      this.placeVoiceMark(this.myVoiceMark, this.nameTag, meId);
       this.player.setAlpha(this.alphaFor(mePlayer?.status));
       if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag);
     });
@@ -333,6 +347,10 @@ export class OfficeScene extends Phaser.Scene {
         this.robotSprites
           .filter((entry) => entry.ownerName === name)
           .map((entry) => ({ texture: entry.robot.texture.key, accessory: entry.accessory ? entry.accessory.texture.key : null })),
+      voiceMarkOf: (name) => {
+        const person = [...this.deps.state.players.values()].find((player) => player.name === name);
+        return person ? this.deps.voiceMark(person.id) : null;
+      },
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       bubbleOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
@@ -568,6 +586,7 @@ export class OfficeScene extends Phaser.Scene {
         .play(animKey(remote.textureKey, poseOf(at.walking, at.dir ?? player.dir, seat?.dir ?? null)), true);
       remote.name.setPosition(at.x, at.y - NAME_ABOVE_FEET);
       this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available");
+      this.placeVoiceMark(remote.voiceMark, remote.name, id);
       remote.sprite.setAlpha(this.alphaFor(player.status));
       this.placeBubble(remote.bubble, id, state.typing.has(id), at.x, remote.name);
     }
@@ -780,6 +799,30 @@ export class OfficeScene extends Phaser.Scene {
     }
   }
 
+  /** As marcas da voz (#89): o mesmo desenho dos botões, num círculo; verde falando, escuro e cortado mutado. */
+  private createVoiceMarks(): void {
+    for (const mark of ["speaking", "muted", "deaf"] as const) {
+      if (this.textures.exists(voiceMarkKey(mark))) continue;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = AI_BADGE_PX;
+      const context = canvas.getContext("2d")!;
+      const middle = AI_BADGE_PX / 2;
+      context.beginPath();
+      context.arc(middle, middle, middle - 2, 0, Math.PI * 2);
+      context.fillStyle = mark === "speaking" ? "#38d973" : "#2a2f31";
+      context.fill();
+      context.lineWidth = 3;
+      context.strokeStyle = "#14161b";
+      context.stroke();
+      const scale = (AI_BADGE_PX * 0.68) / 24;
+      context.translate(middle - 12 * scale, middle - 12 * scale);
+      context.scale(scale, scale);
+      context.fillStyle = mark === "speaking" ? "#14161b" : "#ff8a80";
+      for (const path of ICON_PATHS[mark]) context.fill(new Path2D(path));
+      this.textures.addCanvas(voiceMarkKey(mark), canvas)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    }
+  }
+
   private createAnimations(): void {
     for (const color of ROBOT_COLORS) {
       const key = robotTextureKey(color);
@@ -963,6 +1006,7 @@ export class OfficeScene extends Phaser.Scene {
           sprite: this.add.sprite(player.x, player.y, textureKey, 0).setDisplayOrigin(PERSON_FRAME / 2, FOOT_Y),
           name: this.label(player.name),
           statusDot: this.createStatusDot(),
+          voiceMark: this.createVoiceMark(),
           bubble: new BubbleView(this, BUBBLE_DEPTH),
           track: new Track(),
           textureKey,
@@ -982,6 +1026,7 @@ export class OfficeScene extends Phaser.Scene {
       remote.sprite.destroy();
       remote.name.destroy();
       remote.statusDot.destroy();
+      remote.voiceMark.destroy();
       remote.bubble.destroy();
       this.bubbles.forget(id);
       this.people.release(remote.textureKey);
@@ -1025,6 +1070,20 @@ export class OfficeScene extends Phaser.Scene {
 
   private createStatusDot(): Phaser.GameObjects.Arc {
     return this.add.circle(0, 0, 2.5, 0x38d973).setStrokeStyle(1, CLOSED_SIGN_BORDER).setDepth(LABEL_DEPTH).setVisible(false);
+  }
+
+  private createVoiceMark(): Phaser.GameObjects.Image {
+    return this.add.image(0, 0, voiceMarkKey("muted")).setDisplaySize(VOICE_MARK_SIZE, VOICE_MARK_SIZE).setDepth(LABEL_DEPTH).setVisible(false);
+  }
+
+  private placeVoiceMark(image: Phaser.GameObjects.Image, name: Phaser.GameObjects.Text, playerId: number | undefined): void {
+    const mark = playerId === undefined ? null : this.deps.voiceMark(playerId);
+    if (mark === null) {
+      image.setVisible(false);
+      return;
+    }
+    if (image.texture.key !== voiceMarkKey(mark)) image.setTexture(voiceMarkKey(mark));
+    image.setPosition(name.x + name.displayWidth / 2 + VOICE_MARK_SIZE / 2 + 1, name.y - name.displayHeight / 2).setVisible(true);
   }
 
   /** Ausente fica meio transparente (#60); num servidor sem `FEATURE_STATUS`, todo mundo normal. */

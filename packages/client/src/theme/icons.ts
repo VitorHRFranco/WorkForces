@@ -31,6 +31,13 @@ export const ICONS = {
   ajustes: "<path d=\"M10.0 4.9L10.2 1.6L13.8 1.6L14.0 4.9L15.6 5.6L18.1 3.3L20.7 5.9L18.4 8.4L19.1 10.0L22.4 10.2L22.4 13.8L19.1 14.0L18.4 15.6L20.7 18.1L18.1 20.7L15.6 18.4L14.0 19.1L13.8 22.4L10.2 22.4L10.0 19.1L8.4 18.4L5.9 20.7L3.3 18.1L5.6 15.6L4.9 14.0L1.6 13.8L1.6 10.2L4.9 10.0L5.6 8.4L3.3 5.9L5.9 3.3L8.4 5.6z\"></path><circle cx=\"12\" cy=\"12\" r=\"3.6\" style=\"fill: var(--paper)\"></circle>",
   voltar: "<path d=\"M10.4 3.6 12.6 5.8 8 10.4h13v3.2H8l4.6 4.6-2.2 2.2L2 12z\"></path>",
   menu: "<rect x=\"3\" y=\"4.4\" width=\"18\" height=\"3.4\" rx=\"1\"></rect><rect x=\"3\" y=\"10.3\" width=\"18\" height=\"3.4\" rx=\"1\"></rect><rect x=\"3\" y=\"16.2\" width=\"18\" height=\"3.4\" rx=\"1\"></rect>",
+  /* A voz (#89): cada símbolo e o cortado, de mutado. */
+  microfone: "<path d=\"M12 1.8a4 4 0 0 0-4 4v6a4 4 0 0 0 8 0v-6a4 4 0 0 0-4-4z\"></path><path d=\"M4.6 10.8h2.6v1.2a4.8 4.8 0 0 0 9.6 0v-1.2h2.6v1.2a7.4 7.4 0 0 1-6.1 7.3v2.6h-2.6v-2.6a7.4 7.4 0 0 1-6.1-7.3z\"></path>",
+  microfoneMudo: "<path d=\"M12 1.8a4 4 0 0 0-4 4v6a4 4 0 0 0 8 0v-6a4 4 0 0 0-4-4z\"></path><path d=\"M4.6 10.8h2.6v1.2a4.8 4.8 0 0 0 9.6 0v-1.2h2.6v1.2a7.4 7.4 0 0 1-6.1 7.3v2.6h-2.6v-2.6a7.4 7.4 0 0 1-6.1-7.3z\"></path><path d=\"M3.5 3.5l17 17\" fill=\"none\" stroke-width=\"6.4\" style=\"stroke: var(--paper)\"></path><path d=\"M4.1 2.3 21.7 19.9l-1.8 1.8L2.3 4.1z\"></path>",
+  headset: "<path d=\"M12 2a9 9 0 0 0-9 9v7.2A2.8 2.8 0 0 0 5.8 21H9v-8.6H5.8V11a6.2 6.2 0 0 1 12.4 0v1.4H15V21h3.2a2.8 2.8 0 0 0 2.8-2.8V11a9 9 0 0 0-9-9z\"></path>",
+  headsetMudo: "<path d=\"M12 2a9 9 0 0 0-9 9v7.2A2.8 2.8 0 0 0 5.8 21H9v-8.6H5.8V11a6.2 6.2 0 0 1 12.4 0v1.4H15V21h3.2a2.8 2.8 0 0 0 2.8-2.8V11a9 9 0 0 0-9-9z\"></path><path d=\"M3.5 3.5l17 17\" fill=\"none\" stroke-width=\"6.4\" style=\"stroke: var(--paper)\"></path><path d=\"M4.1 2.3 21.7 19.9l-1.8 1.8L2.3 4.1z\"></path>",
+  som: "<path d=\"M2.5 8.5h4L12 3.8v16.4l-5.5-4.7h-4z\"></path><path d=\"M14.6 7.2a6.2 6.2 0 0 1 0 9.6l1.6 2a8.8 8.8 0 0 0 0-13.6z\"></path>",
+  somMudo: "<path d=\"M2.5 8.5h4L12 3.8v16.4l-5.5-4.7h-4z\"></path><path d=\"M14.6 7.2a6.2 6.2 0 0 1 0 9.6l1.6 2a8.8 8.8 0 0 0 0-13.6z\"></path><path d=\"M3.5 3.5l17 17\" fill=\"none\" stroke-width=\"6.4\" style=\"stroke: var(--paper)\"></path><path d=\"M4.1 2.3 21.7 19.9l-1.8 1.8L2.3 4.1z\"></path>",
 } as const;
 
 export type IconName = keyof typeof ICONS;
