@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canOpenPause, pauseAfterKey, type PauseGuard } from "../src/office/pause-state";
+import { canOpenPause, nextTab, pauseAfterKey, type PauseGuard } from "../src/office/pause-state";
 
 const ALL_CLOSED: PauseGuard = {
   ready: true,
@@ -52,11 +52,19 @@ describe("estado do menu de pausa (#80)", () => {
   });
 
   it("Esc em settings volta para main; em main fecha; fechado só abre se canOpen for true", () => {
-    expect(pauseAfterKey("voice", "Escape")).toBe("settings");
     expect(pauseAfterKey("settings", "Escape")).toBe("main");
     expect(pauseAfterKey("main", "Escape")).toBe(null);
     expect(pauseAfterKey(null, "Escape", true)).toBe("main");
     expect(pauseAfterKey(null, "Escape", false)).toBe(null);
+  });
+
+  it("nas abas das Configurações, as setas dão a volta e Home e End vão às pontas", () => {
+    expect(nextTab("general", "ArrowRight")).toBe("graphics");
+    expect(nextTab("sounds", "ArrowRight")).toBe("general");
+    expect(nextTab("general", "ArrowLeft")).toBe("sounds");
+    expect(nextTab("graphics", "Home")).toBe("general");
+    expect(nextTab("graphics", "End")).toBe("sounds");
+    expect(nextTab("graphics", "Enter")).toBeNull();
   });
 
   it("outras teclas não mudam o estado da pausa", () => {

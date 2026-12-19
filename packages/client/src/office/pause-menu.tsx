@@ -8,16 +8,18 @@ import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { Modal } from "./modal";
 import type { Voice } from "../voice";
-import { pauseAfterKey, type PauseView } from "./pause-state";
-import { VoiceSettings } from "./voice-settings";
+import { pauseAfterKey, type PauseView, type SettingsTab } from "./pause-state";
+import { SettingsTabs } from "./settings-tabs";
+import { VoiceSettings, VoiceVolume } from "./voice-settings";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
 const FIRST_CONTROL = "input:not([disabled]), button:not([disabled])";
 
 /**
  * Menu de pausa do escritório (#80, #82): abre no Esc com "Continuar", "Configurações" e "Sair do escritório", três post-its
- * sobre o mapa. "Configurações" troca o conteúdo do mesmo modal por uma ficha de papel com os ajustes de som (#65), animações
- * (#81) e avisos dos agentes (#72), que valem na hora, a aceleração por GPU (#94), que vale na próxima abertura, e o acesso dos computadores; "Voltar" ou Esc retornam aos itens.
+ * sobre o mapa. "Configurações" troca o conteúdo do mesmo modal por uma folha de papel com três abas: Geral (avisos dos agentes,
+ * #72, e o acesso dos computadores), Gráficos (animações, #81, e a aceleração por GPU, #94) e Sons (#65), com a conversa por voz
+ * (#89). Tudo vale na hora, menos a GPU, que vale na próxima abertura; "Voltar" ou Esc retornam aos itens.
  */
 export function PauseMenu({
   view,
@@ -141,14 +143,18 @@ export function PauseMenu({
     };
   }, []);
 
+  /** Entra sempre em Geral, a primeira (é nela que fica o "Ver" de Computadores). */
+  const [tab, setTab] = useState<SettingsTab>("general");
+  useEffect(() => {
+    if (view === "main") setTab("general");
+  }, [view]);
+
   /** Montado já nas Configurações: a pessoa voltou de Computadores, e o foco volta ao "Ver" de onde saiu. */
   const fromComputers = useRef(view === "settings");
   const lastView = useRef(view);
   // Foco no primeiro item ao abrir e ao entrar nas configurações; ao voltar, no item de onde a pessoa saiu.
-  const soundsReady = sounds !== null;
-  const focusTarget = view === "main" || view === "voice" ? view : soundsReady ? "settings-ready" : "settings-loading";
   useEffect(() => {
-    const back = view === "main" && lastView.current === "settings" ? ".pause-item.is-ajustes" : view === "settings" && lastView.current === "voice" ? ".pause-voz" : null;
+    const back = view === "main" && lastView.current === "settings" ? ".pause-item.is-ajustes" : null;
     lastView.current = view;
     const returnTo = fromComputers.current ? ".pause-computadores" : back;
     fromComputers.current = false;
@@ -156,11 +162,8 @@ export function PauseMenu({
       bodyRef.current?.querySelector<HTMLElement>(returnTo)?.focus();
       return;
     }
-    // Com as preferências a caminho os ajustes ainda não recebem foco; quando chegam, só se a pessoa não o levou a outro lugar.
-    if (focusTarget === "settings-loading") return;
-    if (focusTarget === "settings-ready" && document.activeElement !== document.body) return;
     bodyRef.current?.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
-  }, [focusTarget]);
+  }, [view]);
 
   /** Vale na hora (o tocador já usa); o perfil só é gravado com `save`, ao soltar o controle do volume. */
   const previewSounds = (next: SoundPrefs) => {
@@ -237,7 +240,7 @@ export function PauseMenu({
     const onChange = () => updateSoundsRef.current({ ...soundsRef.current, volume: Number(slider.value) / 100 });
     slider.addEventListener("change", onChange);
     return () => slider.removeEventListener("change", onChange);
-  }, [view]);
+  }, [view, tab]);
 
   const currentSounds = sounds ?? DEFAULT_SOUNDS;
   const volumePercent = Math.round(currentSounds.volume * 100);
@@ -245,10 +248,10 @@ export function PauseMenu({
   const settings = view !== "main";
   return (
     <Modal
-      title={t(view === "voice" ? "voice.title" : settings ? "pause.settings" : "pause.title")}
+      title={t(settings ? "pause.settings" : "pause.title")}
       look={settings ? "ficha" : "pausa"}
       quietFocus={!keyboard}
-      onBack={settings ? () => onViewChange(view === "voice" ? "settings" : "main") : undefined}
+      onBack={settings ? () => onViewChange("main") : undefined}
       onClose={onClose}
       onEscape={handleEscape}
     >
@@ -267,96 +270,106 @@ export function PauseMenu({
             <span>{t("office.leave")}</span>
           </PostIt>
         </div>
-      ) : view === "voice" && voice ? (
-        <div ref={bodyRef}>
-          <VoiceSettings voice={voice} />
-        </div>
       ) : (
         <div class="pause-settings" ref={bodyRef}>
-          <label class="pause-row">
-            <span>{t("prefs.soundsOn")}</span>
-            <input
-              type="checkbox"
-              class="wf-chave"
-              checked={currentSounds.on}
-              disabled={sounds === null}
-              onChange={(event) => updateSounds({ ...currentSounds, on: event.currentTarget.checked })}
-            />
-          </label>
-          <label class={currentSounds.on ? "pause-row" : "pause-row is-mudo"}>
-            <span>{t("prefs.volume")}</span>
-            <span class="pause-percent" aria-hidden="true">
-              {volumePercent}%
-            </span>
-            <input
-              type="range"
-              class="wf-volume"
-              ref={volumeRef}
-              min={0}
-              max={100}
-              step={1}
-              value={volumePercent}
-              style={{ "--nivel": `${volumePercent}%` }}
-              aria-label={t("prefs.volume")}
-              aria-valuetext={`${volumePercent}%`}
-              disabled={sounds === null}
-              onInput={(event) => previewSounds({ ...currentSounds, volume: Number(event.currentTarget.value) / 100 })}
-            />
-          </label>
-          <label class="pause-row">
-            <span>{t("prefs.animations")}</span>
-            <input
-              type="checkbox"
-              class="wf-chave"
-              checked={animations ?? true}
-              disabled={animations === null}
-              onChange={(event) => updateAnimations(event.currentTarget.checked)}
-            />
-          </label>
-          <div class="pause-group">
-            <label class="pause-row">
-              <span>{t("prefs.gpu")}</span>
-              <input
-                type="checkbox"
-                class="wf-chave"
-                aria-describedby="pause-gpu-hint"
-                checked={gpu ?? true}
-                disabled={gpu === null}
-                onChange={(event) => updateGpu(event.currentTarget.checked)}
-              />
-            </label>
-            <small id="pause-gpu-hint">{t("prefs.gpuHint")}</small>
-          </div>
-          <div class="pause-group">
-            <label class="pause-row">
-              <span>{t("prefs.agentAlerts")}</span>
-              <input
-                type="checkbox"
-                class="wf-chave"
-                aria-describedby="pause-alerts-hint"
-                checked={agentAlerts ?? true}
-                disabled={agentAlerts === null}
-                onChange={(event) => updateAgentAlerts(event.currentTarget.checked)}
-              />
-            </label>
-            <small id="pause-alerts-hint">{t("prefs.agentAlertsHint")}</small>
-          </div>
-          {voice && (
-            <div class="pause-row">
-              <span>{t("voice.title")}</span>
-              <PostIt paper="azul" size="pequeno" class="pause-ver pause-voz" label={t("voice.settings")} hint={null} onClick={() => onViewChange("voice")}>
-                {t("prefs.computersOpen")}
-              </PostIt>
-            </div>
-          )}
-          {computers && (
-            <div class="pause-row">
-              <span>{t("office.computers")}</span>
-              <PostIt paper="azul" size="pequeno" class="pause-ver pause-computadores" label={t("prefs.computersView")} hint={null} onClick={onComputers}>
-                {t("prefs.computersOpen")}
-              </PostIt>
-            </div>
-          )}
+          <SettingsTabs tab={tab} onTab={setTab}>
+            {tab === "general" && (
+              <>
+                <div class="pause-group">
+                  <label class="pause-row">
+                    <span>{t("prefs.agentAlerts")}</span>
+                    <input
+                      type="checkbox"
+                      class="wf-chave"
+                      aria-describedby="pause-alerts-hint"
+                      checked={agentAlerts ?? true}
+                      disabled={agentAlerts === null}
+                      onChange={(event) => updateAgentAlerts(event.currentTarget.checked)}
+                    />
+                  </label>
+                  <small id="pause-alerts-hint">{t("prefs.agentAlertsHint")}</small>
+                </div>
+                {computers && (
+                  <div class="pause-row">
+                    <span>{t("office.computers")}</span>
+                    <PostIt paper="azul" size="pequeno" class="pause-ver pause-computadores" label={t("prefs.computersView")} hint={null} onClick={onComputers}>
+                      {t("prefs.computersOpen")}
+                    </PostIt>
+                  </div>
+                )}
+              </>
+            )}
+            {tab === "graphics" && (
+              <>
+                <label class="pause-row">
+                  <span>{t("prefs.animations")}</span>
+                  <input
+                    type="checkbox"
+                    class="wf-chave"
+                    checked={animations ?? true}
+                    disabled={animations === null}
+                    onChange={(event) => updateAnimations(event.currentTarget.checked)}
+                  />
+                </label>
+                <div class="pause-group">
+                  <label class="pause-row">
+                    <span>{t("prefs.gpu")}</span>
+                    <input
+                      type="checkbox"
+                      class="wf-chave"
+                      aria-describedby="pause-gpu-hint"
+                      checked={gpu ?? true}
+                      disabled={gpu === null}
+                      onChange={(event) => updateGpu(event.currentTarget.checked)}
+                    />
+                  </label>
+                  <small id="pause-gpu-hint">{t("prefs.gpuHint")}</small>
+                </div>
+              </>
+            )}
+            {tab === "sounds" && (
+              <>
+                <h3 class="pause-section">{t("prefs.volumes")}</h3>
+                <label class="pause-row">
+                  <span>{t("prefs.soundsOn")}</span>
+                  <input
+                    type="checkbox"
+                    class="wf-chave"
+                    checked={currentSounds.on}
+                    disabled={sounds === null}
+                    onChange={(event) => updateSounds({ ...currentSounds, on: event.currentTarget.checked })}
+                  />
+                </label>
+                <label class={currentSounds.on ? "pause-row" : "pause-row is-mudo"}>
+                  <span>{t("prefs.volume")}</span>
+                  <span class="pause-percent" aria-hidden="true">
+                    {volumePercent}%
+                  </span>
+                  <input
+                    type="range"
+                    class="wf-volume"
+                    ref={volumeRef}
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={volumePercent}
+                    style={{ "--nivel": `${volumePercent}%` }}
+                    aria-label={t("prefs.volume")}
+                    aria-valuetext={`${volumePercent}%`}
+                    disabled={sounds === null}
+                    onInput={(event) => previewSounds({ ...currentSounds, volume: Number(event.currentTarget.value) / 100 })}
+                  />
+                </label>
+                {voice && (
+                  <>
+                    <VoiceVolume voice={voice} />
+                    <h3 class="pause-section">{t("prefs.communication")}</h3>
+                    <VoiceSettings voice={voice} />
+                  </>
+                )}
+              </>
+            )}
+          </SettingsTabs>
         </div>
       )}
     </Modal>

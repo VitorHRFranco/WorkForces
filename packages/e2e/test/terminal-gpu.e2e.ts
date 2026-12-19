@@ -66,6 +66,7 @@ test("a opção Aceleração por GPU fica gravada e, ao reabrir, o app não usa 
   const before = await office.login(caio, undefined, undefined, { gpu: true });
   await before.keyboard.press("Escape");
   await before.getByRole("dialog", { name: "Pausa" }).getByRole("button", { name: "Configurações" }).click();
+  await before.getByRole("tab", { name: "Gráficos" }).click();
   const box = before.getByRole("dialog", { name: "Configurações" }).getByRole("checkbox", { name: "Aceleração por GPU" });
   await expect(box).toBeChecked();
   await box.uncheck();

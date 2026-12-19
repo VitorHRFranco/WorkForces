@@ -1,5 +1,19 @@
-/** Estado do menu de pausa no escritório (#80): fechado, menu principal, configurações ou a parte da voz (#89). */
-export type PauseView = null | "main" | "settings" | "voice";
+/** Estado do menu de pausa no escritório (#80): fechado, menu principal ou configurações. */
+export type PauseView = null | "main" | "settings";
+
+/** As abas das Configurações, na ordem em que aparecem. */
+export const SETTINGS_TABS = ["general", "graphics", "sounds"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+/** A aba depois de uma tecla na lista de abas: as setas dão a volta, Home e End vão às pontas; null = a tecla não é das abas. */
+export function nextTab(current: SettingsTab, key: string): SettingsTab | null {
+  const last = SETTINGS_TABS.length - 1;
+  const at = SETTINGS_TABS.indexOf(current);
+  if (key === "ArrowRight") return SETTINGS_TABS[at === last ? 0 : at + 1]!;
+  if (key === "ArrowLeft") return SETTINGS_TABS[at === 0 ? last : at - 1]!;
+  if (key === "Home") return SETTINGS_TABS[0];
+  return key === "End" ? SETTINGS_TABS[last]! : null;
+}
 
 /** Tudo que impede o Esc de abrir o menu de pausa no escritório (#80). */
 export interface PauseGuard {
@@ -56,13 +70,12 @@ export function canOpenPause(state: PauseGuard): boolean {
 /**
  * O estado da pausa depois de uma tecla:
  * - outra tecla não muda nada;
- * - em "voice", Esc volta para "settings", e em "settings", para "main";
+ * - em "settings", Esc volta para "main";
  * - em "main", Esc fecha (null);
  * - fechada (null), Esc abre em "main" só quando `canOpen` é true.
  */
 export function pauseAfterKey(current: PauseView, key: string, canOpen = false): PauseView {
   if (key !== "Escape") return current;
-  if (current === "voice") return "settings";
   if (current === "settings") return "main";
   if (current === "main") return null;
   return canOpen ? "main" : null;

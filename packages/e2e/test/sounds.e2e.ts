@@ -51,6 +51,7 @@ test("com \"Sons ligados\" desligado em Esc → Configurações, nada toca (#65)
   await expect(pause).toBeVisible();
   await pause.getByRole("button", { name: "Configurações" }).click();
   const settings = anaPage.getByRole("dialog", { name: "Configurações" });
+  await settings.getByRole("tab", { name: "Sons" }).click();
   const option = settings.getByRole("checkbox", { name: "Sons ligados" });
   await expect(option).toBeChecked();
   await option.uncheck();

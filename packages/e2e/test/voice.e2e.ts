@@ -123,7 +123,7 @@ test("barrinha e Configurações: mutar, trocar a tecla, microfone aberto (#89)"
   // 4. Trocar a tecla: W (anda) é recusada, G vale, V deixa de valer.
   await anaPage.keyboard.press("Escape");
   await anaPage.getByRole("button", { name: "Configurações", exact: true }).click();
-  await anaPage.getByRole("button", { name: "Configurações de voz" }).click();
+  await anaPage.getByRole("tab", { name: "Sons" }).click();
   await anaPage.getByRole("button", { name: "Trocar a tecla de falar" }).click();
   await anaPage.keyboard.press("w");
   await expect(anaPage.getByText("Essa tecla já tem outro uso.")).toBeVisible();
@@ -136,7 +136,7 @@ test("barrinha e Configurações: mutar, trocar a tecla, microfone aberto (#89)"
   await anaPage.screenshot({ path: "test-results/voz-configuracoes.png" });
   await anaPage.getByRole("button", { name: "Parar teste" }).click();
   expect((await voice(anaPage)).sent).toBe(0);
-  for (let i = 0; i < 3; i++) await anaPage.keyboard.press("Escape");
+  for (let i = 0; i < 2; i++) await anaPage.keyboard.press("Escape");
   await anaPage.keyboard.down("v");
   await stays(async () => (await voice(anaPage)).sent, 0, 1_000);
   await anaPage.keyboard.up("v");
@@ -147,9 +147,9 @@ test("barrinha e Configurações: mutar, trocar a tecla, microfone aberto (#89)"
   // 5. Microfone aberto: começa mutado, e desmutado fala sem tecla.
   await anaPage.keyboard.press("Escape");
   await anaPage.getByRole("button", { name: "Configurações", exact: true }).click();
-  await anaPage.getByRole("button", { name: "Configurações de voz" }).click();
+  await anaPage.getByRole("tab", { name: "Sons" }).click();
   await anaPage.getByRole("radio", { name: "Microfone aberto" }).check();
-  for (let i = 0; i < 3; i++) await anaPage.keyboard.press("Escape");
+  for (let i = 0; i < 2; i++) await anaPage.keyboard.press("Escape");
   await hearsNothing(biaPage);
   await anaBar.getByRole("button", { name: "Desmutar microfone" }).click();
   await hears(biaPage);
@@ -209,12 +209,12 @@ test("redução de ruído: ligada, cala o chiado e deixa a voz; desligada nas Co
 
   await anaPage.keyboard.press("Escape");
   await anaPage.getByRole("button", { name: "Configurações", exact: true }).click();
-  await anaPage.getByRole("button", { name: "Configurações de voz" }).click();
+  await anaPage.getByRole("tab", { name: "Sons" }).click();
   const toggle = anaPage.getByRole("checkbox", { name: "Redução de ruído" });
   await expect(toggle).toBeChecked();
   await anaPage.screenshot({ path: "test-results/voz-reducao-de-ruido.png" });
   await toggle.uncheck();
-  for (let i = 0; i < 3; i++) await anaPage.keyboard.press("Escape");
+  for (let i = 0; i < 2; i++) await anaPage.keyboard.press("Escape");
   await anaPage.keyboard.down("v");
   await hears(biaPage);
   const off = await loudness(biaPage);
