@@ -22,7 +22,7 @@ describe("sendProfileName", () => {
 
   it("o nome é de outra pessoa ali (409): continua com o de antes", async () => {
     const put = vi.fn(async () => {
-      throw new ApiError(409, "esse nome já está em uso", "name-taken");
+      throw new ApiError(409, "Esse nome já está em uso.", "name-taken");
     });
     expect(await sendProfileName({ get: async () => "Bia", current: "ana", put, log: vi.fn() })).toEqual({ result: "taken", name: "ana" });
   });

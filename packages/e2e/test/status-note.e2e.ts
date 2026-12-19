@@ -30,7 +30,7 @@ test("recado no status: escrever pelo menu, ver no painel e ao passar o mouse, a
   const input = field.getByRole("textbox", { name: "Recado" });
   // Passar de 60 caracteres avisa e não salva; a contagem continua à vista.
   await input.fill("a".repeat(61));
-  await expect(field.getByRole("alert")).toHaveText("O recado cabe em até 60 caracteres.");
+  await expect(field.getByRole("alert")).toHaveText("O recado pode ter até 60 caracteres.");
   await expect(field.locator(".status-note-count")).toHaveText("61/60");
   await expect(field.getByRole("button", { name: "Salvar recado" })).toBeDisabled();
   await input.fill("  almoçando, volto 14h  ");

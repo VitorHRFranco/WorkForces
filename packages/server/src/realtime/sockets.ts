@@ -120,7 +120,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   const voiceServer = new WebSocketServer({ noServer: true, maxPayload: VOICE_MAX_PAYLOAD });
   const voice = new VoiceRelay(world, ctx.now);
   const bridges = new Set<BridgeConnection>();
-  /** Conexão que não responde ao ping (notebook dormindo, rede trocada) cai: sem isso, avatar fantasma e "dono fora" errado. */
+  /** Conexão que não responde ao ping (notebook dormindo, rede trocada) cai: sem isso, avatar fantasma e "dono ausente" errado. */
   const alive = new WeakMap<WebSocket, boolean>();
   const trackAlive = (ws: WebSocket) => {
     alive.set(ws, true);

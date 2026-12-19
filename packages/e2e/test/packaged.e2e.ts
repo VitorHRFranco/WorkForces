@@ -277,7 +277,7 @@ test("Atualiza: baixa a versão nova servida no runner, reinicia e volta já nel
     opened = { app, page, log };
 
     // 1. A versão nova é achada e baixada em segundo plano; o aviso aparece na tela inicial.
-    await expect(page.getByText(`versão ${NEXT_VERSION} baixada`)).toBeVisible({ timeout: UPDATE_ROUND_MS });
+    await expect(page.getByText(`A versão ${NEXT_VERSION} foi baixada.`)).toBeVisible({ timeout: UPDATE_ROUND_MS });
 
     // 2. "Reiniciar agora": o app sai e o instalador da versão nova roda em silêncio e reabre o app.
     opened = undefined;

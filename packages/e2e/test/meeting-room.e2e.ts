@@ -39,7 +39,7 @@ test("sala de reunião: só quem está dentro lê o chat e vê a bolha; ao sair,
   const anaChat = await openChat(anaPage);
   const anaTabs = anaChat.getByRole("group", { name: "Conversas" });
   await expect(anaTabs.getByRole("button", { name: "Sala de reunião", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(anaChat.locator(".chat-sala")).toHaveText("Você está na sala de reunião: só quem está aqui lê.");
+  await expect(anaChat.locator(".chat-sala")).toHaveText("Você está na sala de reunião. Só quem está aqui lê.");
   const anaField = anaChat.getByRole("combobox", { name: "Mensagem" });
   await anaField.fill("pauta secreta");
   await anaField.press("Enter");

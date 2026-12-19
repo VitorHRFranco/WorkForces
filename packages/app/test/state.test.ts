@@ -101,14 +101,14 @@ describe("AppState", () => {
 
   it("perfil corrompido abre a tela inicial com o aviso, em vez de uma lista vazia calada", () => {
     writeFileSync(file, "{oops");
-    expect(fresh().startup()).toEqual({ page: "launcher", notice: "não consegui ler os escritórios salvos; guardei uma cópia em offices.json.bad" });
+    expect(fresh().startup()).toEqual({ page: "launcher", notice: "Não consegui ler os escritórios salvos. Guardei uma cópia em offices.json.bad." });
   });
 
   it("perfil que não pôde ser lido avisa o que fazer", () => {
     mkdirSync(file);
     expect(fresh().startup()).toEqual({
       page: "launcher",
-      notice: "não consegui ler os escritórios salvos; feche outros programas que usem a pasta do WorkForces e abra de novo",
+      notice: "Não consegui ler os escritórios salvos. Feche outros programas que usem a pasta do WorkForces e abra o app de novo.",
     });
   });
 
@@ -258,8 +258,8 @@ describe("AppState", () => {
       const a = saved(state, "https://192.168.0.10:4600", "ana");
       saved(state, "https://192.168.0.10:4700", "ana");
       expect(state.changeAddress(a, "")).toEqual({ ok: false, error: expect.any(String) });
-      expect(state.changeAddress(a, "https://192.168.0.10:4700")).toEqual({ ok: false, error: "esse endereço já está salvo com a mesma conta; esqueça um dos dois antes" });
-      expect(state.changeAddress("nao-existe", "192.168.0.20:4600")).toEqual({ ok: false, error: "esse escritório não está mais na lista" });
+      expect(state.changeAddress(a, "https://192.168.0.10:4700")).toEqual({ ok: false, error: "Esse endereço já está salvo com a mesma conta. Esqueça um dos dois antes." });
+      expect(state.changeAddress("nao-existe", "192.168.0.20:4600")).toEqual({ ok: false, error: "Esse escritório não está mais na lista." });
       expect(state.current()).not.toBeNull();
     });
 
@@ -268,7 +268,7 @@ describe("AppState", () => {
       const id = saved(state, "https://escritorio.exemplo", "ana", null);
       expect(state.changeAddress(id, "https://golpe.exemplo")).toEqual({
         ok: false,
-        error: "esse escritório usa um certificado comum: para mudar o endereço, entre de novo por \"Entrar num escritório\" com o endereço novo",
+        error: "Esse escritório usa um certificado comum. Para mudar o endereço, entre de novo por “Entrar num escritório” com o endereço novo.",
       });
       expect(state.list()[0]!.url).toBe("https://escritorio.exemplo");
       expect(state.current()).not.toBeNull();
@@ -277,7 +277,7 @@ describe("AppState", () => {
     it("com pino, o endereço novo precisa ser https: o pino não vale em http", () => {
       const state = fresh();
       const id = saved(state, "https://192.168.0.10:4600", "ana");
-      expect(state.changeAddress(id, "http://127.0.0.1:4600")).toEqual({ ok: false, error: "use um endereço https:// (o pino só vale com https)" });
+      expect(state.changeAddress(id, "http://127.0.0.1:4600")).toEqual({ ok: false, error: "Use um endereço que comece com https://." });
       expect(state.list()[0]!.url).toBe("https://192.168.0.10:4600");
       expect(state.changeAddress(id, "https://127.0.0.1:4600")).toEqual({ ok: true });
       expect(state.list()[0]!.url).toBe("https://127.0.0.1:4600");

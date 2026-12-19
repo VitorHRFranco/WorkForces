@@ -82,7 +82,7 @@ describe("robotLook", () => {
   it("esmaece quando a ponte caiu ou o dono saiu, e a cor do ponto segue o status", () => {
     expect(robotLook(agent(1, "a", { status: "working" }))).toMatchObject({ alpha: 1, dot: 0x38d973, note: null });
     expect(robotLook(agent(1, "a"))).toMatchObject({ alpha: 1, dot: 0x9aa3b2, note: null });
-    expect(robotLook(agent(1, "a", { ownerAway: true }))).toMatchObject({ alpha: 0.5, dot: 0x9aa3b2, note: "dono fora" });
+    expect(robotLook(agent(1, "a", { ownerAway: true }))).toMatchObject({ alpha: 0.5, dot: 0x9aa3b2, note: "dono ausente" });
     expect(robotLook(agent(1, "a", { connected: false, ownerAway: true }))).toMatchObject({ alpha: 0.5, dot: 0xf4b41b, note: "reconectando" });
   });
 

@@ -147,7 +147,7 @@ describe("forwardToOffice", () => {
       const out = await forwardToOffice({ url: "https://escritorio.exemplo", session: "s1", anchor: null }, new Request("app://workforces/api/me"), rejecting);
       expect(out.response.status, code).toBe(502);
       const body = (await out.response.json()) as { error: string };
-      expect(body.error, code).toContain("o certificado de escritorio.exemplo não é confiável");
+      expect(body.error, code).toContain("O certificado de escritorio.exemplo não é confiável");
       expect(body.error, code).not.toContain("VPN");
     }
   });
@@ -159,8 +159,8 @@ describe("forwardToOffice", () => {
       }) as typeof fetch;
     const errorFor = async (code: string) =>
       ((await (await forwardToOffice({ url: "https://escritorio.exemplo", session: "s1", anchor: null }, new Request("app://workforces/api/me"), rejectWith(code))).response.json()) as { error: string }).error;
-    expect(await errorFor("CERT_HAS_EXPIRED")).toBe("o certificado de escritorio.exemplo venceu; quem cuida do escritório precisa renová-lo");
-    expect(await errorFor("ERR_TLS_CERT_ALTNAME_INVALID")).toBe("o certificado de escritorio.exemplo é de outro endereço; confira o endereço ou entre pelo que o escritório usa");
+    expect(await errorFor("CERT_HAS_EXPIRED")).toBe("O certificado de escritorio.exemplo venceu. Quem hospeda o escritório precisa renová-lo.");
+    expect(await errorFor("ERR_TLS_CERT_ALTNAME_INVALID")).toBe("O certificado de escritorio.exemplo é de outro endereço. Confira o endereço ou entre pelo que o escritório usa.");
   });
 
   it("com âncora, erro de certificado diz que o certificado mudou; sem âncora, que não é confiável; os dois mandam entrar de novo", async () => {
@@ -170,10 +170,10 @@ describe("forwardToOffice", () => {
     const request = () => new Request("app://workforces/api/me");
     const pinned = await forwardToOffice({ url: "https://escritorio.exemplo", session: "s1", anchor: "PEM" }, request(), rejecting);
     expect(pinned.response.status).toBe(502);
-    expect(await pinned.response.json()).toEqual({ error: "o certificado de escritorio.exemplo mudou desde que você entrou; se confiar nele, entre de novo por \"Entrar num escritório\"" });
+    expect(await pinned.response.json()).toEqual({ error: "O certificado de escritorio.exemplo mudou desde que você entrou. Se confiar nele, entre de novo por “Entrar num escritório”." });
     const plain = await forwardToOffice({ url: "https://escritorio.exemplo", session: "s1", anchor: null }, request(), rejecting);
     expect(await plain.response.json()).toEqual({
-      error: "o certificado de escritorio.exemplo não é confiável neste computador; entre de novo por \"Entrar num escritório\"",
+      error: "O certificado de escritorio.exemplo não é confiável neste computador. Entre de novo por “Entrar num escritório”.",
     });
   });
 

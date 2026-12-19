@@ -20,6 +20,45 @@ describe("o catálogo de mensagens", () => {
   });
 });
 
+describe("as regras de escrita (#93)", () => {
+  const each = (check: (text: string, where: string) => void) => {
+    for (const lang of ["en", "pt-BR"] as const) for (const [key, text] of Object.entries(CATALOGS[lang])) check(text, `${lang} ${key}`);
+  };
+
+  it("aspas curvas, sempre aos pares", () => {
+    each((text, where) => {
+      expect(text, where).not.toContain('"');
+      expect(text.split("“").length, where).toBe(text.split("”").length);
+    });
+  });
+
+  it("erro é uma frase completa: maiúscula no começo, ponto no fim e nada de ponto e vírgula entre frases", () => {
+    const error = /^(server\.|spawn\.|launcher\.err\.|host\.err\.|app\.(host|links|state|join|store|forward|folders|page)\.|common\.(unreachable|officesUnreadable)$)/;
+    each((text, where) => {
+      if (!error.test(where.split(" ")[1]!)) return;
+      expect(text, where).toMatch(/^(\p{Lu}|\{)/u);
+      // Um endereço de exemplo no fim fica sem ponto, para não ser copiado junto.
+      expect(text, where).toMatch(/(\.|https:\/\/\S+)$/);
+      expect(text, where).not.toContain("; ");
+    });
+  });
+
+  it("os nomes que saíram do glossário não voltam", () => {
+    const retired = {
+      "pt-BR": /excluir|silenciar|voltar a ouvir|administrador|administra|quem cuida|dono fora|\btoken/i,
+      en: /\bdelete\b|\bsilence\b|\bhear\b.*again|whoever runs|\bpick\b|\benter (an|the) office|didn't answer|\btoken/i,
+    };
+    each((text, where) => expect(text, where).not.toMatch(retired[where.startsWith("en") ? "en" : "pt-BR"]));
+  });
+
+  it("cada parte da roupa tem o mesmo nome na aba e na cor", () => {
+    for (const lang of ["en", "pt-BR"] as const) {
+      const c = CATALOGS[lang];
+      expect([c["cz.color.top"], c["cz.color.bottom"], c["cz.color.feet"]]).toEqual([c["cz.outfit.cima"], c["cz.outfit.baixo"], c["cz.outfit.pes"]]);
+    }
+  });
+});
+
 describe("a escolha do idioma", () => {
   it("a escolha salva vale; sem ela, segue o Windows (português só se ele estiver em português)", () => {
     expect(pickLanguage(null, ["pt-BR", "en-US"])).toBe("pt-BR");
