@@ -4,6 +4,7 @@ import { AgentState } from "./bridge.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
 import { DESK_ID_PATTERN } from "./map.js";
+import { PlayerVoice, SetVoice, VoiceState } from "./voice.js";
 
 export const AgentInfo = z.object({
   id: z.uuid(),
@@ -81,6 +82,8 @@ export const PlayerInfo = z.object({
   role: PlayerRole.optional(),
   /** O recado junto do status (#77); ausente = sem recado. Texto de fora: mostrado só como texto. */
   statusNote: z.string().max(400).optional(),
+  /** O headset e o microfone dela (#89); ausente = sem voz (um app antigo). */
+  voice: VoiceState.optional(),
 });
 export type PlayerInfo = z.infer<typeof PlayerInfo>;
 
@@ -214,7 +217,7 @@ export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.stri
 export const AgentInput = z.object({ type: z.literal("agentInput"), agentId: z.uuid(), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
 export type AgentInput = z.infer<typeof AgentInput>;
 
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -274,5 +277,5 @@ export const PlayerStatusNoteChanged = z.object({ type: z.literal("playerStatusN
 /** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
 export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft]);
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft]);
 export type ServerToClient = z.infer<typeof ServerToClient>;
