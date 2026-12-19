@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILTIN_PATTERNS } from "../src/masking/patterns.js";
 import { createHeadless } from "../src/screen/headless.js";
-import { takeSnapshot } from "../src/screen/snapshot.js";
+import { MaskCache, takeSnapshot } from "../src/screen/snapshot.js";
 import { stripAnsi } from "./helpers/ansi.js";
 
 const dots = (n: number) => "•".repeat(n);
@@ -146,6 +146,38 @@ describe("createHeadless", () => {
   it("não deixa o xterm escrever no console do usuário", () => {
     const headless = createHeadless(10, 5);
     expect(headless.term.options.logLevel).toBe("off");
+    headless.dispose();
+  });
+});
+
+describe("MaskCache (#94)", () => {
+  const token = `ghp_${"a1B2".repeat(9)}`;
+
+  it("guardar as máscaras entre fotos não muda nenhuma: segredo que chega, cresce, sobe e some", async () => {
+    const headless = createHeadless(60, 6);
+    const cache = new MaskCache();
+    const steps = ["oi\r\n", "token ", token.slice(0, 20), token.slice(20), "\r\n", token, "\r\nfim\r\n", "\x1b[2;1H\x1b[2K", "\x1b[6;1H\r\n\r\n\r\n", token];
+    let masked = 0;
+    for (const step of steps) {
+      headless.write(step);
+      await headless.flush();
+      const cached = takeSnapshot(headless.term, BUILTIN_PATTERNS, true, cache);
+      expect(cached).toEqual(takeSnapshot(headless.term, BUILTIN_PATTERNS, true));
+      expect(cached.lines.join("\n")).not.toContain(token);
+      if (cached.lines.some((line) => line.includes("•"))) masked++;
+    }
+    expect(masked).toBeGreaterThan(3);
+    headless.dispose();
+  });
+
+  it("padrão novo vale na foto seguinte, também para o texto já visto", async () => {
+    const headless = createHeadless(60, 6);
+    const cache = new MaskCache();
+    headless.write("projeto-secreto");
+    await headless.flush();
+    expect(takeSnapshot(headless.term, BUILTIN_PATTERNS, true, cache).lines[0]).toBe("projeto-secreto");
+    const patterns = [...BUILTIN_PATTERNS, { name: "extra", regex: /projeto-secreto/dg }];
+    expect(takeSnapshot(headless.term, patterns, true, cache).lines[0]).toBe("•".repeat(15));
     headless.dispose();
   });
 });

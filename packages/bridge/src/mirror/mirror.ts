@@ -1,7 +1,7 @@
 import type { AgentState, AgentToServer } from "@workforces/protocol";
 import type { MaskPattern } from "../masking/mask.js";
 import { createHeadless, type Headless } from "../screen/headless.js";
-import { takeSnapshot, type Snapshot } from "../screen/snapshot.js";
+import { MaskCache, takeSnapshot, type Snapshot } from "../screen/snapshot.js";
 import { ActivityTracker } from "./activity.js";
 import { FrameDiffer } from "./differ.js";
 
@@ -72,6 +72,7 @@ export class Mirror {
   private readonly outputs: readonly Output[];
   private readonly activity = new ActivityTracker();
   private readonly patterns: MaskPattern[];
+  private readonly masks = new MaskCache();
   private readonly now: () => number;
   /** Pedaços ainda na fila do headless: com algum, a tela está pela metade. */
   private parsing = 0;
@@ -250,7 +251,7 @@ export class Mirror {
         output.changedAt = this.parsing > 0 ? now : null;
         output.lastSentAt = now;
       }
-      const snapshot = takeSnapshot(this.headless.term, this.patterns, this.headless.isCursorVisible());
+      const snapshot = takeSnapshot(this.headless.term, this.patterns, this.headless.isCursorVisible(), this.masks);
       for (const output of ready) this.emit(output, snapshot, now);
     });
     this.reschedule();
