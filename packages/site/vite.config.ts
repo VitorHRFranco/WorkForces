@@ -18,9 +18,8 @@ function pages(release: SiteRelease): Plugin {
 }
 
 export default defineConfig(async ({ mode }) => {
-  // As fontes (com as licenças), o logo e o banner são os do app e do README: uma origem só.
+  // As fontes (com as licenças) e o logo são os do app: uma origem só.
   for (const dir of ["fonts", "brand"]) cpSync(at(`../client/public/${dir}`), at(`public/${dir}`), { recursive: true });
-  cpSync(at("../../docs/media/banner.webp"), at("public/brand/banner.webp"));
   return {
     base: BASE,
     // Só o `build:pages` consulta o último release; o `build` comum não usa a rede.

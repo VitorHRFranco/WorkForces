@@ -5,7 +5,7 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: ["packages/site/**", "packages/client/src/theme/**", "packages/client/public/fonts/**", "packages/client/public/brand/**", "docs/media/banner.webp", ".github/workflows/pages.yml"]
+    paths: ["packages/site/**", "packages/client/src/theme/**", "packages/client/public/fonts/**", "packages/client/public/brand/**", ".github/workflows/pages.yml"]
   release:
     types: [published, deleted]
   workflow_dispatch:
