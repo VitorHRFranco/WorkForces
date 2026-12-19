@@ -6,6 +6,7 @@ import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { chatDraft, countUnread, formatChatTime, msUntilNextDay, unreadLabel } from "./chat-format";
 import { completeMention, splitMentions, suggestNames } from "./mention";
+import { nameColor } from "./name-color";
 import { chatTabs, type ChatTabId } from "./chat-tabs";
 import { t } from "../i18n";
 
@@ -307,11 +308,11 @@ export function ChatBox({
                 <li key={message.id} class={mentionsMe ? "is-mencao" : undefined}>
                   <time>{formatChatTime(message.at, Math.max(today, message.at))}</time>
                   {privates && message.fromId !== privates.myId && privates.isOnline(message.fromId) ? (
-                    <button type="button" class="chat-name" title={t("people.message", { name: message.name })} onClick={() => privates.onPick(message.fromId)}>
+                    <button type="button" class="chat-name" style={{ color: nameColor(message.fromId) }} title={t("people.message", { name: message.name })} onClick={() => privates.onPick(message.fromId)}>
                       {message.name}
                     </button>
                   ) : (
-                    <strong>{message.name}</strong>
+                    <strong style={{ color: nameColor(message.fromId) }}>{message.name}</strong>
                   )}{" "}
                   {parts.map((part, index) =>
                     part.kind === "mention" ? (

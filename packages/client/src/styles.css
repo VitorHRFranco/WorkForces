@@ -1378,10 +1378,9 @@ button.person-row:focus-visible {
   font-family: var(--wf-font-titulo);
   font-weight: 600;
   font-size: 16px;
-  color: var(--wf-amarelo);
 }
 
-/* O nome de quem escreveu abre a conversa privada com a pessoa (#76): parece o nome, com sublinhado ao passar. */
+/* O nome de quem escreveu abre a conversa privada com a pessoa (#76): parece o nome, com sublinhado ao passar. A cor é a da pessoa (#98). */
 .chat-name {
   padding: 0;
   border: none;
@@ -1389,7 +1388,6 @@ button.person-row:focus-visible {
   font-family: var(--wf-font-titulo);
   font-weight: 600;
   font-size: 16px;
-  color: var(--wf-amarelo);
   cursor: pointer;
 }
 
@@ -1514,15 +1512,15 @@ button.person-row:focus-visible {
 }
 
 .chat-log li.is-mencao {
-  background: rgba(255, 226, 74, 0.14);
-  border-left: 3px solid var(--wf-amarelo);
+  background: rgba(211, 192, 255, 0.14);
+  border-left: 3px solid var(--wf-lilas);
   border-radius: 6px;
   padding: 2px 6px;
 }
 
 .chat-mention {
   background: transparent;
-  color: var(--wf-amarelo);
+  color: var(--wf-lilas);
   font-weight: 700;
 }
 
