@@ -76,6 +76,8 @@ export class LocalAgents {
    * nunca abrir uma segunda conexão com o canal que está recebendo o `start`.
    */
   private readonly connecting = new Set<string>();
+  /** Canal → a conexão que uma busca está fazendo. */
+  private readonly adopting = new Map<string, Promise<void>>();
   /** Buscas em andamento: só a que começa sozinha conta as faltas (duas ao mesmo tempo veem quase a mesma listagem). */
   private scanning = 0;
   /** Canal registrado que faltou na pasta → quantas buscas seguidas sem ele. */
@@ -343,7 +345,18 @@ export class LocalAgents {
     return gone;
   }
 
-  private async adopt(record: AgentRecord): Promise<void> {
+  /** Duas buscas ao mesmo tempo: a segunda espera a conexão da primeira, ou devolveria a lista sem o agente. */
+  private adopt(record: AgentRecord): Promise<void> {
+    const { channelId } = record;
+    let adopting = this.adopting.get(channelId);
+    if (!adopting) {
+      adopting = this.connectTo(record).finally(() => this.adopting.delete(channelId));
+      this.adopting.set(channelId, adopting);
+    }
+    return adopting;
+  }
+
+  private async connectTo(record: AgentRecord): Promise<void> {
     const { channelId } = record;
     if (this.entries.has(channelId) || this.connecting.has(channelId)) return;
     this.connecting.add(channelId);

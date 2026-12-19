@@ -193,6 +193,25 @@ describe("LocalAgents", () => {
     expect(second.app.list(OFFICE, USER).map((agent) => agent.agentId)).toEqual([agentId]);
   });
 
+  it("duas buscas ao mesmo tempo: a segunda também volta já com o agente (#92)", async () => {
+    const { id, agentId } = await openChannel();
+    const first = newApp();
+    expect(await first.app.deliver(id, START, OWNER)).toBe(true);
+    first.app.closeAll();
+
+    const owner = async () => {
+      await sleep(100);
+      return "mine" as const;
+    };
+    const app = new LocalAgents({ dir, prefix: PREFIX, records: first.records, emit: () => {}, log: () => {}, owner });
+    apps.push(app);
+    const searching = app.scan();
+    await sleep(30);
+    await app.scan();
+    expect(app.list(OFFICE, USER).map((agent) => agent.agentId)).toEqual([agentId]);
+    await searching;
+  });
+
   it("canal sem registro nunca é tocado", async () => {
     // O agente falso: outro usuário do Windows serve um canal com o nome certo e responde com o escritório da vítima.
     const fake = await openChannel(newId(), { office: OFFICE });
