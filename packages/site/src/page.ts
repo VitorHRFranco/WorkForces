@@ -27,7 +27,13 @@ function head(t: SiteText): string {
 <meta property="og:title" content="${escape(t.title)}">
 <meta property="og:description" content="${escape(t.description)}">
 <meta property="og:url" content="${ORIGIN}${path(t.lang)}">
-<meta property="og:image" content="${ORIGIN}${BASE}brand/banner.webp">
+<meta property="og:site_name" content="WorkForces">
+<meta property="og:locale" content="${t.lang === "en" ? "en_US" : "pt_BR"}">
+<meta property="og:image" content="${ORIGIN}${BASE}media/preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="WorkForces">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="/brand/logo.svg">
 <link rel="preload" as="font" type="font/woff2" href="/fonts/fredoka-600.woff2" crossorigin>`;

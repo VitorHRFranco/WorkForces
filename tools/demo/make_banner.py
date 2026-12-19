@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Monta o banner do README: o escritório desfocado no fundo e o logo com o nome na frente.
 
-Uso: python tools/demo/make_banner.py docs/media/banner.webp --at 62
+Uso: python tools/demo/make_banner.py docs/media/banner.webp --at 62 --preview packages/site/public/media/preview.jpg
 
 O fundo é um quadro (--at, em segundos) da gravação contínua do OBS, recortado na parte do escritório, sem os botões do app.
+Com --preview, grava também a imagem que o WhatsApp, o Discord e outros mostram no link do site: o meio do banner em JPG.
 """
 import argparse
 import io
@@ -18,6 +19,8 @@ from cut_session import demo_dir, load_cuts
 SIZE = (2400, 960)
 # O pedaço da gravação (1920 × 1080) que vira o fundo, na mesma proporção do banner.
 CROP = (34, 238, 1634, 878)
+# O tamanho que as prévias de link pedem (Open Graph).
+PREVIEW = (1200, 630)
 CLIENT = os.path.join(os.path.dirname(__file__), "..", "..", "packages", "client", "public")
 NIGHT = (31, 28, 42)
 CREAM = "#f3efe6"
@@ -66,9 +69,17 @@ def main():
     parser.add_argument("output", help="imagem de saída (.webp)")
     parser.add_argument("--at", type=float, required=True, help="segundo da gravação que vira o fundo")
     parser.add_argument("--blur", type=float, default=7, help="desfoque do fundo, em px do banner")
+    parser.add_argument("--preview", help="imagem da prévia do link (.jpg), opcional")
     args = parser.parse_args()
     video = load_cuts(os.path.join(demo_dir(), "session"))["video"]
-    banner(frame(video, args.at), args.blur).save(args.output, quality=90, method=6)
+    image = banner(frame(video, args.at), args.blur)
+    image.save(args.output, quality=90, method=6)
+    if args.preview:
+        width = round(SIZE[1] * PREVIEW[0] / PREVIEW[1])
+        left = (SIZE[0] - width) // 2
+        # O corte tira os cantos arredondados, que no JPG ficariam com fundo.
+        image.convert("RGB").crop((left, 0, left + width, SIZE[1])).resize(PREVIEW, Image.Resampling.LANCZOS).save(args.preview, quality=88, optimize=True)
+        print(f"{args.preview}: {os.path.getsize(args.preview) // 1024} KB")
     print(f"{args.output}: {os.path.getsize(args.output) // 1024} KB")
 
 
