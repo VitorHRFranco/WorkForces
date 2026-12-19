@@ -137,9 +137,9 @@ describe("a linha de status do Claude (#92)", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32")("cancelar a linha encerra o comando da pessoa, e não só o shell de fora", async () => {
+  it.skipIf(process.platform === "win32")("o sinal de cancelar chega ao comando da pessoa como chegaria sem nós", async () => {
     const done = join(dir, "terminou");
-    const { command } = statusLineFor("cat", { type: "command", command: `${process.execPath} -e 'setTimeout(() => require("fs").writeFileSync("${done}", ""), 1000)'` }, "/bin/sh")!;
+    const { command } = statusLineFor("cat", { type: "command", command: `exec ${process.execPath} -e 'setTimeout(() => require("fs").writeFileSync("${done}", ""), 1000)'` }, "/bin/sh")!;
     const child = spawn("/bin/sh", ["-c", command]);
     child.stdin.end("{}");
     setTimeout(() => child.kill("SIGTERM"), 400);
