@@ -18,5 +18,9 @@ packages/app/release/out/
 packages/app/release/stage-server/
 packages/app/release/out-server/
 
+# Cópias das fontes e do logo do cliente, feitas pelo vite.config.ts do site
+packages/site/public/fonts/
+packages/site/public/brand/
+
 # Python (tools/art, tools/demo)
 __pycache__/

@@ -22,7 +22,7 @@
     { "from": "release/stage/runtime", "to": "runtime" },
     { "from": "../../assets/CREDITS.md", "to": "CREDITS.md" }
   ],
-  "artifactName": "WorkForces-Setup-${version}.${ext}",
+  "artifactName": "WorkForces-Setup.${ext}",
   "win": {
     "target": [{ "target": "nsis", "arch": ["x64"] }],
     "icon": "release/icon.png"
@@ -33,7 +33,7 @@
     "category": "Office",
     "executableName": "workforces",
     "synopsis": "2D virtual office for teams working with coding agents",
-    "artifactName": "WorkForces-${version}-x86_64.${ext}"
+    "artifactName": "WorkForces.${ext}"
   },
   "nsis": {
     "oneClick": false,

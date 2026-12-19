@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { archiveName, nodeDownload, startScript } from "../release/stage-server.js";
 
 describe("montagem do WorkForces Server (#45)", () => {
-  it("o nome do pacote de cada sistema", () => {
-    expect(archiveName("0.1.0", "linux-x64")).toBe("WorkForces-Server-0.1.0-linux-x64.tar.gz");
-    expect(archiveName("0.1.0", "win32-x64")).toBe("WorkForces-Server-0.1.0-windows-x64.zip");
+  it("o nome do pacote de cada sistema, sempre o mesmo (o site aponta para ele, #53)", () => {
+    expect(archiveName("linux-x64")).toBe("WorkForces-Server-linux-x64.tar.gz");
+    expect(archiveName("win32-x64")).toBe("WorkForces-Server-windows-x64.zip");
   });
 
   it("de onde vem o Node de cada sistema, e qual hash do node.json confere", () => {

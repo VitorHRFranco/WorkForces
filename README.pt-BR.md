@@ -6,6 +6,8 @@
 
 <p align="center">Um escritório virtual 2D para times que trabalham com agentes de código.</p>
 
+<p align="center"><a href="https://vitorhrfranco.github.io/WorkForces/pt/">Site e downloads</a></p>
+
 Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes (Claude Code, Codex ou Gemini), que rodam no computador dela e aparecem como robôs na mesa. Quem chega perto da mesa vê o terminal do agente ao vivo, só olhando.
 
 https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
@@ -51,14 +53,14 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 
 ## Instalar
 
-1. Baixe o `WorkForces-Setup-<versão>.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho.
+1. Baixe o `WorkForces-Setup.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho.
 2. Se o Windows avisar "O Windows protegeu o computador" (o instalador ainda não tem assinatura), clique em "Mais informações" e em "Executar assim mesmo".
 3. O app abre no idioma do Windows (português ou inglês); dá para trocar em "Idioma", na tela inicial. Na primeira abertura, o Windows pede para liberar o app no Firewall: libere, para outras pessoas entrarem num escritório que você hospedar. Se não estiver liberado, o app pede de novo (com o pedido de administrador do Windows) cada vez que você ligar o seu escritório; dá para negar e hospedar assim mesmo, mas talvez os outros não consigam entrar.
    - **Para todos os usuários** (o assistente oferece): pede administrador, instala em `C:\Program Files\WorkForces`, e cada atualização automática também pede administrador (é do Windows). Se o administrador for outra conta, o "Sim" do desinstalador para apagar os dados apaga os dessa conta, não os de quem usa o app (a pergunta mostra o caminho).
    - Ao desinstalar logo depois de fechar o app, pode aparecer "Há agentes do WorkForces abertos…" enquanto o escritório deste computador termina de fechar: "Repetir" resolve.
 4. Para chamar agentes, o computador precisa da IA que você vai usar, já com a sua conta: Claude Code (o comando `claude`), Codex (`codex`) ou, para o Gemini, o Antigravity CLI (`agy`), que tomou o lugar do Gemini CLI. Precisa também do Windows Terminal, que já vem no Windows 11 (no Windows 10: `winget install Microsoft.WindowsTerminal`). O Node.js vem com o app.
 
-**Linux (x64):** baixe o `WorkForces-<versão>-x86_64.AppImage`, torne-o executável (`chmod +x`) e execute; ele se atualiza sozinho. Tudo funciona no Linux, inclusive chamar agentes: o agente abre num terminal que você já tem (GNOME Terminal, Konsole, Ptyxis, kitty, Alacritty, xterm e outros são achados sozinhos; o `WF_TERMINAL` escolhe outro), e é preciso ter a IA que você vai usar (veja o item 4); se o app não a achar (npm pelo nvm, por exemplo), ponha um link dela em `~/.local/bin`. O AppImage pede o `libfuse2` nas distribuições que não o trazem (no Ubuntu 24.04: `sudo apt install libfuse2t64`).
+**Linux (x64):** baixe o `WorkForces.AppImage`, torne-o executável (`chmod +x`) e execute; ele se atualiza sozinho. Tudo funciona no Linux, inclusive chamar agentes: o agente abre num terminal que você já tem (GNOME Terminal, Konsole, Ptyxis, kitty, Alacritty, xterm e outros são achados sozinhos; o `WF_TERMINAL` escolhe outro), e é preciso ter a IA que você vai usar (veja o item 4); se o app não a achar (npm pelo nvm, por exemplo), ponha um link dela em `~/.local/bin`. O AppImage pede o `libfuse2` nas distribuições que não o trazem (no Ubuntu 24.04: `sudo apt install libfuse2t64`).
 
 ## Começar
 
@@ -93,7 +95,7 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 
 Para um escritório sempre ligado, sem depender do computador de ninguém, rode o **WorkForces Server** em qualquer máquina Windows ou Linux (um servidor em casa, uma VPS):
 
-1. Baixe o `WorkForces-Server-<versão>-windows-x64.zip` ou o `WorkForces-Server-<versão>-linux-x64.tar.gz` em [Releases](../../releases) e extraia. Os dois são para máquinas x86 de 64 bits; o de Linux precisa de uma distribuição com glibc (Ubuntu, Debian, Fedora…; não Alpine).
+1. Baixe o `WorkForces-Server-windows-x64.zip` ou o `WorkForces-Server-linux-x64.tar.gz` em [Releases](../../releases) e extraia. Os dois são para máquinas x86 de 64 bits; o de Linux precisa de uma distribuição com glibc (Ubuntu, Debian, Fedora…; não Alpine).
 2. Rode o `start.cmd` (Windows) ou o `./start.sh` (Linux). O Node.js vem junto. A primeira execução cria o `server.json`.
 3. Abra a porta (padrão 4600, TCP) no firewall e, para gente de fora da sua rede, redirecione-a no roteador.
 4. Edite o `server.json` para definir o nome do escritório, a porta, a senha do escritório e os administradores, e reinicie. Na janela do servidor dá para digitar `op`, `deop`, `kick`, `ban`, `unban`, `password` e `stop` (`help` lista todos); `op` cria um dono, e `kick` também revoga os tokens da ponte da pessoa e libera a mesa. O `README.txt` que vem junto explica cada campo.
