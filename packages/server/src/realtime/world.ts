@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStyle, type RobotStyle, inZone, roomAt, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point } from "@workforces/protocol";
+import { LIMITS, VOICE, type Appearance, type DeskStyle, type RobotStyle, inZone, roomAt, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -14,6 +14,8 @@ export class World {
   private readonly statuses = new Map<number, PlayerStatus>();
   /** O recado de quem está online (#77): só em memória, some quando a pessoa sai. */
   private readonly notes = new Map<number, string>();
+  /** O headset e o microfone de quem está online (#89); quem não mandou nada (app antigo) não tem voz. */
+  private readonly voices = new Map<number, VoiceState>();
   /** Onde cada um estava ao sair (só enquanto o servidor estiver no ar). */
   private readonly lastSeen = new Map<number, PlayerInfo>();
   private readonly chatLog: ChatEntry[] = [];
@@ -186,6 +188,29 @@ export class World {
     return true;
   }
 
+  /** Troca o headset e o microfone de quem está online (#89); devolve true só quando muda. */
+  setVoice(userId: number, state: VoiceState): boolean {
+    if (!this.players.has(userId)) return false;
+    const current = this.voices.get(userId);
+    if (current && current.hearing === state.hearing && current.mic === state.mic) return false;
+    this.voices.set(userId, { hearing: state.hearing, mic: state.mic });
+    return true;
+  }
+
+  voiceOf(userId: number): VoiceState | null {
+    return this.voices.get(userId) ?? null;
+  }
+
+  /** A voz de um alcança o outro (#89): os dois na mesma sala, ou os dois fora de sala e perto. As paredes da sala isolam. */
+  canHear(speakerId: number, listenerId: number): boolean {
+    const from = this.position(speakerId);
+    const to = this.position(listenerId);
+    if (speakerId === listenerId || !from || !to) return false;
+    const room = roomAt(this.map, from);
+    if (room !== roomAt(this.map, to)) return false;
+    return room !== null || Math.hypot(from.x - to.x, from.y - to.y) < VOICE.silentPx;
+  }
+
   leave(userId: number): void {
     const player = this.players.get(userId);
     if (!player) return;
@@ -193,6 +218,7 @@ export class World {
     this.players.delete(userId);
     this.statuses.delete(userId);
     this.notes.delete(userId);
+    this.voices.delete(userId);
   }
 
   /** Nova posição, limitada aos limites do mapa (colisão com paredes é conferida só no navegador). */
@@ -208,11 +234,12 @@ export class World {
     return [...this.players.values()].map((player) => this.withStatus(player));
   }
 
-  /** O jogador com o status e o recado de agora (#60, #77). */
+  /** O jogador com o status, o recado e a voz de agora (#60, #77, #89). */
   private withStatus(player: PlayerInfo): PlayerInfo {
     const status = this.statuses.get(player.id);
     const statusNote = this.notes.get(player.id);
-    return { ...player, ...(status ? { status } : {}), ...(statusNote !== undefined ? { statusNote } : {}) };
+    const voice = this.voices.get(player.id);
+    return { ...player, ...(status ? { status } : {}), ...(statusNote !== undefined ? { statusNote } : {}), ...(voice ? { voice } : {}) };
   }
 
   position(userId: number): Point | null {

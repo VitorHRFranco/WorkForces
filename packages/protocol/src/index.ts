@@ -4,6 +4,7 @@ export * from "./agent-label.js";
 export * from "./ai.js";
 export * from "./bridge.js";
 export * from "./client.js";
+export * from "./voice.js";
 export * from "./http.js";
 export * from "./parse.js";
 export * from "./map.js";
