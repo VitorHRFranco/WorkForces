@@ -21,8 +21,12 @@ process.stdout.write(paint("32", "pronto") + NEWLINE);
 // (terminal em modo cru): os três fecham a linha. Um LF logo depois de um CR é o mesmo Enter, mesmo vindo noutro pedaço.
 let pending = "";
 let afterCarriageReturn = false;
+/** "medir" (#94): cada tecla volta na hora, numerada; "medir mexendo" redesenha a tela sem parar, como uma IA trabalhando. */
+let measuring = false;
+let keys = 0;
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
+  if (measuring) return echoKeys(chunk);
   for (const char of chunk) {
     if (char === LF && afterCarriageReturn) {
       afterCarriageReturn = false;
@@ -33,6 +37,7 @@ process.stdin.on("data", (chunk) => {
       // Um pouco depois, como uma vez de verdade: dá tempo de o teste fechar o painel (com a aba aberta, o aviso já chega visto).
       if (pending === "avisar") setTimeout(finishTurn, 1_500);
       if (pending === "perguntar") setTimeout(() => report("blocked"), 1_500);
+      if (pending === "medir" || pending === "medir mexendo") startMeasuring(pending === "medir mexendo");
       process.stdout.write(`recebi: ${pending}` + NEWLINE);
       pending = "";
     } else {
@@ -55,4 +60,22 @@ function finishTurn() {
   const settings = JSON.parse(readFileSync(process.argv[at + 1], "utf8"));
   // Como o Claude: o comando do hook roda no bash (no Windows, o do Git), não no cmd.
   exec(settings.hooks.Stop[0].hooks[0].command, { shell: process.platform === "win32" ? "bash" : "/bin/sh" });
+}
+
+function startMeasuring(moving) {
+  measuring = true;
+  process.stdin.setRawMode(true);
+  process.stdout.write(`${ESC}[2J${ESC}[1;1Hmedindo`);
+  if (!moving) return;
+  let turn = 0;
+  setInterval(() => {
+    let out = "";
+    turn++;
+    for (let row = 5; row <= 24; row++) out += `${ESC}[${row};1H${paint(31 + ((row + turn) % 6), `volta ${turn} `.repeat(5))}`;
+    process.stdout.write(out);
+  }, 16);
+}
+
+function echoKeys(chunk) {
+  for (const char of chunk) process.stdout.write(`${ESC}[2;1Htecla ${++keys}:${char} `);
 }

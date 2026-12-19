@@ -164,7 +164,10 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
       },
       send: (message) => connection?.send(message) ?? false,
       log,
-      onChange: () => channel?.send({ type: "info", ...info() }),
+      onChange: (userId) => {
+        session.setTypist(userId !== null);
+        channel?.send({ type: "info", ...info() });
+      },
     });
     // O que o app vê deste agente; vai de novo a cada mudança da trava (#73).
     const info = () => {

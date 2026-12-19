@@ -4,7 +4,8 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef } from "preact/hooks";
 import { applyFrame, type FrameState } from "./apply-frame";
-import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
+import { enableGpu, releaseGpu, type Renderer } from "./gpu";
+import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, gpuLetterSpacing, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
 
 export interface TerminalHandle {
   readonly agentId: string;
@@ -119,6 +120,7 @@ export function TerminalPanel({
         element.style.height = `${Math.ceil(height * scale) + HOST_CHROME}px`;
       });
     };
+    let renderer: Renderer = "dom";
     const panel = element.closest<HTMLElement>(".desk-panel");
     const stage = panel?.parentElement ?? null;
     const fit = () => {
@@ -128,8 +130,27 @@ export function TerminalPanel({
           : { width: element.clientWidth, height: element.clientHeight };
       const size = fontSizeFor(area.width, area.height, cols, rows, lineRatio);
       if (term.options.fontSize !== size) term.options.fontSize = size;
+      const spacing = renderer === "gpu" ? gpuLetterSpacing(size, cols, area.width, window.devicePixelRatio) : 0;
+      if (term.options.letterSpacing !== spacing) term.options.letterSpacing = spacing;
       hug();
     };
+    enableGpu(term, (next) => {
+      if (disposed) return;
+      renderer = next;
+      // Diz qual desenho está valendo, para os testes e para quem for investigar.
+      element.dataset.renderer = next;
+      fit();
+    });
+    // Janela arrastada para um monitor com outra escala: o tamanho em CSS não muda, mas a letra da GPU muda de largura.
+    let scaleQuery: MediaQueryList | null = null;
+    const onScale = () => {
+      scaleQuery?.removeEventListener("change", onScale);
+      scaleQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      scaleQuery.addEventListener("change", onScale);
+      fit();
+    };
+    onScale();
+    subscriptions.push({ dispose: () => scaleQuery?.removeEventListener("change", onScale) });
     // A letra acompanha o tamanho do palco e do painel, não só os quadros-chave.
     const resize = new ResizeObserver(fit);
     if (panel && stage) {
@@ -180,6 +201,7 @@ export function TerminalPanel({
       if (handle.current?.agentId === agentId) handle.current = null;
       for (const subscription of subscriptions) subscription.dispose();
       if (interactive) focusRef.current?.(false);
+      releaseGpu(element);
       term.dispose();
     };
   }, [agentId]);

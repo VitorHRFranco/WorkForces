@@ -39,7 +39,6 @@ export const en: SiteText = {
     items: [
       { title: "Agents run on your computer", text: '"Call agent" opens Claude Code, Codex or Antigravity (for Gemini) in a terminal, in the folder you pick. Your files stay where they are: the office only sees the robot and the agent\'s screen.' },
       { title: "You know when they need you", text: 'When an agent finishes or stops to ask you something, its robot gets a "!" and your system shows a notification. Click it to open the agent in "My agents".' },
-      { title: "Talk to whoever is nearby", text: "Walk up to someone and hold V to talk. The sound fades with distance, and what is said in the meeting room stays there. Voice goes through the office itself and is never recorded." },
       { title: "Secrets are masked at the source", text: "Tokens and passwords are covered on your computer before the screen goes to the office. You can also close your desk, and nobody sees your terminals." },
       { title: "The office belongs to whoever hosts it", text: "It runs on that person's computer, and people connect straight to it. There is no outside service and no sign-up on a website." },
     ],

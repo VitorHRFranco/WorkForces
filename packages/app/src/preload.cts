@@ -59,6 +59,10 @@ const bridge: AppBridge = {
       get: () => ipcRenderer.invoke("app:animationsGet"),
       set: (on) => ipcRenderer.invoke("app:animationsSet", on),
     },
+    gpu: {
+      get: () => ipcRenderer.invoke("app:gpuGet"),
+      set: (on) => ipcRenderer.invoke("app:gpuSet", on),
+    },
     sounds: {
       get: () => ipcRenderer.invoke("app:soundsGet"),
       set: (prefs) => ipcRenderer.invoke("app:soundsSet", prefs),

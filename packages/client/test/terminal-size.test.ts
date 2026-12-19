@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitScale, fontSizeFor, MAX_FONT_SIZE, terminalArea } from "../src/terminal/terminal-size";
+import { fitScale, fontSizeFor, gpuLetterSpacing, MAX_FONT_SIZE, terminalArea } from "../src/terminal/terminal-size";
 
 describe("o tamanho da letra do terminal", () => {
   it("com a altura de linha da JetBrains Mono (1,32), todas as linhas cabem", () => {
@@ -44,5 +44,18 @@ describe("a grade que não cabe nem com a letra mínima", () => {
 
   it("sem espaço medido ainda, não some", () => {
     expect(fitScale({ width: 300, height: 200 }, { width: 0, height: 0 })).toBe(1);
+  });
+});
+
+describe("gpuLetterSpacing (#94)", () => {
+  it("devolve o pixel que a GPU tira quando ele aproxima da largura da fonte", () => {
+    expect(gpuLetterSpacing(8, 100, 510, 1)).toBe(1); // 4,8 px: 5 em vez de 4
+    expect(gpuLetterSpacing(14, 80, 700, 1)).toBe(0); // 8,4 px: 8 já é o mais perto
+    expect(gpuLetterSpacing(10, 80, 700, 1)).toBe(0); // 6 px exatos
+    expect(gpuLetterSpacing(8, 100, 510, 1.5)).toBe(0); // 7,2 px da tela: 7
+  });
+
+  it("não passa da largura do painel", () => {
+    expect(gpuLetterSpacing(8, 100, 490, 1)).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
 import { LIMITS, PROTOCOL_VERSION, ServerToAgent, parseJson, type AgentHello, type AgentToServer } from "@workforces/protocol";
+import { FRAME_BACKLOG_BYTES } from "../limits.js";
 import { BridgeSocket } from "./bridge-socket.js";
 
 export { MAX_BUFFERED_BYTES, STABLE_CONNECTION_MS, ServerUrlError, bridgeSocketUrl } from "./bridge-socket.js";
@@ -19,6 +20,8 @@ export interface AgentConnectionHandlers extends LinkEvents {
 /** O que o invólucro enxerga da conexão. A única entrada ao PTY é o `remoteInput` (#73), que passa pela `ShareGate`. */
 export interface AgentLink {
   send(message: AgentToServer): boolean;
+  /** A fila de envio está curta o bastante para outra tela (#94)? */
+  ready(): boolean;
   updateSize(cols: number, rows: number): void;
   close(): void;
 }
@@ -81,6 +84,10 @@ export class AgentConnection implements AgentLink {
 
   send(message: AgentToServer): boolean {
     return this.socket.send(message);
+  }
+
+  ready(): boolean {
+    return this.socket.backlog() <= FRAME_BACKLOG_BYTES;
   }
 
   /** O nome novo vale já e nas próximas conexões (#83). */

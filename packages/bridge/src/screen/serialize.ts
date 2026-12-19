@@ -20,6 +20,7 @@ function colorCodes(cell: IBufferCell, target: "fg" | "bg"): string[] {
 
 /** Parâmetros SGR dos atributos da célula ("" = tudo padrão). */
 export function sgrFor(cell: IBufferCell): string {
+  if (cell.isAttributeDefault()) return "";
   const codes: string[] = [];
   if (cell.isBold()) codes.push("1");
   if (cell.isDim()) codes.push("2");

@@ -1,6 +1,6 @@
 import type { IBufferLine, Terminal } from "@xterm/headless";
 import { LIMITS } from "@workforces/protocol";
-import { findMaskRanges, type MaskPattern } from "../masking/mask.js";
+import { findMaskRanges, type MaskPattern, type Range } from "../masking/mask.js";
 import { serializeRow } from "./serialize.js";
 
 export interface Snapshot {
@@ -20,7 +20,43 @@ export const LOOKBACK_ROWS = 100;
 const BORDER = /[\s\u2500-\u257F|]/;
 const KEY_MARKER = /-----(BEGIN|END) [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/g;
 
-type LineAt = (row: number) => IBufferLine | undefined;
+/** Uma linha da tela lida uma vez só por foto: os passos abaixo a consultam várias vezes, e a ponte tira até 60 por segundo. */
+interface Row {
+  readonly line: IBufferLine;
+  readonly isWrapped: boolean;
+  /** Texto de cada célula ("" = vazia); pode ter menos células que a tela. */
+  readonly chars: readonly string[];
+  readonly widths: readonly number[];
+  /** Primeira e última coluna com conteúdo (sem contar vazios e bordas); `cols` e -1 se não houver. */
+  readonly firstContent: number;
+  readonly lastContent: number;
+}
+
+type RowAt = (row: number) => Row | undefined;
+
+/**
+ * Os trechos a mascarar de um texto só dependem do texto e dos padrões, e quase toda a tela se repete de uma foto para a
+ * outra: guarda os da foto anterior, para não passar todos os padrões em todas as linhas de novo.
+ */
+export class MaskCache {
+  private previous = new Map<string, Range[]>();
+  private current = new Map<string, Range[]>();
+  private patterns: readonly MaskPattern[] = [];
+
+  /** Começa uma foto: o que a anterior não usou sai da memória, e padrões novos invalidam tudo. */
+  begin(patterns: readonly MaskPattern[]): void {
+    const same = patterns.length === this.patterns.length && patterns.every((pattern, i) => pattern === this.patterns[i]);
+    this.previous = same ? this.current : new Map();
+    this.current = new Map();
+    this.patterns = [...patterns];
+  }
+
+  ranges(text: string): Range[] {
+    const known = this.current.get(text) ?? this.previous.get(text) ?? findMaskRanges(text, this.patterns);
+    this.current.set(text, known);
+    return known;
+  }
+}
 
 interface CellRef {
   row: number;
@@ -34,7 +70,7 @@ interface KeyMarker {
   endRow: number;
 }
 
-export function takeSnapshot(term: Terminal, patterns: readonly MaskPattern[], cursorVisible: boolean): Snapshot {
+export function takeSnapshot(term: Terminal, patterns: readonly MaskPattern[], cursorVisible: boolean, cache = new MaskCache()): Snapshot {
   const cols = Math.min(term.cols, LIMITS.maxCols);
   const rows = Math.min(term.rows, LIMITS.maxRows);
   const buffer = term.buffer.active;
@@ -42,25 +78,33 @@ export function takeSnapshot(term: Terminal, patterns: readonly MaskPattern[], c
   const total = above + rows;
   const first = buffer.viewportY - above;
   // Índice de janela: 0 … above+rows-1 (linhas acima da tela + linhas visíveis).
-  const lineAt: LineAt = (w) => buffer.getLine(first + w);
+  const window = Array.from({ length: total }, (_, w) => readRow(buffer.getLine(first + w), cols));
+  const rowAt: RowAt = (w) => window[w];
+  cache.begin(patterns);
   const masked = Array.from({ length: total }, () => new Set<number>());
 
   // 1. Padrões sobre linhas lógicas, em duas versões cujas máscaras se somam: só as linhas
   //    quebradas pelo terminal, e também as que encostam na borda (a TUI quebra palavras longas
   //    sem marcar a linha). A união pela borda tira o separador entre as linhas; a primeira
   //    versão garante que ela nunca desfaz uma máscara.
-  const maskGroup = (start: number, end: number) => maskLogicalLine(lineAt, start, end, cols, patterns, masked);
-  forEachLogicalLine(lineAt, total, maskGroup);
-  forEachEdgeJoinedLine(lineAt, total, cols, maskGroup);
+  const done = new Map<number, number>();
+  const maskGroup = (start: number, end: number) => {
+    // O mesmo grupo nas duas versões dá o mesmo texto: analisa uma vez só.
+    if (done.get(start) === end) return;
+    done.set(start, end);
+    maskLogicalLine(rowAt, start, end, cols, cache, masked);
+  };
+  forEachLogicalLine(rowAt, total, maskGroup);
+  forEachEdgeJoinedLine(rowAt, total, cols, maskGroup);
 
   // 2. Blocos de chave privada, detectados sobre as linhas lógicas.
-  applyKeyMarkers(collectKeyMarkers(lineAt, total, cols), cols, masked);
+  applyKeyMarkers(collectKeyMarkers(rowAt, total, cols), cols, masked);
 
   // 3. Continuação: segredo que encosta na borda direita segue na linha de baixo.
   for (let row = 0; row + 1 < total; row++) {
-    const lastContent = lastContentCol(lineAt(row), cols);
+    const lastContent = rowAt(row)?.lastContent ?? -1;
     if (lastContent >= cols - CONTINUATION_MARGIN && masked[row]!.has(lastContent)) {
-      maskFirstRun(lineAt(row + 1), cols, masked[row + 1]!);
+      maskFirstRun(rowAt(row + 1), cols, masked[row + 1]!);
     }
   }
 
@@ -72,60 +116,65 @@ export function takeSnapshot(term: Terminal, patterns: readonly MaskPattern[], c
       y: Math.min(buffer.cursorY, rows - 1),
       visible: cursorVisible,
     },
-    lines: Array.from({ length: rows }, (_, row) => serializeRow(lineAt(above + row), cols, masked[above + row])),
+    lines: Array.from({ length: rows }, (_, row) => serializeRow(rowAt(above + row)?.line, cols, masked[above + row])),
   };
 }
 
-function forEachLogicalLine(lineAt: LineAt, total: number, fn: (start: number, end: number) => void): void {
+function forEachLogicalLine(rowAt: RowAt, total: number, fn: (start: number, end: number) => void): void {
   let start = 0;
   while (start < total) {
     let end = start + 1;
-    while (end < total && lineAt(end)?.isWrapped) end++;
+    while (end < total && rowAt(end)?.isWrapped) end++;
     fn(start, end);
     start = end;
   }
 }
 
 /** Como `forEachLogicalLine`, mas une também a linha seguinte quando a atual encosta na borda. */
-function forEachEdgeJoinedLine(lineAt: LineAt, total: number, cols: number, fn: (start: number, end: number) => void): void {
+function forEachEdgeJoinedLine(rowAt: RowAt, total: number, cols: number, fn: (start: number, end: number) => void): void {
   let start = 0;
   while (start < total) {
     let end = start + 1;
-    while (end < total && (lineAt(end)?.isWrapped || lastContentCol(lineAt(end - 1), cols) >= cols - CONTINUATION_MARGIN)) end++;
+    while (end < total && (rowAt(end)?.isWrapped || (rowAt(end - 1)?.lastContent ?? -1) >= cols - CONTINUATION_MARGIN)) end++;
     fn(start, end);
     start = end;
   }
 }
 
 function maskLogicalLine(
-  lineAt: LineAt,
+  rowAt: RowAt,
   start: number,
   end: number,
   cols: number,
-  patterns: readonly MaskPattern[],
+  cache: MaskCache,
   masked: Set<number>[],
 ): void {
+  const parts: { row: number; line: Row; from: number; to: number }[] = [];
   let text = "";
-  const refs: CellRef[] = []; // refs[i] = célula de onde veio o code unit i de `text`
   for (let row = start; row < end; row++) {
-    const line = lineAt(row);
+    const line = rowAt(row);
     if (!line) continue;
     // Linha unida por encostar na borda (não pelo terminal): começa no primeiro conteúdo.
-    const from = row > start && !line.isWrapped ? firstContentCol(line, cols) : 0;
+    const from = row > start && !line.isWrapped ? line.firstContent : 0;
     // Se a próxima foi unida por encostar na borda, esta termina no último conteúdo.
-    const next = row + 1 < end ? lineAt(row + 1) : undefined;
-    const to = next && !next.isWrapped ? lastContentCol(line, cols) + 1 : cols;
+    const next = row + 1 < end ? rowAt(row + 1) : undefined;
+    const to = Math.min(next && !next.isWrapped ? line.lastContent + 1 : cols, line.chars.length);
+    parts.push({ row, line, from, to });
+    for (let col = from; col < to; col++) if (line.widths[col] !== 0) text += line.chars[col] || " ";
+  }
+  const ranges = cache.ranges(text);
+  if (ranges.length === 0) return;
+
+  const refs: CellRef[] = []; // refs[i] = célula de onde veio o code unit i de `text`
+  for (const { row, line, from, to } of parts) {
     for (let col = from; col < to; col++) {
-      const cell = line.getCell(col);
-      if (!cell) break;
-      const width = cell.getWidth();
+      const width = line.widths[col]!;
       if (width === 0) continue;
-      const chars = cell.getChars() || " ";
-      for (let i = 0; i < chars.length; i++) refs.push({ row, col, width });
-      text += chars;
+      const length = (line.chars[col] || " ").length;
+      for (let i = 0; i < length; i++) refs.push({ row, col, width });
     }
   }
-  for (const [from, to] of findMaskRanges(text, patterns)) {
+  for (const [from, to] of ranges) {
     for (let i = from; i < to; i++) {
       const ref = refs[i]!;
       for (let w = 0; w < ref.width; w++) masked[ref.row]!.add(ref.col + w);
@@ -134,13 +183,13 @@ function maskLogicalLine(
 }
 
 /** Marcadores BEGIN/END de chave privada, em ordem, com a linha em que começam e terminam. */
-function collectKeyMarkers(lineAt: LineAt, total: number, cols: number): KeyMarker[] {
+function collectKeyMarkers(rowAt: RowAt, total: number, cols: number): KeyMarker[] {
   const markers: KeyMarker[] = [];
-  forEachLogicalLine(lineAt, total, (start, end) => {
+  forEachLogicalLine(rowAt, total, (start, end) => {
     let text = "";
     const rowOfIndex: number[] = [];
     for (let row = start; row < end; row++) {
-      const part = lineAt(row)?.translateToString(false, 0, cols) ?? "";
+      const part = rowAt(row)?.line.translateToString(false, 0, cols) ?? "";
       for (let i = 0; i < part.length; i++) rowOfIndex.push(row);
       text += part;
     }
@@ -179,38 +228,32 @@ function applyKeyMarkers(markers: readonly KeyMarker[], cols: number, masked: Se
   }
 }
 
-/** Primeira coluna com conteúdo (pula células vazias e bordas); `cols` se não houver. */
-function firstContentCol(line: IBufferLine, cols: number): number {
-  for (let col = 0; col < cols; col++) {
-    const chars = line.getCell(col)?.getChars() ?? "";
-    if (chars !== "" && !BORDER.test(chars)) return col;
+function readRow(line: IBufferLine | undefined, cols: number): Row | undefined {
+  if (!line) return undefined;
+  const chars: string[] = [];
+  const widths: number[] = [];
+  let firstContent = cols;
+  let lastContent = -1;
+  let cell = line.getCell(0);
+  for (let col = 0; col < cols && cell; col++) {
+    const text = cell.getChars();
+    chars.push(text);
+    widths.push(cell.getWidth());
+    if (text !== "" && !BORDER.test(text)) {
+      if (firstContent === cols) firstContent = col;
+      lastContent = col;
+    }
+    // Reaproveita o mesmo objeto: um novo por célula seriam milhares por foto.
+    cell = line.getCell(col + 1, cell);
   }
-  return cols;
+  return { line, isWrapped: line.isWrapped, chars, widths, firstContent, lastContent };
 }
 
-function lastContentCol(line: IBufferLine | undefined, cols: number): number {
-  if (!line) return -1;
-  for (let col = cols - 1; col >= 0; col--) {
-    const chars = line.getCell(col)?.getChars() ?? "";
-    if (chars !== "" && !BORDER.test(chars)) return col;
-  }
-  return -1;
-}
-
-function maskFirstRun(line: IBufferLine | undefined, cols: number, target: Set<number>): void {
-  if (!line) return;
-  let col = 0;
-  while (col < cols) {
-    const chars = line.getCell(col)?.getChars() ?? "";
-    if (chars !== "" && !BORDER.test(chars)) break;
-    col++;
-  }
-  while (col < cols) {
-    const cell = line.getCell(col);
-    if (!cell) break;
-    const chars = cell.getChars();
-    if (cell.getWidth() !== 0 && (chars === "" || BORDER.test(chars))) break;
+function maskFirstRun(row: Row | undefined, cols: number, target: Set<number>): void {
+  if (!row) return;
+  for (let col = row.firstContent; col < Math.min(cols, row.chars.length); col++) {
+    const chars = row.chars[col]!;
+    if (row.widths[col] !== 0 && (chars === "" || BORDER.test(chars))) break;
     target.add(col);
-    col++;
   }
 }
