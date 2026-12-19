@@ -3029,6 +3029,19 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   padding: 0;
 }
 
+.agent-quota li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+}
+
+.agent-quota {
+  margin: 0;
+  padding: 0 20px 12px;
+  list-style: none;
+  font-size: 14px;
+}
+
 .share-banner {
   margin: 0;
   padding: 4px 10px;

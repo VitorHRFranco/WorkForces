@@ -22,6 +22,8 @@ export interface LocalChannelHandlers {
   onRename?(label: string): void;
   /** O dono mandou encerrar o agente (#83). */
   onStop?(): void;
+  /** O dono quer a cota da IA (#92); a resposta vai pelo `send`. */
+  onReadQuota?(): void;
   info(): Omit<LocalInfo, "type">;
 }
 
@@ -184,6 +186,9 @@ export class LocalChannel {
         return;
       case "stop":
         this.call("onStop", () => this.handlers.onStop?.());
+        return;
+      case "readQuota":
+        this.call("onReadQuota", () => this.handlers.onReadQuota?.());
         return;
       case "seen":
         this.call("onSeen", () => this.handlers.onSeen?.());

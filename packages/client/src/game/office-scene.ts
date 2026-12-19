@@ -41,6 +41,8 @@ const robotWorkingAnim = (textureKey: string): string => `${textureKey}-working`
 /** Imagens de packages/client/public/sprites (geradas por tools/art/build_art.py). */
 const SPRITES_URL = "/sprites";
 const ROBOT_SIZE = { width: 24, height: 28 };
+/** A distância da dica da cota (#92) ao robô: o nome dele fica à vista. */
+const ROBOT_TIP_GAP = 11;
 /** Pixels por segundo: a mesma com que o boneco dos outros segue o caminho (#58). */
 const SPEED = WALK_SPEED;
 const ZOOM = 2;
@@ -87,6 +89,8 @@ export interface OfficeSceneDeps {
   onReact(reaction: Reaction): void;
   /** O que mostrar da voz ao lado do nome da pessoa (#89); null sem nada. */
   voiceMark(playerId: number): VoiceMark | null;
+  /** A cota da IA deste agente, para a dica do robô (#92); null quando não é um agente seu neste computador. */
+  quotaTip(agent: AgentInfo): string | null;
 }
 
 interface Remote {
@@ -125,6 +129,8 @@ export interface WorkforcesHook {
   deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null;
   /** O ponto da página (clientX/clientY) no meio do corpo da pessoa com esse nome (#77); null se ela não está na cena. */
   personScreenPoint(name: string): Point | null;
+  /** O meio do primeiro robô da pessoa com esse nome, em coordenadas da página (#92); null sem robô. */
+  robotScreenPoint(ownerName: string): Point | null;
   /** Os agentes cujo robô mostra o "!" agora (#72). */
   robotAlerts(): string[];
   /** As texturas desenhadas para os robôs da pessoa com esse nome (#75). */
@@ -333,6 +339,10 @@ export class OfficeScene extends Phaser.Scene {
       freeDeskIds: () => this.deps.map.desks.filter((desk) => this.deps.state.desks.get(desk.id)?.ownerId === null).map((desk) => desk.id),
       deskScreenPoint: (deskId) => this.deskScreenPoint(deskId),
       deskScreenZone: (deskId) => this.deskScreenZone(deskId),
+      robotScreenPoint: (ownerName) => {
+        const entry = this.robotSprites.find((candidate) => candidate.ownerName === ownerName);
+        return entry ? this.toPage(entry.robot.x, entry.robot.y - ROBOT_SIZE.height / 2) : null;
+      },
       personScreenPoint: (name) => {
         const at = this.positionOf(name);
         return at ? this.toPage(at.x, at.y - HOVER_BODY.height / 2) : null;
@@ -397,13 +407,17 @@ export class OfficeScene extends Phaser.Scene {
 
   /** O robô neste ponto da página (#83): o da frente, se houver mais de um; null fora de todos. */
   robotAt(page: Point): AgentInfo | null {
+    return this.robotEntryAt(page)?.agent ?? null;
+  }
+
+  private robotEntryAt(page: Point): (typeof this.robotSprites)[number] | null {
     if (!this.ready || this.choosingShown) return null;
     const hit = this.robotSprites.filter(({ robot }) => {
       const a = this.toPage(robot.x - ROBOT_SIZE.width / 2, robot.y - ROBOT_SIZE.height);
       const b = this.toPage(robot.x + ROBOT_SIZE.width / 2, robot.y);
       return page.x >= a.x && page.x <= b.x && page.y >= a.y && page.y <= b.y;
     });
-    return hit.reduce<(typeof hit)[number] | null>((front, entry) => (front === null || entry.robot.y > front.robot.y ? entry : front), null)?.agent ?? null;
+    return hit.reduce<(typeof hit)[number] | null>((front, entry) => (front === null || entry.robot.y > front.robot.y ? entry : front), null);
   }
 
   private deskScreenPoint(deskId: string): Point | null {
@@ -512,6 +526,12 @@ export class OfficeScene extends Phaser.Scene {
     if (meId !== undefined) people.push({ id: meId, x: this.player.x, y: this.player.y, name: this.nameTag });
     // Quem está na frente sob o mouse tampa os de trás, tenha recado ou não.
     const person = hoverTarget(people, at);
+    // O robô (#92), se não houver ninguém na frente dele.
+    const entry = this.robotEntryAt(this.toPage(at.x, at.y));
+    if (entry && (person === null || entry.robot.y > person.y)) {
+      this.showRobotTip(entry.agent, entry.robot);
+      return;
+    }
     const note = person ? state.players.get(person.id)?.statusNote : undefined;
     const bubble = person !== null && note !== undefined && this.bubbles.content(person.id, state.typing.has(person.id), performance.now()) !== null;
     const text = person ? hoverTipFor({ x: person.x, y: person.y, note }, at, bubble) : null;
@@ -521,6 +541,22 @@ export class OfficeScene extends Phaser.Scene {
     }
     if (this.tip.text !== text) this.tip.setText(text);
     this.tip.setPosition(person.x, person.name.y - person.name.displayHeight - 1).setVisible(true);
+  }
+
+  /** A dica acima do robô, sem sair da tela: sem espaço em cima, ela vai para baixo. */
+  private showRobotTip(agent: AgentInfo, robot: Point): void {
+    const text = this.deps.quotaTip(agent);
+    if (text === null) {
+      this.tip.setVisible(false);
+      return;
+    }
+    if (this.tip.text !== text) this.tip.setText(text);
+    const view = this.cameras.main.worldView;
+    const half = this.tip.displayWidth / 2;
+    const above = robot.y - ROBOT_SIZE.height - ROBOT_TIP_GAP;
+    const x = Math.max(view.x + half, Math.min(robot.x, view.right - half));
+    const y = above - this.tip.displayHeight >= view.y ? above : robot.y + ROBOT_TIP_GAP + this.tip.displayHeight;
+    this.tip.setPosition(x, y).setVisible(true);
   }
 
   /** O seu avatar: teclas, caminhada automática, sentar, a posição para o servidor e a zona de mesa. */

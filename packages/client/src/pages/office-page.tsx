@@ -33,6 +33,7 @@ import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
+import { QuotaTip } from "../office/quota-text";
 import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
 import { usePushToTalk } from "../voice/push-to-talk";
 import { VoiceBar } from "../office/voice-bar";
@@ -532,6 +533,8 @@ export function OfficePage() {
   }, [me]);
 
   // Estável durante a vida da página: a cena lê o estado direto do OfficeState.
+  // A cota da IA na dica do robô (#92): vem do app deste computador, nunca do escritório.
+  const quotaTip = useMemo(() => (bridge?.agents ? new QuotaTip((agentId) => bridge.agents.quota(agentId)) : null), []);
   const sceneDeps = useMemo<OfficeSceneDeps | null>(
     () =>
       office && {
@@ -545,6 +548,7 @@ export function OfficePage() {
         },
         voiceMark: (playerId) =>
           voiceMark(state.players.get(playerId)?.voice, playerId === state.me?.id ? voice.controller.talking : voice.controller.isSpeaking(playerId)),
+        quotaTip: (agent) => (agent.ownerId === state.me?.id && quotaTip ? quotaTip.text(agent.id) : null),
         onZone: setZone,
         onRoom: (room) => {
           // A conversa só some com o roomLeft do servidor; aqui a aba se esconde (fora) ou é escolhida (ao entrar).

@@ -818,6 +818,12 @@ async function start(): Promise<void> {
     agentIds.rename(agentId, name.data);
     return true;
   });
+  // A cota da IA (#92): só para o dono, e só até a página dele; não vai ao escritório nem aos logs.
+  handle("agents:quota", async (agentId) => {
+    // Um agente que este app ainda não achou pode já estar no mapa: procura antes de dizer que não é daqui.
+    if (isAgentId(agentId) && !knownAgent(agentId)) await agents.scan();
+    return knownAgent(agentId) ? agents.quota(agentId) : null;
+  });
   handle("agents:stop", (agentId) => knownAgent(agentId) && agents.stop(agentId));
   on("agents:input", (agentId, data, paste) => {
     if (!knownAgent(agentId) || !isInput(data)) return;

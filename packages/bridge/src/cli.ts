@@ -8,6 +8,13 @@ if (process.argv[2] === "hook") {
   process.exit(0);
 }
 
+// A linha de status do Claude (#92): roda a cada resposta dele, e também só carrega o que usa.
+if (process.argv[2] === "statusline") {
+  const { runStatusLineCommand } = await import("./quota/claude.js");
+  await runStatusLineCommand(process.stdin, process.env);
+  process.exit(0);
+}
+
 const { main } = await import("./main.js");
 
 // process.exit explícito: no Windows o node-pty mantém o processo vivo depois que o filho sai.

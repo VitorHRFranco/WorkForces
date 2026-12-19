@@ -1,3 +1,4 @@
+import type { QuotaAnswer } from "./quota.js";
 import type { AiId } from "./ai.js";
 import type { Lang } from "./i18n/index.js";
 import type { Appearance } from "./appearance.js";
@@ -212,6 +213,8 @@ export interface AppBridge {
     share?(agentId: string, userId: number | null, name?: string): void;
     /** Muda o nome do agente no escritório e em "Meus agentes" (#83). False: o agente não está mais aqui, ou a ponte é antiga. */
     rename(agentId: string, label: string): Promise<boolean>;
+    /** A cota da IA deste agente (#92), só para o dono. Null: o agente não está neste computador, ou a ponte dele não sabe ler. */
+    quota(agentId: string): Promise<QuotaAnswer | null>;
     /** Encerra o agente: a IA para e a janela dele fecha (#83). False como no `rename`. */
     stop(agentId: string): Promise<boolean>;
     onEvent(listener: (event: LocalAgentEvent) => void): () => void;

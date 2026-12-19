@@ -14,8 +14,10 @@ import {
   type LocalStart,
   type LocalStop,
   type PastePart,
+  type QuotaAnswer,
 } from "@workforces/protocol";
 import { AgentChannelClient, ProtocolRefused } from "./channel-client.js";
+import { QuotaCache } from "./quota-cache.js";
 import type { AgentRecord, AgentRecordStore } from "./records.js";
 
 export interface LocalAgentsDeps {
@@ -47,6 +49,8 @@ interface Entry {
   watched: boolean;
   /** O aviso de agora (#72). */
   attention: AgentAttention;
+  /** Quem espera a resposta do `readQuota` (#92). */
+  quotaWaiters: ((answer: QuotaAnswer | null) => void)[];
 }
 
 const RETRY_MS = 250;
@@ -54,6 +58,8 @@ const RETRY_MS = 250;
 const GONE_AFTER_SCANS = 2;
 const DELIVER_TIMEOUT_MS = 20_000;
 const CONNECT_TRY_MS = 3_000;
+/** A ponte desiste da leitura da cota em 15 s; passando disto, ela não vai responder. */
+const QUOTA_TIMEOUT_MS = 20_000;
 
 const isWindows = () => process.platform === "win32";
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -73,6 +79,7 @@ export class LocalAgents {
   /** Canal registrado que faltou na pasta → quantas buscas seguidas sem ele. */
   private missing = new Map<string, number>();
   private closedAll = false;
+  private readonly quotas = new QuotaCache();
 
   constructor(private readonly deps: LocalAgentsDeps) {}
 
@@ -225,6 +232,30 @@ export class LocalAgents {
     return this.manage(agentId, { type: "stop" });
   }
 
+  /** A cota da IA deste agente (#92); null quando a ponte dele não sabe ler. */
+  async quota(agentId: string): Promise<QuotaAnswer | null> {
+    const entry = this.find(agentId);
+    return entry ? this.quotaOf(entry) : null;
+  }
+
+  private async quotaOf(entry: Entry): Promise<QuotaAnswer | null> {
+    const { info } = entry.client;
+    if (info.canQuota !== true) return null;
+    return this.quotas.read(info.ai ?? "claude", () => this.askQuota(entry));
+  }
+
+  private askQuota(entry: Entry): Promise<QuotaAnswer | null> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(null), QUOTA_TIMEOUT_MS);
+      const finish = (answer: QuotaAnswer | null) => {
+        clearTimeout(timer);
+        resolve(answer);
+      };
+      entry.quotaWaiters.push(finish);
+      if (!entry.client.send({ type: "readQuota" })) finish(null);
+    });
+  }
+
   /** Só vai à ponte que anuncia `canManage`: a antiga fecharia o canal com uma mensagem que não conhece. */
   private manage(agentId: string, message: LocalRename | LocalStop): boolean {
     const entry = this.find(agentId);
@@ -357,12 +388,13 @@ export class LocalAgents {
 
   private register(channelId: string, client: AgentChannelClient, record: AgentRecord): void {
     this.entries.get(channelId)?.client.close();
-    const entry: Entry = { client, record, state: client.info.state, watched: false, attention: client.info.attention ?? null };
+    const entry: Entry = { client, record, state: client.info.state, watched: false, attention: client.info.attention ?? null, quotaWaiters: [] };
     this.entries.set(channelId, entry);
     this.deps.onState?.(client.info.agentId, client.info.label ?? "", record.folder ?? "", client.info.state === "working" ? "working" : "idle", ownerOf(record));
     client.onMessage = (message) => this.handle(entry, message);
     // O `closeAll` (sair do app) tira este aviso antes de fechar: os registros ficam para o próximo início.
     client.onClose = () => {
+      for (const waiter of entry.quotaWaiters.splice(0)) waiter(null);
       if (this.entries.get(channelId) !== entry) return;
       this.entries.delete(channelId);
       // O nome do canal ficou livre: outro usuário do Windows poderia ocupá-lo antes da próxima busca.
@@ -371,6 +403,8 @@ export class LocalAgents {
       this.deps.onState?.(client.info.agentId, client.info.label ?? "", record.folder ?? "", "closed", ownerOf(record));
       this.deps.emit({ type: "changed" });
     };
+    // Já lida quando o dono passar o mouse no robô (#92).
+    void this.quotaOf(entry);
   }
 
   private handle(entry: Entry, message: AgentToApp): void {
@@ -395,6 +429,9 @@ export class LocalAgents {
           this.deps.emit({ type: "attention", agentId, kind: message.attention });
         }
         this.deps.emit({ type: "changed" });
+        return;
+      case "quota":
+        for (const waiter of entry.quotaWaiters.splice(0)) waiter({ quota: message.quota, pending: message.pending });
         return;
       case "attention":
         if (message.kind === entry.attention) return;

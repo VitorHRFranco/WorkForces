@@ -8,6 +8,7 @@ import type { AgentMenuTarget } from "./agent-context-menu";
 import { chunkInput, pastePart } from "./chunk-input";
 import { HistoryView } from "./history-view";
 import { PersonThumb } from "./person-thumb";
+import { quotaRows, type QuotaRow } from "./quota-text";
 import { allowRow, nextAllowed, whoCanType } from "./share-state";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
@@ -144,7 +145,10 @@ export function OwnPanel({
           key={agent.agentId}
           agentId={agent.agentId}
           header={
-            <AllowAi key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} status={<PanelStatus dot={dotState(agent)} />} />
+            <>
+              <AllowAi key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} status={<PanelStatus dot={dotState(agent)} />} />
+              <AgentQuota key={`quota-${agent.agentId}`} agentId={agent.agentId} state={agent.state} />
+            </>
           }
           handle={handle}
           onReady={() => bridge.agents.watch(agent.agentId)}
@@ -164,6 +168,37 @@ export function OwnPanel({
         agents !== null && <PanelNotice text={t("panel.noAgents")} />
       )}
     </PanelFrame>
+  );
+}
+
+/** A cota da IA deste agente (#92): lida ao abrir a aba e cada vez que ele começa ou termina. Só aparece aqui, para o dono. */
+function AgentQuota({ agentId, state }: { agentId: string; state: LocalAgentInfo["state"] }) {
+  const [rows, setRows] = useState<QuotaRow[]>([{ title: null, lines: [t("quota.reading")] }]);
+  useEffect(() => {
+    let current = true;
+    const show = (next: QuotaRow[]) => {
+      if (current) setRows(next);
+    };
+    bridge.agents.quota(agentId).then(
+      (answer) => show(answer ? quotaRows(answer, Date.now()) : []),
+      () => show([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [agentId, state]);
+  if (rows.length === 0) return null;
+  return (
+    <ul class="agent-quota">
+      {rows.map(({ title, lines }, index) => (
+        <li key={index}>
+          {title !== null && <strong>{title}</strong>}
+          {lines.map((line, at) => (
+            <span key={at}>{line}</span>
+          ))}
+        </li>
+      ))}
+    </ul>
   );
 }
 
