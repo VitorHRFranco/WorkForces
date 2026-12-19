@@ -109,6 +109,7 @@ const bridge: AppBridge = {
     input: (agentId, data, paste) => ipcRenderer.send("agents:input", agentId, data, paste),
     share: (agentId, userId, name) => ipcRenderer.send("agents:share", agentId, userId, name),
     rename: (agentId, label) => ipcRenderer.invoke("agents:rename", agentId, label),
+    quota: (agentId) => ipcRenderer.invoke("agents:quota", agentId),
     stop: (agentId) => ipcRenderer.invoke("agents:stop", agentId),
     onEvent: (listener) => subscribe<[LocalAgentEvent]>("agents:event", listener),
   },

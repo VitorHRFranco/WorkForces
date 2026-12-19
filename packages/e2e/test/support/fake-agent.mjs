@@ -5,6 +5,17 @@
 // próprio terminal, como o Codex e o Antigravity (#9), que com "perguntar" dizem que esperam uma permissão.
 import { exec } from "node:child_process";
 import { readFileSync } from "node:fs";
+// A ponte também chama o programa da IA para ler a cota (#92): o Antigravity responde e sai; o Codex, aqui, não sabe dizer.
+if (process.argv[2] === "usage") {
+  const bucket = (id, window, left) => ({ id, window, remaining_fraction: left });
+  const groups = [
+    { buckets: [bucket("gemini-5h", "5h", 0.73), bucket("gemini-weekly", "weekly", 0.61)] },
+    { buckets: [bucket("3p-5h", "5h", 1), bucket("3p-weekly", "weekly", 0.5)] },
+  ];
+  console.log(JSON.stringify({ command: { name: "usage", data: { groups } } }));
+  process.exit(0);
+}
+if (process.argv[2] === "app-server") process.exit(1);
 const ESC = String.fromCharCode(27);
 const NEWLINE = String.fromCharCode(13, 10);
 const CR = String.fromCharCode(13);
@@ -37,6 +48,7 @@ process.stdin.on("data", (chunk) => {
       // Um pouco depois, como uma vez de verdade: dá tempo de o teste fechar o painel (com a aba aberta, o aviso já chega visto).
       if (pending === "avisar") setTimeout(finishTurn, 1_500);
       if (pending === "perguntar") setTimeout(() => report("blocked"), 1_500);
+      if (pending === "cota") tellQuota();
       if (pending === "medir" || pending === "medir mexendo") startMeasuring(pending === "medir mexendo");
       process.stdout.write(`recebi: ${pending}` + NEWLINE);
       pending = "";
@@ -60,6 +72,14 @@ function finishTurn() {
   const settings = JSON.parse(readFileSync(process.argv[at + 1], "utf8"));
   // Como o Claude: o comando do hook roda no bash (no Windows, o do Git), não no cmd.
   exec(settings.hooks.Stop[0].hooks[0].command, { shell: process.platform === "win32" ? "bash" : "/bin/sh" });
+}
+
+/** "cota" (#92): roda a linha de status do --settings, como o Claude depois de uma resposta. */
+function tellQuota() {
+  const settings = JSON.parse(readFileSync(process.argv[process.argv.indexOf("--settings") + 1], "utf8"));
+  const inAnHour = Math.round(Date.now() / 1000) + 3600;
+  const child = exec(settings.statusLine.command, { shell: process.platform === "win32" ? "bash" : "/bin/sh" });
+  child.stdin.end(JSON.stringify({ rate_limits: { five_hour: { used_percentage: 63, resets_at: inAnHour }, seven_day: { used_percentage: 12, resets_at: inAnHour } } }));
 }
 
 function startMeasuring(moving) {

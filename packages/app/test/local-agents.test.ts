@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalChannel, channelDir, type LocalChannelHandlers } from "@workforces/bridge/channel";
-import type { AiId, LocalAgentEvent, LocalStart } from "@workforces/protocol";
+import type { AiId, LocalAgentEvent, LocalQuota, LocalStart } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentChannelClient, MAX_AGENT_LINE_BYTES, ProtocolRefused } from "../src/agents/channel-client.js";
 import { LocalAgents } from "../src/agents/local-agents.js";
@@ -55,8 +55,8 @@ function newId(): string {
  * Um invólucro de mentira no prefixo do teste. Com `office`, responde como se já tivesse recebido o start; com
  * `confirm: false`, recebe o start e nunca confirma o escritório.
  */
-async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; canManage?: boolean; sharedWith?: () => number | null; ai?: AiId } = {}) {
-  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, seen: 0, stops: 0, shares: [] as [number | null, string | undefined][] };
+async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; canManage?: boolean; sharedWith?: () => number | null; ai?: AiId; quota?: LocalQuota } = {}) {
+  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, quotas: 0, seen: 0, stops: 0, shares: [] as [number | null, string | undefined][] };
   const agentId = randomUUID();
   let office: string | null = options.office ?? null;
   let label: string | null = options.office === undefined ? null : "agente";
@@ -70,13 +70,17 @@ async function openChannel(id = newId(), options: { office?: string; confirm?: b
     onInput: (data) => calls.inputs.push(data),
     onWatch: (on) => calls.watch.push(on),
     onSeen: () => calls.seen++,
+    onReadQuota: () => {
+      calls.quotas++;
+      if (options.quota) channel.send(options.quota);
+    },
     onRename: (next) => void (label = next),
     onStop: () => calls.stops++,
     onShare: (userId, name) => calls.shares.push([userId, name]),
     info: () => {
       calls.infos++;
       // `attention` no info: uma ponte que entende o `seen` (#72).
-      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.canManage ? { canManage: true } : {}), ...(options.ai ? { ai: options.ai } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
+      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.quota ? { canQuota: true } : {}), ...(options.canManage ? { canManage: true } : {}), ...(options.ai ? { ai: options.ai } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
     },
   };
   const channel = new LocalChannel(join(dir, PREFIX + id), handlers, () => {});
@@ -187,6 +191,25 @@ describe("LocalAgents", () => {
     await second.app.scan();
 
     expect(second.app.list(OFFICE, USER).map((agent) => agent.agentId)).toEqual([agentId]);
+  });
+
+  it("duas buscas ao mesmo tempo: a segunda também volta já com o agente (#92)", async () => {
+    const { id, agentId } = await openChannel();
+    const first = newApp();
+    expect(await first.app.deliver(id, START, OWNER)).toBe(true);
+    first.app.closeAll();
+
+    const owner = async () => {
+      await sleep(100);
+      return "mine" as const;
+    };
+    const app = new LocalAgents({ dir, prefix: PREFIX, records: first.records, emit: () => {}, log: () => {}, owner });
+    apps.push(app);
+    const searching = app.scan();
+    await sleep(30);
+    await app.scan();
+    expect(app.list(OFFICE, USER).map((agent) => agent.agentId)).toEqual([agentId]);
+    await searching;
   });
 
   it("canal sem registro nunca é tocado", async () => {
@@ -509,6 +532,56 @@ describe("LocalAgents", () => {
       expect(calls.shares).toEqual(modern ? [[7, "bia"], [null, undefined]] : []);
       app.closeAll();
     }
+  });
+
+  it("a cota (#92): lida ao conectar, guardada para os outros agentes da mesma IA, e nunca pedida a uma ponte antiga", async () => {
+    const quota: LocalQuota = { type: "quota", pending: false, quota: { readAt: Date.now(), groups: [{ name: null, windows: [{ minutes: 300, left: 40, resetsAt: null }] }] } };
+    const first = await openChannel(newId(), { ai: "codex", quota });
+    const second = await openChannel(newId(), { ai: "codex", quota });
+    const old = await openChannel(newId(), { ai: "codex" });
+    const { app } = newApp();
+    await app.deliver(first.id, START, OWNER);
+    await waitUntil(() => first.calls.quotas === 1, "a leitura ao conectar");
+    await app.deliver(second.id, START, OWNER);
+    await app.deliver(old.id, START, OWNER);
+    expect(await app.quota(second.agentId)).toEqual({ quota: quota.quota, pending: false });
+    expect(await app.quota(old.agentId)).toBeNull();
+    expect(await app.quota(randomUUID())).toBeNull();
+    await sleep(100);
+    expect([first.calls.quotas, second.calls.quotas, old.calls.quotas]).toEqual([1, 0, 0]);
+    app.closeAll();
+  });
+
+  it("no Claude vale a sessão que soube por último, seja qual for o robô; e o agente que fecha lendo passa a vez (#92)", async () => {
+    const told = (left: number, readAt: number): LocalQuota => ({ type: "quota", pending: false, quota: { readAt, groups: [{ name: null, windows: [{ minutes: 300, left, resetsAt: null }] }] } });
+    const old = await openChannel(newId(), { ai: "claude", quota: told(80, 1_000) });
+    const recent = await openChannel(newId(), { ai: "claude", quota: told(5, 2_000) });
+    const { app } = newApp();
+    await app.deliver(old.id, START, OWNER);
+    await app.deliver(recent.id, START, OWNER);
+    for (const { agentId } of [old, recent]) expect((await app.quota(agentId))?.quota?.groups[0]?.windows[0]?.left).toBe(5);
+
+    const closing = await openChannel(newId(), { ai: "gemini", quota: told(1, 1) });
+    closing.channel.send = ((send) => (message: Parameters<typeof send>[0]) => message.type !== "quota" && send.call(closing.channel, message))(closing.channel.send);
+    const healthy = await openChannel(newId(), { ai: "gemini", quota: told(33, 1) });
+    await app.deliver(closing.id, START, OWNER);
+    await app.deliver(healthy.id, START, OWNER);
+    const reading = app.quota(healthy.agentId);
+    await closing.channel.close();
+    await reading;
+    expect((await app.quota(healthy.agentId))?.quota?.groups[0]?.windows[0]?.left).toBe(33);
+    app.closeAll();
+  });
+
+  it("um agente que fecha no meio da leitura da cota não deixa o pedido preso (#92)", async () => {
+    const { id, channel, agentId } = await openChannel(newId(), { ai: "codex", quota: { type: "quota", pending: false, quota: null } });
+    const { app } = newApp();
+    channel.send = ((send) => (message: Parameters<typeof send>[0]) => message.type !== "quota" && send.call(channel, message))(channel.send);
+    await app.deliver(id, START, OWNER);
+    const reading = app.quota(agentId);
+    await channel.close();
+    expect(await reading).toEqual({ quota: null, pending: false });
+    app.closeAll();
   });
 
   it("a lista mostra quem a ponte aceita digitando; um info novo atualiza (#73)", async () => {

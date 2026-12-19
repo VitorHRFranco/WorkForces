@@ -12,6 +12,7 @@ export * from "./folders.js";
 export * from "./pin.js";
 export * from "./app-bridge.js";
 export * from "./local.js";
+export * from "./quota.js";
 export * from "./host.js";
 export * from "./people-catalog.js";
 export * from "./appearance.js";

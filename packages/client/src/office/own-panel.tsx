@@ -8,6 +8,7 @@ import type { AgentMenuTarget } from "./agent-context-menu";
 import { chunkInput, pastePart } from "./chunk-input";
 import { HistoryView } from "./history-view";
 import { PersonThumb } from "./person-thumb";
+import { nextReset, quotaRows, type QuotaRow } from "./quota-text";
 import { allowRow, nextAllowed, whoCanType } from "./share-state";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
@@ -15,6 +16,8 @@ import { t } from "../i18n";
 
 /** Espera curta para juntar vários `changed` seguidos num só pedido de tela. */
 const REWATCH_MS = 300;
+/** Acima disto, o `setTimeout` dispara na hora. */
+const MAX_TIMER_MS = 2 ** 31 - 2_000;
 /** Identificador da aba "Histórico" (#74): nunca coincide com um UUID de agente. */
 const HISTORY_TAB = "__history__";
 
@@ -144,7 +147,10 @@ export function OwnPanel({
           key={agent.agentId}
           agentId={agent.agentId}
           header={
-            <AllowAi key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} status={<PanelStatus dot={dotState(agent)} />} />
+            <>
+              <AllowAi key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} status={<PanelStatus dot={dotState(agent)} />} />
+              <AgentQuota key={`quota-${agent.agentId}`} agentId={agent.agentId} state={agent.state} />
+            </>
           }
           handle={handle}
           onReady={() => bridge.agents.watch(agent.agentId)}
@@ -164,6 +170,45 @@ export function OwnPanel({
         agents !== null && <PanelNotice text={t("panel.noAgents")} />
       )}
     </PanelFrame>
+  );
+}
+
+/** A cota da IA deste agente (#92): lida ao abrir a aba e cada vez que ele começa ou termina. Só aparece aqui, para o dono. */
+function AgentQuota({ agentId, state }: { agentId: string; state: LocalAgentInfo["state"] }) {
+  const [rows, setRows] = useState<QuotaRow[]>([{ title: null, lines: [t("quota.reading")] }]);
+  useEffect(() => {
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const read = (): void => {
+      bridge.agents.quota(agentId).then(
+        (answer) => {
+          if (!current) return;
+          setRows(answer ? quotaRows(answer, Date.now()) : []);
+          // Com o painel aberto, uma janela que renova não deixa o número velho na tela.
+          const wait = answer && nextReset(answer, Date.now());
+          if (wait !== null && wait < MAX_TIMER_MS) timer = setTimeout(read, wait + 1_000);
+        },
+        () => current && setRows([]),
+      );
+    };
+    read();
+    return () => {
+      current = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [agentId, state]);
+  if (rows.length === 0) return null;
+  return (
+    <ul class="agent-quota">
+      {rows.map(({ title, lines }, index) => (
+        <li key={index}>
+          {title !== null && <strong>{title}</strong>}
+          {lines.map((line, at) => (
+            <span key={at}>{line}</span>
+          ))}
+        </li>
+      ))}
+    </ul>
   );
 }
 

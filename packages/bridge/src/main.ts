@@ -1,4 +1,4 @@
-import { AiId, LIMITS } from "@workforces/protocol";
+import { AiId, LIMITS, type AiQuota } from "@workforces/protocol";
 import { z } from "zod";
 import { LocalChannel, channelPath, isChannelId } from "./channel/index.js";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { AIS } from "./ai/catalog.js";
 import { OscStatus } from "./ai/osc-status.js";
 import { Attention } from "./claude/attention.js";
-import { HOOK_ENV, hookSettings, hookSocketPath, runHookCommand, startHookListener } from "./claude/hooks.js";
+import { HOOK_ENV, hookSettings, hookSocketPath, runHookCommand, selfCommand, startHookListener } from "./claude/hooks.js";
 import { resolveProgram } from "./claude/resolve.js";
 import { runDirect, shouldUsePty, startPty, type WrapperIO } from "./claude/wrapper.js";
 import { configDir } from "./config.js";
@@ -16,6 +16,8 @@ import { fileLogger } from "./log.js";
 import { compileExtraPatterns } from "./masking/mask.js";
 import { BUILTIN_PATTERNS } from "./masking/patterns.js";
 import { AgentConnection, ServerUrlError, bridgeSocketUrl } from "./net/agent-connection.js";
+import { findGitBash, parseClaudeQuota, statusLineFor, userStatusLine } from "./quota/claude.js";
+import { readQuota } from "./quota/read.js";
 import { RemoteShare } from "./share.js";
 
 const USAGE = `usage: workforces claude|codex|gemini --agent-id <uuid> --channel <id> [--resume] [args…]
@@ -115,7 +117,27 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
   // o Codex e o Antigravity dizem o estado no próprio terminal (#9).
   let channel: LocalChannel | null = null;
   const attention = new Attention((kind) => channel?.send({ type: "attention", kind }));
-  const hooks = spec.hooks ? await setUpHooks(programArgs, ctx, (kind, startedAt) => attention.hook(kind, startedAt), log) : null;
+  // A cota que o Claude contou por último (#92). Sem ela depois de uma vez inteira, a conta não tem cota (chave de API).
+  let claudeQuota: AiQuota | null = null;
+  /** Encerra uma leitura da cota que ainda esteja em andamento quando o agente fecha. */
+  const sessionOver = new AbortController();
+  let turnDone = false;
+  const hooks = spec.hooks
+    ? await setUpHooks(
+        programArgs,
+        ctx,
+        (kind, startedAt) => {
+          if (kind === "done") turnDone = true;
+          attention.hook(kind, startedAt);
+        },
+        (json) => {
+          // O Claude repete o último número ao redesenhar a linha: igual ao de antes, ele continua com a idade que tinha.
+          const next = parseClaudeQuota(json, Date.now());
+          if (next && JSON.stringify(next.groups) !== JSON.stringify(claudeQuota?.groups)) claudeQuota = next;
+        },
+        log,
+      )
+    : null;
   const oscStatus = spec.hooks ? null : new OscStatus((state) => attention.report(state));
   const env = hooks ? { ...sessionEnv, [HOOK_ENV]: hooks.listener.path } : sessionEnv;
   const resolved = resolveProgram(ai, hooks ? [...programArgs, "--settings", hooks.settingsFile] : programArgs, { env: ctx.env, platform: ctx.platform });
@@ -182,6 +204,8 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
         attention: attention.kind,
         canShare: true,
         canManage: true,
+        // O Claude conta a cota pela linha de status do nosso --settings; sem ele, não há de onde ler.
+        canQuota: !spec.hooks || hooks?.quota === true,
         ai,
         sharedWith: share.current,
       };
@@ -243,6 +267,13 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
           label = next;
           connection?.rename(next);
         },
+        onReadQuota: () => {
+          if (spec.hooks) {
+            channel?.send({ type: "quota", quota: claudeQuota, pending: claudeQuota === null && !turnDone });
+            return;
+          }
+          void readQuota(ai, { env: sessionEnv, cwd: ctx.cwd, platform: ctx.platform, log, signal: sessionOver.signal }).then((quota) => channel?.send({ type: "quota", quota, pending: false }));
+        },
         onStop: () => {
           state.stopped = true;
           session.stop();
@@ -261,6 +292,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
     try {
       return await session.exit;
     } finally {
+      sessionOver.abort();
       await channel?.close();
     }
   });
@@ -292,21 +324,24 @@ async function setUpHooks(
   claudeArgs: readonly string[],
   ctx: MainContext,
   onEvent: (kind: "done" | "waiting", startedAt?: number) => void,
+  onQuota: (json: string) => void,
   log: (message: string) => void,
-): Promise<{ listener: { path: string }; settingsFile: string; close(): void } | null> {
+): Promise<{ listener: { path: string }; settingsFile: string; quota: boolean; close(): void } | null> {
   if (hasOwnSettings(claudeArgs)) return null;
   const self = ctx.self ?? { node: process.execPath, cli: process.argv[1] ?? "" };
   if (!self.cli) return null;
   let dir: string | null = null;
   try {
-    const listener = await startHookListener(hookSocketPath(undefined, ctx.platform), onEvent);
+    const listener = await startHookListener(hookSocketPath(undefined, ctx.platform), onEvent, onQuota);
     dir = mkdtempSync(join(tmpdir(), "workforces-hooks-"));
     const settingsFile = join(dir, "settings.json");
-    writeFileSync(settingsFile, hookSettings(self.node, self.cli, ctx.platform), { mode: 0o600 });
+    const statusLine = statusLineFor(selfCommand(self.node, self.cli, "statusline", ctx.platform), userStatusLine(ctx.cwd, ctx.env), ctx.platform === "win32" ? findGitBash(ctx.env) : "/bin/sh", ctx.platform);
+    writeFileSync(settingsFile, hookSettings(self.node, self.cli, ctx.platform, statusLine), { mode: 0o600 });
     const owned = dir;
     return {
       listener,
       settingsFile,
+      quota: statusLine !== null,
       close: () => {
         listener.close();
         rmSync(owned, { recursive: true, force: true });
