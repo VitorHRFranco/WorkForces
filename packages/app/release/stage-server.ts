@@ -11,9 +11,9 @@ import { bundle, copyPackage, markAsModule, packageDir, sha256 } from "./stage.t
 export type ServerTarget = "win32-x64" | "linux-x64";
 export const SERVER_TARGETS: readonly ServerTarget[] = ["win32-x64", "linux-x64"];
 
-/** O nome do pacote de cada sistema, com a versão do app. */
-export function archiveName(version: string, target: ServerTarget): string {
-  return target === "win32-x64" ? `WorkForces-Server-${version}-windows-x64.zip` : `WorkForces-Server-${version}-linux-x64.tar.gz`;
+/** O nome do pacote de cada sistema, sem a versão: o site aponta para releases/latest/download/<nome> (#53). */
+export function archiveName(target: ServerTarget): string {
+  return target === "win32-x64" ? "WorkForces-Server-windows-x64.zip" : "WorkForces-Server-linux-x64.tar.gz";
 }
 
 /** De onde vem o Node de cada sistema e o hash do `node.json` que ele precisa ter. */
@@ -81,7 +81,6 @@ async function main(): Promise<void> {
 
   const appDir = fileURLToPath(new URL("..", import.meta.url));
   const repo = join(appDir, "..", "..");
-  const app = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { version: string };
   const node = JSON.parse(readFileSync(join(appDir, "release", "node.json"), "utf8")) as { version: string; sha256: string; linuxX64Sha256: string };
   const stageRoot = join(appDir, "release", "stage-server");
   const outDir = join(appDir, "release", "out-server");
@@ -109,7 +108,7 @@ async function main(): Promise<void> {
     if (target === "linux-x64") chmodSync(join(root, script.file), 0o755);
 
     await stageNodeFor(target, node, root, parent);
-    const out = join(outDir, archiveName(app.version, target));
+    const out = join(outDir, archiveName(target));
     rmSync(out, { force: true });
     compress(target, parent, out);
     console.log(`montado: ${out}`);

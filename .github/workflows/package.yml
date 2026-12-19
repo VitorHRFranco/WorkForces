@@ -31,8 +31,7 @@ jobs:
       - name: O WorkForces Server de Windows sobe pelo start.cmd sem Node no PATH e para pelo console
         run: |
           pnpm --filter @workforces/app run stage-server -- --target win32-x64
-          $version = node -p "require('./packages/app/package.json').version"
-          $zip = "packages/app/release/out-server/WorkForces-Server-$version-windows-x64.zip"
+          $zip = "packages/app/release/out-server/WorkForces-Server-windows-x64.zip"
           $work = Join-Path $env:RUNNER_TEMP "wf-server"
           New-Item -ItemType Directory -Force $work | Out-Null
           & "$env:SystemRoot\System32\tar.exe" -xf $zip -C $work
@@ -84,7 +83,7 @@ jobs:
       # Só para mim, numa pasta escolhida com espaço e acento (o /D= vai por último e sem aspas, como o NSIS pede).
       - name: Instala sem perguntas, só para o usuário, na pasta escolhida
         run: |
-          $setup = @(Get-ChildItem packages/app/release/out -Filter "WorkForces-Setup-*.exe")
+          $setup = @(Get-ChildItem packages/app/release/out -Filter "WorkForces-Setup.exe")
           if ($setup.Count -ne 1) { throw "esperava um instalador em release/out e achei $($setup.Count)" }
           $install = "C:\Programas de Teste\Produção\WorkForces"
           "WF_SETUP=$($setup[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -326,11 +325,10 @@ jobs:
       - name: O pacote de Linux sobe sem Node no PATH, fala https, cria conta, obedece ao console e para
         run: |
           set -euo pipefail
-          VERSION=$(node -p "require('./packages/app/package.json').version")
           OUT=packages/app/release/out-server
           ls -l "$OUT"
           WORK=$(mktemp -d)
-          tar -xzf "$OUT/WorkForces-Server-$VERSION-linux-x64.tar.gz" -C "$WORK"
+          tar -xzf "$OUT/WorkForces-Server-linux-x64.tar.gz" -C "$WORK"
           ROOT="$WORK/WorkForces-Server"
           printf '{ "name": "CI", "port": 4610, "officePassword": "segredo", "admins": [], "dataDir": "data" }\n' > "$ROOT/server.json"
           mkfifo "$WORK/console"
@@ -383,11 +381,12 @@ jobs:
           set -euo pipefail
           VERSION=$(node -p "require('./packages/app/package.json').version")
           OUT=packages/app/release/out
-          IMAGE="$OUT/WorkForces-$VERSION-x86_64.AppImage"
+          IMAGE="$OUT/WorkForces.AppImage"
           ls -l "$OUT"
           [ -x "$IMAGE" ] || chmod +x "$IMAGE"
           tr -d '\r' < "$OUT/latest-linux.yml" > "$OUT/latest-linux.sem-cr.yml"
-          grep -qx "path: WorkForces-$VERSION-x86_64.AppImage" "$OUT/latest-linux.sem-cr.yml"
+          grep -qx "version: $VERSION" "$OUT/latest-linux.sem-cr.yml"
+          grep -qx "path: WorkForces.AppImage" "$OUT/latest-linux.sem-cr.yml"
           SHA=$(openssl dgst -sha512 -binary "$IMAGE" | base64 -w0)
           grep -qxF "sha512: $SHA" "$OUT/latest-linux.sem-cr.yml"
           rm "$OUT/latest-linux.sem-cr.yml"
@@ -430,7 +429,7 @@ jobs:
       - name: O AppImage chama um agente, baixa a versão seguinte, reinicia e volta nela (E2E)
         run: |
           WORK=$(mktemp -d)
-          cp packages/app/release/out/WorkForces-*-x86_64.AppImage "$WORK/WorkForces.AppImage"
+          cp packages/app/release/out/WorkForces.AppImage "$WORK/WorkForces.AppImage"
           chmod +x "$WORK/WorkForces.AppImage"
           # Antes de atualizar: o Chamar agente pelo AppImage montado, com o APPDIR e as variáveis dele no ambiente do app.
           WF_PACKAGED_EXE="$WORK/WorkForces.AppImage" xvfb-run -a pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep "Chamar agente no app instalado"
@@ -481,13 +480,15 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./packages/app/package.json').version")
-          EXE="instalador/WorkForces-Setup-$VERSION.exe"
+          EXE="instalador/WorkForces-Setup.exe"
           echo "versão do app: $VERSION"
           ls -l instalador
           [ -f "$EXE" ] || { echo "::error::não achei $EXE no artefato"; exit 1; }
           tr -d '\r' < instalador/latest.yml > latest.sem-cr.yml
-          grep -qx "path: WorkForces-Setup-$VERSION.exe" latest.sem-cr.yml \
-            || { echo "::error::o latest.yml não tem 'path: WorkForces-Setup-$VERSION.exe'"; cat instalador/latest.yml; exit 1; }
+          grep -qx "version: $VERSION" latest.sem-cr.yml \
+            || { echo "::error::o latest.yml não é da versão $VERSION"; cat instalador/latest.yml; exit 1; }
+          grep -qx "path: WorkForces-Setup.exe" latest.sem-cr.yml \
+            || { echo "::error::o latest.yml não tem 'path: WorkForces-Setup.exe'"; cat instalador/latest.yml; exit 1; }
           SHA=$(openssl dgst -sha512 -binary "$EXE" | base64 -w0)
           grep -qxF "sha512: $SHA" latest.sem-cr.yml \
             || { echo "::error::o sha512 do latest.yml não é o do $EXE (esperava $SHA)"; cat instalador/latest.yml; exit 1; }
@@ -497,7 +498,7 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: |
           set -euo pipefail
-          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml "WorkForces-Server-$VERSION-windows-x64.zip" "WorkForces-Server-$VERSION-linux-x64.tar.gz" "WorkForces-$VERSION-x86_64.AppImage" latest-linux.yml)
+          FILES=(WorkForces-Setup.exe WorkForces-Setup.exe.blockmap latest.yml WorkForces-Server-windows-x64.zip WorkForces-Server-linux-x64.tar.gz WorkForces.AppImage latest-linux.yml)
           for f in "${FILES[@]}"; do [ -f "instalador/$f" ] || { echo "::error::falta $f"; exit 1; }; done
           echo "Ensaio: $GITHUB_REF não é uma tag, nada será criado."
           echo "Arquivos: ${FILES[*]}"
@@ -542,5 +543,5 @@ jobs:
             exit 1
           fi
           cd instalador
-          FILES=("WorkForces-Setup-$VERSION.exe" "WorkForces-Setup-$VERSION.exe.blockmap" latest.yml "WorkForces-Server-$VERSION-windows-x64.zip" "WorkForces-Server-$VERSION-linux-x64.tar.gz" "WorkForces-$VERSION-x86_64.AppImage" latest-linux.yml)
+          FILES=(WorkForces-Setup.exe WorkForces-Setup.exe.blockmap latest.yml WorkForces-Server-windows-x64.zip WorkForces-Server-linux-x64.tar.gz WorkForces.AppImage latest-linux.yml)
           gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "WorkForces $VERSION" "${FILES[@]}"

@@ -1,0 +1,420 @@
+@import "../../client/src/theme/theme.css";
+@import "../../client/src/theme/postit.css";
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: var(--wf-bg);
+}
+
+body {
+  margin: 0;
+  color: var(--wf-text);
+  font: 500 1.125rem/1.55 var(--wf-font-titulo);
+}
+
+a {
+  color: var(--wf-azul);
+  text-underline-offset: 4px;
+}
+
+a:focus-visible,
+summary:focus-visible,
+video:focus-visible {
+  outline: 3px solid var(--wf-amarelo);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.5rem, 5vw, 4rem);
+}
+
+h2 {
+  margin-bottom: 1.8rem;
+  font-size: clamp(1.9rem, 3.4vw, 2.75rem);
+}
+
+h3 {
+  font-size: 1.45rem;
+  line-height: 1.25;
+}
+
+p {
+  margin: 0.6rem 0 0;
+  color: var(--wf-text-2);
+  text-wrap: pretty;
+}
+
+code {
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  background: var(--wf-panel);
+  color: var(--wf-text);
+  font: 400 0.84em var(--wf-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* Um comando curto não quebra no meio. */
+code.curto {
+  white-space: nowrap;
+}
+
+video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: var(--wf-panel-2);
+}
+
+.faixa {
+  width: min(1160px, 100% - 48px);
+  margin-inline: auto;
+}
+
+section.faixa {
+  padding-top: clamp(72px, 9vw, 120px);
+}
+
+/* O topo: o escritório de verdade, com a navegação por cima, como as etiquetas do app. */
+.topo {
+  position: absolute;
+  z-index: 2;
+  inset: 16px 24px auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.etiqueta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 22px;
+  padding: 7px 16px;
+  border-radius: 8px;
+  background: var(--wf-panel);
+  font-size: 1.0625rem;
+}
+
+a.etiqueta,
+.etiqueta a {
+  color: var(--wf-text);
+  text-decoration: none;
+}
+
+a.etiqueta:hover,
+.etiqueta a:hover {
+  color: var(--wf-amarelo);
+}
+
+.cena {
+  position: relative;
+  height: clamp(300px, 42vw, 620px);
+  overflow: hidden;
+}
+
+.cena img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+
+.cena::after {
+  content: "";
+  position: absolute;
+  inset: 55% 0 0;
+  background: linear-gradient(transparent, var(--wf-bg));
+}
+
+.inicio {
+  position: relative;
+  z-index: 1;
+  margin-top: -88px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  gap: 32px 64px;
+  align-items: end;
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 20px;
+  color: var(--wf-text);
+  font-size: 2.1rem;
+  line-height: 1;
+}
+
+.marca img {
+  image-rendering: pixelated;
+}
+
+.chamada {
+  max-width: 44ch;
+  margin-top: 1.1rem;
+  font-size: 1.3rem;
+}
+
+.wf-postit.baixar {
+  --dob: 28px;
+  display: grid;
+  justify-items: start;
+  text-decoration: none;
+  transform: rotate(-1.5deg);
+}
+
+.wf-postit.baixar:hover {
+  transform: rotate(0deg) translateY(-2px);
+}
+
+.baixar .wf-postit-face {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 24px 28px 30px;
+  font-size: 1.4rem;
+  line-height: 1.1;
+}
+
+.baixar strong {
+  font-weight: 600;
+  font-size: clamp(1.6rem, 2.6vw, 2rem);
+}
+
+.outros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin-top: 20px;
+  font-size: 1.35rem;
+}
+
+/* As demonstrações: sem JavaScript, uma embaixo da outra; com ele, abas de post-it ao lado da tela. */
+.abas {
+  display: none;
+}
+
+.tela {
+  padding: 14px 14px 18px;
+  border-radius: 12px;
+  background: var(--wf-panel);
+}
+
+.tela + .tela {
+  margin-top: 24px;
+}
+
+.tela h3 {
+  margin: 4px 6px 12px;
+}
+
+.tela p {
+  margin: 14px 6px 0;
+}
+
+.com-abas {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 36px;
+}
+
+.com-abas .abas {
+  display: grid;
+  gap: 13px;
+  align-content: start;
+}
+
+.com-abas .tela {
+  margin: 0;
+}
+
+.com-abas .tela h3 {
+  display: none;
+}
+
+/* Duas linhas sempre: trocar de aba não muda a altura da página. */
+.com-abas .tela p {
+  min-height: 3.1em;
+}
+
+.abas .wf-postit {
+  width: 100%;
+  justify-items: start;
+  text-align: left;
+}
+
+.abas .wf-postit-face {
+  padding: 11px 16px 13px;
+  font: 600 1.125rem/1.25 var(--wf-font-titulo);
+}
+
+/* A aba escolhida avança até a tela. */
+.abas .wf-postit[aria-selected="true"] {
+  --dob: 16px;
+  width: calc(100% + 24px);
+}
+
+.passeio {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 24px 56px;
+  align-items: center;
+}
+
+.passeio h2 {
+  margin: 0;
+}
+
+.pares {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 44px 72px;
+}
+
+.colunas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 44px 52px;
+}
+
+.arquivo span {
+  margin-left: 0.3em;
+  color: var(--wf-text-2);
+  font: 400 1.25rem var(--wf-font-mao);
+}
+
+.servidores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 44px;
+  margin: 44px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.perguntas {
+  max-width: 760px;
+}
+
+details {
+  border-bottom: 1px solid var(--wf-line);
+}
+
+summary {
+  padding: 16px 0;
+  font-weight: 600;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+summary::marker {
+  color: var(--wf-amarelo);
+}
+
+details p {
+  margin: 0 0 20px;
+}
+
+/* O rodapé é o piso do escritório. */
+footer {
+  margin-top: 112px;
+  padding: 96px 0 28px;
+  background: linear-gradient(var(--wf-bg), rgb(27 30 31 / 0.72)), url("/brand/piso.png") 0 0 / 760px;
+  image-rendering: pixelated;
+  font-size: 1rem;
+}
+
+footer .faixa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+
+footer a {
+  color: var(--wf-text);
+}
+
+@media (max-width: 1000px) {
+  .colunas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 800px) {
+  .inicio,
+  .com-abas,
+  .passeio,
+  .pares {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topo {
+    position: static;
+    justify-content: space-between;
+    padding: 10px 12px;
+  }
+
+  .etiqueta {
+    padding: 6px 12px;
+    font-size: 1rem;
+  }
+
+  .inicio {
+    margin-top: -56px;
+  }
+
+  .com-abas {
+    gap: 20px;
+  }
+
+  .com-abas .abas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .abas .wf-postit,
+  .abas .wf-postit[aria-selected="true"] {
+    width: auto;
+  }
+
+  .abas .wf-postit-face {
+    padding: 8px 12px 10px;
+    font-size: 1rem;
+  }
+
+  .abas .wf-postit[aria-selected="true"]::before {
+    box-shadow: inset 0 0 0 3px var(--wf-escolhido);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .wf-postit {
+    transition: none;
+  }
+}

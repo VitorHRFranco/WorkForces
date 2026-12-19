@@ -6,6 +6,8 @@
 
 <p align="center">A 2D virtual office for teams that work with coding agents.</p>
 
+<p align="center"><a href="https://vitorhrfranco.github.io/WorkForces/">Website and downloads</a></p>
+
 Each person joins through the desktop app (Windows or Linux) and starts their own coding agents (Claude Code, Codex or Gemini), which run on their computer and show up as robots at their desk. Whoever walks up to the desk sees the agent's terminal live, read-only.
 
 https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
@@ -51,14 +53,14 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 
 ## Install
 
-1. Download `WorkForces-Setup-<version>.exe` from [Releases](../../releases) and run it. It installs per user, without asking for administrator rights, and the app updates itself.
+1. Download `WorkForces-Setup.exe` from [Releases](../../releases) and run it. It installs per user, without asking for administrator rights, and the app updates itself.
 2. If Windows shows "Windows protected your PC" (the installer is not code-signed yet), click "More info" and "Run anyway".
 3. The app opens in your Windows language (English or Portuguese); switch it with "Language" on the start screen. On first launch, Windows asks to let the app through the Firewall: allow it, so others can join an office you host. If it isn't allowed, the app asks again (with the Windows administrator prompt) each time you turn your office on; you can refuse and host anyway, but others may not be able to join.
    - **For all users** (the wizard offers it): asks for administrator rights, installs to `C:\Program Files\WorkForces`, and every automatic update asks for administrator rights too (that's Windows). If the administrator is another account, the uninstaller's "Yes" to delete the data deletes that account's data, not the data of whoever uses the app (the question shows the path).
    - Uninstalling right after closing the app may show "There are WorkForces agents open…" while this computer's office finishes closing: "Retry" fixes it.
 4. To call agents, the computer needs the AI you want to use, already signed in: Claude Code (the `claude` command), Codex (`codex`) or, for Gemini, the Antigravity CLI (`agy`), which replaced Gemini CLI. It also needs Windows Terminal, which ships with Windows 11 (on Windows 10: `winget install Microsoft.WindowsTerminal`). Node.js comes with the app.
 
-**Linux (x64):** download `WorkForces-<version>-x86_64.AppImage`, make it executable (`chmod +x`) and run it; it updates itself. Everything works on Linux, calling agents included: the agent opens in a terminal you already have (GNOME Terminal, Konsole, Ptyxis, kitty, Alacritty, xterm and others are found on their own; set `WF_TERMINAL` to pick another), and it needs the AI you want to use (see step 4); if the app can't find it (npm under nvm, for example), put a link to it in `~/.local/bin`. The AppImage needs `libfuse2` on distributions that don't ship it (on Ubuntu 24.04: `sudo apt install libfuse2t64`).
+**Linux (x64):** download `WorkForces.AppImage`, make it executable (`chmod +x`) and run it; it updates itself. Everything works on Linux, calling agents included: the agent opens in a terminal you already have (GNOME Terminal, Konsole, Ptyxis, kitty, Alacritty, xterm and others are found on their own; set `WF_TERMINAL` to pick another), and it needs the AI you want to use (see step 4); if the app can't find it (npm under nvm, for example), put a link to it in `~/.local/bin`. The AppImage needs `libfuse2` on distributions that don't ship it (on Ubuntu 24.04: `sudo apt install libfuse2t64`).
 
 ## Getting started
 
@@ -93,7 +95,7 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 
 To keep an office always on without depending on anyone's computer, run the **WorkForces Server** on any Windows or Linux machine (a home server, a VPS):
 
-1. Download `WorkForces-Server-<version>-windows-x64.zip` or `WorkForces-Server-<version>-linux-x64.tar.gz` from [Releases](../../releases) and extract it. Both are for 64-bit x86 machines; the Linux one needs a glibc distribution (Ubuntu, Debian, Fedora…; not Alpine).
+1. Download `WorkForces-Server-windows-x64.zip` or `WorkForces-Server-linux-x64.tar.gz` from [Releases](../../releases) and extract it. Both are for 64-bit x86 machines; the Linux one needs a glibc distribution (Ubuntu, Debian, Fedora…; not Alpine).
 2. Run `start.cmd` (Windows) or `./start.sh` (Linux). Node.js comes inside. The first run creates `server.json`.
 3. Open the port (default 4600, TCP) on the firewall and, for people outside your network, forward it on the router.
 4. Edit `server.json` to set the office name, the port, the office password and the admins, and restart. In the server window you can type `op`, `deop`, `kick`, `ban`, `unban`, `password` and `stop` (`help` lists them); `op` makes an owner, and `kick` also revokes the person's bridge tokens and frees their desk. The `README.txt` inside explains each field.
