@@ -48,7 +48,7 @@ test("administração pelo painel: a dona promove, a admin expulsa e bane, nunca
   expect(biaDesk).not.toBeNull();
   await anaPanel.getByRole("button", { name: "Expulsar bia" }).click();
   await anaPage.getByRole("button", { name: "Expulsar", exact: true }).click();
-  await expect(biaPage.getByRole("alert")).toContainText("Um administrador tirou você deste escritório");
+  await expect(biaPage.getByRole("alert")).toContainText("Um admin expulsou você deste escritório");
   await expect.poll(() => freeDesks(anaPage)).toContain(biaDesk);
 
   // Bia volta com a senha e escolhe outra mesa; ana bane.
@@ -64,7 +64,7 @@ test("administração pelo painel: a dona promove, a admin expulsa e bane, nunca
   const anaPanel2 = await openPeople(anaPage);
   await anaPanel2.getByRole("button", { name: "Banir bia" }).click();
   await anaPage.getByRole("button", { name: "Banir", exact: true }).click();
-  await expect(biaPage.getByRole("alert")).toContainText("Um administrador baniu a sua conta");
+  await expect(biaPage.getByRole("alert")).toContainText("Um admin baniu a sua conta");
 
   // "Banidos (1)" lista bia, e desbanir a tira da lista.
   const anaPanel3 = await openPeople(anaPage);

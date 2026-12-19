@@ -129,7 +129,7 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
   await guest.page.getByRole("textbox", { name: "Senha", exact: true }).fill(PASSWORD);
   await guest.page.getByRole("textbox", { name: "Senha do escritório" }).fill("errada");
   await guest.page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(guest.page.getByRole("alert")).toContainText("senha do escritório errada ou faltando");
+  await expect(guest.page.getByRole("alert")).toContainText("A senha do escritório está errada ou faltando.");
   await createAccount(guest.page, "bruno");
   const profile = JSON.parse(readFileSync(join(guest.dataDir, "offices.json"), "utf8")) as { offices: { pin: string | null; anchor: string | null }[] };
   expect(profile.offices).toHaveLength(1);

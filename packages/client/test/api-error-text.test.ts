@@ -19,6 +19,6 @@ describe("errorText (#39)", () => {
 
   it("sem resposta, diz que não falou com o escritório", () => {
     setLang("pt-BR");
-    expect(errorText(new TypeError("fetch failed"))).toBe("não consegui falar com o escritório");
+    expect(errorText(new TypeError("fetch failed"))).toBe("O escritório não respondeu.");
   });
 });

@@ -69,15 +69,15 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
   const biaPage = await office.login(bia);
   await expect.poll(() => keyOf(biaPage, "ana")).toBeTruthy();
 
-  // Corpo Masculino, penteado Topete, camisa em cor livre e gravata-borboleta.
+  // Corpo Masculino, penteado Topete, parte de cima em cor livre e gravata-borboleta.
   await anaPage.getByRole("button", { name: "Personalizar" }).click();
   const dialog = anaPage.getByRole("dialog", { name: "Personalizar" });
   const tab = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
   await tab("Masculino");
   await tab("Cabelo");
   await tab("Topete");
-  await tab("Roupa"); // a sub-parte "Em cima" é a padrão
-  await dialog.getByLabel("Outra cor: Camisa").fill("#3a7d44");
+  await tab("Roupa"); // a sub-parte "Parte de cima" é a padrão
+  await dialog.getByLabel("Outra cor: Parte de cima").fill("#3a7d44");
   await tab("Extras");
   await tab("Gravata-borboleta");
   await tab("Com");
@@ -124,7 +124,7 @@ test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ai
   await page.getByLabel(/Seu nome/).fill("ana");
   await page.getByRole("button", { name: "Pronto" }).click();
   await expect(page.getByRole("status")).toContainText("Não consegui salvar o personagem.");
-  await expect(page.getByRole("status")).toContainText("Você pode tentar de novo ou continuar; o WorkForces pergunta de novo na próxima vez que abrir.");
+  await expect(page.getByRole("status")).toContainText("Você pode tentar de novo ou continuar. O WorkForces pergunta de novo na próxima vez que abrir.");
   await page.getByRole("button", { name: "Continuar assim mesmo" }).click();
   await expect(page.getByRole("heading", { name: "WorkForces" })).toBeVisible();
 

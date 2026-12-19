@@ -31,7 +31,7 @@ Console commands (type them in the server window)
 -------------------------------------------------
   op <name>         make an account an owner (an admin no other admin can change)
   deop <name>       remove owner
-  kick <name>       drop the person's connections, sessions and bridge tokens and free the desk (they can sign in again)
+  kick <name>       drop the person's connections, sessions and computer access and free the desk (they can sign in again)
   ban <name>        kick and disable the account (they can't sign in)
   unban <name>      enable a banned account again, without a desk
   password <new>    set the office password
@@ -72,7 +72,7 @@ Comandos do console (digite na janela do servidor)
 --------------------------------------------------
   op <nome>         torna uma conta dona (um admin que nenhum outro admin pode mudar)
   deop <nome>       tira o dono
-  kick <nome>       derruba as conexões, sessões e tokens da ponte da pessoa e libera a mesa (ela pode entrar de novo)
+  kick <nome>       derruba as conexões, sessões e acessos dos computadores da pessoa e libera a mesa (ela pode entrar de novo)
   ban <nome>        expulsa e desativa a conta (a pessoa não entra mais)
   unban <nome>      reativa uma conta banida, sem mesa
   password <nova>   define a senha do escritório

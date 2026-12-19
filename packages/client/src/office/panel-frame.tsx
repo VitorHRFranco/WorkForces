@@ -89,7 +89,7 @@ export function AgentTabs({
   );
 }
 
-/** A linha de estado do agente aberto: "trabalhando · de bia", e "dono fora" quando for o caso. */
+/** A linha de estado do agente aberto: "trabalhando · de bia", e "dono ausente" quando for o caso. */
 export function PanelStatus({ dot, owner, away = false }: { dot: DotState; owner?: string; away?: boolean }) {
   return (
     <p class="panel-status">

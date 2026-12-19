@@ -31,7 +31,7 @@ describe("sendProfileAppearance", () => {
       sendProfileAppearance({
         get: async () => appearance,
         put: async () => {
-          throw new ApiError(404, "não encontrado");
+          throw new ApiError(404, "Não encontrado.");
         },
         log,
       }),
