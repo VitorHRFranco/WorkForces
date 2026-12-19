@@ -1,0 +1,62 @@
+name: Site
+
+# Publica o site (packages/site) no GitHub Pages: a cada mudança dele no main e a cada release, para os botões de download
+# trazerem a versão e o tamanho certos.
+on:
+  push:
+    branches: [main]
+    paths: ["packages/site/**", "packages/client/src/theme/**", "packages/client/public/fonts/**", "packages/client/public/brand/**", "docs/media/banner.webp", ".github/workflows/pages.yml"]
+  release:
+    types: [published, deleted]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # O evento de release roda na tag, e o ambiente github-pages só aceita o main: daqui, só chama este workflow no main.
+  redeploy:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+
+  deploy:
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # Uma publicação por vez, sem cortar a que está no meio.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g pnpm@12.11.2
+      - run: pnpm install --frozen-lockfile --filter @workforces/site
+      # Lê o último release na API; se ela falhar ou faltar um pacote, para aqui, e o site anterior continua no ar.
+      - run: pnpm --filter @workforces/site run build:pages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: packages/site/dist
+      - id: deployment
+        uses: actions/deploy-pages@v5
