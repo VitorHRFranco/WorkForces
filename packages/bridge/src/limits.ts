@@ -4,3 +4,9 @@
  * nunca termina de sair.
  */
 export const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Com mais que isto por sair, um quadro da tela espera (#94): numa internet lenta, quadros velhos na fila só aumentam o
+ * atraso. O espelho tenta de novo logo depois, com a tela daquele momento.
+ */
+export const FRAME_BACKLOG_BYTES = 64 * 1024;

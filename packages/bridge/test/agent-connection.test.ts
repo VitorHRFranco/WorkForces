@@ -1,3 +1,4 @@
+import type { AgentToServer } from "@workforces/protocol";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -7,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
+import { FRAME_BACKLOG_BYTES } from "../src/limits.js";
 import { AgentConnection, ServerUrlError, bridgeSocketUrl } from "../src/net/agent-connection.js";
 import { sleep, waitUntil } from "./helpers/wait.js";
 
@@ -64,6 +66,26 @@ describe("AgentConnection", () => {
     socket.send(JSON.stringify({ type: "viewers", n: 2 }));
     await waitUntil(() => events.viewers.includes(2), 5000, "viewers");
     expect(connection.send({ type: "status", state: "working" })).toBe(true);
+    connection.close();
+  });
+
+  it("com a rede lenta, quadro da tela espera a fila andar; o resto continua saindo (#94)", async () => {
+    const { wss, url } = await startServer();
+    const { connection, events } = makeConnection(url);
+    const pending = nextConnection(wss);
+    connection.start();
+    const { socket } = await pending;
+    await waitUntil(() => events.open === 1, 5000, "onOpen");
+    socket.pause();
+    const frame = { type: "frame", seq: 1, key: true, cols: 80, rows: 1, cursor: { x: 0, y: 0, visible: true }, lines: [[0, "x".repeat(512 * 1024)]] } as unknown as AgentToServer;
+    for (let i = 0; i < 200 && connection.send(frame); i++) await sleep(5);
+    // Recusou com a fila curta, muito antes do teto geral de 8 MB.
+    const { bufferedAmount } = (connection as unknown as { socket: { socket: { bufferedAmount: number } } }).socket.socket;
+    expect(bufferedAmount).toBeGreaterThan(FRAME_BACKLOG_BYTES);
+    expect(bufferedAmount).toBeLessThan(1024 * 1024);
+    expect(connection.send({ type: "status", state: "working" })).toBe(true);
+    socket.resume();
+    await waitUntil(() => connection.send(frame), 5000, "a fila andar");
     connection.close();
   });
 

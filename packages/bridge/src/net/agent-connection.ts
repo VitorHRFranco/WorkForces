@@ -1,4 +1,5 @@
 import { LIMITS, PROTOCOL_VERSION, ServerToAgent, parseJson, type AgentHello, type AgentToServer } from "@workforces/protocol";
+import { FRAME_BACKLOG_BYTES } from "../limits.js";
 import { BridgeSocket } from "./bridge-socket.js";
 
 export { MAX_BUFFERED_BYTES, STABLE_CONNECTION_MS, ServerUrlError, bridgeSocketUrl } from "./bridge-socket.js";
@@ -80,7 +81,7 @@ export class AgentConnection implements AgentLink {
   }
 
   send(message: AgentToServer): boolean {
-    return this.socket.send(message);
+    return message.type === "frame" ? this.socket.send(message, FRAME_BACKLOG_BYTES) : this.socket.send(message);
   }
 
   /** O nome novo vale já e nas próximas conexões (#83). */

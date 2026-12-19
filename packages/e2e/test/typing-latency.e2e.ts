@@ -11,6 +11,8 @@ test.afterAll(async () => {
 });
 
 const KEYS = 60;
+/** Folgado para a máquina do CI; antes da #94, o dono esperava uns 110 ms e o colega uns 140. */
+const MAX_MEDIAN_MS = 90;
 const report = (what: string, result: object) => console.log(`[#94] ${process.platform} | ${what} | ${JSON.stringify(result)}`);
 
 /** Põe o agente de brinquedo a medir e espera a tela dele chegar. */
@@ -30,7 +32,9 @@ for (const command of ["medir", "medir mexendo"] as const) {
     await page.getByRole("button", { name: "Meus agentes" }).click();
     await start(page, command);
     await watchTyping(page, "own");
-    report(`dono, ${command}`, await measureTyping(page, KEYS));
+    const typing = await measureTyping(page, KEYS);
+    report(`dono, ${command}`, typing);
+    expect(typing.median).toBeLessThanOrEqual(MAX_MEDIAN_MS);
     if (command === "medir mexendo") report("quadros do dono", await measureFrames(page, 3_000));
   });
 }
@@ -58,6 +62,8 @@ test("o colega liberado digita, e quem só assiste acompanha", async () => {
   await expect(biaPanel).toContainText("Você pode digitar neste agente");
   await biaPanel.locator(".xterm").click();
   await watchTyping(biaPage, "desk");
-  report("colega liberado, medir mexendo", await measureTyping(biaPage, KEYS));
+  const typing = await measureTyping(biaPage, KEYS);
+  report("colega liberado, medir mexendo", typing);
   report("quadros com alguém liberado", await measureFrames(carlaPage, 3_000));
+  expect(typing.median).toBeLessThanOrEqual(MAX_MEDIAN_MS);
 });

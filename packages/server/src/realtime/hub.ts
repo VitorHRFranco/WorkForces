@@ -11,7 +11,11 @@ import {
 export type WatchResult = "ok" | "gone" | "denied" | "closed";
 export type InputResult = "ok" | "denied";
 
-export const SLOW_VIEWER_BYTES = 1024 * 1024;
+/**
+ * Com mais que isto por sair, quem assiste pula quadros e depois recebe a tela inteira daquele momento: numa internet lenta,
+ * quadros velhos na fila só aumentam o atraso (#94).
+ */
+export const SLOW_VIEWER_BYTES = 64 * 1024;
 /** Navegador com mais que isto pendente nos avisos gerais é desconectado (o welcome refaz o estado ao reconectar). */
 export const SLOW_CLIENT_BYTES = 4 * 1024 * 1024;
 export const AGENT_GRACE_MS = 30_000;

@@ -84,11 +84,11 @@ export class BridgeSocket {
     this.connect();
   }
 
-  /** false = sem conexão aberta, ou fila acima do limite. */
-  send(message: unknown): boolean {
+  /** false = sem conexão aberta, ou fila acima do limite (`backlog`, para o que pode esperar a fila andar). */
+  send(message: unknown, backlog: number = MAX_BUFFERED_BYTES): boolean {
     const socket = this.socket;
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
-    if (socket.bufferedAmount > MAX_BUFFERED_BYTES) return false;
+    if (socket.bufferedAmount > backlog) return false;
     socket.send(JSON.stringify(message));
     return true;
   }
