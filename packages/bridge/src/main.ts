@@ -16,7 +16,7 @@ import { fileLogger } from "./log.js";
 import { compileExtraPatterns } from "./masking/mask.js";
 import { BUILTIN_PATTERNS } from "./masking/patterns.js";
 import { AgentConnection, ServerUrlError, bridgeSocketUrl } from "./net/agent-connection.js";
-import { gitBashFound, parseClaudeQuota, statusLineFor, userStatusLine } from "./quota/claude.js";
+import { findGitBash, parseClaudeQuota, statusLineFor, userStatusLine } from "./quota/claude.js";
 import { readQuota } from "./quota/read.js";
 import { RemoteShare } from "./share.js";
 
@@ -119,6 +119,8 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
   const attention = new Attention((kind) => channel?.send({ type: "attention", kind }));
   // A cota que o Claude contou por último (#92). Sem ela depois de uma vez inteira, a conta não tem cota (chave de API).
   let claudeQuota: AiQuota | null = null;
+  /** Encerra uma leitura da cota que ainda esteja em andamento quando o agente fecha. */
+  const sessionOver = new AbortController();
   let turnDone = false;
   const hooks = spec.hooks
     ? await setUpHooks(
@@ -128,7 +130,11 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
           if (kind === "done") turnDone = true;
           attention.hook(kind, startedAt);
         },
-        (json) => (claudeQuota = parseClaudeQuota(json, Date.now()) ?? claudeQuota),
+        (json) => {
+          // O Claude repete o último número ao redesenhar a linha: igual ao de antes, ele continua com a idade que tinha.
+          const next = parseClaudeQuota(json, Date.now());
+          if (next && JSON.stringify(next.groups) !== JSON.stringify(claudeQuota?.groups)) claudeQuota = next;
+        },
         log,
       )
     : null;
@@ -266,7 +272,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
             channel?.send({ type: "quota", quota: claudeQuota, pending: claudeQuota === null && !turnDone });
             return;
           }
-          void readQuota(ai, { env: sessionEnv, cwd: ctx.cwd, platform: ctx.platform, log }).then((quota) => channel?.send({ type: "quota", quota, pending: false }));
+          void readQuota(ai, { env: sessionEnv, cwd: ctx.cwd, platform: ctx.platform, log, signal: sessionOver.signal }).then((quota) => channel?.send({ type: "quota", quota, pending: false }));
         },
         onStop: () => {
           state.stopped = true;
@@ -286,6 +292,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
     try {
       return await session.exit;
     } finally {
+      sessionOver.abort();
       await channel?.close();
     }
   });
@@ -328,7 +335,7 @@ async function setUpHooks(
     const listener = await startHookListener(hookSocketPath(undefined, ctx.platform), onEvent, onQuota);
     dir = mkdtempSync(join(tmpdir(), "workforces-hooks-"));
     const settingsFile = join(dir, "settings.json");
-    const statusLine = statusLineFor(selfCommand(self.node, self.cli, "statusline", ctx.platform), userStatusLine(ctx.cwd, ctx.env), ctx.platform !== "win32" || gitBashFound(ctx.env));
+    const statusLine = statusLineFor(selfCommand(self.node, self.cli, "statusline", ctx.platform), userStatusLine(ctx.cwd, ctx.env), ctx.platform === "win32" ? findGitBash(ctx.env) : "/bin/sh", ctx.platform);
     writeFileSync(settingsFile, hookSettings(self.node, self.cli, ctx.platform, statusLine), { mode: 0o600 });
     const owned = dir;
     return {

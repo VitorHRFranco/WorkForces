@@ -1,7 +1,7 @@
 import type { AiQuota, QuotaAnswer } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "../src/i18n";
-import { QuotaTip, quotaRows } from "../src/office/quota-text";
+import { QuotaTip, nextReset, quotaRows } from "../src/office/quota-text";
 
 // Sábado, 19/12/2026, 15:00 no horário local.
 const NOW = new Date(2026, 11, 19, 15, 0).getTime();
@@ -30,6 +30,15 @@ describe("o texto da cota (#92)", () => {
     expect(quotaRows(answer([{ minutes: 10_080, left: 100, resetsAt: at(26, 9) }]), NOW)[0]!.lines[0]).toBe("Semana: restam 100% · renova 26/12");
   });
 
+  it("uma janela que renovou depois da leitura some, e o painel sabe quando reler", () => {
+    setLang("pt-BR");
+    const read = answer([{ minutes: 300, left: 10, resetsAt: NOW + 1_000 }, { minutes: 10_080, left: 60, resetsAt: null }]);
+    expect(nextReset(read, NOW)).toBe(1_000);
+    expect(quotaRows(read, NOW + 1_000)).toEqual([{ title: null, lines: ["Semana: restam 60%"] }]);
+    expect(nextReset(read, NOW + 1_000)).toBeNull();
+    expect(quotaRows(answer([{ minutes: 300, left: 10, resetsAt: NOW }]), NOW)[0]!.lines).toEqual(["Lendo a cota…"]);
+  });
+
   it("em inglês, com o nome do grupo de modelos", () => {
     setLang("en");
     const [row] = quotaRows(answer([{ minutes: 10_080, left: 50, resetsAt: null }], "third-party"), NOW);
@@ -54,6 +63,9 @@ describe("o texto da cota (#92)", () => {
       },
       () => now,
     );
+    // Uma resposta rápida não pisca "Lendo a cota…".
+    expect(tip.text("a")).toBeNull();
+    now += 500;
     expect(tip.text("a")).toBe("Lendo a cota…");
     await Promise.resolve();
     await Promise.resolve();

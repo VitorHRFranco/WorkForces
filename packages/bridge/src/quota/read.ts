@@ -15,6 +15,8 @@ export interface ReadContext {
   platform: NodeJS.Platform;
   log?: (message: string) => void;
   timeoutMs?: number;
+  /** Desistir da leitura e encerrar o programa. */
+  signal?: AbortSignal;
 }
 
 const record = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {});
@@ -89,7 +91,7 @@ function killTree(child: ChildProcessWithoutNullStreams, platform: NodeJS.Platfo
 function ask(ai: AiId, args: string[], context: ReadContext, onOutput: (text: string, write: (line: string) => void, ended: boolean) => unknown, first?: string): Promise<unknown> {
   const { env, platform } = context;
   const command = resolveProgram(ai, args, { env, platform });
-  if (!command) return Promise.resolve(null);
+  if (!command || context.signal?.aborted) return Promise.resolve(null);
   return new Promise((resolve) => {
     const options = { cwd: context.cwd, env, windowsHide: true, detached: platform !== "win32" };
     let child: ChildProcessWithoutNullStreams;
@@ -104,6 +106,7 @@ function ask(ai: AiId, args: string[], context: ReadContext, onOutput: (text: st
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      context.signal?.removeEventListener("abort", abort);
       if (exited) return resolve(answer);
       // A resposta espera o programa sair, para nada ficar rodando; um que não saia não a segura.
       child.once("close", () => resolve(answer));
@@ -114,6 +117,8 @@ function ask(ai: AiId, args: string[], context: ReadContext, onOutput: (text: st
       context.log?.(`reading the ${ai} quota took too long; gave up`);
       finish(null);
     }, context.timeoutMs ?? READ_TIMEOUT_MS);
+    const abort = () => finish(null);
+    context.signal?.addEventListener("abort", abort);
     const write = (line: string) => child.stdin.write(`${line}\n`);
     child.stdin.on("error", () => {});
     child.stderr.resume();

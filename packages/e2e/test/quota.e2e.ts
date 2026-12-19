@@ -13,11 +13,14 @@ type Hook = { __workforces: { robotScreenPoint(owner: string): { x: number; y: n
 const robot = (page: Page, owner: string) => page.evaluate((name) => (window as unknown as Hook).__workforces.robotScreenPoint(name), owner);
 const tip = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.hoverTip());
 
-async function hoverRobot(page: Page, owner: string) {
-  await expect.poll(() => robot(page, owner), { timeout: 15_000 }).not.toBeNull();
-  const point = (await robot(page, owner))!;
-  await page.mouse.move(point.x - 5, point.y);
+/** Passa o mouse no robô e lê a dica. A câmera ainda pode estar andando (o painel acabou de fechar): a cada leitura, mira de novo. */
+async function tipOf(page: Page, owner: string): Promise<string | null> {
+  const point = await robot(page, owner);
+  if (!point) return null;
+  await page.mouse.move(point.x - 2, point.y);
   await page.mouse.move(point.x, point.y);
+  await page.waitForTimeout(100);
+  return tip(page);
 }
 
 test("a cota do Claude aparece no robô e em \"Meus agentes\" só para o dono (#92)", async () => {
@@ -26,8 +29,7 @@ test("a cota do Claude aparece no robô e em \"Meus agentes\" só para o dono (#
   const page = await office.login(ana);
   const other = await office.login(bia);
   await office.startAgent(ana);
-  await hoverRobot(page, "ana");
-  await expect.poll(() => tip(page)).toBe("A cota aparece depois da primeira resposta.");
+  await expect.poll(() => tipOf(page, "ana"), { timeout: 20_000 }).toBe("A cota aparece depois da primeira resposta.");
 
   await page.getByRole("button", { name: "Meus agentes" }).click();
   const panel = page.getByRole("region", { name: "Meus agentes" });
@@ -39,24 +41,22 @@ test("a cota do Claude aparece no robô e em \"Meus agentes\" só para o dono (#
   await panel.getByRole("button", { name: "Fechar" }).click();
   await expect(panel).toHaveCount(0);
 
-  await hoverRobot(page, "ana");
-  await expect.poll(() => tip(page), { timeout: 15_000 }).toMatch(/^5 horas: restam 37% · renova .+\nSemana: restam 88% · renova .+$/);
+  await expect.poll(() => tipOf(page, "ana"), { timeout: 20_000 }).toMatch(/^5 horas: restam 37% · renova .+\nSemana: restam 88% · renova .+$/);
 
-  await hoverRobot(other, "ana");
-  await other.waitForTimeout(1_000);
-  expect(await tip(other)).toBeNull();
+  await expect.poll(() => robot(other, "ana")).not.toBeNull();
+  await tipOf(other, "ana");
+  await other.waitForTimeout(1_500);
+  expect(await tipOf(other, "ana")).toBeNull();
 });
 
 test("a cota do Antigravity vem com os dois grupos de modelos; a IA que não sabe dizer avisa (#92)", async () => {
   const caio = await office.account("caio");
   const page = await office.login(caio);
   await office.startAgent(caio, undefined, { ai: "gemini" });
-  await hoverRobot(page, "caio");
-  await expect.poll(() => tip(page), { timeout: 20_000 }).toBe("Modelos Gemini\n5 horas: restam 73%\nSemana: restam 61%\nClaude e GPT\n5 horas: restam 100%\nSemana: restam 50%");
+  await expect.poll(() => tipOf(page, "caio"), { timeout: 20_000 }).toBe("Modelos Gemini\n5 horas: restam 73%\nSemana: restam 61%\nClaude e GPT\n5 horas: restam 100%\nSemana: restam 50%");
 
   const duda = await office.account("duda");
   const dudaPage = await office.login(duda);
   await office.startAgent(duda, undefined, { ai: "codex" });
-  await hoverRobot(dudaPage, "duda");
-  await expect.poll(() => tip(dudaPage), { timeout: 20_000 }).toBe("Sem cota para mostrar.");
+  await expect.poll(() => tipOf(dudaPage, "duda"), { timeout: 20_000 }).toBe("Sem cota para mostrar.");
 });

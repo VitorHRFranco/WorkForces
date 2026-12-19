@@ -2,8 +2,10 @@ import { liveQuota, type AiId, type AiQuota, type QuotaAnswer } from "@workforce
 
 /** Codex e Antigravity abrem um programa para dizer a cota (#92): uma leitura vale por este tempo… */
 export const QUOTA_FRESH_MS = 5 * 60_000;
-/** …e uma que não deu certo, por este. */
+/** …e uma sem cota, ou com uma janela que já renovou, por este. */
 export const QUOTA_RETRY_MS = 60_000;
+
+const countWindows = (quota: AiQuota | null): number => quota?.groups.reduce((sum, group) => sum + group.windows.length, 0) ?? 0;
 
 interface Saved {
   quota: AiQuota | null;
@@ -17,7 +19,7 @@ export class QuotaCache {
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  /** `ask` pergunta a um agente da IA; null: ele não respondeu. */
+  /** `ask` pergunta aos agentes da IA; null: nenhum respondeu, o que não diz nada sobre a conta e não é guardado. */
   async read(ai: AiId, ask: () => Promise<QuotaAnswer | null>): Promise<QuotaAnswer> {
     // O Claude conta a cota a cada sessão, sem abrir nada: pergunta sempre, e vale a mais nova que algum agente contou.
     if (ai === "claude") {
@@ -28,12 +30,12 @@ export class QuotaCache {
       return { quota, pending: quota === null && answer?.pending === true };
     }
     const saved = this.saved.get(ai);
-    const keep = saved?.quota ? QUOTA_FRESH_MS : QUOTA_RETRY_MS;
+    const keep = saved?.quota && countWindows(this.live(ai)) === countWindows(saved.quota) ? QUOTA_FRESH_MS : QUOTA_RETRY_MS;
     if (!saved || this.now() - saved.readAt >= keep) {
       let reading = this.reading.get(ai);
       if (!reading) {
         reading = ask()
-          .then((answer) => void this.saved.set(ai, { quota: answer?.quota ?? null, readAt: this.now() }))
+          .then((answer) => void (answer && this.saved.set(ai, { quota: answer.quota, readAt: this.now() })))
           .finally(() => this.reading.delete(ai));
         this.reading.set(ai, reading);
       }

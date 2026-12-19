@@ -8,7 +8,7 @@ import type { AgentMenuTarget } from "./agent-context-menu";
 import { chunkInput, pastePart } from "./chunk-input";
 import { HistoryView } from "./history-view";
 import { PersonThumb } from "./person-thumb";
-import { quotaRows, type QuotaRow } from "./quota-text";
+import { nextReset, quotaRows, type QuotaRow } from "./quota-text";
 import { allowRow, nextAllowed, whoCanType } from "./share-state";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
@@ -16,6 +16,8 @@ import { t } from "../i18n";
 
 /** Espera curta para juntar vários `changed` seguidos num só pedido de tela. */
 const REWATCH_MS = 300;
+/** Acima disto, o `setTimeout` dispara na hora. */
+const MAX_TIMER_MS = 2 ** 31 - 2_000;
 /** Identificador da aba "Histórico" (#74): nunca coincide com um UUID de agente. */
 const HISTORY_TAB = "__history__";
 
@@ -176,15 +178,23 @@ function AgentQuota({ agentId, state }: { agentId: string; state: LocalAgentInfo
   const [rows, setRows] = useState<QuotaRow[]>([{ title: null, lines: [t("quota.reading")] }]);
   useEffect(() => {
     let current = true;
-    const show = (next: QuotaRow[]) => {
-      if (current) setRows(next);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const read = (): void => {
+      bridge.agents.quota(agentId).then(
+        (answer) => {
+          if (!current) return;
+          setRows(answer ? quotaRows(answer, Date.now()) : []);
+          // Com o painel aberto, uma janela que renova não deixa o número velho na tela.
+          const wait = answer && nextReset(answer, Date.now());
+          if (wait !== null && wait < MAX_TIMER_MS) timer = setTimeout(read, wait + 1_000);
+        },
+        () => current && setRows([]),
+      );
     };
-    bridge.agents.quota(agentId).then(
-      (answer) => show(answer ? quotaRows(answer, Date.now()) : []),
-      () => show([]),
-    );
+    read();
     return () => {
       current = false;
+      if (timer) clearTimeout(timer);
     };
   }, [agentId, state]);
   if (rows.length === 0) return null;

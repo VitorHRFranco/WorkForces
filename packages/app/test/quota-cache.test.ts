@@ -29,8 +29,10 @@ describe("QuotaCache (#92)", () => {
     expect(asks).toBe(2);
   });
 
-  it("uma leitura que falhou é tentada de novo depois de um minuto", async () => {
-    expect(await cache.read("gemini", answering(null))).toEqual({ quota: null, pending: false });
+  it("sem cota, lê de novo depois de um minuto; um agente que não respondeu não conta", async () => {
+    await cache.read("codex", answering(null));
+    expect(left(await cache.read("codex", answering({ quota: quota(20), pending: false })))).toBe(20);
+    expect(await cache.read("gemini", answering({ quota: null, pending: false }))).toEqual({ quota: null, pending: false });
     expect(left(await cache.read("gemini", answering({ quota: quota(10), pending: false })))).toBeNull();
     now += QUOTA_RETRY_MS;
     expect(left(await cache.read("gemini", answering({ quota: quota(10), pending: false })))).toBe(10);
@@ -40,6 +42,9 @@ describe("QuotaCache (#92)", () => {
     await cache.read("codex", answering({ quota: quota(5, now, now + 1000), pending: false }));
     now += 1000;
     expect(left(await cache.read("codex", answering(null)))).toBeNull();
+    // E a leitura seguinte não espera os 5 minutos.
+    now += QUOTA_RETRY_MS;
+    expect(left(await cache.read("codex", answering({ quota: quota(100), pending: false })))).toBe(100);
   });
 
   it("Claude: pergunta sempre, e a sessão nova mostra o que outra já contou", async () => {

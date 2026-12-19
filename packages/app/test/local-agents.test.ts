@@ -533,6 +533,27 @@ describe("LocalAgents", () => {
     app.closeAll();
   });
 
+  it("no Claude vale a sessão que soube por último, seja qual for o robô; e o agente que fecha lendo passa a vez (#92)", async () => {
+    const told = (left: number, readAt: number): LocalQuota => ({ type: "quota", pending: false, quota: { readAt, groups: [{ name: null, windows: [{ minutes: 300, left, resetsAt: null }] }] } });
+    const old = await openChannel(newId(), { ai: "claude", quota: told(80, 1_000) });
+    const recent = await openChannel(newId(), { ai: "claude", quota: told(5, 2_000) });
+    const { app } = newApp();
+    await app.deliver(old.id, START, OWNER);
+    await app.deliver(recent.id, START, OWNER);
+    for (const { agentId } of [old, recent]) expect((await app.quota(agentId))?.quota?.groups[0]?.windows[0]?.left).toBe(5);
+
+    const closing = await openChannel(newId(), { ai: "gemini", quota: told(1, 1) });
+    closing.channel.send = ((send) => (message: Parameters<typeof send>[0]) => message.type !== "quota" && send.call(closing.channel, message))(closing.channel.send);
+    const healthy = await openChannel(newId(), { ai: "gemini", quota: told(33, 1) });
+    await app.deliver(closing.id, START, OWNER);
+    await app.deliver(healthy.id, START, OWNER);
+    const reading = app.quota(healthy.agentId);
+    await closing.channel.close();
+    await reading;
+    expect((await app.quota(healthy.agentId))?.quota?.groups[0]?.windows[0]?.left).toBe(33);
+    app.closeAll();
+  });
+
   it("um agente que fecha no meio da leitura da cota não deixa o pedido preso (#92)", async () => {
     const { id, channel, agentId } = await openChannel(newId(), { ai: "codex", quota: { type: "quota", pending: false, quota: null } });
     const { app } = newApp();

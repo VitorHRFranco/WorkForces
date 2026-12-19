@@ -1,4 +1,4 @@
-import type { QuotaAnswer, QuotaWindow } from "@workforces/protocol";
+import { liveQuota, type QuotaAnswer, type QuotaWindow } from "@workforces/protocol";
 import { lang, t } from "../i18n";
 
 const HOUR = 60;
@@ -42,18 +42,29 @@ export interface QuotaRow {
 /** O texto da cota (#92), na dica do robô e em "Meus agentes". */
 export function quotaRows(answer: QuotaAnswer, now: number): QuotaRow[] {
   if (!answer.quota) return [{ title: null, lines: [t(answer.pending ? "quota.pending" : "quota.none")] }];
-  return answer.quota.groups.map((group) => ({
+  const live = liveQuota(answer.quota, now);
+  // Tudo renovou desde a leitura: o número novo está a caminho.
+  if (!live) return [{ title: null, lines: [t("quota.reading")] }];
+  return live.groups.map((group) => ({
     title: group.name === null ? null : t(group.name === "gemini" ? "quota.geminiModels" : "quota.otherModels"),
     lines: group.windows.map((window) => windowLine(window, now)),
   }));
 }
 
+/** Quanto falta para a próxima janela renovar; null se nenhuma diz quando. */
+export function nextReset(answer: QuotaAnswer, now: number): number | null {
+  const times = answer.quota?.groups.flatMap((group) => group.windows.flatMap(({ resetsAt }) => (resetsAt !== null && resetsAt > now ? [resetsAt - now] : []))) ?? [];
+  return times.length === 0 ? null : Math.min(...times);
+}
+
+/** Uma resposta mais rápida que isto aparece direto, sem piscar "Lendo a cota…". */
+const SHOW_READING_MS = 500;
 /** De quanto em quanto tempo perguntar de novo com o mouse parado no robô; o app decide se lê mesmo. */
 const ASK_AGAIN_MS = 10_000;
 
 /** A dica do robô: pergunta ao app ao passar o mouse e devolve o que já se sabe, a cada quadro. */
 export class QuotaTip {
-  private readonly known = new Map<string, { answer: QuotaAnswer | null | undefined; askedAt: number }>();
+  private readonly known = new Map<string, { answer: QuotaAnswer | null | undefined; askedAt: number; firstAt: number }>();
 
   constructor(
     private readonly ask: (agentId: string) => Promise<QuotaAnswer | null>,
@@ -65,7 +76,7 @@ export class QuotaTip {
     const now = this.now();
     let entry = this.known.get(agentId);
     if (!entry || now - entry.askedAt >= ASK_AGAIN_MS) {
-      const asked = { answer: entry?.answer, askedAt: now };
+      const asked = { answer: entry?.answer, askedAt: now, firstAt: entry?.firstAt ?? now };
       entry = asked;
       this.known.set(agentId, asked);
       this.ask(agentId).then(
@@ -73,7 +84,7 @@ export class QuotaTip {
         () => (asked.answer = null),
       );
     }
-    if (entry.answer === undefined) return t("quota.reading");
+    if (entry.answer === undefined) return now - entry.firstAt >= SHOW_READING_MS ? t("quota.reading") : null;
     return entry.answer && quotaRows(entry.answer, now).flatMap(({ title, lines }) => (title === null ? lines : [title, ...lines])).join("\n");
   }
 }

@@ -1,11 +1,11 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hookSettings, hookSocketPath, startHookListener } from "../src/claude/hooks.js";
-import { gitBashFound, parseClaudeQuota, runStatusLineCommand, statusLineFor, userStatusLine } from "../src/quota/claude.js";
+import { findGitBash, parseClaudeQuota, runStatusLineCommand, statusLineFor, userStatusLine } from "../src/quota/claude.js";
 import { parseCodexQuota, parseGeminiQuota, readQuota } from "../src/quota/read.js";
 import { waitUntil } from "./helpers/wait.js";
 
@@ -89,26 +89,40 @@ describe("a linha de status do Claude (#92)", () => {
     }
   });
 
-  it("acha a linha da pessoa na ordem do Claude Code, e um arquivo quebrado não atrapalha", () => {
+  it("acha a linha da pessoa na ordem do Claude Code, e não arrisca com um arquivo que não dá para ler", () => {
     const config = join(dir, "config");
     const project = join(dir, "projeto");
     const env = { CLAUDE_CONFIG_DIR: config };
     expect(userStatusLine(project, env)).toBeNull();
     settings(config, "settings.json", line("usuario"));
-    expect(userStatusLine(project, env)!.command).toBe("usuario");
+    const command = () => (userStatusLine(project, env) as { command: string }).command;
+    expect(command()).toBe("usuario");
     settings(join(project, ".claude"), "settings.json", line("projeto"));
-    expect(userStatusLine(project, env)!.command).toBe("projeto");
+    expect(command()).toBe("projeto");
+    // Sem conseguir ler, não dá para saber se ela tem uma: a nossa não entra.
     settings(join(project, ".claude"), "settings.local.json", "{ quebrado");
-    expect(userStatusLine(project, env)!.command).toBe("projeto");
+    expect(userStatusLine(project, env)).toBe("unknown");
+    expect(statusLineFor("nosso", "unknown", "/bin/sh")).toBeNull();
     settings(join(project, ".claude"), "settings.local.json", line("local"));
-    expect(userStatusLine(project, env)!.command).toBe("local");
+    expect(command()).toBe("local");
+    // Com BOM, como o PowerShell 5 salva.
+    settings(join(project, ".claude"), "settings.local.json", `\uFEFF${JSON.stringify(line("bom"))}`);
+    expect(command()).toBe("bom");
+  });
+
+  it("no Windows vale o USERPROFILE, mesmo com HOME definido; fora dele, o HOME", () => {
+    settings(join(dir, "perfil", ".claude"), "settings.json", line("perfil"));
+    settings(join(dir, "casa", ".claude"), "settings.json", line("casa"));
+    const env = { USERPROFILE: join(dir, "perfil"), HOME: join(dir, "casa") };
+    expect(userStatusLine(dir, env, "win32")).toMatchObject({ command: "perfil" });
+    expect(userStatusLine(dir, env, "linux")).toMatchObject({ command: "casa" });
   });
 
   it("sem linha da pessoa entra só a nossa; com uma, as opções dela ficam; sem sh, a dela não é tocada", () => {
-    expect(statusLineFor("nosso", null, true)).toEqual({ type: "command", command: "nosso" });
-    expect(statusLineFor("'C:/d'\\''agua/node.exe' statusline", null, false)!.command).toBe("& 'C:/d''agua/node.exe' statusline");
-    expect(statusLineFor("nosso", { type: "command", command: "dela", padding: 2 }, true)).toMatchObject({ type: "command", padding: 2 });
-    expect(statusLineFor("nosso", { type: "command", command: "dela" }, false)).toBeNull();
+    expect(statusLineFor("nosso", null, "/bin/sh")).toEqual({ type: "command", command: "nosso" });
+    expect(statusLineFor("'C:/d'\\''agua/node.exe' statusline", null, null)!.command).toBe("& 'C:/d''agua/node.exe' statusline");
+    expect(statusLineFor("nosso", { type: "command", command: "dela", padding: 2 }, "/bin/sh", "linux")).toMatchObject({ type: "command", padding: 2 });
+    expect(statusLineFor("nosso", { type: "command", command: "dela" }, null)).toBeNull();
     expect(JSON.parse(hookSettings("node", "cli", "linux", null)).statusLine).toBeUndefined();
     expect(JSON.parse(hookSettings("node", "cli", "linux", { type: "command", command: "x" })).statusLine.command).toBe("x");
   });
@@ -116,19 +130,47 @@ describe("a linha de status do Claude (#92)", () => {
   it.skipIf(process.platform === "win32")("a linha da pessoa recebe a mesma entrada e aparece igual, mesmo com a nossa parte falando ou falhando", () => {
     const input = JSON.stringify({ texto: "a'b\"c$d`e\\n %s ção" });
     for (const ours of ["cat", "comando-que-nao-existe", "sleep 5"]) {
-      const { command } = statusLineFor(ours, { type: "command", command: "cat; printf 'fim' # comentário" }, true)!;
+      const { command } = statusLineFor(ours, { type: "command", command: "cat; printf 'fim' # comentário" }, "/bin/sh")!;
       const started = Date.now();
       expect(execFileSync("/bin/sh", ["-c", command], { input, encoding: "utf8" })).toBe(`${input}\nfim`);
       expect(Date.now() - started, ours).toBeLessThan(2_000);
     }
   });
 
+  it.skipIf(process.platform === "win32")("cancelar a linha encerra o comando da pessoa, e não só o shell de fora", async () => {
+    const done = join(dir, "terminou");
+    const { command } = statusLineFor("cat", { type: "command", command: `${process.execPath} -e 'setTimeout(() => require("fs").writeFileSync("${done}", ""), 1000)'` }, "/bin/sh")!;
+    const child = spawn("/bin/sh", ["-c", command]);
+    child.stdin.end("{}");
+    setTimeout(() => child.kill("SIGTERM"), 400);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(existsSync(done)).toBe(false);
+  });
+
+  it.runIf(process.platform === "win32" && findGitBash(process.env) !== null)("no Git Bash: a linha da pessoa aparece igual, e cancelar encerra o comando dela", async () => {
+    const bash = findGitBash(process.env)!;
+    const ours = `'${process.execPath.replaceAll("\\", "/")}' '${join(import.meta.dirname, "..", "dist", "cli.js").replaceAll("\\", "/")}' statusline`;
+    const line = (command: string) => statusLineFor(ours, { type: "command", command }, bash, "win32")!.command;
+    const input = JSON.stringify({ texto: "a'b\"c$d`e ção", pasta: "/c/x" });
+    expect(execFileSync(bash, ["-c", line("cat; printf '/c/fim' # comentário")], { input, encoding: "utf8" })).toBe(`${input}/c/fim`);
+
+    const log = join(dir, "log").replaceAll("\\", "/");
+    writeFileSync(join(dir, "lento.sh"), `echo inicio >> '${log}'\nsleep 2\necho fim >> '${log}'\n`);
+    const child = spawn(bash, ["-c", line(`bash '${join(dir, "lento.sh").replaceAll("\\", "/")}'`)], { windowsHide: true });
+    child.stdin.end("{}");
+    await waitUntil(() => existsSync(log));
+    // Sai com erro quando um processo da árvore termina antes da vez dele; o que vale é o comando ter parado.
+    spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(readFileSync(log, "utf8").trim()).toBe("inicio");
+  }, 15_000);
+
   it("Git Bash: pela variável do Claude, pelo git do PATH ou na pasta padrão", () => {
     const only = (...files: string[]) => (path: string) => files.includes(path);
-    expect(gitBashFound({ Path: "C:\\x;D:\\Git\\cmd" }, only("D:\\Git\\cmd\\git.exe", "D:\\Git\\bin\\bash.exe"))).toBe(true);
-    expect(gitBashFound({}, only("C:\\Program Files\\Git\\bin\\bash.exe"))).toBe(true);
-    expect(gitBashFound({ CLAUDE_CODE_GIT_BASH_PATH: "E:\\bash.exe" }, only("E:\\bash.exe"))).toBe(true);
-    expect(gitBashFound({ Path: "C:\\x" }, only())).toBe(false);
+    expect(findGitBash({ Path: "C:\\x;D:\\Git\\cmd" }, only("D:\\Git\\cmd\\git.exe", "D:\\Git\\bin\\bash.exe"))).toBe("D:\\Git\\bin\\bash.exe");
+    expect(findGitBash({}, only("C:\\Program Files\\Git\\bin\\bash.exe"))).toBe("C:\\Program Files\\Git\\bin\\bash.exe");
+    expect(findGitBash({ CLAUDE_CODE_GIT_BASH_PATH: "E:\\bash.exe" }, only("E:\\bash.exe"))).toBe("E:\\bash.exe");
+    expect(findGitBash({ Path: "C:\\x" }, only())).toBeNull();
   });
 });
 
@@ -167,6 +209,16 @@ describe("ler a cota pelo programa (#92)", () => {
   it("Antigravity: a saída do `usage --json`", async () => {
     const quota = await read("gemini", `if (process.argv.slice(2).join(" ") === "usage --json") console.log(${JSON.stringify(JSON.stringify(AGY))});`);
     expect(quota!.groups).toHaveLength(2);
+  });
+
+  it("o agente fechou no meio da leitura: o programa é encerrado na hora", async () => {
+    const file = fake("setInterval(() => {}, 1000);");
+    const over = new AbortController();
+    const started = Date.now();
+    const reading = readQuota("gemini", { env: { ...process.env, WORKFORCES_GEMINI_BIN: file }, cwd: dir, platform: process.platform, signal: over.signal });
+    setTimeout(() => over.abort(), 300);
+    expect(await reading).toBeNull();
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it("saída vazia, lixo, programa que trava ou que não existe: sem cota, dentro do prazo", async () => {

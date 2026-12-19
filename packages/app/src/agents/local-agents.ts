@@ -60,6 +60,8 @@ const DELIVER_TIMEOUT_MS = 20_000;
 const CONNECT_TRY_MS = 3_000;
 /** A ponte desiste da leitura da cota em 15 s; passando disto, ela não vai responder. */
 const QUOTA_TIMEOUT_MS = 20_000;
+/** No Claude, a ponte já tem a resposta: uma ocupada não segura as outras. */
+const CLAUDE_QUOTA_TIMEOUT_MS = 2_000;
 
 const isWindows = () => process.platform === "win32";
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -241,12 +243,26 @@ export class LocalAgents {
   private async quotaOf(entry: Entry): Promise<QuotaAnswer | null> {
     const { info } = entry.client;
     if (info.canQuota !== true) return null;
-    return this.quotas.read(info.ai ?? "claude", () => this.askQuota(entry));
+    const ai = info.ai ?? "claude";
+    const others = [...this.entries.values()].filter((other) => other !== entry && other.client.info.canQuota === true && (other.client.info.ai ?? "claude") === ai);
+    return this.quotas.read(ai, async () => {
+      if (ai === "claude") {
+        // Cada sessão só sabe da última resposta dela: vale a mais nova entre todas.
+        const answers = await Promise.all([entry, ...others].map((each) => this.askQuota(each, CLAUDE_QUOTA_TIMEOUT_MS)));
+        const quota = answers.reduce<QuotaAnswer["quota"]>((newest, answer) => (answer?.quota && (newest === null || answer.quota.readAt > newest.readAt) ? answer.quota : newest), null);
+        return { quota, pending: answers[0]?.pending === true };
+      }
+      for (const each of [entry, ...others]) {
+        const answer = await this.askQuota(each, QUOTA_TIMEOUT_MS);
+        if (answer) return answer;
+      }
+      return null;
+    });
   }
 
-  private askQuota(entry: Entry): Promise<QuotaAnswer | null> {
+  private askQuota(entry: Entry, timeoutMs: number): Promise<QuotaAnswer | null> {
     return new Promise((resolve) => {
-      const timer = setTimeout(() => finish(null), QUOTA_TIMEOUT_MS);
+      const timer = setTimeout(() => finish(null), timeoutMs);
       const finish = (answer: QuotaAnswer | null) => {
         clearTimeout(timer);
         resolve(answer);
@@ -404,7 +420,7 @@ export class LocalAgents {
       this.deps.emit({ type: "changed" });
     };
     // Já lida quando o dono passar o mouse no robô (#92).
-    void this.quotaOf(entry);
+    if (client.info.ai !== undefined && client.info.ai !== "claude") void this.quotaOf(entry);
   }
 
   private handle(entry: Entry, message: AgentToApp): void {

@@ -529,8 +529,11 @@ export class OfficeScene extends Phaser.Scene {
     // O robô (#92), se não houver ninguém na frente dele.
     const entry = this.robotEntryAt(this.toPage(at.x, at.y));
     if (entry && (person === null || entry.robot.y > person.y)) {
-      this.showRobotTip(entry.agent, entry.robot);
-      return;
+      const quota = this.deps.quotaTip(entry.agent);
+      if (quota !== null) {
+        this.showRobotTip(quota, entry.robot);
+        return;
+      }
     }
     const note = person ? state.players.get(person.id)?.statusNote : undefined;
     const bubble = person !== null && note !== undefined && this.bubbles.content(person.id, state.typing.has(person.id), performance.now()) !== null;
@@ -544,12 +547,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** A dica acima do robô, sem sair da tela: sem espaço em cima, ela vai para baixo. */
-  private showRobotTip(agent: AgentInfo, robot: Point): void {
-    const text = this.deps.quotaTip(agent);
-    if (text === null) {
-      this.tip.setVisible(false);
-      return;
-    }
+  private showRobotTip(text: string, robot: Point): void {
     if (this.tip.text !== text) this.tip.setText(text);
     const view = this.cameras.main.worldView;
     const half = this.tip.displayWidth / 2;
