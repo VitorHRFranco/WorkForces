@@ -252,6 +252,9 @@ importers:
 
   packages/client:
     dependencies:
+      '@sapphi-red/web-noise-suppressor':
+        specifier: 0.4.2
+        version: 0.4.2
       '@workforces/protocol':
         specifier: workspace:*
         version: link:../protocol
@@ -991,6 +994,9 @@ packages:
     peerDependenciesMeta:
       rollup:
         optional: true
+
+  '@sapphi-red/web-noise-suppressor@0.4.2':
+    resolution: {integrity: sha512-1JXsxjW3nJpLo4Kndk2IupmSlEFNOC2qvUPKt/U4F65UFoERoBAMJF3RKinmTC2jyCfeHQWkVBO3VZDTfPWDPg==}
 
   '@sindresorhus/is@4.6.0':
     resolution: {integrity: sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw==}
@@ -3234,6 +3240,8 @@ snapshots:
       '@types/estree': 1.0.9
       estree-walker: 2.0.2
       picomatch: 4.0.7
+
+  '@sapphi-red/web-noise-suppressor@0.4.2': {}
 
   '@sindresorhus/is@4.6.0': {}
 

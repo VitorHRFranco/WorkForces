@@ -44,7 +44,25 @@ function DeviceSelect({ label, devices, chosen, onChoose }: { label: string; dev
   );
 }
 
-/** Configurações → Voz (#89): o modo, a tecla, os aparelhos, o volume e os testes. Tudo vale na hora. */
+/** Configurações → Sons → Volumes: o volume das vozes (#89). */
+export function VoiceVolume({ voice }: { voice: Voice }) {
+  const { controller } = voice;
+  useVoiceVersion(controller);
+  const { prefs } = controller;
+  const volume = Math.round(prefs.volume * 100);
+  const saveVolume = (event: { currentTarget: HTMLInputElement }) => controller.setPrefs({ volume: Number(event.currentTarget.value) / 100 });
+  return (
+    <label class="pause-row">
+      <span>{t("voice.volume")}</span>
+      <span class="pause-percent" aria-hidden="true">
+        {volume}%
+      </span>
+      <input type="range" class="wf-volume" min={0} max={100} step={1} value={volume} style={{ "--nivel": `${volume}%` }} aria-label={t("voice.volume")} aria-valuetext={`${volume}%`} onInput={saveVolume} />
+    </label>
+  );
+}
+
+/** Configurações → Sons → Comunicação (#89): o modo, a tecla, os aparelhos e os testes. Tudo vale na hora. */
 export function VoiceSettings({ voice }: { voice: Voice }) {
   const { controller, playback } = voice;
   useVoiceVersion(controller);
@@ -109,7 +127,7 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
       release = () => stopStream(stream);
       loadDevices.current(); // com o microfone liberado, os aparelhos ganham nome
       let shown = 0;
-      const stop = await listen(stream, (samples) => {
+      const stop = await listen(stream, prefs.noiseReduction, (samples) => {
         shown = Math.max(levelOf(samples), shown * METER_FALL);
         meter.current?.style.setProperty("--nivel", `${Math.min(100, Math.round((shown / FULL_LEVEL) * 100))}%`);
       });
@@ -130,10 +148,8 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
       release();
       controller.setTesting(false);
     };
-  }, [testing, prefs.micId]);
+  }, [testing, prefs.micId, prefs.noiseReduction]);
 
-  const volume = Math.round(prefs.volume * 100);
-  const saveVolume = (event: { currentTarget: HTMLInputElement }) => controller.setPrefs({ volume: Number(event.currentTarget.value) / 100 });
   return (
     <div class="voice-settings">
       <fieldset class="voice-modes">
@@ -161,6 +177,19 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
         </div>
       )}
       <DeviceSelect label={t("voice.mic")} devices={mics} chosen={prefs.micId} onChoose={(micId) => controller.setPrefs({ micId })} />
+      <div class="pause-group">
+        <label class="pause-row">
+          <span>{t("voice.noise")}</span>
+          <input
+            type="checkbox"
+            class="wf-chave"
+            aria-describedby="voice-noise-hint"
+            checked={prefs.noiseReduction}
+            onChange={(event) => controller.setPrefs({ noiseReduction: event.currentTarget.checked })}
+          />
+        </label>
+        <small id="voice-noise-hint">{t("voice.noiseHint")}</small>
+      </div>
       <div class="voice-test">
         <PostIt
           paper={testing ? "amarelo" : "azul"}
@@ -186,13 +215,6 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
           {t("voice.testOutput")}
         </PostIt>
       </div>
-      <label class="pause-row">
-        <span>{t("voice.volume")}</span>
-        <span class="pause-percent" aria-hidden="true">
-          {volume}%
-        </span>
-        <input type="range" class="wf-volume" min={0} max={100} step={1} value={volume} style={{ "--nivel": `${volume}%` }} aria-label={t("voice.volume")} aria-valuetext={`${volume}%`} onInput={saveVolume} />
-      </label>
     </div>
   );
 }

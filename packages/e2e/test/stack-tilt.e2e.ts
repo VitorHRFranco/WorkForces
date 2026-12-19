@@ -21,6 +21,7 @@ async function turnOffAnimations(page: Page): Promise<void> {
   await page.keyboard.press("Escape");
   const pause = page.getByRole("dialog", { name: "Pausa" });
   await pause.getByRole("button", { name: "Configurações" }).click();
+  await page.getByRole("tab", { name: "Gráficos" }).click();
   const box = page.getByRole("dialog", { name: "Configurações" }).getByRole("checkbox", { name: "Animações" });
   await expect(box).toBeChecked();
   await box.uncheck();

@@ -31,7 +31,7 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   await cont.click();
   await expect(pause).toHaveCount(0);
 
-  // Configurações mostra "Sons ligados", "Volume" e "Avisos dos agentes".
+  // Configurações abre em Geral, com "Avisos dos agentes"; "Sons ligados" e "Volume dos sons" ficam em Sons.
   await page.keyboard.press("Escape");
   await expect(pause).toBeVisible();
   await pause.getByRole("button", { name: "Configurações" }).click();
@@ -39,15 +39,30 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   await expect(settings).toBeVisible();
 
   const soundsOn = settings.getByRole("checkbox", { name: "Sons ligados" });
-  const volume = settings.getByRole("slider", { name: "Volume" });
+  const volume = settings.getByRole("slider", { name: "Volume dos sons" });
   const agentAlerts = settings.getByRole("checkbox", { name: /Avisos dos agentes/ });
-  await expect(soundsOn).toBeVisible();
-  // Com um computador só (ou nenhum), Computadores não aparece.
-  await expect(settings.getByRole("button", { name: "Ver computadores" })).toHaveCount(0);
-  await expect(soundsOn).toBeChecked();
-  await expect(volume).toBeVisible();
+  const tab = (name: string) => settings.getByRole("tab", { name });
+  await expect(tab("Geral")).toHaveAttribute("aria-selected", "true");
   await expect(agentAlerts).toBeVisible();
   await expect(agentAlerts).toBeChecked();
+  // Com um computador só (ou nenhum), Computadores não aparece.
+  await expect(settings.getByRole("button", { name: "Ver computadores" })).toHaveCount(0);
+  await page.screenshot({ path: "test-results/config-geral.png" });
+  const tabTop = async () => (await tab("Geral").locator("..").boundingBox())!.y;
+  const top = await tabTop();
+  await tab("Gráficos").click();
+  await expect(settings.getByRole("checkbox", { name: "Animações" })).toBeVisible();
+  await expect(settings.getByRole("checkbox", { name: "Aceleração por GPU" })).toBeVisible();
+  await expect(agentAlerts).toHaveCount(0);
+  await page.screenshot({ path: "test-results/config-graficos.png" });
+  await tab("Sons").click();
+  await expect(settings.getByRole("heading", { name: "Volumes" })).toBeVisible();
+  await expect(settings.getByRole("heading", { name: "Comunicação" })).toBeVisible();
+  await expect(soundsOn).toBeChecked();
+  await expect(volume).toBeVisible();
+  // A folha cresce só para baixo: as abas não fogem do mouse.
+  expect(Math.abs((await tabTop()) - top)).toBeLessThan(1);
+  await page.screenshot({ path: "test-results/config-sons.png" });
 
   // O volume vale enquanto arrasta, mas só vai para o perfil ao soltar o controle.
   type Prefs = { workforces: { prefs: { sounds: { get(): Promise<{ on: boolean; volume: number }> } } } };
@@ -113,7 +128,13 @@ test("pelo teclado: um Esc por passo, e o foco volta para onde a pessoa estava (
   await expect(pause.getByRole("button", { name: "Continuar" })).toBeFocused();
   await pause.getByRole("button", { name: "Configurações" }).focus();
   await page.keyboard.press("Enter");
+  // As setas trocam de aba, dando a volta; o Tab seguinte entra no conteúdo, e não nas outras abas.
+  await expect(settings.getByRole("tab", { name: "Geral" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(settings.getByRole("tab", { name: "Sons" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(settings.getByRole("checkbox", { name: "Sons ligados" })).toBeFocused();
+  await settings.getByRole("tab", { name: "Geral" }).click();
 
   // Esc em Computadores para nas Configurações, no "Ver" de onde saiu.
   const view = settings.getByRole("button", { name: "Ver computadores" });
@@ -127,7 +148,8 @@ test("pelo teclado: um Esc por passo, e o foco volta para onde a pessoa estava (
   await expect(view).toBeFocused();
 
   // O volume também grava quando a ficha abre direto, na volta de Computadores.
-  const volume = settings.getByRole("slider", { name: "Volume" });
+  const volume = settings.getByRole("slider", { name: "Volume dos sons" });
+  await settings.getByRole("tab", { name: "Sons" }).click();
   await volume.focus();
   await page.keyboard.press("ArrowRight");
   type Prefs = { workforces: { prefs: { sounds: { get(): Promise<{ volume: number }> } } } };

@@ -7,13 +7,14 @@ beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
 afterEach(() => void vi.useRealTimers());
 
 function setup(prefs: Partial<VoicePrefs> = {}) {
-  const log = { states: [] as VoiceState[], saved: [] as VoicePrefs[], sent: 0, played: [] as number[], opened: [] as (string | null)[] };
+  const log = { states: [] as VoiceState[], saved: [] as VoicePrefs[], sent: 0, played: [] as number[], opened: [] as (string | null)[], reducing: [] as boolean[] };
   const world = { online: true, gain: 1, fail: null as Error | null, waitOpen: null as Promise<void> | null };
   const mic = {
     isOpen: false,
     sending: false,
-    async open(id: string | null) {
+    async open(id: string | null, noiseReduction: boolean) {
       log.opened.push(id);
+      log.reducing.push(noiseReduction);
       await world.waitOpen;
       if (world.fail) throw world.fail;
       mic.isOpen = true;
@@ -259,5 +260,15 @@ describe("quem está falando (#89)", () => {
       { hearing: true, mic: true },
       { hearing: true, mic: false },
     ]);
+  });
+
+  it("ligar ou desligar a redução de ruído no meio da fala reabre o microfone com a escolha nova", async () => {
+    const { controller, mic, log } = setup();
+    controller.press();
+    await vi.advanceTimersByTimeAsync(0);
+    controller.setPrefs({ noiseReduction: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log.reducing).toEqual([true, false]);
+    expect(mic.isOpen).toBe(true);
   });
 });

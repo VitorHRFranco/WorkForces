@@ -2890,6 +2890,82 @@ button.launcher-link:hover {
   outline: none;
 }
 
+/* A folha cresce só para baixo: as abas ficam no mesmo lugar a cada troca. */
+.modal-backdrop:has(.pause-tabs) {
+  align-items: flex-start;
+  padding-top: 7.5vh;
+  box-sizing: border-box;
+}
+
+/* As abas ficam presas no alto, e só o conteúdo rola. */
+.modal.is-ficha:has(.pause-tabs) {
+  width: min(430px, 92vw);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pause-settings {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Divisórias de fichário: a escolhida é amarela, mais alta, e encosta na linha. */
+.pause-tabs {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 4px 4px 0;
+  border-bottom: 3px solid var(--wf-ink);
+}
+
+.pause-tab {
+  flex: 1;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  background: #d9d2bf;
+  color: var(--wf-ink);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.pause-tab:hover {
+  background: #e6dfcb;
+}
+
+.pause-tab[aria-selected="true"] {
+  min-height: 42px;
+  background: var(--wf-amarelo);
+}
+
+/* As abas curtas têm a mesma altura. */
+.pause-panel {
+  min-height: 250px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a59d87 transparent;
+  padding: 10px 8px 6px 4px;
+}
+
+.pause-section {
+  margin: 4px 0 2px;
+  padding-bottom: 4px;
+  border-bottom: 2px dashed #b9b19c;
+  font-family: var(--wf-font-titulo);
+  font-weight: 700;
+  font-size: 19px;
+}
+
+.pause-section ~ .pause-section {
+  margin: 18px 0 12px;
+}
+
 .pause-row {
   display: flex;
   flex-wrap: wrap;
@@ -3249,7 +3325,7 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   color: #ff9a92;
 }
 
-/* Configurações → Voz (#89), na mesma folha de papel. */
+/* Configurações → Sons → Comunicação (#89), na mesma folha de papel. */
 .voice-settings {
   display: grid;
   gap: 10px;

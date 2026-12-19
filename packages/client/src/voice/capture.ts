@@ -1,4 +1,5 @@
 import { VOICE } from "@workforces/protocol";
+import { createNoiseReducer, type NoiseReducer } from "./noise";
 import { levelOf, VoiceGate } from "./timing";
 
 /** Por que o microfone não abriu: não há nenhum, o sistema bloqueou, ou outro erro (em uso por outro programa, por exemplo). */
@@ -18,11 +19,14 @@ export function micErrorOf(error: unknown): MicError {
   return name === "NotAllowedError" || name === "SecurityError" ? "blocked" : "failed";
 }
 
-/** O microfone escolhido; se ele não está mais ligado, o padrão do sistema. `fellBack` diz que trocou. */
+/**
+ * O microfone escolhido; se ele não está mais ligado, o padrão do sistema. `fellBack` diz que trocou.
+ * Sem a redução de ruído do navegador (a do app é o RNNoise, em `listen`): ela toma a voz sustentada por ruído e a abafa em uns 2 s (medido: 19 dB a menos).
+ */
 export async function openMic(micId: string | null): Promise<{ stream: MediaStream; fellBack: boolean }> {
   const ask = (deviceId?: string) =>
     navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
+      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
     });
   if (micId === null) return { stream: await ask(), fellBack: false };
   try {
@@ -37,21 +41,26 @@ export function stopStream(stream: MediaStream): void {
   for (const track of stream.getTracks()) track.stop();
 }
 
-/** Entrega o som do microfone em quadros de 20 ms. Devolve como parar de ouvir (o microfone é de quem o abriu). */
-export async function listen(stream: MediaStream, onFrame: (samples: Float32Array<ArrayBuffer>) => void): Promise<() => void> {
+/** Entrega o som do microfone em quadros de 20 ms, com ou sem a redução de ruído. Devolve como parar de ouvir (o microfone é de quem o abriu). */
+export async function listen(stream: MediaStream, noiseReduction: boolean, onFrame: (samples: Float32Array<ArrayBuffer>) => void): Promise<() => void> {
   const context = new AudioContext({ sampleRate: VOICE.sampleRate, latencyHint: "interactive" });
+  let reducer: NoiseReducer | null = null;
   try {
-    await context.audioWorklet.addModule("/voice/capture.js");
+    [reducer] = await Promise.all([noiseReduction ? createNoiseReducer(context) : null, context.audioWorklet.addModule("/voice/capture.js")]);
     const node = new AudioWorkletNode(context, "voice-capture", { numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
     node.port.onmessage = (event: MessageEvent<Float32Array<ArrayBuffer>>) => onFrame(event.data);
-    context.createMediaStreamSource(stream).connect(node);
+    const source = context.createMediaStreamSource(stream);
+    if (reducer) source.connect(reducer.node).connect(node);
+    else source.connect(node);
     // Reaberto sem um clique (o fone foi desligado no meio da conversa), o contexto pode nascer parado.
     if (context.state === "suspended") void context.resume().catch(() => {});
     return () => {
       node.port.onmessage = null;
+      reducer?.destroy();
       void context.close().catch(() => {});
     };
   } catch (error) {
+    reducer?.destroy();
     void context.close().catch(() => {});
     throw error;
   }
@@ -85,7 +94,7 @@ export class MicCapture {
     this.gated = gated;
   }
 
-  async open(micId: string | null): Promise<void> {
+  async open(micId: string | null, noiseReduction: boolean): Promise<void> {
     this.close();
     const generation = this.generation;
     const { stream, fellBack } = await openMic(micId);
@@ -122,7 +131,7 @@ export class MicCapture {
     };
     try {
       encoder.configure(ENCODER);
-      stopListening = await listen(stream, onFrame);
+      stopListening = await listen(stream, noiseReduction, onFrame);
     } catch (error) {
       close();
       throw error;

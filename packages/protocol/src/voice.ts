@@ -79,9 +79,11 @@ export interface VoicePrefs {
   volume: number;
   /** O headset não está mutado. */
   hearing: boolean;
+  /** Tira do microfone o barulho de fundo (RNNoise, neste computador). */
+  noiseReduction: boolean;
 }
 
-export const DEFAULT_VOICE_PREFS: VoicePrefs = { mode: "ptt", pttKey: "KeyV", micId: null, outputId: null, volume: 1, hearing: true };
+export const DEFAULT_VOICE_PREFS: VoicePrefs = { mode: "ptt", pttKey: "KeyV", micId: null, outputId: null, volume: 1, hearing: true, noiseReduction: true };
 
 /** As teclas que servem para falar: as outras já têm uso no app ou no sistema (o Caps Lock trocaria as maiúsculas a cada fala). */
 const PTT_KEYS = /^(Key[A-Z]|Digit[06-9]|F([1-9]|1[0-9]|2[0-4])|Numpad[06-9]|Space|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|IntlBackslash|IntlRo|ShiftRight|ControlRight|Insert|Home|End|PageUp|PageDown|Pause|ScrollLock)$/;
@@ -104,5 +106,6 @@ export function parseVoicePrefs(value: unknown): VoicePrefs {
     outputId: deviceId(raw.outputId),
     volume: typeof volume === "number" && volume >= 0 && volume <= 1 ? volume : DEFAULT_VOICE_PREFS.volume,
     hearing: raw.hearing !== false,
+    noiseReduction: raw.noiseReduction !== false,
   };
 }
