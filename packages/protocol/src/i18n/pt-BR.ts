@@ -255,6 +255,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "voice.pressKey": "Aperte a nova tecla. Esc cancela.",
   "voice.keyTaken": "Essa tecla já tem outro uso. Aperte outra.",
   "voice.mic": "Microfone",
+  "voice.noise": "Redução de ruído",
+  "voice.noiseHint": "Diminui o barulho de fundo do seu microfone, como o de um ventilador.",
   "voice.output": "Saída de som",
   "voice.systemDefault": "Padrão do sistema",
   "voice.unplugged": "Não conectado (usando o padrão)",

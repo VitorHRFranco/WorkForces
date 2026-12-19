@@ -109,7 +109,7 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
       release = () => stopStream(stream);
       loadDevices.current(); // com o microfone liberado, os aparelhos ganham nome
       let shown = 0;
-      const stop = await listen(stream, (samples) => {
+      const stop = await listen(stream, prefs.noiseReduction, (samples) => {
         shown = Math.max(levelOf(samples), shown * METER_FALL);
         meter.current?.style.setProperty("--nivel", `${Math.min(100, Math.round((shown / FULL_LEVEL) * 100))}%`);
       });
@@ -130,7 +130,7 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
       release();
       controller.setTesting(false);
     };
-  }, [testing, prefs.micId]);
+  }, [testing, prefs.micId, prefs.noiseReduction]);
 
   const volume = Math.round(prefs.volume * 100);
   const saveVolume = (event: { currentTarget: HTMLInputElement }) => controller.setPrefs({ volume: Number(event.currentTarget.value) / 100 });
@@ -161,6 +161,19 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
         </div>
       )}
       <DeviceSelect label={t("voice.mic")} devices={mics} chosen={prefs.micId} onChoose={(micId) => controller.setPrefs({ micId })} />
+      <div class="pause-group">
+        <label class="pause-row">
+          <span>{t("voice.noise")}</span>
+          <input
+            type="checkbox"
+            class="wf-chave"
+            aria-describedby="voice-noise-hint"
+            checked={prefs.noiseReduction}
+            onChange={(event) => controller.setPrefs({ noiseReduction: event.currentTarget.checked })}
+          />
+        </label>
+        <small id="voice-noise-hint">{t("voice.noiseHint")}</small>
+      </div>
       <div class="voice-test">
         <PostIt
           paper={testing ? "amarelo" : "azul"}

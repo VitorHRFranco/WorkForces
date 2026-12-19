@@ -253,6 +253,8 @@ export const en = {
   "voice.pressKey": "Press the new key. Esc cancels.",
   "voice.keyTaken": "That key is already in use. Press another one.",
   "voice.mic": "Microphone",
+  "voice.noise": "Noise reduction",
+  "voice.noiseHint": "Lowers the background noise in your microphone, such as a fan.",
   "voice.output": "Sound output",
   "voice.systemDefault": "System default",
   "voice.unplugged": "Not connected (using the default)",

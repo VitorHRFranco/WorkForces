@@ -1,9 +1,12 @@
 import { readFile, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve } from "node:path";
 
-/** A página só fala com a própria origem; o escritório só é alcançado pelo processo principal. */
+/**
+ * A página só fala com a própria origem; o escritório só é alcançado pelo processo principal. `wasm-unsafe-eval` libera só
+ * WebAssembly (a redução de ruído da voz, #89), nunca o `eval` de JavaScript.
+ */
 export const PAGE_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 const NOT_FOUND = 404;
 const CONTENT_TYPES: Record<string, string> = {
@@ -15,6 +18,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".json": "application/json; charset=utf-8",
   ".ico": "image/x-icon",
+  ".wasm": "application/wasm",
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
 };

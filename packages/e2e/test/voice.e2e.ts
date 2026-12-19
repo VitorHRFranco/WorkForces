@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { startOffice, stays, waitArrived, walkTo, type Office } from "./support/office.js";
 
@@ -155,4 +156,72 @@ test("barrinha e Configurações: mutar, trocar a tecla, microfone aberto (#89)"
   await anaBar.getByRole("button", { name: "Mutar microfone" }).click();
   await expect.poll(async () => (await voice(anaPage)).micOpen).toBe(false);
   await hearsNothing(biaPage);
+});
+
+const RATE = 48_000;
+/** 3 s só de chiado de fundo e 3 s de "aaa" por cima dele (harmônicos de 130 Hz com os formantes da vogal). */
+function writeVoiceWav(path: string): void {
+  const formants = [[700, 90, 1], [1220, 110, 0.5], [2600, 160, 0.2]] as const;
+  const harmonics = Array.from({ length: 37 }, (_, i) => 130 * (i + 1)).map((f) => ({ f, gain: 0.02 + formants.reduce((sum, [center, width, gain]) => sum + gain / (1 + ((f - center) / width) ** 2), 0) }));
+  const total = harmonics.reduce((sum, { gain }) => sum + gain, 0);
+  let seed = 1;
+  const noise = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647 - 0.5;
+  const samples = Int16Array.from({ length: RATE * 6 }, (_, i) => {
+    const voiced = i < RATE * 3 ? 0 : harmonics.reduce((sum, { f, gain }) => sum + gain * Math.sin((2 * Math.PI * f * i) / RATE), 0) / total;
+    return (voiced + noise() * 0.06) * 32_767;
+  });
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + samples.byteLength, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(RATE, 24);
+  header.writeUInt32LE(RATE * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(samples.byteLength, 40);
+  writeFileSync(path, Buffer.concat([header, Buffer.from(samples.buffer)]));
+}
+
+/** O trecho mais baixo e o mais alto do que a página tocou, numa volta inteira do som. */
+async function loudness(page: Page): Promise<{ quietest: number; loudest: number }> {
+  const peaks: number[] = [];
+  for (let i = 0; i < 24; i++) {
+    await clear(page);
+    await page.waitForTimeout(300);
+    peaks.push(await page.evaluate(() => (window as unknown as Hooks).__wfVoice.peak()));
+  }
+  return { quietest: Math.min(...peaks), loudest: Math.max(...peaks) };
+}
+
+test("redução de ruído: ligada, cala o chiado e deixa a voz; desligada nas Configurações, o chiado passa (#89)", async ({}, info) => {
+  const wav = info.outputPath("voz.wav");
+  writeVoiceWav(wav);
+  const anaPage = await office.login(await office.account("ana"), undefined, undefined, { micFile: wav });
+  const biaPage = await office.login(await office.account("bia"));
+  await anaPage.keyboard.down("v");
+  await hears(biaPage);
+  const on = await loudness(biaPage);
+  await anaPage.keyboard.up("v");
+
+  await anaPage.keyboard.press("Escape");
+  await anaPage.getByRole("button", { name: "Configurações", exact: true }).click();
+  await anaPage.getByRole("button", { name: "Configurações de voz" }).click();
+  const toggle = anaPage.getByRole("checkbox", { name: "Redução de ruído" });
+  await expect(toggle).toBeChecked();
+  await anaPage.screenshot({ path: "test-results/voz-reducao-de-ruido.png" });
+  await toggle.uncheck();
+  for (let i = 0; i < 3; i++) await anaPage.keyboard.press("Escape");
+  await anaPage.keyboard.down("v");
+  await hears(biaPage);
+  const off = await loudness(biaPage);
+  await anaPage.keyboard.up("v");
+
+  console.log("redução de ruído", JSON.stringify({ on, off }));
+  expect(on.loudest).toBeGreaterThan(0.1);
+  expect(off.quietest).toBeGreaterThan(0.01);
+  expect(on.quietest).toBeLessThan(off.quietest / 4);
 });

@@ -92,6 +92,8 @@ export interface LaunchOptions {
   env?: Record<string, string>;
   /** O terminal desenha com a GPU da máquina, se houver (padrão: nunca, para os testes lerem o texto dele na página). */
   gpu?: boolean;
+  /** Um WAV no lugar do apito do microfone de mentira, com a redução de ruído ligada, como no app de verdade. */
+  micFile?: string;
   /** A primeira porta que o app tenta ao criar o escritório (`WF_HOST_FIRST_PORT`); padrão: a 4600 do app. */
   firstPort?: number;
 }
@@ -216,9 +218,10 @@ let launched = 0;
 export async function launchApp(dir: string, options: LaunchOptions = {}): Promise<LaunchedApp> {
   const dataDir = options.dataDir ?? mkdtempSync(join(dir, "app-"));
   if (options.dataDir === undefined) {
+    // A redução de ruído (#89) calaria o apito do microfone de mentira: só fica ligada com um som de voz.
     const profile = options.profile === undefined ? LEGACY[launched % LEGACY.length]! : options.profile;
     if (profile === "broken") mkdirSync(join(dataDir, "profile.json"));
-    else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste" }));
+    else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste", voice: { noiseReduction: options.micFile !== undefined } }));
   }
   launched++;
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== "WF_LANG"));
@@ -226,7 +229,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
-    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream"],
+    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream", ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
     // O passo do Firewall da primeira abertura (#40) nunca roda nos testes: a pergunta do Windows travaria o runner.
     env: {
       ...env,
@@ -316,8 +319,8 @@ export class Office {
   }
 
   /** Abre o app (com o nome da conta no perfil) e entra por "Entrar num escritório" (IP e Porta, e depois a senha), e espera o mapa carregar. */
-  async login(account: Account, size?: Size, env?: Record<string, string>, options: { pickDesk?: boolean; gpu?: boolean } = {}): Promise<Page> {
-    const { app, page, dataDir } = await this.launchApp({ size, name: account.name, gpu: options.gpu, ...(env ? { env } : {}) });
+  async login(account: Account, size?: Size, env?: Record<string, string>, options: { pickDesk?: boolean; gpu?: boolean; micFile?: string } = {}): Promise<Page> {
+    const { app, page, dataDir } = await this.launchApp({ size, name: account.name, gpu: options.gpu, micFile: options.micFile, ...(env ? { env } : {}) });
     this.launched.set(page, { app, dataDir });
     const haveAccount = page.getByRole("button", { name: "Entrar num escritório" });
     // A tela inicial na janela é a página do app já carregada: o gravador fica nela até o fim do teste.

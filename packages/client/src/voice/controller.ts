@@ -9,7 +9,7 @@ export const SPEAKING_MS = 250;
 const LOST_AGAIN_MS = 5_000;
 
 export interface VoiceDeps {
-  mic: { readonly isOpen: boolean; open(micId: string | null): Promise<void>; close(): void; setSending(sending: boolean, gated: boolean): void };
+  mic: { readonly isOpen: boolean; open(micId: string | null, noiseReduction: boolean): Promise<void>; close(): void; setSending(sending: boolean, gated: boolean): void };
   playback: {
     play(playerId: number, seq: number, opus: Uint8Array, gain: number): void;
     remove(playerId: number): void;
@@ -205,10 +205,9 @@ export class VoiceController {
       this.micMuted = next.mode === "open";
       this.keyDown = false;
     }
-    if (next.micId !== before.micId) {
-      this.error = null;
-      this.deps.mic.close();
-    }
+    if (next.micId !== before.micId) this.error = null;
+    // O microfone aberto fecha, e o `refresh` abaixo o reabre com a escolha nova.
+    if (next.micId !== before.micId || next.noiseReduction !== before.noiseReduction) this.deps.mic.close();
     if (!next.hearing) {
       this.keyDown = false;
       this.deps.playback.stop();
@@ -236,7 +235,7 @@ export class VoiceController {
     this.opening = true;
     const micId = this.prefs.micId;
     try {
-      await this.deps.mic.open(micId);
+      await this.deps.mic.open(micId, this.prefs.noiseReduction);
     } catch (error) {
       // Trocou de microfone enquanto este falhava: o `refresh` abaixo abre o novo.
       if (this.prefs.micId === micId) {

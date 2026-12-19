@@ -31,14 +31,14 @@ describe("voiceGain (#89)", () => {
 
 describe("preferências de voz (#89)", () => {
   it("sem nada, ou com lixo, são o padrão: apertar V para falar, ouvindo", () => {
-    for (const value of [undefined, null, "x", [1], { mode: 3, pttKey: "KeyW", micId: "", outputId: 4, volume: 2, hearing: "não" }]) {
+    for (const value of [undefined, null, "x", [1], { mode: 3, pttKey: "KeyW", micId: "", outputId: 4, volume: 2, hearing: "não", noiseReduction: 0 }]) {
       expect(parseVoicePrefs(value)).toEqual(DEFAULT_VOICE_PREFS);
     }
-    expect(DEFAULT_VOICE_PREFS).toMatchObject({ mode: "ptt", pttKey: "KeyV", hearing: true });
+    expect(DEFAULT_VOICE_PREFS).toMatchObject({ mode: "ptt", pttKey: "KeyV", hearing: true, noiseReduction: true });
   });
 
   it("as escolhidas ficam", () => {
-    const prefs = { mode: "open", pttKey: "F8", micId: "m", outputId: "o", volume: 0.3, hearing: false } as const;
+    const prefs = { mode: "open", pttKey: "F8", micId: "m", outputId: "o", volume: 0.3, hearing: false, noiseReduction: false } as const;
     expect(parseVoicePrefs(prefs)).toEqual(prefs);
   });
 
