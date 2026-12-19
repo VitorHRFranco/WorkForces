@@ -51,7 +51,6 @@ import { sendProfileName } from "../office/send-name";
 import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
 import { navigate } from "../router";
-import { UpdateNotice } from "./update-notice";
 import { localize, t } from "../i18n";
 
 interface LoadedMap {
@@ -845,7 +844,6 @@ export function OfficePage() {
         />
         <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
           <OfficeStatus name={state.me.name} online={state.players.size} peopleOpen={peopleOpen && !state.choosing} onTogglePeople={() => setPeopleOpen(!peopleOpen)} disabled={state.choosing} />
-          <UpdateNotice />
           {/* Um agente seu parado à sua espera: também dentro do app, porque a notificação do sistema pode estar desligada (#9). */}
           {[...state.attention].map(([agentId, kind]) => {
             const agent = state.agents.get(agentId);

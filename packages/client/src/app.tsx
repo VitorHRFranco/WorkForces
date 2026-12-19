@@ -7,6 +7,7 @@ import { HostPage } from "./pages/host-page";
 import { LauncherPage } from "./pages/launcher-page";
 import { LoginPage } from "./pages/login-page";
 import { OfficePage } from "./pages/office-page";
+import { UpdateBanner } from "./pages/update-banner";
 import { useLang } from "./i18n";
 import { useGeneration, usePath } from "./router";
 
@@ -19,10 +20,20 @@ function Routes() {
   return <LauncherPage key={generation} />;
 }
 
-/** Na primeira vez (perfil sem personagem), o "Personalizar" vem antes de qualquer tela; depois, a rota de antes. */
+/** A faixa de atualização fica fora das telas: quem a fecha ou troca de tela não a vê nascer de novo. */
 export function App() {
   // Redesenha tudo quando o idioma muda (os componentes leem o texto com t()).
   useLang();
+  return (
+    <>
+      <UpdateBanner />
+      <Screens />
+    </>
+  );
+}
+
+/** Na primeira vez (perfil sem personagem), o "Personalizar" vem antes de qualquer tela; depois, a rota de antes. */
+function Screens() {
   const [firstTime, setFirstTime] = useState<boolean | null>(null);
   const [initial, setInitial] = useState<{ appearance: Appearance; name: string }>(() => ({ appearance: randomAppearance(), name: "" }));
 

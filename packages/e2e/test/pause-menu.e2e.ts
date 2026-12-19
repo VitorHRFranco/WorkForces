@@ -49,6 +49,8 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   await expect(settings.getByRole("button", { name: "Ver computadores" })).toHaveCount(0);
   await page.screenshot({ path: "test-results/config-geral.png" });
   const tabTop = async () => (await tab("Geral").locator("..").boundingBox())!.y;
+  // A folha entra animada: a posição só vale depois que a animação acaba.
+  await settings.evaluate((element) => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity && (a.effect as KeyframeEffect).target?.contains(element)).map((a) => a.finished.catch(() => {}))));
   const top = await tabTop();
   await tab("Gráficos").click();
   await expect(settings.getByRole("checkbox", { name: "Animações" })).toBeVisible();

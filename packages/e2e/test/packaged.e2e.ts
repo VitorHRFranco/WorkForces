@@ -172,7 +172,7 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
 test("o app instalado, com a atualização ligada, verifica os Releases e continua de pé", async () => {
   // A primeira abertura copia o runtime antes da janela, e a primeira verificação sai 10 s depois dela.
   test.setTimeout(240_000);
-  // Sem WF_NO_UPDATE o `autoUpdater` de verdade nasce e vai aos Releases do GitHub. O teste não clica em "Reiniciar agora"
+  // Sem WF_NO_UPDATE o `autoUpdater` de verdade nasce e vai aos Releases do GitHub. O teste não clica em "Atualizar"
   // (com um release mais novo que a versão do branch, o app baixaria em segundo plano).
   expect(process.env.WF_NO_UPDATE, "o teste precisa da atualização ligada").toBeUndefined();
   const root = mkdtempSync(join(tmpdir(), "wf-e2e-atualizacao-"));
@@ -276,13 +276,13 @@ test("Atualiza: baixa a versão nova servida no runner, reinicia e volta já nel
     });
     opened = { app, page, log };
 
-    // 1. A versão nova é achada e baixada em segundo plano; o aviso aparece na tela inicial.
-    await expect(page.getByText(`A versão ${NEXT_VERSION} foi baixada.`)).toBeVisible({ timeout: UPDATE_ROUND_MS });
+    // 1. A versão nova é achada e baixada em segundo plano; a faixa aparece no topo do app.
+    await expect(page.getByText(`A versão ${NEXT_VERSION} já foi baixada.`)).toBeVisible({ timeout: UPDATE_ROUND_MS });
 
-    // 2. "Reiniciar agora": o app sai e o instalador da versão nova roda em silêncio e reabre o app.
+    // 2. "Atualizar": o app sai e o instalador da versão nova roda em silêncio e reabre o app.
     opened = undefined;
     const closed = new Promise<void>((resolve) => app.process().once("exit", () => resolve()));
-    await page.getByRole("button", { name: "Reiniciar agora" }).click();
+    await page.getByRole("button", { name: "Atualizar", exact: true }).click();
     await closed;
 
     // 3. O app reaberto é o novo. O instalador (no Linux, o próprio AppImage trocado) o abre como o usuário, talvez sem o
