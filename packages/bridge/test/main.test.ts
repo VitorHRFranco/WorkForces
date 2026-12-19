@@ -8,11 +8,12 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { LOCAL_PROTOCOL_VERSION } from "@workforces/protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import { channelPath } from "../src/channel/index.js";
 import { runHookCommand } from "../src/claude/hooks.js";
 import { main } from "../src/main.js";
+import { Mirror } from "../src/mirror/mirror.js";
 import { stripAnsi } from "./helpers/ansi.js";
 import { sleep, waitUntil } from "./helpers/wait.js";
 
@@ -191,6 +192,54 @@ describe("main", () => {
     expect(written.length).toBeGreaterThan(0);
     for (const text of written) expect(text).not.toContain(token);
   });
+
+  it("liberar um colega acelera os quadros do escritório; tirar, ou a conexão cair e voltar, desfaz (#94)", async () => {
+    const pace = vi.spyOn(Mirror.prototype, "setTypist");
+    const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+    servers.push(wss);
+    await once(wss, "listening");
+    const sockets: { close(): void }[] = [];
+    let hellos = 0;
+    wss.on("connection", (socket) => {
+      sockets.push(socket);
+      socket.once("message", () => hellos++);
+    });
+    const stdin = Object.assign(new PassThrough(), { isTTY: true });
+    const stdout = Object.assign(new PassThrough(), { isTTY: true, columns: 100, rows: 30 });
+    let out = "";
+    stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+    });
+    const channel = channelId();
+    const done = main({
+      argv: ["claude", ...agentArgs(randomUUID(), channel), FAKE],
+      env: { ...process.env, WORKFORCES_HOME: home(), WORKFORCES_CLAUDE_BIN: process.execPath },
+      cwd: process.cwd(),
+      io: { stdin, stdout, stderr: new PassThrough() },
+      platform: process.platform,
+    });
+    try {
+      await waitUntil(() => stripAnsi(out).includes("OLÁ_DO_FALSO"), 15_000, "saída do falso");
+      const app = await channelClient(channelPath(channel));
+      app.send({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
+      app.send({ type: "start", server: `http://127.0.0.1:${(wss.address() as AddressInfo).port}`, token: "wf_" + "t".repeat(43), label: "loja", secretPatterns: [] });
+      await waitUntil(() => hellos === 1, 10_000, "hello no escritório");
+      const calls = () => pace.mock.calls.map(([on]) => on);
+      app.send({ type: "share", userId: 7, name: "bia" });
+      await waitUntil(() => calls().length === 1, 5000, "liberar");
+      app.send({ type: "share", userId: null });
+      await waitUntil(() => calls().length === 2, 5000, "tirar");
+      app.send({ type: "share", userId: 7, name: "bia" });
+      await waitUntil(() => calls().length === 3, 5000, "liberar de novo");
+      sockets[0]!.close();
+      await waitUntil(() => calls().length === 4, 15_000, "reconectar");
+      expect(calls()).toEqual([true, false, true, false]);
+    } finally {
+      stdin.write("sair\r");
+      await done;
+      pace.mockRestore();
+    }
+  }, 60_000);
 
   it("os hooks do Claude avisam o app pelo canal (terminou), e digitar no agente apaga o aviso (#72)", async () => {
     const stdin = Object.assign(new PassThrough(), { isTTY: true });

@@ -13,7 +13,8 @@ export type InputResult = "ok" | "denied";
 
 /**
  * Com mais que isto por sair, quem assiste pula quadros e depois recebe a tela inteira daquele momento: numa internet lenta,
- * quadros velhos na fila só aumentam o atraso (#94).
+ * quadros velhos na fila só aumentam o atraso (#94). O que a última tela inteira pôs na fila não conta: senão ela mesma,
+ * quando grande, faria pular o quadro seguinte e pedir outra tela inteira, sem fim.
  */
 export const SLOW_VIEWER_BYTES = 64 * 1024;
 /** Navegador com mais que isto pendente nos avisos gerais é desconectado (o welcome refaz o estado ao reconectar). */
@@ -73,6 +74,8 @@ interface AgentEntry {
 export class Hub {
   private readonly agents = new Map<string, AgentEntry>();
   private readonly clients = new Set<ClientLink>();
+  /** Quanto a última tela inteira de cada um pôs na fila dele. */
+  private readonly keyBacklog = new WeakMap<ClientLink, number>();
   private readonly watching = new Map<ClientLink, string>();
   /** Quantos navegadores cada pessoa tem abertos (a troca de aba passa por 2 antes de voltar a 1). */
   private readonly online = new Map<number, number>();
@@ -417,21 +420,37 @@ export class Hub {
 
   private deliver(entry: AgentEntry, viewer: ClientLink, message: ServerToClient): void {
     if (entry.stale.has(viewer)) {
-      if (viewer.bufferedAmount() > SLOW_VIEWER_BYTES || !entry.screen) return;
+      if (this.isSlow(viewer) || !entry.screen) return;
       entry.stale.delete(viewer);
-      viewer.send(this.keyFrame(entry));
+      this.sendKey(entry, viewer);
       return;
     }
-    if (viewer.bufferedAmount() > SLOW_VIEWER_BYTES) return this.markStale(entry, viewer);
+    if (this.isSlow(viewer)) return this.markStale(entry, viewer);
+    if (message.type === "frame" && message.key) this.sendMeasured(viewer, message);
+    else viewer.send(message);
+  }
+
+  private isSlow(viewer: ClientLink): boolean {
+    return viewer.bufferedAmount() > SLOW_VIEWER_BYTES + (this.keyBacklog.get(viewer) ?? 0);
+  }
+
+  private sendKey(entry: AgentEntry, viewer: ClientLink): void {
+    this.sendMeasured(viewer, this.keyFrame(entry));
+  }
+
+  /** Manda uma tela inteira e anota quanto dela ficou na fila. */
+  private sendMeasured(viewer: ClientLink, message: ServerToClient): void {
+    const before = viewer.bufferedAmount();
     viewer.send(message);
+    this.keyBacklog.set(viewer, Math.max(0, viewer.bufferedAmount() - before));
   }
 
   /** Tela guardada como quadro-chave; com a fila cheia, espera esvaziar (spec 10, visitante lento). */
   private sendScreen(entry: AgentEntry, link: ClientLink): void {
     if (!entry.screen) return;
-    if (link.bufferedAmount() > SLOW_VIEWER_BYTES) return this.markStale(entry, link);
+    if (this.isSlow(link)) return this.markStale(entry, link);
     entry.stale.delete(link);
-    link.send(this.keyFrame(entry));
+    this.sendKey(entry, link);
   }
 
   private markStale(entry: AgentEntry, viewer: ClientLink): void {
@@ -445,9 +464,9 @@ export class Hub {
   /** Visitante lento recebe a tela inteira assim que a fila dele esvazia, mesmo com o agente parado. */
   private recoverStale(entry: AgentEntry): void {
     for (const viewer of entry.stale) {
-      if (!entry.screen || viewer.bufferedAmount() > SLOW_VIEWER_BYTES) continue;
+      if (!entry.screen || this.isSlow(viewer)) continue;
       entry.stale.delete(viewer);
-      viewer.send(this.keyFrame(entry));
+      this.sendKey(entry, viewer);
     }
     if (entry.stale.size === 0) this.stopStaleTimer(entry);
   }

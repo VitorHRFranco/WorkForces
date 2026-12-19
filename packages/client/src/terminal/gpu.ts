@@ -22,7 +22,7 @@ function gpuName(): string | null {
 
 let usable: boolean | null = null;
 
-/** Há uma placa de verdade? A resposta não muda enquanto o app está aberto. */
+/** Há uma placa de verdade? A resposta vale até ela cair: depois de quedas seguidas, o Chromium pode passar a desenhar na CPU. */
 function hasGpu(): boolean {
   if (usable === null) {
     const name = gpuName();
@@ -37,7 +37,8 @@ export type GpuAddon = Pick<WebglAddon, "activate" | "dispose" | "onContextLoss"
 
 /**
  * Desenha o terminal, já aberto na página, com a GPU (#94). Sem placa, ou se algo falhar (agora ou depois: o driver
- * reiniciou, o notebook voltou da suspensão), o xterm segue no desenho comum. `onChange` diz qual ficou valendo.
+ * reiniciou, o notebook voltou da suspensão), o xterm segue no desenho comum; na queda, o complemento
+ * espera 3 s a placa voltar antes de avisar. `onChange` diz qual ficou valendo.
  */
 export function enableGpu(
   term: GpuTerminal,
@@ -51,6 +52,7 @@ export function enableGpu(
     addon = create();
     const active = addon;
     active.onContextLoss(() => {
+      usable = null;
       active.dispose();
       onChange("dom");
     });

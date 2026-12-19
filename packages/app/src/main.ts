@@ -557,7 +557,10 @@ async function start(): Promise<void> {
       };
       const result = window && !window.isDestroyed() ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
       if (result.canceled || !result.filePath) return;
-      const body = buildDiagnostic({ header: [versionLine, `gerado em ${now.toISOString()}`], logDir: logsDir, bridgeLog: bridgeLogPath() });
+      // De que jeito a tela está sendo desenhada (#94): a escolha da pessoa e o que o Chromium conseguiu.
+      const gpu = app.getGPUFeatureStatus();
+      const gpuLine = `aceleração por GPU: ${profile.gpu() ? "ligada" : "desligada"} nas Configurações · composição ${gpu.gpu_compositing} · webgl2 ${gpu.webgl2}`;
+      const body = buildDiagnostic({ header: [versionLine, gpuLine, `gerado em ${now.toISOString()}`], logDir: logsDir, bridgeLog: bridgeLogPath() });
       writeFileSync(result.filePath, body, "utf8");
       shell.showItemInFolder(result.filePath);
     } catch (error) {

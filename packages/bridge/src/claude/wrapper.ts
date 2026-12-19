@@ -107,6 +107,7 @@ export function startPty(options: PtyRunOptions): PtySession {
     rows,
     patterns: options.patterns,
     send: (message) => link?.send(message) ?? false,
+    ready: () => link?.ready() ?? true,
     local: options.local,
     onError: (error) => options.log?.(`mirror error: ${errorMessage(error)}`),
   });

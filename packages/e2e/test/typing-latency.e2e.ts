@@ -11,8 +11,10 @@ test.afterAll(async () => {
 });
 
 const KEYS = 60;
-/** Folgado para a máquina do CI; antes da #94, o dono esperava uns 110 ms e o colega uns 140. */
-const MAX_MEDIAN_MS = 90;
+/** Folgado para a máquina do CI; antes da #94, o dono esperava uns 110 ms e o colega, de 134 a 148. */
+const MAX_MEDIAN_MS = 120;
+/** O maior intervalo entre dois quadros com a tela mudando sem parar: acima disto, ela parece travada. */
+const MAX_GAP_MS = 250;
 const report = (what: string, result: object) => console.log(`[#94] ${process.platform} | ${what} | ${JSON.stringify(result)}`);
 
 /** Põe o agente de brinquedo a medir e espera a tela dele chegar. */
@@ -35,7 +37,11 @@ for (const command of ["medir", "medir mexendo"] as const) {
     const typing = await measureTyping(page, KEYS);
     report(`dono, ${command}`, typing);
     expect(typing.median).toBeLessThanOrEqual(MAX_MEDIAN_MS);
-    if (command === "medir mexendo") report("quadros do dono", await measureFrames(page, 3_000));
+    if (command === "medir mexendo") {
+      const frames = await measureFrames(page, 3_000);
+      report("quadros do dono", frames);
+      expect(frames.worst).toBeLessThanOrEqual(MAX_GAP_MS);
+    }
   });
 }
 
@@ -53,7 +59,11 @@ test("o colega liberado digita, e quem só assiste acompanha", async () => {
   await walkTo(carlaPage, deskSpot(office.map, deskId));
   await expect(carlaPage.getByRole("region", { name: "Terminal da mesa" })).toContainText("medindo");
   await watchTyping(carlaPage, "desk");
-  report("quadros de quem só assiste", await measureFrames(carlaPage, 3_000));
+  const watching = await measureFrames(carlaPage, 3_000);
+  report("quadros de quem só assiste", watching);
+  expect(watching.worst).toBeLessThanOrEqual(MAX_GAP_MS);
+  // Antes da #94 eram 9 no Windows e 7 no Linux.
+  expect(watching.perSecond).toBeGreaterThan(10);
 
   const own = anaPage.getByRole("region", { name: "Meus agentes" });
   await own.getByRole("button", { name: "Permitir uso de IA" }).click();

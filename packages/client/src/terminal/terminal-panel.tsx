@@ -141,6 +141,16 @@ export function TerminalPanel({
       element.dataset.renderer = next;
       fit();
     });
+    // Janela arrastada para um monitor com outra escala: o tamanho em CSS não muda, mas a letra da GPU muda de largura.
+    let scaleQuery: MediaQueryList | null = null;
+    const onScale = () => {
+      scaleQuery?.removeEventListener("change", onScale);
+      scaleQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      scaleQuery.addEventListener("change", onScale);
+      fit();
+    };
+    onScale();
+    subscriptions.push({ dispose: () => scaleQuery?.removeEventListener("change", onScale) });
     // A letra acompanha o tamanho do palco e do painel, não só os quadros-chave.
     const resize = new ResizeObserver(fit);
     if (panel && stage) {

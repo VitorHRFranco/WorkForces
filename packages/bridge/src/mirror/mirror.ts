@@ -19,10 +19,13 @@ export interface Pace {
 export const PACE = {
   /** O painel do dono: canal local, sem rede. */
   owner: { minMs: 16, settleMs: 4 },
-  /** O escritório, enquanto um colega liberado digita neste agente (#73). */
-  typist: { minMs: 33, settleMs: 4 },
-  /** O escritório com quem só assiste: menos envio para quem hospeda, e mais tempo para juntar os pedaços de um segredo. */
-  viewer: { minMs: 50, settleMs: 16 },
+  /** O escritório, enquanto um colega liberado digita neste agente (#73). A espera também protege: ver `viewer`. */
+  typist: { minMs: 33, settleMs: 20 },
+  /**
+   * O escritório com quem só assiste: menos envio para quem hospeda. A espera junta os pedaços de um segredo: se o começo
+   * saísse sozinho, a máscara ainda não o reconheceria.
+   */
+  viewer: { minMs: 50, settleMs: 30 },
 } as const satisfies Record<string, Pace>;
 
 /** Um destino que recusou o quadro (fila cheia, sem conexão) é tentado de novo depois disto. */
@@ -38,6 +41,11 @@ export interface MirrorOptions {
   patterns: readonly MaskPattern[];
   /** Envia ao servidor; devolve false se a mensagem foi descartada. */
   send: (message: MirrorMessage) => boolean;
+  /**
+   * O servidor pode receber outra tela? false = ainda há quadros por sair (internet lenta): a foto espera, e a próxima
+   * diferença sai contra a última tela que foi de fato.
+   */
+  ready?: () => boolean;
   /** Envia ao painel do app pelo canal local; devolve false se a mensagem foi descartada. */
   local?: (message: MirrorMessage) => boolean;
   now?: () => number;
@@ -50,6 +58,7 @@ export interface MirrorOptions {
 interface Output {
   readonly differ: FrameDiffer;
   readonly send: (message: MirrorMessage) => boolean;
+  readonly ready: () => boolean;
   pace: Pace;
   /** Alguém olha por este destino. */
   watched: boolean;
@@ -83,16 +92,17 @@ export class Mirror {
 
   constructor(private readonly options: MirrorOptions) {
     this.headless = createHeadless(options.cols, options.rows);
-    const output = (send: Output["send"], pace: Pace): Output => ({
+    const output = (send: Output["send"], pace: Pace, ready: Output["ready"] = () => true): Output => ({
       differ: new FrameDiffer(options.maxFrameBytes),
       send,
+      ready,
       pace,
       watched: false,
       changedAt: 0,
       lastSentAt: Number.NEGATIVE_INFINITY,
       retryAt: Number.NEGATIVE_INFINITY,
     });
-    this.office = output(options.send, PACE.viewer);
+    this.office = output(options.send, PACE.viewer, options.ready);
     this.panel = output(options.local ?? (() => true), PACE.owner);
     this.outputs = [this.panel, this.office];
     this.patterns = [...options.patterns];
@@ -112,10 +122,16 @@ export class Mirror {
     this.markChanged(now);
     this.parsing++;
     // A foto sai já neste retorno, quando o prazo venceu: um timer a mais custaria outros ~16 ms no Windows.
-    this.headless.write(data, () => {
+    try {
+      this.headless.write(data, () => {
+        this.parsing--;
+        this.flushDue();
+      });
+    } catch (error) {
+      // O xterm recusa o pedaço com a fila dele cheia demais (50 MB): o retorno não vem.
       this.parsing--;
-      this.flushDue();
-    });
+      this.options.onError?.(error);
+    }
   }
 
   resize(cols: number, rows: number): void {
@@ -204,7 +220,7 @@ export class Mirror {
   private dueAt(output: Output): number {
     const { minMs, settleMs } = output.pace;
     const changedAt = output.changedAt ?? Number.POSITIVE_INFINITY;
-    const settled = Math.min(this.lastWriteAt + settleMs, changedAt + Math.max(minMs, 2 * settleMs));
+    const settled = Math.min(this.lastWriteAt + settleMs, changedAt + Math.max(minMs, settleMs));
     const whole = this.headless.synchronized() ? Math.max(settled, changedAt + SYNC_MAX_MS) : settled;
     return Math.max(whole, output.lastSentAt + minMs, output.retryAt);
   }
@@ -244,7 +260,12 @@ export class Mirror {
     if (this.stopped) return;
     this.guard(() => {
       const now = this.now();
-      const ready = this.pending().filter((output) => this.isDue(output, now));
+      const ready = this.pending().filter((output) => {
+        if (!this.isDue(output, now)) return false;
+        if (output.ready()) return true;
+        output.retryAt = now + output.pace.minMs;
+        return false;
+      });
       if (ready.length === 0) return;
       for (const output of ready) {
         // O que ainda está na fila não entra nesta foto: continua por mandar.

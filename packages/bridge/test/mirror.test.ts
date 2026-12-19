@@ -196,16 +196,67 @@ describe("Mirror", () => {
     expect(stripAnsi(t.panelFrames().at(-1)!.lines[0]![1])).toBe("esquecido");
   });
 
-  it("um segredo que chega em dois pedaços só vai mascarado ao escritório", async () => {
+  it.each([
+    { who: "quem só assiste", typist: false, gap: 28 },
+    { who: "com um colega liberado", typist: true, gap: 18 },
+  ])("um segredo que chega em dois pedaços só vai mascarado ao escritório ($who)", async ({ typist, gap }) => {
     const t = setup();
+    t.mirror.setTypist(typist);
     t.mirror.setViewers(1);
     await t.run();
     t.mirror.write("ghp_abcdefghijklmnop");
-    await t.run(10);
+    await t.run(gap);
     t.mirror.write("qrstuvwxyz0123456789\r\n");
     await t.run();
     expect(JSON.stringify(t.sent)).not.toContain("abcdef");
     expect(t.top()).toContain("•••");
+  });
+
+  it("com a fila de envio cheia, a tela espera e depois vai só a diferença, sem recomeçar (#94)", async () => {
+    let ready = true;
+    const t = setup({ ready: () => ready });
+    t.mirror.setViewers(1);
+    await t.run();
+    const before = t.frames().length;
+    ready = false;
+    t.mirror.write("\x1b[2;1Hum");
+    await t.run(500);
+    t.mirror.write("\x1b[3;1Hdois");
+    await t.run(500);
+    expect(t.frames()).toHaveLength(before);
+    ready = true;
+    await t.run();
+    expect(t.frames()).toHaveLength(before + 1);
+    expect(t.frames().at(-1)).toMatchObject({ key: false });
+    expect(t.frames().at(-1)!.lines.map(([row, text]) => [row, stripAnsi(text)])).toEqual([[1, "um"], [2, "dois"]]);
+  });
+
+  it("uma tela repartida em vários quadros sai inteira, mesmo que o primeiro já encha a fila (#94)", async () => {
+    let sentFrames = 0;
+    const t = setup({ maxFrameBytes: 1_100, ready: () => sentFrames === 0, send: (message) => (isFrame(message) && sentFrames++, true) });
+    for (let row = 1; row <= 5; row++) t.mirror.write(`\x1b[${row};1H${String(row).repeat(38)}`);
+    await t.run();
+    t.mirror.setViewers(1);
+    await t.run();
+    expect(sentFrames).toBeGreaterThan(1);
+  });
+
+  it("pedaço recusado pelo terminal espelhado não trava os próximos quadros", async () => {
+    const errors: unknown[] = [];
+    const t = setup({ onError: (error) => errors.push(error) });
+    t.mirror.setViewers(1);
+    await t.run();
+    const headless = (t.mirror as unknown as { headless: { write(data: string, onParsed?: () => void): void } }).headless;
+    const write = headless.write;
+    headless.write = () => {
+      throw new Error("fila cheia");
+    };
+    t.mirror.write("perdido");
+    headless.write = write;
+    t.mirror.write("final");
+    await t.run();
+    expect(errors).toHaveLength(1);
+    expect(t.top()).toBe("final");
   });
 
   it("envio recusado: tenta de novo depois de 100 ms, sem girar em falso, e com a tela inteira", async () => {

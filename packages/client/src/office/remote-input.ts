@@ -1,7 +1,8 @@
 /**
  * O que o colega liberado digita no agente de outra pessoa (#73), a caminho do servidor. Depois de uma pausa, a tecla sai
- * na hora (#94); as de uma rajada vão juntas, uma mensagem a cada 40 ms no máximo (25 por segundo, o `SEND_LIMITS`). Corta em mensagens que cabem nos 4096 bytes do servidor e segura o ritmo abaixo dos 16 KB/s dele (uma colagem grande
- * chega inteira, só mais devagar). A fila tem limite: o que passa dele se perde.
+ * na hora (#94); as de uma rajada vão juntas, uma mensagem a cada 40 ms no máximo (25 por segundo, o `SEND_LIMITS`).
+ * Corta em mensagens que cabem nos 4096 bytes do servidor e segura o ritmo abaixo dos 16 KB/s dele (uma colagem grande chega
+ * inteira, só mais devagar). A fila tem limite: o que passa dele se perde.
  */
 
 /** Unidades UTF-16 por mensagem: no pior caso (3 bytes por unidade, ou 4 por par) ficam até 4096 bytes. */
@@ -35,7 +36,7 @@ export class RemoteInput {
   constructor(
     private readonly send: (agentId: string, data: string) => boolean,
     private readonly schedule: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms),
-    private readonly now: () => number = () => Date.now(),
+    private readonly now: () => number = () => performance.now(),
   ) {}
 
   /** Digitação ou colagem para o agente; trocar de agente descarta o que ainda era do outro. */

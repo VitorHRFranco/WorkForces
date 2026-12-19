@@ -167,6 +167,33 @@ describe("Hub", () => {
     expect(slow.frames().at(-1)).toMatchObject({ seq: 4, key: true, lines: [[0, "c"], [1, "d"]] });
   });
 
+  it("a própria tela inteira na fila não faz pular o quadro seguinte; só o que passa dela (#94)", () => {
+    const hub = new Hub();
+    const bridge = new FakeBridge();
+    hub.registerAgent(ana, hello(), bridge);
+    /** Uma conexão que não esvazia sozinha: cada mensagem fica na fila. */
+    class SlowLink extends FakeClient {
+      override send(message: ServerToClient): void {
+        super.send(message);
+        this.buffered += JSON.stringify(message).length;
+      }
+    }
+    const link = new SlowLink();
+    hub.addClient(link);
+    hub.watch(link, AGENT);
+    hub.agentFrame(bridge, AGENT, frame(1, true, [[0, "x".repeat(2 * SLOW_VIEWER_BYTES)], [1, ""]]));
+    hub.agentFrame(bridge, AGENT, frame(2, false, [[1, "a"]]));
+    expect(link.frames().map((f) => [f.seq, f.key])).toEqual([[1, true], [2, false]]);
+    hub.agentFrame(bridge, AGENT, frame(3, false, [[1, "y".repeat(SLOW_VIEWER_BYTES)]]));
+    hub.agentFrame(bridge, AGENT, frame(4, false, [[1, "pulado"]]));
+    expect(link.frames().map((f) => f.seq)).toEqual([1, 2, 3]);
+    link.buffered = 0;
+    hub.agentFrame(bridge, AGENT, frame(5, false, [[1, "fim"]]));
+    expect(link.frames().at(-1)).toMatchObject({ seq: 5, key: true });
+    expect(link.frames().at(-1)!.lines[1]).toEqual([1, "fim"]);
+    hub.unwatch(link);
+  });
+
   it("quando a ponte cai, o agente fica 'reconectando' e some depois do prazo", async () => {
     const hub = new Hub(20);
     const bridge = new FakeBridge();
