@@ -1,5 +1,5 @@
-/** Estado do menu de pausa no escritório (#80): fechado, menu principal ou configurações. */
-export type PauseView = null | "main" | "settings";
+/** Estado do menu de pausa no escritório (#80): fechado, menu principal, configurações ou a parte da voz (#89). */
+export type PauseView = null | "main" | "settings" | "voice";
 
 /** Tudo que impede o Esc de abrir o menu de pausa no escritório (#80). */
 export interface PauseGuard {
@@ -56,12 +56,13 @@ export function canOpenPause(state: PauseGuard): boolean {
 /**
  * O estado da pausa depois de uma tecla:
  * - outra tecla não muda nada;
- * - em "settings", Esc volta para "main";
+ * - em "voice", Esc volta para "settings", e em "settings", para "main";
  * - em "main", Esc fecha (null);
  * - fechada (null), Esc abre em "main" só quando `canOpen` é true.
  */
 export function pauseAfterKey(current: PauseView, key: string, canOpen = false): PauseView {
   if (key !== "Escape") return current;
+  if (current === "voice") return "settings";
   if (current === "settings") return "main";
   if (current === "main") return null;
   return canOpen ? "main" : null;

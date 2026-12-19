@@ -85,6 +85,14 @@ jobs:
             packages/e2e/test-results/personagem-livre.png
           retention-days: 7
           if-no-files-found: warn
+      # A barrinha, a lista e as Configurações da voz (voice.e2e.ts), para conferir a olho.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: voz
+          path: packages/e2e/test-results/voz-*.png
+          retention-days: 7
+          if-no-files-found: warn
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

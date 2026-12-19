@@ -37,6 +37,19 @@ export function cornerRight(stageWidth: number, panelOpen: boolean): number {
   return inset + PANEL_MARGIN;
 }
 
+/** Metade da barrinha da voz (#89), com folga. */
+const VOICE_BAR_HALF = 64;
+/** O post-it do chat no canto esquerdo: 16 de margem e 64 de largura. */
+const CHAT_BUTTON_RIGHT = 80;
+
+/** O meio da barrinha da voz (#89): no meio do mapa à vista, sem passar por cima do chat, da pilha do canto nem do painel. */
+export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen: boolean): number {
+  const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
+  const stackLeft = stageWidth - cornerRight(stageWidth, panelOpen) - (menuOpen ? CORNER_ROW_WIDTH - PANEL_MARGIN : 64);
+  const min = CHAT_BUTTON_RIGHT + VOICE_BAR_HALF;
+  return Math.round(Math.max(min, Math.min(visible / 2, stackLeft - VOICE_BAR_HALF)));
+}
+
 /**
  * Enquadramento com o painel aberto: o avatar fica no meio da parte visível do mapa (deslocamento negativo
  * no `followOffset` do Phaser) e o limite da câmera cresce à direita, para isso valer também perto da borda.

@@ -3121,3 +3121,216 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 .allow-person:focus-visible {
   outline: 2px solid var(--wf-amarelo, #ffd84d);
 }
+
+/* A barrinha da voz (#89): headset e microfone, embaixo no meio do mapa. */
+.voice-bar {
+  position: absolute;
+  bottom: 16px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  background: var(--wf-panel);
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+  transition: left 180ms ease;
+}
+
+.sem-animacao .voice-bar {
+  transition: none;
+}
+
+.voice-button {
+  --paper: var(--wf-panel);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--wf-text);
+  cursor: pointer;
+}
+
+.voice-button:hover {
+  --paper: #33393a;
+}
+
+.voice-button:focus-visible {
+  outline: 3px solid var(--wf-text);
+  outline-offset: 1px;
+}
+
+.voice-button.is-off {
+  --paper: #4a2523;
+  color: #ff9a92;
+}
+
+.voice-button.is-talking {
+  --paper: var(--wf-verde);
+  color: var(--wf-ink);
+}
+
+/* A tecla de falar, no canto do microfone. */
+.voice-key {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  max-width: 40px;
+  overflow: hidden;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--wf-neutro);
+  color: var(--wf-ink);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.voice-error {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: min(300px, 60vw);
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgb(35 39 42 / 96%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  color: #f4b41b;
+  font-size: 15px;
+  transform: translateX(-50%);
+}
+
+.voice-error button {
+  justify-self: start;
+}
+
+.person-voice {
+  --paper: var(--wf-panel);
+  display: grid;
+  flex: none;
+  color: var(--wf-text-3);
+}
+
+.person-voice.is-speaking {
+  color: var(--wf-verde);
+}
+
+.person-message {
+  --paper: var(--wf-panel);
+}
+
+.person-message.is-silenced {
+  color: #ff9a92;
+}
+
+/* Configurações → Voz (#89), na mesma folha de papel. */
+.voice-settings {
+  display: grid;
+  gap: 10px;
+}
+
+.voice-modes {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--wf-font-titulo);
+  font-weight: 500;
+  font-size: 17px;
+}
+
+.voice-modes legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.voice-modes label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.voice-modes input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #2f6b3b;
+}
+
+.voice-settings small {
+  display: block;
+  margin: 0;
+  color: #55595a;
+  font-family: var(--wf-font-mao);
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.voice-settings small:empty {
+  display: none;
+}
+
+.voice-key-row,
+.voice-test {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.voice-kbd {
+  min-width: 34px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--wf-ink);
+  border-radius: 4px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 16px;
+  text-align: center;
+}
+
+.voice-field {
+  display: grid;
+  gap: 4px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 500;
+  font-size: 17px;
+}
+
+.voice-field select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 7px 8px;
+  border: 2px solid var(--wf-ink);
+  border-radius: 4px;
+  background: #fffdf6;
+  color: var(--wf-ink);
+  font: inherit;
+  font-size: 15px;
+  text-overflow: ellipsis;
+}
+
+.voice-settings .wf-postit.pause-ver {
+  padding-inline: 4px;
+}
+
+.voice-meter {
+  flex: 1;
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #2f6b3b var(--nivel, 0%), #cfc8b5 var(--nivel, 0%));
+}

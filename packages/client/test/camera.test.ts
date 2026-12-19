@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraFrame, cornerRight, panelInset, topWidth } from "../src/game/camera";
+import { cameraFrame, cornerRight, panelInset, topWidth, voiceBarCenter } from "../src/game/camera";
 
 describe("câmera com o painel do terminal", () => {
   it("o painel cobre a direita do canvas; a câmera só desvia se sobrar mapa à vista", () => {
@@ -32,6 +32,15 @@ describe("câmera com o painel do terminal", () => {
     expect(cornerRight(1170, true)).toBe(784);
     // Abaixo de 884 px o painel já está no mínimo (480): aí a pilha volta ao canto, por cima dele.
     expect(cornerRight(880, true)).toBe(12);
+  });
+
+  it("a barrinha da voz fica no meio do mapa à vista e desvia da pilha aberta e do chat (#89)", () => {
+    expect(voiceBarCenter(1600, false, false)).toBe(800);
+    expect(voiceBarCenter(1600, true, false)).toBeLessThan((1600 - 772) / 2 + 1);
+    // Barra de 128 px: a borda direita não entra na fileira do menu (380 px da borda).
+    expect(voiceBarCenter(800, false, true) + 64).toBeLessThanOrEqual(800 - 380);
+    expect(voiceBarCenter(600, false, true) - 64).toBeGreaterThanOrEqual(80);
+    expect(voiceBarCenter(400, true, true) - 64).toBeGreaterThanOrEqual(80);
   });
 
   it("os avisos do alto não passam por cima do painel aberto", () => {

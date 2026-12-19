@@ -52,6 +52,7 @@ describe("estado do menu de pausa (#80)", () => {
   });
 
   it("Esc em settings volta para main; em main fecha; fechado só abre se canOpen for true", () => {
+    expect(pauseAfterKey("voice", "Escape")).toBe("settings");
     expect(pauseAfterKey("settings", "Escape")).toBe("main");
     expect(pauseAfterKey("main", "Escape")).toBe(null);
     expect(pauseAfterKey(null, "Escape", true)).toBe("main");
