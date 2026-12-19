@@ -18,11 +18,14 @@ export function micErrorOf(error: unknown): MicError {
   return name === "NotAllowedError" || name === "SecurityError" ? "blocked" : "failed";
 }
 
-/** O microfone escolhido; se ele não está mais ligado, o padrão do sistema. `fellBack` diz que trocou. */
+/**
+ * O microfone escolhido; se ele não está mais ligado, o padrão do sistema. `fellBack` diz que trocou.
+ * Sem a redução de ruído do navegador: ela toma a voz sustentada por ruído e a abafa em uns 2 s (medido: 19 dB a menos).
+ */
 export async function openMic(micId: string | null): Promise<{ stream: MediaStream; fellBack: boolean }> {
   const ask = (deviceId?: string) =>
     navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
+      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) },
     });
   if (micId === null) return { stream: await ask(), fellBack: false };
   try {
