@@ -1,0 +1,63 @@
+import { useEffect, useState } from "preact/hooks";
+import { t } from "../i18n";
+import { Icon } from "../theme/icon";
+import type { MicError } from "../voice/capture";
+import type { VoiceController } from "../voice/controller";
+import { keyName, useVoiceVersion } from "../voice";
+
+const ERROR_MS = 10_000;
+
+export const pttKeyLabel = (code: string): string => keyName(code) ?? t(code === "ShiftRight" ? "voice.keyShift" : code === "ControlRight" ? "voice.keyCtrl" : "voice.keySpace");
+
+export function micErrorText(error: MicError): string {
+  return t(error === "none" ? "voice.errorNone" : error === "blocked" ? "voice.errorBlocked" : "voice.errorFailed");
+}
+
+/** A barrinha da voz (#89), embaixo no meio: o headset muta o que você ouve, e o microfone, a sua voz. */
+export function VoiceBar({ voice, left, onMicSettings }: { voice: VoiceController; left: number; onMicSettings?: () => void }) {
+  useVoiceVersion(voice);
+  const { error, micOn, prefs } = voice;
+  /** O aviso some sozinho; a mesma falha numa tentativa nova aparece de novo, porque tentar limpa o erro. */
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    setShown(error !== null);
+    if (error === null) return;
+    const timer = setTimeout(() => setShown(false), ERROR_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
+  const key = pttKeyLabel(prefs.pttKey);
+  const ptt = prefs.mode === "ptt";
+  const hearLabel = t(prefs.hearing ? "voice.mute" : "voice.unmute");
+  const micLabel = t(micOn ? "voice.micMute" : "voice.micUnmute");
+  return (
+    <div class="voice-bar" role="group" aria-label={t("voice.title")} style={{ left: `${left}px` }}>
+      {shown && error !== null && (
+        <div class="voice-error" role="alert">
+          <span>{micErrorText(error)}</span>
+          {error === "blocked" && onMicSettings && (
+            <button type="button" onClick={onMicSettings}>
+              {t("voice.openSettings")}
+            </button>
+          )}
+        </div>
+      )}
+      <button type="button" class={prefs.hearing ? "voice-button" : "voice-button is-off"} aria-label={hearLabel} title={hearLabel} onClick={() => voice.toggleHearing()}>
+        <Icon name={prefs.hearing ? "headset" : "headsetMudo"} size={24} />
+      </button>
+      <button
+        type="button"
+        class={["voice-button", micOn ? "" : "is-off", voice.talking ? "is-talking" : ""].filter(Boolean).join(" ")}
+        aria-label={micLabel}
+        title={micOn && ptt ? t("voice.holdToTalk", { key }) : micLabel}
+        onClick={() => voice.toggleMic()}
+      >
+        <Icon name={micOn ? "microfone" : "microfoneMudo"} size={24} />
+        {micOn && ptt && (
+          <span class="voice-key" aria-hidden="true">
+            {key}
+          </span>
+        )}
+      </button>
+    </div>
+  );
+}

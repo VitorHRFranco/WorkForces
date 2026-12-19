@@ -12,6 +12,9 @@ Start
 The first run creates server.json with the defaults. Edit it and restart to change the settings.
 Open the port (default 4600, TCP) on the firewall and, to accept people from the internet, forward it on the router.
 
+Voice uses the same port and sends about 50 kbit/s to each person who hears someone talking (eight people talking at
+once in the same room: about 3 Mbit/s of upload). The server never records it. People need an app version with voice to talk.
+
 server.json
 -----------
   "name"            the office name shown in the app (1 to 40 characters), or null
@@ -48,6 +51,10 @@ Iniciar
 - Linux: ./start.sh
 A primeira execução cria o server.json com os valores padrão. Edite e reinicie para mudar as configurações.
 Abra a porta (padrão 4600, TCP) no firewall e, para aceitar gente da internet, redirecione-a no roteador.
+
+A voz usa a mesma porta e manda cerca de 50 kbit/s a cada pessoa que ouve alguém falando (oito pessoas falando juntas
+na mesma sala: cerca de 3 Mbit/s de envio). O servidor nunca a grava.
+Para falar, as pessoas precisam de uma versão do app com voz.
 
 server.json
 -----------

@@ -1,6 +1,6 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type WelcomeMe } from "@workforces/protocol";
+import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -170,6 +170,12 @@ export class OfficeState {
         this.players.set(player.id, { ...player, status: message.status });
         break;
       }
+      case "playerVoice": {
+        const player = this.players.get(message.playerId);
+        if (!player) return;
+        this.players.set(player.id, { ...player, voice: message.state });
+        break;
+      }
       case "playerStatusNote": {
         const player = this.players.get(message.playerId);
         if (!player) return;
@@ -275,6 +281,15 @@ export class OfficeState {
     const player = this.players.get(meId);
     if (!player || player.status === status) return;
     this.players.set(meId, { ...player, status });
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** O seu headset e o seu microfone, na hora (#89): o servidor não devolve `playerVoice` para quem mudou. */
+  setMyVoice(voice: VoiceState): void {
+    const player = this.me ? this.players.get(this.me.id) : undefined;
+    if (!player || (player.voice?.hearing === voice.hearing && player.voice.mic === voice.mic)) return;
+    this.players.set(player.id, { ...player, voice });
     this.version++;
     for (const listener of this.listeners) listener();
   }

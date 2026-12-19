@@ -21,7 +21,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { AgentLabel, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, type AiId, type AppRoute, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
+import { AgentLabel, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parseVoicePrefs, type AiId, type AppRoute, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
@@ -52,6 +52,8 @@ import { hasProgram, installedAis } from "./agents/has-program.js";
 import { packagedSource, pageFiles, runtimeRootDir, userDataDir, type Runtime } from "./runtime/layout.js";
 import { checkReachable } from "./net/forward.js";
 import { SocketRelay } from "./net/office-socket.js";
+import { VoiceSocket } from "./net/voice-socket.js";
+import { allowPermission } from "./page/permissions.js";
 import { fetchAnchor, officeFetch, trustOnFirstUse } from "./net/pinned.js";
 import { parseOfficeAddress } from "./links.js";
 import { OfficeStore, type SecretBox } from "./offices/store.js";
@@ -256,10 +258,13 @@ async function start(): Promise<void> {
   trustSystemCertificates();
   Menu.setApplicationMenu(null);
 
-  // A página não precisa de nenhuma permissão (o "Copiar" do convite, a única, saiu no #42): tudo é negado.
-  const allowed = (_permission: string): boolean => false;
-  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(allowed(permission)));
-  session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission));
+  // Só o microfone, para a voz (#89); o resto é negado.
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
+    callback(allowPermission(permission, "mediaTypes" in details ? details.mediaTypes : undefined, details.requestingUrl.startsWith(PAGE_PREFIX))),
+  );
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, origin, details) =>
+    allowPermission(permission, details.mediaType ? [details.mediaType] : undefined, `${origin.replace(/\/$/, "")}/` === PAGE_PREFIX),
+  );
 
   // Sem chaveiro no Linux o Chromium cai no texto puro; no Windows vale o DPAPI.
   if (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text") safeStorage.setUsePlainTextEncryption(true);
@@ -342,6 +347,7 @@ async function start(): Promise<void> {
 
   const { clientDir, preload } = pageFiles(app.isPackaged, import.meta.url);
 
+  const voiceSocket = new VoiceSocket((id, event) => sendToPage("voice:event", id, event));
   const socketRelay = new SocketRelay(
     (id, event) => sendToPage("socket:event", id, event),
     (expired) => {
@@ -352,6 +358,7 @@ async function start(): Promise<void> {
         logger.warn("app", withReason("não consegui apagar a sessão guardada", error));
       }
     },
+    () => voiceSocket.closeAll(),
   );
   relay = socketRelay;
 
@@ -739,6 +746,20 @@ async function start(): Promise<void> {
     if (isSocketId(id) && typeof code === "number" && Number.isInteger(code)) socketRelay.close(id, code);
   });
 
+  // A voz (#89): uma segunda conexão com o escritório aberto.
+  on("voice:open", (id) => {
+    if (isSocketId(id)) voiceSocket.open(id, appState.target());
+  });
+  on("voice:send", (id, packet) => {
+    if (isSocketId(id) && packet instanceof Uint8Array) voiceSocket.send(id, packet);
+  });
+  on("voice:close", (id) => {
+    if (isSocketId(id)) voiceSocket.close(id);
+  });
+  on("voice:micSettings", () => {
+    if (process.platform === "win32") void shell.openExternal("ms-settings:privacy-microphone").catch(() => {});
+  });
+
   // Agentes: só os que este app abriu para a conta aberta (escritório salvo e nome), que ele já achou pelo canal local.
   const myAgents = (): LocalAgentInfo[] => {
     const office = appState.agentOffice();
@@ -905,6 +926,11 @@ async function start(): Promise<void> {
       throw new Error("argumento inválido");
     }
     profile.setSounds({ on: raw.on, volume: raw.volume });
+  });
+  handle("app:voiceGet", () => profile.voice());
+  handle("app:voiceSet", (value) => {
+    if (typeof value !== "object" || value === null) throw new Error("argumento inválido");
+    profile.setVoice(parseVoicePrefs(value));
   });
   handle("app:appearanceGet", () => profile.appearance());
   handle("app:appearanceSet", (value) => {

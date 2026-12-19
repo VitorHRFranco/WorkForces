@@ -15,6 +15,7 @@ import {
   FEATURE_REACTIONS,
   FEATURE_STATUS,
   FEATURE_TYPING,
+  FEATURE_VOICE,
   ClientToServer,
   LIMITS,
   PROTOCOL_VERSION,
@@ -36,6 +37,7 @@ import { PrivateLog } from "./private-log.js";
 import { ByteBudget, MessageRate } from "./rate.js";
 import { RoomLog } from "./room-log.js";
 import { TypingTracker } from "./typing.js";
+import { VoiceRelay } from "./voice.js";
 import type { Person, World } from "./world.js";
 
 export interface SocketDeps {
@@ -59,6 +61,8 @@ const BRIDGE_MAX_PAYLOAD = LIMITS.maxFrameBytes + 16 * 1024;
 const CLIENT_MAX_PAYLOAD = 32 * 1024;
 /** O que o colega liberado digita (#73): até 16 KB/s por pessoa; o excesso é descartado sem derrubar a conexão. */
 const REMOTE_INPUT_BYTES_PER_SECOND = 16 * 1024;
+/** Um pacote de voz (#89) tem até `VOICE.maxPacketBytes`; um maior que este teto derruba a conexão. */
+const VOICE_MAX_PAYLOAD = 4 * 1024;
 const BRIDGE_MESSAGES_PER_SECOND = 100;
 const CLIENT_MESSAGES_PER_SECOND = 50;
 const MOVES_PER_SECOND = 20;
@@ -72,6 +76,8 @@ const STATUS_PER_SECOND = 2;
 const REACTIONS_PER_SECOND = 2;
 /** Recados por segundo (#77): o mesmo limite do status, numa cota própria (um não descarta o outro). */
 const NOTES_PER_SECOND = STATUS_PER_SECOND;
+/** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
+const VOICE_STATES_PER_SECOND = 10;
 const CONNECTIONS_PER_MINUTE = 20;
 /** Conversas privadas paradas há mais tempo que isto somem da memória (#76). */
 const PRIVATE_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -111,6 +117,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   const helloTimeoutMs = options.helloTimeoutMs ?? 10_000;
   const bridgeServer = new WebSocketServer({ noServer: true, maxPayload: BRIDGE_MAX_PAYLOAD });
   const clientServer = new WebSocketServer({ noServer: true, maxPayload: CLIENT_MAX_PAYLOAD });
+  const voiceServer = new WebSocketServer({ noServer: true, maxPayload: VOICE_MAX_PAYLOAD });
+  const voice = new VoiceRelay(world, ctx.now);
   const bridges = new Set<BridgeConnection>();
   /** Conexão que não responde ao ping (notebook dormindo, rede trocada) cai: sem isso, avatar fantasma e "dono fora" errado. */
   const alive = new WeakMap<WebSocket, boolean>();
@@ -135,7 +143,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; connect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
   const typing = new TypingTracker(ctx.now);
   /** Onde a pessoa estava digitando (#78): id da sala, ou null para o chat geral. */
   const typingRoom = new Map<number, string | null>();
@@ -196,7 +204,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         status: new MessageRate(STATUS_PER_SECOND, 1000, ctx.now),
         reaction: new MessageRate(REACTIONS_PER_SECOND, 1000, ctx.now),
         note: new MessageRate(NOTES_PER_SECOND, 1000, ctx.now),
+        voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
+        voiceConnect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
       };
       ratesByUser.set(userId, rates);
     }
@@ -214,6 +224,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     try {
       if (path === "/ws/bridge") bridgeServer.handleUpgrade(request, socket, head, (ws) => onBridge(ws, request));
       else if (path === "/ws/client") clientServer.handleUpgrade(request, socket, head, (ws) => onClient(ws, request));
+      else if (path === "/ws/voice") voiceServer.handleUpgrade(request, socket, head, (ws) => onVoice(ws, request));
       else socket.destroy();
     } catch (error) {
       // Erro do servidor ao abrir a conexão (banco fora do ar, por exemplo): registra e derruba só esta conexão.
@@ -341,6 +352,22 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     });
   }
 
+  /**
+   * A voz (#89) é uma segunda conexão de quem já está no escritório, com a mesma sessão. Ela não abre nada sozinha e cai
+   * junto com a conexão principal.
+   */
+  function onVoice(ws: WebSocket, request: IncomingMessage): void {
+    ws.on("error", () => {});
+    trackAlive(ws);
+    if (!originAllowed(request.headers, origin)) return ws.close(CLOSE_CODES.originNotAllowed, "origin not allowed");
+    const sessionId = sessionIdOf(request.headers);
+    const user = accounts.sessions.lookup(sessionId, { renew: false });
+    if (!user) return ws.close(CLOSE_CODES.unauthorized, "log in");
+    if (clients.get(user.id)?.sessionId !== sessionId || !world.isOnline(user.id)) return ws.close(CLOSE_CODES.unauthorized, "enter the office first");
+    if (!ratesFor(user.id).voiceConnect.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many connections");
+    voice.attach(user.id, ws);
+  }
+
   function onClient(ws: WebSocket, request: IncomingMessage): void {
     ws.on("error", () => {});
     trackAlive(ws);
@@ -376,7 +403,13 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     const agents = hub.addClient(link);
     // A aba antiga sai do Hub já, sem esperar o fechamento terminar (rede caída leva dezenas de segundos): ela para de
     // assistir e a permissão de digitar (#73) não passa para a aba nova. O `close` dela depois não muda nada.
-    if (previous) hub.removeClient(previous.link);
+    if (previous) {
+      hub.removeClient(previous.link);
+      voice.drop(user.id);
+      // O app que entra no lugar conta a própria voz; um antigo, sem ela, não conta nada, e de fato não ouve.
+      const silent = { hearing: false, mic: false };
+      if (world.voiceOf(user.id) && world.setVoice(user.id, silent)) hub.broadcast({ type: "playerVoice", playerId: user.id, state: silent }, link);
+    }
     const sendWelcome = (choosing: boolean) =>
       link.send({
         type: "welcome",
@@ -388,7 +421,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -421,7 +454,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, voice: voiceRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -513,6 +546,11 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (world.setStatusNote(user.id, message.note)) hub.broadcast({ type: "playerStatusNote", playerId: user.id, note: message.note });
         return;
       }
+      if (message.type === "setVoice") {
+        if (!voiceRate.allow()) return;
+        if (world.setVoice(user.id, message.state)) hub.broadcast({ type: "playerVoice", playerId: user.id, state: message.state }, link);
+        return;
+      }
       if (message.type === "react") {
         // Reações além do limite são descartadas sem derrubar a conexão (#59).
         if (!reactionRate.allow()) return;
@@ -539,6 +577,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       hub.removeClient(link);
       if (clients.get(user.id) !== connection) return; // trocado por outra aba: a pessoa continua no mapa
       clients.delete(user.id);
+      voice.drop(user.id);
       // Saiu ainda escolhendo a mesa: não há o que avisar, a não ser que a pessoa já estivesse no mapa por uma aba
       // anterior (sem mesa, pelo app antigo num escritório lotado), que esta substituiu.
       if (!entered && !world.isOnline(user.id)) return;
@@ -560,6 +599,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       // Só confere: renovar aqui manteria viva para sempre a sessão de uma aba esquecida aberta.
       if (!accounts.sessions.lookup(client.sessionId, { renew: false })) {
         if (!accounts.users.isActive(client.link.userId)) privateLog.forget(client.link.userId);
+        voice.drop(client.link.userId);
         client.ws.close(CLOSE_CODES.unauthorized, "session ended");
       }
     }
@@ -585,7 +625,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   typingSweep.unref();
 
   const heartbeat = setInterval(() => {
-    for (const ws of [...bridgeServer.clients, ...clientServer.clients]) {
+    for (const ws of [...bridgeServer.clients, ...clientServer.clients, ...voiceServer.clients]) {
       if (ws.readyState !== ws.OPEN) continue;
       if (alive.get(ws) === false) {
         ws.terminate(); // 1006: o navegador sai do mapa; a ponte fica "reconectando" e some depois do prazo
@@ -601,9 +641,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     clearInterval(sweep);
     clearInterval(heartbeat);
     clearInterval(typingSweep);
-    for (const ws of [...bridgeServer.clients, ...clientServer.clients]) ws.terminate();
+    for (const ws of [...bridgeServer.clients, ...clientServer.clients, ...voiceServer.clients]) ws.terminate();
     bridgeServer.close();
     clientServer.close();
+    voiceServer.close();
   });
 
   return {
@@ -613,6 +654,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (client) {
         // Sai do mapa agora, sem esperar o fechamento: o `close` da aba vê que ela já não é a da pessoa e não repete.
         clients.delete(userId);
+        voice.drop(userId);
         if (world.isOnline(userId)) {
           world.leave(userId);
           typing.stop(userId);

@@ -1,10 +1,10 @@
 import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Reaction } from "@workforces/protocol";
+  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { uiSound } from "../audio/ui-sound";
 import { bridge } from "../bridge";
-import { cornerRight, topWidth } from "../game/camera";
+import { cornerRight, topWidth, voiceBarCenter } from "../game/camera";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
 import { Aviso } from "../office/aviso";
 import { ClaimDeskModal } from "../office/claim-desk-modal";
@@ -33,9 +33,12 @@ import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
+import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
+import { usePushToTalk } from "../voice/push-to-talk";
+import { VoiceBar } from "../office/voice-bar";
+import { PeopleVoicePanel } from "../office/people-voice-panel";
 import { PauseMenu } from "../office/pause-menu";
 import { canOpenPause, pauseAfterKey, type PauseView } from "../office/pause-state";
-import { PeoplePanel } from "../office/people-panel";
 import { adminButtons, type AdminButton } from "../office/admin-actions";
 import { ConfirmAdminModal } from "../office/confirm-admin-modal";
 import { BannedModal } from "../office/banned-modal";
@@ -291,6 +294,29 @@ export function OfficePage() {
     setMentionToast(text);
     mentionTimer.current = setTimeout(() => setMentionToast(null), MENTION_TOAST_MS);
   }, []);
+  // A voz (#89): o controlador vive com a página; a conexão do escritório diz quando ligar e desligar.
+  const mapRef = useRef<OfficeMap | null>(null);
+  mapRef.current = office?.map ?? null;
+  /** Onde o seu avatar está, pela cena: o estado do escritório só guarda a posição dos outros. */
+  const myPosition = useRef<Point | null>(null);
+  const voice = useMemo<Voice>(
+    () =>
+      createVoice(bridge, {
+        sendState: (next) => {
+          state.setMyVoice(next);
+          return connection.current?.setVoice(next) ?? false;
+        },
+        gainOf: (playerId) => {
+          const speaker = state.players.get(playerId);
+          // Antes do primeiro quadro da cena, a posição com que o servidor recebeu você.
+          const me = myPosition.current ?? (state.me ? state.players.get(state.me.id) : undefined);
+          return speaker && mapRef.current && me ? gainBetween(mapRef.current, speaker, me) : 0;
+        },
+        onFellBack: () => showChatToast(t("voice.fellBack")),
+      }),
+    [],
+  );
+  useEffect(() => () => voice.dispose(), [voice]);
   /** As conversas privadas abertas no chat (#76): as escolhidas, mais as que têm mensagens, menos as que a pessoa fechou. */
   const [chosenTabs, setChosenTabs] = useState<number[]>([]);
   const [closedTabs, setClosedTabs] = useState<ReadonlySet<number>>(() => new Set());
@@ -414,6 +440,9 @@ export function OfficePage() {
           const note = noteKeeper.welcome(state.features, state.players.get(state.me?.id ?? -1)?.statusNote);
           if (note) sendNote(note.note);
           if (watchingRef.current) conn.watch(watchingRef.current);
+          if (state.features.includes(FEATURE_VOICE) && !state.choosing) voice.enter();
+        } else if (message.type === "playerLeft") {
+          voice.controller.left(message.playerId);
         } else if (message.type === "playerStatusNote" && message.playerId === state.me?.id) {
           noteKeeper.heard(message.note);
         } else if (message.type === "watchEnded" && message.agentId === watchingRef.current && message.reason === "left-zone") {
@@ -429,10 +458,12 @@ export function OfficePage() {
         }
       },
       onStatus: (status) => {
+        if (status === "reconnecting") voice.leave();
         if (endedRef.current) return;
         setNotice(status === "reconnecting" ? t("office.reconnecting") : null);
       },
       onEnd: (reason) => {
+        voice.leave();
         if (reason === "unauthorized") navigate("/login", { replace: true });
         else if (reason === "outdated") end(t("office.end.outdated"));
         else if (reason === "origin") end(t("office.end.origin"));
@@ -494,6 +525,7 @@ export function OfficePage() {
       document.removeEventListener("visibilitychange", onVisibility);
       offWindow?.();
       typingSignal.current = null;
+      voice.leave();
       conn.stop();
       connection.current = null;
     };
@@ -507,7 +539,12 @@ export function OfficePage() {
         map: office.map,
         tiledJson: office.json,
         tilesUrl: `/map/${office.map.tilesetImage}`,
-        onMove: (move) => moves.update(move),
+        onMove: (move) => {
+          myPosition.current = move;
+          moves.update(move);
+        },
+        voiceMark: (playerId) =>
+          voiceMark(state.players.get(playerId)?.voice, playerId === state.me?.id ? voice.controller.talking : voice.controller.isSpeaking(playerId)),
         onZone: setZone,
         onRoom: (room) => {
           // A conversa só some com o roomLeft do servidor; aqui a aba se esconde (fora) ou é escolhida (ao entrar).
@@ -534,6 +571,10 @@ export function OfficePage() {
       },
     [office, sendReaction],
   );
+
+  /** As teclas do jogo: desligadas com um campo, um terminal ou um modal na frente. */
+  const gameKeys = !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
+  usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && gameKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
 
   // Ao trocar de mesa (ou sair de todas), recomeça: sem aba escolhida, sem recusa, painel não fechado.
   useEffect(() => {
@@ -778,13 +819,14 @@ export function OfficePage() {
     activeTab === "room" ? (roomChat && hasPrivateChat ? "room" : "office") : hasPrivateChat && activeTab !== "office" && openTabs.includes(activeTab) ? activeTab : "office";
   chatTabRef.current = chatTab;
   const panelOpen = ownOpen || deskAgents.length > 0;
+  const hasVoice = state.features.includes(FEATURE_VOICE);
 
   return (
     <div class="office">
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
-          keyboardEnabled={!typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current}
+          keyboardEnabled={gameKeys}
           panelOpen={panelOpen}
           sceneRef={scene}
           walkTo={walkTo}
@@ -835,7 +877,10 @@ export function OfficePage() {
             </p>
           )}
           {peopleOpen && !state.choosing && (
-            <PeoplePanel
+            <PeopleVoicePanel
+              voice={hasVoice ? voice.controller : null}
+              stateOf={(id) => state.players.get(id)?.voice}
+              meId={state.me.id}
               rows={peopleRows(state)}
               meeting={hasRooms && office ? meetingNames(state, office.map, myRoom) : []}
               appearanceOf={(id) => appearanceOf(state.players.get(id) ?? { id })}
@@ -920,6 +965,7 @@ export function OfficePage() {
                 />
               }
             />
+            {hasVoice && <VoiceBar voice={voice.controller} left={voiceBarCenter(stageWidth, panelOpen, menu !== null)} onMicSettings={bridge.voice.openMicSettings} />}
             {ownOpen && (
               <OwnPanel
                 onClose={closeOwn}
@@ -1085,6 +1131,7 @@ export function OfficePage() {
             setModal("computers");
           }}
           onLeave={() => navigate("/")}
+          voice={hasVoice ? voice : undefined}
         />
       )}
     </div>

@@ -5,6 +5,7 @@ import { Icon } from "../theme/icon";
 import type { IconName } from "../theme/icons";
 import type { AdminButton } from "./admin-actions";
 import type { PersonRow } from "./people-list";
+import type { VoiceMark } from "../voice";
 import { PersonThumb } from "./person-thumb";
 
 /** A cor da bolinha de status em CSS (as mesmas do mapa, #60). */
@@ -13,6 +14,15 @@ function dotColor(status: PlayerStatus): string {
 }
 
 const ADMIN_ICON: Record<AdminButton, IconName> = { kick: "expulsar", ban: "banir", promote: "promover", demote: "rebaixar" };
+
+/** A voz no painel (#89). */
+export interface PeopleVoice {
+  markOf(id: number): VoiceMark | null;
+  isSilenced(id: number): boolean;
+  onSilence(id: number): void;
+}
+
+const VOICE_ICON: Record<VoiceMark, IconName> = { speaking: "microfone", muted: "microfoneMudo", deaf: "headsetMudo" };
 
 /** A administração no painel (#71): só para admins. */
 export interface PeopleAdmin {
@@ -36,6 +46,7 @@ export function PeoplePanel({
   onPick,
   onMessage,
   admin,
+  voice,
 }: {
   rows: PersonRow[];
   /** Quem está na sala de reunião (#78); vazio = ninguém (ou servidor sem salas). */
@@ -47,6 +58,8 @@ export function PeoplePanel({
   onMessage?(personId: number): void;
   /** Só para admins (#71): os botões em cada linha e os banidos no rodapé. */
   admin?: PeopleAdmin;
+  /** Quem fala e quem mutou, e o botão de silenciar alguém só para você (#89). */
+  voice?: PeopleVoice;
 }) {
   return (
     <div class="people-panel" role="dialog" aria-label={t("people.title")}>
@@ -55,6 +68,9 @@ export function PeoplePanel({
       <ul class="people-list">
         {rows.map((row) => {
           const status = row.status ?? "available";
+          const mark = voice?.markOf(row.id) ?? null;
+          const silenced = voice?.isSilenced(row.id) ?? false;
+          const silenceLabel = t(silenced ? "voice.unsilence" : "voice.silence", { name: row.name });
           const content = (
             <>
               <PersonThumb appearance={appearanceOf(row.id)} />
@@ -75,6 +91,12 @@ export function PeoplePanel({
                   <span class="person-agents">{row.agents === 1 ? t("people.agentsOne", { count: 1 }) : t("people.agentsMany", { count: row.agents })}</span>
                 )}
               </span>
+              {mark && (
+                <span class={`person-voice is-${mark}`} title={t(`voice.${mark}`)}>
+                  <Icon name={VOICE_ICON[mark]} size={16} />
+                  <span class="sr-only">{t(`voice.${mark}`)}</span>
+                </span>
+              )}
               {showStatus && (
                 <>
                   <span class="person-status" style={{ background: dotColor(status) }} title={t(`status.${status}`)} aria-hidden="true" />
@@ -97,6 +119,11 @@ export function PeoplePanel({
               {onMessage && !row.me && (
                 <button type="button" class="person-message" title={messageLabel} aria-label={messageLabel} onClick={() => onMessage(row.id)}>
                   <Icon name="chat" size={16} />
+                </button>
+              )}
+              {voice && !row.me && (
+                <button type="button" class={silenced ? "person-message is-silenced" : "person-message"} title={silenceLabel} aria-label={silenceLabel} onClick={() => voice.onSilence(row.id)}>
+                  <Icon name={silenced ? "somMudo" : "som"} size={16} />
                 </button>
               )}
               {buttons.length > 0 && (

@@ -1,4 +1,4 @@
-import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus, type Reaction } from "@workforces/protocol";
+import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus, type Reaction, type VoiceState } from "@workforces/protocol";
 import { SendBudget, type SendKind } from "./send-budget";
 
 /** O que a conexão precisa de um socket; o app entrega um `IpcSocket`. */
@@ -90,6 +90,11 @@ export class OfficeConnection {
   /** Troca o próprio status (#60). Só vai a um servidor que anunciou `FEATURE_STATUS`: quem chama confere. */
   setStatus(status: PlayerStatus): void {
     this.send({ type: "setStatus", status });
+  }
+
+  /** Conta o headset e o microfone (#89). Só para um servidor que anunciou `FEATURE_VOICE`. False: não saiu. */
+  setVoice(state: VoiceState): boolean {
+    return this.send({ type: "setVoice", state });
   }
 
   /** Escreve ou apaga (null) o recado (#77). Só para um servidor que anunciou `FEATURE_STATUS_NOTE`. */

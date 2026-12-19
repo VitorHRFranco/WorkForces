@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { isLang, parseAppearance, parseDeskStyle, parseRobotStyle, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs } from "@workforces/protocol";
+import { isLang, parseAppearance, parseDeskStyle, parseRobotStyle, parseVoicePrefs, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs, type VoicePrefs } from "@workforces/protocol";
 import { writeFileAtomic } from "./atomic-write.js";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
@@ -19,7 +19,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "animations" | "gpu", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -100,6 +100,15 @@ export class ProfileStore {
   setSounds(prefs: SoundPrefs): void {
     const volume = Number.isFinite(prefs.volume) ? Math.min(1, Math.max(0, prefs.volume)) : DEFAULT_SOUNDS.volume;
     this.write("sounds", { on: prefs.on, volume });
+  }
+
+  /** A conversa por voz (#89): o que falta ou não vale cai no padrão, campo a campo. */
+  voice(): VoicePrefs {
+    return parseVoicePrefs(this.read().voice);
+  }
+
+  setVoice(prefs: VoicePrefs): void {
+    this.write("voice", parseVoicePrefs(prefs));
   }
 
   /** O idioma escolhido; sem escolha (ou um valor que não é idioma), null: o app segue o Windows. */

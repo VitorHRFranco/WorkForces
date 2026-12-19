@@ -1,6 +1,6 @@
 import electron = require("electron");
 const { contextBridge, ipcRenderer } = electron;
-import type { AppBridge, AppRoute, HostStatus, LocalAgentEvent, SocketEvent, Lang } from "@workforces/protocol";
+import type { AppBridge, AppRoute, HostStatus, LocalAgentEvent, SocketEvent, Lang, VoiceSocketEvent } from "@workforces/protocol";
 
 // Preload com sandbox: só "electron" pode ser importado; os canais repetem os literais do main.ts.
 const subscribe = <T extends unknown[]>(channel: string, listener: (...args: T) => void) => {
@@ -35,6 +35,13 @@ const bridge: AppBridge = {
     close: (id, code) => ipcRenderer.send("socket:close", id, code),
     onEvent: (listener) => subscribe<[number, SocketEvent]>("socket:event", listener),
   },
+  voice: {
+    open: (id) => ipcRenderer.send("voice:open", id),
+    send: (id, packet) => ipcRenderer.send("voice:send", id, packet),
+    close: (id) => ipcRenderer.send("voice:close", id),
+    onEvent: (listener) => subscribe<[number, VoiceSocketEvent]>("voice:event", listener),
+    ...(process.platform === "win32" ? { openMicSettings: () => ipcRenderer.send("voice:micSettings") } : {}),
+  },
   update: {
     current: () => ipcRenderer.invoke("app:updateCurrent"),
     onReady: (listener) => subscribe<[string]>("app:update", listener),
@@ -59,6 +66,10 @@ const bridge: AppBridge = {
     sounds: {
       get: () => ipcRenderer.invoke("app:soundsGet"),
       set: (prefs) => ipcRenderer.invoke("app:soundsSet", prefs),
+    },
+    voice: {
+      get: () => ipcRenderer.invoke("app:voiceGet"),
+      set: (prefs) => ipcRenderer.invoke("app:voiceSet", prefs),
     },
   },
   appearance: {

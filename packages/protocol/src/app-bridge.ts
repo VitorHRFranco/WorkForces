@@ -8,6 +8,7 @@ import type { FrameBody } from "./frame.js";
 import type { HostConfigResult, HostSettingsInput, HostStatus } from "./host.js";
 import type { AgentAttention, PastePart } from "./local.js";
 import type { Occupancy } from "./http.js";
+import type { VoicePrefs } from "./voice.js";
 
 /** Um escritório salvo no app. */
 export interface OfficeSummary {
@@ -104,6 +105,9 @@ export type AddressChange = { ok: true } | { ok: false; error: string };
 
 export type SocketEvent = { type: "open" } | { type: "message"; data: string } | { type: "close"; code: number };
 
+/** A conexão da voz (#89): os pacotes são binários (`encodeVoiceUp`, `parseVoiceDown`). */
+export type VoiceSocketEvent = { type: "open" } | { type: "packet"; data: Uint8Array } | { type: "close" };
+
 /** Preferências de som deste computador (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
 export interface SoundPrefs {
   on: boolean;
@@ -139,6 +143,15 @@ export interface AppBridge {
     send(id: number, text: string): void;
     close(id: number, code: number): void;
     onEvent(listener: (id: number, event: SocketEvent) => void): () => void;
+  };
+  /** A voz (#89): uma segunda conexão com o mesmo escritório, para a tela dos agentes não atrasar a conversa. */
+  voice: {
+    open(id: number): void;
+    send(id: number, packet: Uint8Array): void;
+    close(id: number): void;
+    onEvent(listener: (id: number, event: VoiceSocketEvent) => void): () => void;
+    /** Abre a tela do sistema que libera o microfone; só existe no Windows. */
+    openMicSettings?: () => void;
   };
   /** Atualização automática: a versão já baixada, que entra quando o app reiniciar. */
   update: {
@@ -213,6 +226,8 @@ export interface AppBridge {
     gpu: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
     /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
     sounds: { get(): Promise<SoundPrefs>; set(prefs: SoundPrefs): Promise<void> };
+    /** A conversa por voz (#89): apertar para falar com V e headset ligado por padrão. */
+    voice: { get(): Promise<VoicePrefs>; set(prefs: VoicePrefs): Promise<void> };
   };
   /** O histórico local dos agentes por dia (#74): fica só neste computador. */
   history: {
