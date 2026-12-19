@@ -39,6 +39,7 @@ export const ptBR: SiteText = {
     items: [
       { title: "Os agentes rodam no seu computador", text: '"Chamar agente" abre o Claude Code, o Codex ou o Antigravity (para o Gemini) num terminal, na pasta que você escolher. Seus arquivos ficam onde estão: o escritório só vê o robô e a tela do agente.' },
       { title: "Você sabe quando precisam de você", text: 'Quando um agente termina ou para e pergunta algo, o robô dele ganha um "!" e o sistema mostra uma notificação. Clique nela para abrir o agente em "Meus agentes".' },
+      { title: "Converse com quem está perto", text: "Chegue perto de alguém e segure V para falar. O som cai com a distância, e o que se fala na sala de reunião fica nela. A voz passa pelo próprio escritório e nunca é gravada." },
       { title: "Os segredos são mascarados na origem", text: "Tokens e senhas são cobertos no seu computador antes de a tela ir para o escritório. Você também pode fechar a sua mesa, e ninguém vê os seus terminais." },
       { title: "O escritório é de quem hospeda", text: "Ele roda no computador dessa pessoa, e todos se conectam direto nele. Não há serviço de fora nem cadastro num site." },
     ],
