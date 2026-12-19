@@ -42,7 +42,7 @@ describe("createPageHandler", () => {
     const { handler, fetchImpl } = setup(undefined, null);
     const res = await handler(new Request("app://workforces/api/me"));
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "nenhum escritório aberto" });
+    expect(await res.json()).toEqual({ error: "Nenhum escritório aberto." });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

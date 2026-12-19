@@ -33,7 +33,7 @@ describe("saveProfile", () => {
   it("o escritório de versão antiga recusa (400): fica salvo no perfil", async () => {
     const setProfile = okProfile();
     const putOffice = vi.fn(async () => {
-      throw new ApiError(400, "aparência inválida");
+      throw new ApiError(400, "Aparência inválida.");
     });
     expect(await saveProfile(input, { setName: okProfile(), setProfile, putOffice })).toBe("office-refused");
     expect(setProfile).toHaveBeenCalledOnce();
@@ -41,7 +41,7 @@ describe("saveProfile", () => {
 
   it("um escritório de antes da aparência no servidor (404) também conta como recusa", async () => {
     const putOffice = vi.fn(async () => {
-      throw new ApiError(404, "caminho não encontrado");
+      throw new ApiError(404, "Caminho não encontrado.");
     });
     expect(await saveProfile(input, { setName: okProfile(), setProfile: okProfile(), putOffice })).toBe("office-refused");
   });
@@ -63,7 +63,7 @@ describe("saveProfile", () => {
 
   it("o perfil recusa: não manda ao escritório", async () => {
     const putOffice = vi.fn(async () => {});
-    const setProfile = vi.fn(async () => ({ ok: false as const, error: "aparência inválida" }));
+    const setProfile = vi.fn(async () => ({ ok: false as const, error: "Aparência inválida." }));
     expect(await saveProfile(input, { setName: okProfile(), setProfile, putOffice })).toBe("invalid");
     expect(putOffice).not.toHaveBeenCalled();
   });
@@ -100,7 +100,7 @@ describe("saveProfile — nome", () => {
   it("no escritório, o nome de outra pessoa (409) dá name-taken, com o perfil já com o nome novo", async () => {
     const setName = okProfile();
     const putOffice = vi.fn(async () => {
-      throw new ApiError(409, "esse nome já está em uso", "name-taken");
+      throw new ApiError(409, "Esse nome já está em uso.", "name-taken");
     });
     expect(await saveProfile({ appearance, name: "Bia" }, { setProfile: okProfile(), setName, putOffice })).toBe("name-taken");
     expect(setName).toHaveBeenCalledWith("Bia");

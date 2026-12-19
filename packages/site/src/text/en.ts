@@ -24,11 +24,11 @@ export const en: SiteText = {
   demos: {
     title: "A day at the office",
     scenes: {
-      join: { tab: "Join the office", text: "Type the IP and port of whoever hosts it and pick a free desk." },
+      join: { tab: "Join the office", text: "Type the IP and port of whoever hosts it and choose a free desk." },
       customize: { tab: "Customize", text: "Hair, clothes, accessories, your desk and even your robots." },
-      "call-agent": { tab: "Call your agents", text: "Pick Claude, Codex or Gemini and a folder. The agent's robot shows up at your desk." },
+      "call-agent": { tab: "Call your agents", text: "Choose Claude, Codex or Gemini and a folder. The agent's robot shows up at your desk." },
       "my-agents": { tab: "Talk to them", text: "All your agents in one panel, with the real terminal. Type and read the answer without leaving the office." },
-      rename: { tab: "Rename or delete", text: "Right-click one of your robots to give it another name or send it away." },
+      rename: { tab: "Rename or close", text: "Right-click one of your robots to rename or close the agent." },
       "watch-colleague": { tab: "Watch a teammate's agent", text: "Walk up to a desk and see the terminal live. Tokens and passwords are masked before they leave that person's computer." },
       chat: { tab: "Chat", text: "Your message shows up in a bubble above your character, and reacting takes one click." },
     },
@@ -37,8 +37,8 @@ export const en: SiteText = {
   how: {
     title: "How it works",
     items: [
-      { title: "Agents run on your computer", text: '"Call agent" opens Claude Code, Codex or Antigravity (for Gemini) in a terminal, in the folder you pick. Your files stay where they are: the office only sees the robot and the agent\'s screen.' },
-      { title: "You know when they need you", text: 'When an agent finishes or stops to ask you something, its robot gets a "!" and your system shows a notification. Click it to open the agent in "My agents".' },
+      { title: "Agents run on your computer", text: "“Call agent” opens Claude Code, Codex or Antigravity (for Gemini) in a terminal, in the folder you choose. Your files stay where they are: the office only sees the robot and the agent's screen." },
+      { title: "You know when they need you", text: "When an agent finishes or stops to ask you something, its robot gets a “!” and your system shows a notification. Click it to open the agent in “My agents”." },
       { title: "Secrets are masked at the source", text: "Tokens and passwords are covered on your computer before the screen goes to the office. You can also close your desk, and nobody sees your terminals." },
       { title: "The office belongs to whoever hosts it", text: "It runs on that person's computer, and people connect straight to it. There is no outside service and no sign-up on a website." },
     ],
@@ -49,7 +49,7 @@ export const en: SiteText = {
       {
         title: "From the app",
         text: [
-          'Click "Create office" and choose "Host LAN" for your local network or "Host WAN" for people over the internet.',
+          "Click “Create office” and choose “Host LAN” for your local network or “Host WAN” for people over the internet.",
           "Send your IP and port to the team. The office stays up while the app is open, even in the tray.",
         ],
       },
@@ -73,7 +73,7 @@ export const en: SiteText = {
     },
     windows: [
       "Run the installer. It doesn't ask for administrator rights, and the app updates itself.",
-      'If "Windows protected your PC" shows up, click "More info" and "Run anyway". The installer isn\'t signed.',
+      "If “Windows protected your PC” shows up, click “More info” and “Run anyway”. The installer isn't signed.",
       "Agents open in Windows Terminal, which comes with Windows 11. On Windows 10: `winget install Microsoft.WindowsTerminal`.",
     ],
     linux: [

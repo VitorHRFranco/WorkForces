@@ -51,9 +51,9 @@ test("botão direito no agente: renomear muda para todos, e excluir encerra (#83
   const tab = page.getByRole("region", { name: "Meus agentes" }).getByRole("button", { name: /^Vitrine da loja,/ });
   await tab.click({ button: "right" });
   const renamed = page.getByRole("group", { name: "Opções de Vitrine da loja" });
-  await renamed.getByRole("button", { name: "Excluir agente" }).click();
-  await expect(renamed.getByText("Excluir mesmo?")).toBeVisible();
-  await renamed.getByRole("button", { name: "Excluir agente" }).click();
+  await renamed.getByRole("button", { name: "Fechar agente" }).click();
+  await expect(renamed.getByText("Fechar mesmo?")).toBeVisible();
+  await renamed.getByRole("button", { name: "Fechar agente" }).click();
   await expect(renamed).toHaveCount(0);
   await expect.poll(() => labels(page, "ana"), { timeout: 15_000 }).toEqual([]);
   await expect.poll(() => labels(other, "ana")).toEqual([]);

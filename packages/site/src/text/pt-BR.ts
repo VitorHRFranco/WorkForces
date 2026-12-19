@@ -28,7 +28,7 @@ export const ptBR: SiteText = {
       customize: { tab: "Personalizar", text: "Cabelo, roupas, acessórios, a sua mesa e até os seus robôs." },
       "call-agent": { tab: "Chamar agentes", text: "Escolha Claude, Codex ou Gemini e uma pasta. O robô do agente aparece na sua mesa." },
       "my-agents": { tab: "Conversar com eles", text: "Todos os seus agentes num painel só, com o terminal de verdade. Digite e leia a resposta sem sair do escritório." },
-      rename: { tab: "Renomear ou excluir", text: "Clique com o botão direito num robô seu para trocar o nome ou mandá-lo embora." },
+      rename: { tab: "Renomear ou fechar", text: "Clique com o botão direito num robô seu para renomear ou fechar o agente." },
       "watch-colleague": { tab: "Ver o agente de um colega", text: "Chegue perto de uma mesa e veja o terminal ao vivo. Tokens e senhas são mascarados antes de sair do computador da pessoa." },
       chat: { tab: "Chat", text: "A mensagem aparece numa bolha em cima do seu personagem, e reagir leva um clique." },
     },
@@ -37,8 +37,8 @@ export const ptBR: SiteText = {
   how: {
     title: "Como funciona",
     items: [
-      { title: "Os agentes rodam no seu computador", text: '"Chamar agente" abre o Claude Code, o Codex ou o Antigravity (para o Gemini) num terminal, na pasta que você escolher. Seus arquivos ficam onde estão: o escritório só vê o robô e a tela do agente.' },
-      { title: "Você sabe quando precisam de você", text: 'Quando um agente termina ou para e pergunta algo, o robô dele ganha um "!" e o sistema mostra uma notificação. Clique nela para abrir o agente em "Meus agentes".' },
+      { title: "Os agentes rodam no seu computador", text: "“Chamar agente” abre o Claude Code, o Codex ou o Antigravity (para o Gemini) num terminal, na pasta que você escolher. Seus arquivos ficam onde estão: o escritório só vê o robô e a tela do agente." },
+      { title: "Você sabe quando precisam de você", text: "Quando um agente termina ou para e pergunta algo, o robô dele ganha um “!” e o sistema mostra uma notificação. Clique nela para abrir o agente em “Meus agentes”." },
       { title: "Os segredos são mascarados na origem", text: "Tokens e senhas são cobertos no seu computador antes de a tela ir para o escritório. Você também pode fechar a sua mesa, e ninguém vê os seus terminais." },
       { title: "O escritório é de quem hospeda", text: "Ele roda no computador dessa pessoa, e todos se conectam direto nele. Não há serviço de fora nem cadastro num site." },
     ],
@@ -49,7 +49,7 @@ export const ptBR: SiteText = {
       {
         title: "Pelo app",
         text: [
-          'Clique em "Criar escritório" e escolha "Hospedar LAN", para a rede local, ou "Hospedar WAN", para pessoas pela internet.',
+          "Clique em “Criar escritório” e escolha “Hospedar LAN”, para a rede local, ou “Hospedar WAN”, para pessoas pela internet.",
           "Mande o seu IP e a porta para o time. O escritório fica no ar enquanto o app estiver aberto, mesmo na bandeja.",
         ],
       },
@@ -73,7 +73,7 @@ export const ptBR: SiteText = {
     },
     windows: [
       "Execute o instalador. Ele não pede administrador, e o app se atualiza sozinho.",
-      'Se aparecer "O Windows protegeu o computador", clique em "Mais informações" e em "Executar assim mesmo". O instalador não tem assinatura.',
+      "Se aparecer “O Windows protegeu o computador”, clique em “Mais informações” e em “Executar assim mesmo”. O instalador não tem assinatura.",
       "Os agentes abrem no Windows Terminal, que já vem no Windows 11. No Windows 10: `winget install Microsoft.WindowsTerminal`.",
     ],
     linux: [
@@ -94,7 +94,7 @@ export const ptBR: SiteText = {
     items: [
       { q: "É grátis?", a: "Sim, inclusive para uso interno em empresas. A licença não permite redistribuir o app." },
       { q: "O WorkForces cobra pela IA?", a: "Não. Os agentes usam as contas que você já tem no Claude, no Codex ou no Gemini." },
-      { q: "Um colega pode digitar no meu agente?", a: "Só se você deixar, uma pessoa por vez, enquanto ela está na sua mesa. Ela digita com as permissões do seu agente: libere só quem você deixaria usar o seu teclado." },
+      { q: "Um colega pode digitar no meu agente?", a: "Só se você deixar, uma pessoa por vez, enquanto ela está na sua mesa. Ela digita com as permissões do seu agente: permita só quem você deixaria usar o seu teclado." },
       { q: "Quantas pessoas cabem num escritório?", a: "Uma por mesa. O mapa padrão tem oito." },
       { q: "Tem para Mac ou celular?", a: "Não. O app é para Windows e Linux, em computadores x86 de 64 bits." },
     ],

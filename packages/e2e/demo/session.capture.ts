@@ -132,7 +132,7 @@ async function open(name: string, options: Parameters<typeof launchApp>[1]): Pro
   return launched;
 }
 
-/** Excluir agente (#83): a IA para e a janela dela fecha. */
+/** Fechar agente (#83): a IA para e a janela dela fecha. */
 async function stopAgents(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const { agents } = (window as unknown as Agents).workforces;

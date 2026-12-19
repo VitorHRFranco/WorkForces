@@ -65,7 +65,7 @@ describe("FolderStore", () => {
     expect(store.register(makeDir("outra"), busy, 101)).toMatchObject({ ok: true });
     expect(store.list().some((folder) => folder.path === paths[1])).toBe(true);
     expect(store.list().some((folder) => folder.path === paths[2])).toBe(false);
-    expect(store.register(makeDir("mais"), () => true, 102)).toEqual({ ok: false, error: "já há 50 pastas com agentes abertos; feche um agente antes" });
+    expect(store.register(makeDir("mais"), () => true, 102)).toEqual({ ok: false, error: "Já há 50 pastas com agentes abertos. Feche um agente antes." });
     expect(store.list()).toHaveLength(50);
   });
 
@@ -86,9 +86,9 @@ describe("FolderStore", () => {
     const store = FolderStore.load(file);
     // A recusa vai para a página: nunca leva o caminho (spec 12, a página nunca recebe um caminho).
     const missing = store.register(join(dir, "nao-existe"), never, 1);
-    expect(missing).toEqual({ ok: false, error: "essa pasta não pode ser usada; escolha outra" });
+    expect(missing).toEqual({ ok: false, error: "Essa pasta não pode ser usada. Escolha outra." });
     expect(JSON.stringify(missing)).not.toContain(dir);
-    expect(store.register(makeDir("x;y"), never, 1, "win32")).toEqual({ ok: false, error: "o caminho não pode ter ; (o Windows Terminal não abre a pasta)" });
+    expect(store.register(makeDir("x;y"), never, 1, "win32")).toEqual({ ok: false, error: "O caminho não pode ter “;” (o Windows Terminal não abre a pasta)." });
   });
 
   it("no Linux o ; no caminho vale: a recusa é só do Windows Terminal (#16)", () => {
@@ -150,7 +150,7 @@ describe("FolderStore", () => {
     const store = FolderStore.load(file);
     expect(store.register(makeDir("a"), () => false, 1).ok).toBe(true);
     mkdirSync(`${file}.tmp`);
-    expect(store.register(makeDir("b"), () => false, 2)).toEqual({ ok: false, error: "não consegui salvar a lista de pastas; tente de novo" });
+    expect(store.register(makeDir("b"), () => false, 2)).toEqual({ ok: false, error: "Não consegui salvar a lista de pastas. Tente de novo." });
     expect(store.list().map((f) => f.alias)).toEqual(["a"]);
   });
 });

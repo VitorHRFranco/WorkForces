@@ -51,11 +51,11 @@ test("voz por proximidade: perto ouve, longe não, e a parede da sala de reuniã
   await biaPage.screenshot({ path: "test-results/voz-lista.png" });
 
   // 2. Silenciada só para bia: nada toca, e volta ao desfazer.
-  await biaPage.getByRole("button", { name: "Silenciar ana para você" }).click();
+  await biaPage.getByRole("button", { name: "Mutar ana para você" }).click();
   await biaPage.waitForTimeout(500);
   await clear(biaPage);
   await stays(async () => (await voice(biaPage)).heard, false, 1_500);
-  await biaPage.getByRole("button", { name: "Voltar a ouvir ana" }).click();
+  await biaPage.getByRole("button", { name: "Desmutar ana" }).click();
   await hears(biaPage);
   await biaPage.locator(".office-online").click();
 
@@ -108,14 +108,14 @@ test("barrinha e Configurações: mutar, trocar a tecla, microfone aberto (#89)"
   await expect.poll(() => markOf(biaPage, "ana")).toBeNull();
 
   // 3. Headset mutado: bia não ouve nem recebe, e o microfone dela vai junto.
-  await bar(biaPage).getByRole("button", { name: "Mutar o que você ouve" }).click();
+  await bar(biaPage).getByRole("button", { name: "Mutar todos" }).click();
   await expect.poll(() => markOf(anaPage, "bia")).toBe("deaf");
   await expect(bar(biaPage).getByRole("button", { name: "Desmutar microfone" })).toBeVisible();
   await biaPage.screenshot({ path: "test-results/voz-mutada.png" });
   await anaPage.keyboard.down("v");
   await expect.poll(async () => (await voice(anaPage)).sent).toBeGreaterThan(0);
   await hearsNothing(biaPage);
-  await bar(biaPage).getByRole("button", { name: "Voltar a ouvir" }).click();
+  await bar(biaPage).getByRole("button", { name: "Desmutar todos" }).click();
   await hears(biaPage);
   await anaPage.keyboard.up("v");
 

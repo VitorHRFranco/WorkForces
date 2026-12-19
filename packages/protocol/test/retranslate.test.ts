@@ -9,7 +9,7 @@ describe("retranslate (#41)", () => {
 
   it("mensagem com variáveis leva as mesmas variáveis", () => {
     const pt = translate("pt-BR", "app.host.portInUse", { port: 4600 });
-    expect(retranslate(pt, "en")).toBe("port 4600 is taken by another program");
+    expect(retranslate(pt, "en")).toBe("Port 4600 is taken by another program.");
     expect(retranslate(retranslate(pt, "en"), "pt-BR")).toBe(pt);
   });
 

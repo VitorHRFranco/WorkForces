@@ -23,7 +23,7 @@ const HAMACHI: HostAddressInfo = { address: "25.1.2.3", label: "Hamachi · 25.1.
 
 const LAN: HostSettingsInput = { name: "Loja", mode: "lan", lanAddress: "192.168.0.10", officePassword: null };
 const WAN: HostSettingsInput = { name: "Loja", mode: "wan", lanAddress: "192.168.0.10", officePassword: null };
-const PORT_BUSY = "a porta 4600 está ocupada por outro programa";
+const PORT_BUSY = "A porta 4600 está ocupada por outro programa.";
 
 /** O servidor embutido de mentira: registra o que o `Host` pede e responde o que o teste mandar. */
 class FakeServer {
@@ -130,7 +130,7 @@ describe("Host: corridas (#17)", () => {
     hooks.duringConfirm = () => server.crash();
     const result = await host.turnOn();
     expect(result.ok).toBe(false);
-    expect(host.status()).toMatchObject({ state: "off", error: "o escritório parou sozinho; ligue de novo" });
+    expect(host.status()).toMatchObject({ state: "off", error: "O escritório desligou sozinho. Ligue de novo." });
   });
 
   it("ligar → desligar → ligar com o primeiro ainda na fila: o último ligar sobe o servidor de novo", async () => {
@@ -175,7 +175,7 @@ describe("Host: corridas (#17)", () => {
 describe("Host", () => {
   it("sem escritório criado, ligar pede para criar", async () => {
     const { host, server } = setup();
-    expect(await host.turnOn()).toEqual({ ok: false, error: "crie o escritório primeiro" });
+    expect(await host.turnOn()).toEqual({ ok: false, error: "Crie o escritório primeiro." });
     expect(server.calls).toEqual([]);
     expect(host.status()).toMatchObject({ created: false, state: "off", settings: null });
     expect(host.hostedPin()).toBeNull();
@@ -184,12 +184,12 @@ describe("Host", () => {
 
   it("configure recusa nome inválido e endereço que não é deste computador; a entrada válida cria o host.json sem ligar", async () => {
     const { host, server } = setup();
-    const badName = "o nome do escritório precisa ter de 1 a 40 caracteres, numa linha só, sem caracteres de controle";
+    const badName = "O nome do escritório precisa ter de 1 a 40 caracteres, numa linha só, sem caracteres de controle.";
     expect(await host.configure({ ...LAN, name: "   " })).toEqual({ ok: false, error: badName });
     expect(await host.configure({ ...LAN, name: "a".repeat(41) })).toEqual({ ok: false, error: badName });
     expect(await host.configure({ ...LAN, lanAddress: "10.9.9.9" })).toEqual({
       ok: false,
-      error: "esse endereço não é de nenhuma rede deste computador; escolha um da lista",
+      error: "Esse endereço não é de nenhuma rede deste computador. Escolha um da lista.",
     });
     expect(existsSync(file)).toBe(false);
     const result = await host.configure(LAN);
@@ -205,7 +205,7 @@ describe("Host", () => {
     await host.configure(LAN);
     expect(await host.turnOn()).toEqual({
       ok: false,
-      error: "para hospedar, instale o Node.js 22.12 ou mais novo (o mesmo que os agentes usam) e tente de novo",
+      error: "Para hospedar, instale o Node.js 22.12 ou mais novo (o mesmo que os agentes usam) e tente de novo.",
     });
     expect(server.calls).toEqual([]);
     expect(host.status().state).toBe("off");
@@ -247,7 +247,7 @@ describe("Host", () => {
 
   it("sem porta livre ao criar, diz a partir de qual porta procurou e não cria", async () => {
     const { host } = setup({ busy: Array.from({ length: 100 }, (_, i) => 4600 + i) });
-    expect(await host.configure(LAN)).toEqual({ ok: false, error: "não achei uma porta livre a partir de 4600" });
+    expect(await host.configure(LAN)).toEqual({ ok: false, error: "Não achei uma porta livre a partir de 4600." });
     expect(existsSync(file)).toBe(false);
   });
 
@@ -325,7 +325,7 @@ describe("Host", () => {
     await host.configure({ ...LAN, lanAddress: null });
     expect((await host.turnOn()).ok).toBe(true);
     expect(server.launches[0]!.publicUrl).toBe("https://127.0.0.1:4600");
-    expect(host.status()).toMatchObject({ state: "on", error: "este computador não está em nenhuma rede: só ele alcança o escritório" });
+    expect(host.status()).toMatchObject({ state: "on", error: "Este computador não está em nenhuma rede. Só ele alcança o escritório." });
   });
 
   it("ligar duas vezes seguidas sobe um servidor só", async () => {
@@ -351,7 +351,7 @@ describe("Host", () => {
     await host.configure(LAN);
     await host.turnOn();
     server.crash();
-    expect(host.status()).toMatchObject({ state: "off", error: "o escritório parou sozinho; ligue de novo" });
+    expect(host.status()).toMatchObject({ state: "off", error: "O escritório desligou sozinho. Ligue de novo." });
     expect((await host.turnOn()).ok).toBe(true);
     expect(server.calls).toEqual(["start", "start"]);
   });
@@ -530,7 +530,7 @@ describe("Host em WAN", () => {
     expect(host.status()).toMatchObject({
       state: "on",
       inviteOrigin: "https://127.0.0.1:4600",
-      error: "este computador não está em nenhuma rede: só ele alcança o escritório",
+      error: "Este computador não está em nenhuma rede. Só ele alcança o escritório.",
     });
   });
 

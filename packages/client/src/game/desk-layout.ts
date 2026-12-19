@@ -66,7 +66,7 @@ export function robotAccessoryKey(accessory: string | null | undefined): string 
 }
 
 /**
- * Visual do robô conforme o estado do agente (spec 8: "dono fora" e "reconectando" esmaecidos) e o estilo do dono (#75).
+ * Visual do robô conforme o estado do agente (spec 8: "dono ausente" e "reconectando" esmaecidos) e o estilo do dono (#75).
  * `attention`: o agente terminou ou espera o dono (#72), e o robô ganha um "!" e o motivo escrito (só na tela do dono: só ele sabe do aviso).
  */
 export function robotLook(

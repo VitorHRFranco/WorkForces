@@ -60,7 +60,7 @@ describe("OfficeStore", () => {
     expect(store.list()).toEqual([]);
     expect(existsSync(file + ".bad")).toBe(true);
     expect(log).toEqual([expect.stringContaining("copiado para")]);
-    expect(store.problem).toBe("não consegui ler os escritórios salvos; guardei uma cópia em offices.json.bad");
+    expect(store.problem).toBe("Não consegui ler os escritórios salvos. Guardei uma cópia em offices.json.bad.");
     store.saveLogin("https://e.exemplo", "ana", "s1", NO_TLS);
     expect(OfficeStore.load(file, box()).list()).toHaveLength(1);
   });
@@ -254,7 +254,7 @@ describe("OfficeStore", () => {
     // A cópia .bad não foi feita (é uma pasta): o registro não pode dizer que foi.
     expect(log[0]).not.toContain("copiado para");
     expect(existsSync(file + ".bad")).toBe(false);
-    expect(store.problem).toBe("não consegui ler os escritórios salvos; feche outros programas que usem a pasta do WorkForces e abra de novo");
+    expect(store.problem).toBe("Não consegui ler os escritórios salvos. Feche outros programas que usem a pasta do WorkForces e abra o app de novo.");
     // A lista funciona na memória, mas nada é gravado no lugar do arquivo de verdade.
     const saved = store.saveLogin("https://e.exemplo", "ana", "s1", NO_TLS);
     expect(store.get(saved.id)).toMatchObject({ session: "s1" });
