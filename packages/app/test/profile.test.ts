@@ -67,6 +67,18 @@ describe("ProfileStore — animações (#81)", () => {
   });
 });
 
+describe("ProfileStore — aceleração por GPU (#94)", () => {
+  it("ligada por padrão; desligar fica gravado sem apagar o resto", () => {
+    const store = new ProfileStore(file);
+    expect(store.gpu()).toBe(true);
+    store.setAppearance(LEGACY[1]!);
+    store.setGpu(false);
+    const again = new ProfileStore(file);
+    expect(again.gpu()).toBe(false);
+    expect(again.appearance()).toEqual(LEGACY[1]);
+  });
+});
+
 describe("ProfileStore — avisos dos agentes (#72)", () => {
   it("ligados por padrão; desligar fica gravado sem apagar o resto", () => {
     const store = new ProfileStore(file);

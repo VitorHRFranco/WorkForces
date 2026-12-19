@@ -143,6 +143,12 @@ else start().catch(fail);
 async function start(): Promise<void> {
   const versionLine = `WorkForces ${app.getVersion()} · Electron ${process.versions.electron} · ${process.platform} ${release()} · ${app.isPackaged ? "instalado" : "em desenvolvimento"}`;
   logger.info("app", versionLine);
+  // Só vale antes do `ready`: por isso a escolha (#94) é lida já aqui, e mudá-la pede abrir o app de novo.
+  const profile = new ProfileStore(join(app.getPath("userData"), "profile.json"));
+  if (!profile.gpu()) {
+    logger.info("app", "aceleração por GPU desligada nas Configurações");
+    app.disableHardwareAcceleration();
+  }
   let quitting = false;
   /** Alguém pediu para sair de verdade (before-quit): um reinício para atualizar que falha não desfaz isso. */
   let quitAsked = false;
@@ -243,7 +249,6 @@ async function start(): Promise<void> {
 
   await app.whenReady();
   // O idioma (#39): WF_LANG força (os e2e); senão a escolha salva; sem ela, o idioma do Windows. Vem antes de tudo o que fala.
-  const profile = new ProfileStore(join(app.getPath("userData"), "profile.json"));
   const forcedLang = process.env.WF_LANG;
   setAppLanguage(isLang(forcedLang) ? forcedLang : pickLanguage(profile.language(), app.getPreferredSystemLanguages()));
   /** Refaz o menu da bandeja no idioma de agora (definido quando a bandeja nasce). */
@@ -883,6 +888,11 @@ async function start(): Promise<void> {
   handle("app:animationsSet", (on) => {
     if (typeof on !== "boolean") throw new Error("argumento inválido");
     profile.setAnimations(on);
+  });
+  handle("app:gpuGet", () => profile.gpu());
+  handle("app:gpuSet", (on) => {
+    if (typeof on !== "boolean") throw new Error("argumento inválido");
+    profile.setGpu(on);
   });
   handle("app:soundsGet", () => profile.sounds());
   handle("app:soundsSet", (value) => {

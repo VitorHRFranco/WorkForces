@@ -19,7 +19,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "animations", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "animations" | "gpu", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -76,6 +76,15 @@ export class ProfileStore {
 
   setAnimations(on: boolean): void {
     this.write("animations", on);
+  }
+
+  /** Aceleração por GPU (#94): ligada a não ser que a pessoa tenha desligado. O app só a lê ao abrir. */
+  gpu(): boolean {
+    return this.read().gpu !== false;
+  }
+
+  setGpu(on: boolean): void {
+    this.write("gpu", on);
   }
 
   /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */

@@ -15,7 +15,7 @@ const FIRST_CONTROL = "input:not([disabled]), button:not([disabled])";
 /**
  * Menu de pausa do escritório (#80, #82): abre no Esc com "Continuar", "Configurações" e "Sair do escritório", três post-its
  * sobre o mapa. "Configurações" troca o conteúdo do mesmo modal por uma ficha de papel com os ajustes de som (#65), animações
- * (#81) e avisos dos agentes (#72), que valem na hora, e o acesso dos computadores; "Voltar" ou Esc retornam aos itens.
+ * (#81) e avisos dos agentes (#72), que valem na hora, a aceleração por GPU (#94), que vale na próxima abertura, e o acesso dos computadores; "Voltar" ou Esc retornam aos itens.
  */
 export function PauseMenu({
   view,
@@ -62,6 +62,8 @@ export function PauseMenu({
   const animationsRef = useRef<boolean>(true);
   if (animations !== null) animationsRef.current = animations;
   const animationsSeq = useRef(0);
+  const [gpu, setGpu] = useState<boolean | null>(null);
+  const gpuSeq = useRef(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
 
@@ -98,6 +100,19 @@ export function PauseMenu({
         })
         .catch(() => {
           if (active) setAnimations(true);
+        });
+    }
+    const gpuPref = bridge?.prefs?.gpu;
+    if (!gpuPref) {
+      setGpu(true);
+    } else {
+      void gpuPref
+        .get()
+        .then((on) => {
+          if (active) setGpu(on);
+        })
+        .catch(() => {
+          if (active) setGpu(true);
         });
     }
     const alertsPref = bridge?.prefs?.agentAlerts;
@@ -175,6 +190,15 @@ export function PauseMenu({
       animationsRef.current = previous;
       if (mounted.current) setAnimations(previous);
       applyAnimations(previous);
+    });
+  };
+
+  /** Só grava: o app lê a escolha ao abrir. */
+  const updateGpu = (on: boolean) => {
+    const seq = ++gpuSeq.current;
+    setGpu(on);
+    void bridge?.prefs?.gpu?.set(on).catch(() => {
+      if (seq === gpuSeq.current && mounted.current) setGpu(!on);
     });
   };
 
@@ -280,6 +304,20 @@ export function PauseMenu({
               onChange={(event) => updateAnimations(event.currentTarget.checked)}
             />
           </label>
+          <div class="pause-group">
+            <label class="pause-row">
+              <span>{t("prefs.gpu")}</span>
+              <input
+                type="checkbox"
+                class="wf-chave"
+                aria-describedby="pause-gpu-hint"
+                checked={gpu ?? true}
+                disabled={gpu === null}
+                onChange={(event) => updateGpu(event.currentTarget.checked)}
+              />
+            </label>
+            <small id="pause-gpu-hint">{t("prefs.gpuHint")}</small>
+          </div>
           <div class="pause-group">
             <label class="pause-row">
               <span>{t("prefs.agentAlerts")}</span>

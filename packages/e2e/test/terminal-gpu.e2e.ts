@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { startOffice, type Office } from "./support/office.js";
 
@@ -57,4 +59,30 @@ test("com a placa da máquina: se ela cai, o terminal segue legível; abrir e fe
   await page.keyboard.press("Enter");
   await expect(panel).toContainText("recebi: oi");
   expect(await mapAlive(page)).toBe(true);
+});
+
+test("a opção Aceleração por GPU fica gravada e, ao reabrir, o app não usa a placa; mapa e terminal funcionam (#94)", async () => {
+  const caio = await office.account("caio");
+  const before = await office.login(caio, undefined, undefined, { gpu: true });
+  await before.keyboard.press("Escape");
+  await before.getByRole("dialog", { name: "Pausa" }).getByRole("button", { name: "Configurações" }).click();
+  const box = before.getByRole("dialog", { name: "Configurações" }).getByRole("checkbox", { name: "Aceleração por GPU" });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  const dataDir = office.dataDirFor(before);
+  await expect.poll(() => (JSON.parse(readFileSync(join(dataDir, "profile.json"), "utf8")) as { gpu?: boolean }).gpu).toBe(false);
+  await office.closeApp(office.appFor(before));
+
+  const { app, page } = await office.launchApp({ dataDir, gpu: true });
+  await page.waitForFunction(() => "__workforces" in window);
+  expect(await app.evaluate(({ app }) => app.getGPUFeatureStatus().gpu_compositing)).toMatch(/disabled/);
+  expect(await mapAlive(page)).toBe(true);
+  await office.startAgent(caio);
+  await toggle(page);
+  const panel = page.getByRole("region", { name: "Meus agentes" });
+  await expect(panel.locator(".terminal-host")).toHaveAttribute("data-renderer", "dom");
+  await panel.locator(".xterm").click();
+  await page.keyboard.type("oi");
+  await page.keyboard.press("Enter");
+  await expect(panel).toContainText("recebi: oi");
 });
