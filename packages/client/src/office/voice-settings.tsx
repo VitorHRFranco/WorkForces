@@ -1,5 +1,5 @@
 import { isPttKey, type VoiceMode } from "@workforces/protocol";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { PostIt } from "../theme/postit";
 import { useVoiceVersion, type Voice } from "../voice";
@@ -69,7 +69,8 @@ export function VoiceSettings({ voice }: { voice: Voice }) {
     };
   }, []);
 
-  useEffect(() => {
+  // Antes do desenho: quem aperta a tecla logo depois do clique não a perde.
+  useLayoutEffect(() => {
     if (picking === null) return;
     // Na captura da janela: a tecla escolhida não anda, não abre o chat, e o Esc daqui não fecha as Configurações.
     const onKey = (event: KeyboardEvent) => {
