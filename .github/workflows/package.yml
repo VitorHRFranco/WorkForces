@@ -150,7 +150,7 @@ jobs:
           $env:WF_PACKAGED_EXE = "$env:WF_INSTALL\WorkForces.exe"
           pnpm --filter @workforces/e2e exec playwright test packaged.e2e.ts --grep Releases
       # Uma atualização de verdade, sem sair do runner: o app instalado acha a versão seguinte servida em 127.0.0.1, baixa,
-      # reinicia pelo "Reiniciar agora" e volta já nela.
+      # reinicia pelo "Atualizar" e volta já nela.
       - name: O app instalado baixa a versão seguinte, reinicia e volta nela (E2E)
         run: |
           $env:WF_PACKAGED_EXE = "$env:WF_INSTALL\WorkForces.exe"
@@ -425,7 +425,7 @@ jobs:
       # O AppImage precisa do FUSE para se montar; o Ubuntu 24 não o traz.
       - run: sudo apt-get install -y libfuse2t64
       # Uma atualização de verdade, sem sair do runner: o AppImage (copiado para uma pasta própria, que o atualizador
-      # reescreve) acha a versão seguinte servida em 127.0.0.1, baixa, reinicia pelo "Reiniciar agora" e volta já nela.
+      # reescreve) acha a versão seguinte servida em 127.0.0.1, baixa, reinicia pelo "Atualizar" e volta já nela.
       - name: O AppImage chama um agente, baixa a versão seguinte, reinicia e volta nela (E2E)
         run: |
           WORK=$(mktemp -d)

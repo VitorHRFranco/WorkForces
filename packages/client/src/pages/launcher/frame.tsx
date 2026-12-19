@@ -5,7 +5,6 @@ import { bridge } from "../../bridge";
 import { randomAppearance } from "../../customize/options";
 import { localize, t } from "../../i18n";
 import { Logo } from "../../theme/logo";
-import { UpdateNotice } from "../update-notice";
 import { Stage } from "./stage";
 
 /**
@@ -38,7 +37,6 @@ export function LauncherFrame(props: {
         </h1>
       </header>
       <div class="launcher-avisos">
-        <UpdateNotice />
         {props.flash && (
           <p class="launcher-aviso" role="alert">
             {localize(props.flash)}

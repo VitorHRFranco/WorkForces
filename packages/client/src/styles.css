@@ -88,10 +88,76 @@ code {
   color: var(--muted);
 }
 
+/* A faixa de versão nova (#102), em cima de qualquer tela; a altura dela vai para --wf-faixa (update-banner.tsx). */
+.update-banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 5px 44px;
+  background: var(--wf-amarelo);
+  color: #16181a;
+  font-family: var(--wf-font-titulo);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.update-banner p {
+  margin: 0;
+}
+
+.update-banner button {
+  flex: none;
+  font: inherit;
+}
+
+.update-banner .update-banner-acao {
+  padding: 3px 14px 4px;
+  border-radius: 6px;
+  background: #16181a;
+  color: #fff;
+}
+
+.update-banner .update-banner-acao:hover:not(:disabled) {
+  background: #3a3e42;
+}
+
+.update-banner .update-banner-acao:disabled {
+  opacity: 0.7;
+}
+
+.update-banner .update-banner-fechar {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  transform: translateY(-50%);
+}
+
+.update-banner .update-banner-fechar:hover {
+  background: rgb(0 0 0 / 14%);
+}
+
+.update-banner button:focus-visible {
+  outline: 2px solid #16181a;
+  outline-offset: 2px;
+}
+
 .office {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: calc(100vh - var(--wf-faixa, 0px));
 }
 
 /* O alto à esquerda do escritório (spec 8): o status e, embaixo, os avisos. */
@@ -150,7 +216,7 @@ code {
   left: 0;
   width: 280px;
   max-width: calc(100vw - 24px);
-  max-height: min(420px, calc(100vh - 140px));
+  max-height: min(420px, calc(100vh - 140px - var(--wf-faixa, 0px)));
   overflow-y: auto;
   padding: 10px 8px;
   border-radius: 10px;
@@ -560,7 +626,7 @@ button.person-row:focus-visible {
 /* Os avisos curtos (Chamar agente, menção…): rótulos escuros no alto do palco, que somem sozinhos, um embaixo do outro. */
 .wf-avisos {
   position: fixed;
-  top: 14px;
+  top: calc(14px + var(--wf-faixa, 0px));
   left: 50%;
   z-index: 4;
   transform: translateX(-50%);
@@ -785,7 +851,7 @@ button.person-row:focus-visible {
 .modal-backdrop {
   /* Acima do jogo, dos painéis, da pilha e do chat: o Modal vai direto para o body (portal), fora das camadas do escritório. */
   position: fixed;
-  inset: 0;
+  inset: var(--wf-faixa, 0px) 0 0;
   z-index: 100;
   background: rgb(0 0 0 / 55%);
   display: grid;
@@ -1894,7 +1960,7 @@ button.cz-amostra:focus-visible,
 
 /* A tela inicial (spec 9): logo no alto, o palco à esquerda e o menu de post-its (ou uma tela interna) à direita. */
 .launcher {
-  min-height: 100vh;
+  min-height: calc(100vh - var(--wf-faixa, 0px));
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   padding: 36px 64px 28px;
@@ -2571,7 +2637,7 @@ button.launcher-link:hover {
 /* As telas de hospedar e entrar na moldura da tela inicial (#40): cabeçalho com o título à esquerda e o Voltar à direita,
    um cartão com os campos e o post-it da ação embaixo. A coluna rola quando não cabe. */
 .host-vista {
-  max-height: calc(100vh - 170px);
+  max-height: calc(100vh - 170px - var(--wf-faixa, 0px));
   overflow-y: auto;
   padding-right: 6px;
 }

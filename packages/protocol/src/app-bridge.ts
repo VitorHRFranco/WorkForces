@@ -159,7 +159,7 @@ export interface AppBridge {
     current(): Promise<string | null>;
     onReady(listener: (version: string) => void): () => void;
     restart(): Promise<void>;
-    /** O "Reiniciar agora" não conseguiu fechar o app no prazo: o app continua de pé, como antes. */
+    /** O "Atualizar" não conseguiu fechar o app no prazo: o app continua de pé, como antes. */
     onFailed(listener: () => void): () => void;
   };
   /** Pede atenção ao sistema com a janela fora de foco (ex.: menção no chat, #61). */
