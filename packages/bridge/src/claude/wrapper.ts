@@ -68,6 +68,8 @@ export interface PtySession {
   input(data: string, paste?: PastePart): void;
   /** Liga ou desliga os quadros para o painel do app. */
   watchLocal(on: boolean): void;
+  /** Um colega foi liberado para digitar (#73), ou deixou de ser: o ritmo dos quadros do escritório muda (#94). */
+  setTypist(on: boolean): void;
   /** Encerra a IA a pedido do dono (#83); o `exit` sai em seguida. */
   stop(): void;
   size(): { cols: number; rows: number };
@@ -226,6 +228,7 @@ export function startPty(options: PtyRunOptions): PtySession {
       }
     },
     watchLocal: (on) => mirror.setLocalWatching(on),
+    setTypist: (on) => mirror.setTypist(on),
     size: () => ({ cols, rows }),
     state: () => mirror.state,
   };

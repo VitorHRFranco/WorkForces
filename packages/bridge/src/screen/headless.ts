@@ -14,9 +14,12 @@ export interface Headless {
   isCursorVisible(): boolean;
   /** O programa ligou o bracketed paste (CSI ?2004h): colagens vão entre as marcas dele. */
   bracketedPaste(): boolean;
-  write(data: string): void;
+  /** `onParsed` é chamado quando este pedaço já foi interpretado e está na tela. */
+  write(data: string, onParsed?: () => void): void;
   /** Resolve quando tudo o que foi escrito até agora já foi interpretado. */
   flush(): Promise<void>;
+  /** O programa está no meio de um desenho que pediu para mostrar de uma vez só (CSI ?2026h). */
+  synchronized(): boolean;
   resize(cols: number, rows: number): void;
   dispose(): void;
 }
@@ -40,8 +43,9 @@ export function createHeadless(cols: number, rows: number): Headless {
     term,
     isCursorVisible: () => cursorVisible,
     bracketedPaste: () => term.modes.bracketedPasteMode,
-    write: (data) => term.write(data),
+    write: (data, onParsed) => term.write(data, onParsed),
     flush: () => new Promise<void>((resolve) => term.write("", resolve)),
+    synchronized: () => term.modes.synchronizedOutputMode,
     resize: (newCols, newRows) => term.resize(newCols, newRows),
     dispose: () => term.dispose(),
   };

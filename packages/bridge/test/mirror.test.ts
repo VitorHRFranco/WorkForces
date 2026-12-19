@@ -1,66 +1,108 @@
 import type { AgentFrame } from "@workforces/protocol";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_PATTERNS } from "../src/masking/patterns.js";
-import { Mirror, type MirrorMessage, type MirrorOptions } from "../src/mirror/mirror.js";
+import { Mirror, PACE, type MirrorMessage, type MirrorOptions } from "../src/mirror/mirror.js";
+import * as snapshots from "../src/screen/snapshot.js";
 import { stripAnsi } from "./helpers/ansi.js";
+
+const isFrame = (message: MirrorMessage): message is AgentFrame => message.type === "frame";
+const START = 10_000;
+/** Tempo de sobra para qualquer quadro pendente sair. */
+const SETTLED = 200;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: START });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function setup(extra: Partial<MirrorOptions> = {}) {
   const sent: MirrorMessage[] = [];
-  let clock = 10_000;
+  const local: MirrorMessage[] = [];
+  /** A hora de cada quadro, por destino. */
+  const times = { office: [] as number[], panel: [] as number[] };
   let accept = true;
   const mirror = new Mirror({
     cols: 40,
     rows: 5,
     patterns: BUILTIN_PATTERNS,
     send: (message) => {
+      if (isFrame(message)) times.office.push(Date.now());
       if (!accept) return false;
       sent.push(message);
       return true;
     },
-    now: () => clock,
-    settleMs: 0,
+    local: (message) => {
+      if (isFrame(message)) times.panel.push(Date.now());
+      local.push(message);
+      return true;
+    },
+    now: () => Date.now(),
     ...extra,
   });
+  const frames = () => sent.filter(isFrame);
   return {
     mirror,
     sent,
-    frames: () => sent.filter((m): m is AgentFrame => m.type === "frame"),
+    local,
+    times,
+    frames,
+    panelFrames: () => local.filter(isFrame),
     statuses: () => sent.filter((m) => m.type === "status"),
-    advance: (ms: number) => {
-      clock += ms;
-    },
+    run: (ms: number = SETTLED) => vi.advanceTimersByTimeAsync(ms),
+    /** A primeira linha do último quadro do escritório. */
+    top: () => stripAnsi(frames().at(-1)!.lines[0]![1]),
     rejectNextSends: (value: boolean) => {
       accept = !value;
     },
   };
 }
 
+const gaps = (times: number[]) => times.slice(1).map((at, i) => at - times[i]!);
+
 describe("Mirror", () => {
-  it("sem visitantes não envia quadros, mas envia o status", async () => {
+  it("sem ninguém olhando não tira foto nem manda quadros, mas manda o status", async () => {
+    const photo = vi.spyOn(snapshots, "takeSnapshot");
     const t = setup();
+    t.mirror.start();
     t.mirror.write("oi");
-    await t.mirror.tick();
+    await t.run();
     expect(t.frames()).toHaveLength(0);
+    expect(t.panelFrames()).toHaveLength(0);
+    expect(photo).not.toHaveBeenCalled();
     expect(t.statuses()).toEqual([{ type: "status", state: "working" }]);
+    expect(t.local).toEqual([{ type: "status", state: "working" }]);
+    t.mirror.stop();
+  });
+
+  it("o agente quieto volta a parado", async () => {
+    const t = setup();
+    t.mirror.start();
+    t.mirror.write("oi");
+    await t.run(4_000);
+    expect(t.statuses().at(-1)).toEqual({ type: "status", state: "idle" });
+    t.mirror.stop();
   });
 
   it("o primeiro visitante recebe quadro-chave mascarado", async () => {
     const t = setup();
     t.mirror.write("senha=abcd1234\r\n");
     t.mirror.setViewers(1);
-    await t.mirror.tick();
+    await t.run();
     const [frame] = t.frames();
     expect(frame?.key).toBe(true);
     expect(frame?.lines).toHaveLength(5);
-    expect(stripAnsi(frame!.lines[0]![1])).toBe("senha=" + "•".repeat(8));
+    expect(t.top()).toBe("senha=" + "•".repeat(8));
   });
 
   it("depois envia só as linhas que mudaram", async () => {
     const t = setup();
     t.mirror.setViewers(1);
-    await t.mirror.tick();
+    await t.run();
     t.mirror.write("\x1b[3;1Hnovo");
-    await t.mirror.tick();
+    await t.run();
     const last = t.frames().at(-1)!;
     expect(last.key).toBe(false);
     expect(last.lines.map(([row, text]) => [row, stripAnsi(text)])).toEqual([[2, "novo"]]);
@@ -69,33 +111,126 @@ describe("Mirror", () => {
   it("agrupa várias escritas num quadro só e não repete quadro sem mudança", async () => {
     const t = setup();
     t.mirror.setViewers(1);
+    await t.run();
     t.mirror.write("a");
     t.mirror.write("b");
-    await t.mirror.tick();
-    await t.mirror.tick();
-    expect(t.frames()).toHaveLength(1);
+    await t.run(1_000);
+    expect(t.frames()).toHaveLength(2);
   });
 
-  it("envio recusado faz o próximo quadro ser quadro-chave", async () => {
+  it("tela parada e uma letra: o quadro do dono sai assim que a escrita assenta, sem esperar um relógio (#94)", async () => {
+    const t = setup();
+    t.mirror.setLocalWatching(true);
+    await t.run(1_000);
+    const pressedAt = Date.now();
+    t.mirror.write("a");
+    await t.run();
+    expect(t.times.panel.at(-1)! - pressedAt).toBeLessThanOrEqual(PACE.owner.settleMs + 1);
+  });
+
+  it("com o agente escrevendo sem parar, a tela anda no ritmo de cada destino, sem travar (#94)", async () => {
+    const t = setup();
+    t.mirror.setLocalWatching(true);
+    t.mirror.setViewers(1);
+    await t.run();
+    t.times.office.length = t.times.panel.length = 0;
+    for (let ms = 0; ms < 1_000; ms += 5) {
+      t.mirror.write(String(ms % 7));
+      await t.run(5);
+    }
+    expect(t.times.panel.length).toBeGreaterThanOrEqual(30);
+    expect(t.times.office.length).toBeGreaterThanOrEqual(12);
+    expect(Math.min(...gaps(t.times.panel))).toBeGreaterThanOrEqual(PACE.owner.minMs - 1);
+    expect(Math.min(...gaps(t.times.office))).toBeGreaterThanOrEqual(PACE.viewer.minMs - 1);
+    expect(Math.max(...gaps(t.times.panel), ...gaps(t.times.office))).toBeLessThanOrEqual(100);
+  });
+
+  it("numa enxurrada, com a fila do terminal sempre cheia, a tela ainda anda", async () => {
+    const t = setup();
+    t.mirror.setLocalWatching(true);
+    await t.run();
+    t.times.panel.length = 0;
+    // Cada pedaço leva 12 ms para ser lido e chega um a cada 4 ms: sempre há algum na fila.
+    const headless = (t.mirror as unknown as { headless: { write(data: string, onParsed?: () => void): void } }).headless;
+    const write = headless.write;
+    headless.write = (data, onParsed) => write(data, () => void setTimeout(() => onParsed?.(), 12));
+    const flood = setInterval(() => t.mirror.write("x"), 4);
+    await t.run(1_000);
+    expect(t.times.panel.length).toBeGreaterThanOrEqual(10);
+    clearInterval(flood);
+  });
+
+  it("um colega liberado acelera o escritório, e o fim da permissão volta ao ritmo de quem só assiste (#94)", async () => {
     const t = setup();
     t.mirror.setViewers(1);
-    await t.mirror.tick();
+    const count = async () => {
+      await t.run();
+      t.times.office.length = 0;
+      for (let ms = 0; ms < 1_000; ms += 5) {
+        t.mirror.write(String(ms % 7));
+        await t.run(5);
+      }
+      return Math.min(...gaps(t.times.office));
+    };
+    t.mirror.setTypist(true);
+    const typing = await count();
+    expect(typing).toBeGreaterThanOrEqual(PACE.typist.minMs - 1);
+    expect(typing).toBeLessThan(PACE.viewer.minMs - 1);
+    t.mirror.setTypist(false);
+    expect(await count()).toBeGreaterThanOrEqual(PACE.viewer.minMs - 1);
+  });
+
+  it("um desenho sincronizado só aparece inteiro, e não segura a tela para sempre", async () => {
+    const t = setup();
+    t.mirror.setLocalWatching(true);
+    await t.run();
+    const before = t.panelFrames().length;
+    t.mirror.write("\x1b[?2026h\x1b[1;1Hmeio");
+    await t.run(60);
+    expect(t.panelFrames()).toHaveLength(before);
+    t.mirror.write("\x1b[2;1Hfim\x1b[?2026l");
+    await t.run(20);
+    expect(t.panelFrames().at(-1)!.lines.map(([, text]) => stripAnsi(text))).toEqual(["meio", "fim"]);
+    t.mirror.write("\x1b[?2026h\x1b[3;1Hesquecido");
+    await t.run(150);
+    expect(stripAnsi(t.panelFrames().at(-1)!.lines[0]![1])).toBe("esquecido");
+  });
+
+  it("um segredo que chega em dois pedaços só vai mascarado ao escritório", async () => {
+    const t = setup();
+    t.mirror.setViewers(1);
+    await t.run();
+    t.mirror.write("ghp_abcdefghijklmnop");
+    await t.run(10);
+    t.mirror.write("qrstuvwxyz0123456789\r\n");
+    await t.run();
+    expect(JSON.stringify(t.sent)).not.toContain("abcdef");
+    expect(t.top()).toContain("•••");
+  });
+
+  it("envio recusado: tenta de novo depois de 100 ms, sem girar em falso, e com a tela inteira", async () => {
+    const t = setup();
+    t.mirror.setViewers(1);
+    await t.run();
+    t.times.office.length = 0;
     t.rejectNextSends(true);
     t.mirror.write("x");
-    await t.mirror.tick();
+    await t.run(1_000);
+    expect(t.times.office.length).toBeGreaterThanOrEqual(5);
+    expect(t.times.office.length).toBeLessThanOrEqual(11);
     t.rejectNextSends(false);
-    t.mirror.write("y");
-    await t.mirror.tick();
+    await t.run();
     expect(t.frames().at(-1)!.key).toBe(true);
+    expect(t.top()).toBe("x");
   });
 
   it("redimensionar enquanto alguém assiste gera quadro-chave com o novo tamanho", async () => {
     const t = setup();
     t.mirror.setViewers(1);
     t.mirror.write("antes");
-    await t.mirror.tick();
+    await t.run();
     t.mirror.resize(30, 4);
-    await t.mirror.tick();
+    await t.run();
     const last = t.frames().at(-1)!;
     expect(last).toMatchObject({ key: true, cols: 30, rows: 4 });
     expect(last.lines).toHaveLength(4);
@@ -104,137 +239,70 @@ describe("Mirror", () => {
   it("connectionOpened reenvia o status e exige novo pedido de visitantes", async () => {
     const t = setup();
     t.mirror.setViewers(1);
-    await t.mirror.tick();
+    await t.run();
     t.mirror.connectionOpened();
     expect(t.statuses().at(-1)).toEqual({ type: "status", state: "idle" });
     t.mirror.write("z");
     const before = t.frames().length;
-    await t.mirror.tick();
+    await t.run();
     expect(t.frames()).toHaveLength(before);
     t.mirror.setViewers(1);
-    await t.mirror.tick();
+    await t.run();
     expect(t.frames().at(-1)!.key).toBe(true);
   });
 
-  it("espera a saída do PTY assentar, mas não para sempre", async () => {
-    const t = setup({ settleMs: 30, maxDeferMs: 500 });
-    t.mirror.setViewers(1);
-    t.mirror.write("a");
-    await t.mirror.tick();
-    expect(t.frames()).toHaveLength(0);
-    t.advance(40);
-    await t.mirror.tick();
-    expect(t.frames()).toHaveLength(1);
-
-    let forcedAt = -1;
-    for (let i = 0; i < 60; i++) {
-      t.advance(10);
-      t.mirror.write(String(i % 10));
-      await t.mirror.tick();
-      if (forcedAt < 0 && t.frames().length === 2) forcedAt = i;
-    }
-    expect(forcedAt).toBe(50);
-  });
-
-  it("com o agente escrevendo sem parar, a tela ainda atualiza a cada tick (não trava em 2 quadros por segundo)", async () => {
-    // Os tempos padrão (settleMs e maxDeferMs sem mudar): o Claude Code redesenha a tela o tempo todo enquanto trabalha.
-    const t = setup({ settleMs: undefined });
-    t.mirror.setViewers(1);
-    await t.mirror.tick();
-    const before = t.frames().length;
-    for (let ms = 10; ms <= 1_000; ms += 10) {
-      t.advance(10);
-      t.mirror.write(String(ms % 7));
-      if (ms % 100 === 0) await t.mirror.tick(); // o tick padrão é de 100 ms
-    }
-    expect(t.frames().length - before).toBeGreaterThanOrEqual(8);
-  });
-
-  it("a primeira rajada depois de um período quieto também espera assentar", async () => {
-    const t = setup({ settleMs: 30, maxDeferMs: 500 });
-    t.mirror.setViewers(1);
-    await t.mirror.tick();
-    expect(t.frames()).toHaveLength(1);
-    t.advance(1000);
-    t.mirror.write("x");
-    await t.mirror.tick();
-    expect(t.frames()).toHaveLength(1);
-    t.advance(40);
-    await t.mirror.tick();
-    expect(t.frames()).toHaveLength(2);
-  });
-
-  it("erro num tick vai para onError e não rejeita", async () => {
+  it("erro num envio vai para onError, e o espelho continua", async () => {
     const errors: unknown[] = [];
+    let fail = true;
+    const seen: MirrorMessage[] = [];
     const t = setup({
       onError: (error) => errors.push(error),
       send: (message) => {
-        if (message.type === "frame") throw new Error("falhou");
+        if (fail && isFrame(message)) throw new Error("falhou");
+        seen.push(message);
         return true;
       },
     });
     t.mirror.setViewers(1);
     t.mirror.write("a");
-    await expect(t.mirror.tick()).resolves.toBeUndefined();
-    expect(errors).toHaveLength(1);
+    await t.run();
     expect((errors[0] as Error).message).toBe("falhou");
+    fail = false;
+    t.mirror.write("b");
+    await t.run();
+    expect(stripAnsi(seen.filter(isFrame).at(-1)!.lines[0]![1])).toBe("ab");
   });
 
   it("o painel do app recebe quadro-chave sem visitantes no servidor", async () => {
-    const local: MirrorMessage[] = [];
-    const t = setup({
-      local: (message) => {
-        local.push(message);
-        return true;
-      },
-    });
+    const t = setup();
     t.mirror.write("oi");
     t.mirror.setLocalWatching(true);
-    await t.mirror.tick();
-    const frames = local.filter((m): m is AgentFrame => m.type === "frame");
-    expect(frames).toHaveLength(1);
-    expect(frames[0]!.key).toBe(true);
-    expect(stripAnsi(frames[0]!.lines[0]![1])).toBe("oi");
+    await t.run();
+    expect(t.panelFrames()).toHaveLength(1);
+    expect(t.panelFrames()[0]!.key).toBe(true);
+    expect(stripAnsi(t.panelFrames()[0]!.lines[0]![1])).toBe("oi");
     expect(t.frames()).toHaveLength(0);
-  });
-
-  it("status vai para as duas saídas", async () => {
-    const local: MirrorMessage[] = [];
-    const t = setup({
-      local: (message) => {
-        local.push(message);
-        return true;
-      },
-    });
-    t.mirror.write("oi");
-    await t.mirror.tick();
-    expect(t.statuses()).toEqual([{ type: "status", state: "working" }]);
-    expect(local).toEqual([{ type: "status", state: "working" }]);
   });
 
   it("padrões extras passam a mascarar na foto seguinte", async () => {
     const t = setup();
     t.mirror.setViewers(1);
     t.mirror.write("segredo-abc\r\n");
-    await t.mirror.tick();
-    expect(stripAnsi(t.frames().at(-1)!.lines[0]![1])).toBe("segredo-abc");
+    await t.run();
+    expect(t.top()).toBe("segredo-abc");
     t.mirror.addPatterns([{ name: "teste", regex: /segredo-\w+/dg }]);
-    await t.mirror.tick();
-    expect(stripAnsi(t.frames().at(-1)!.lines[0]![1])).toBe("•".repeat(11));
+    await t.run();
+    expect(t.top()).toBe("•".repeat(11));
   });
 
-  it("stop durante um tick em andamento não envia nada nem lança", async () => {
+  it("depois do stop nada sai nem lança", async () => {
     const errors: unknown[] = [];
     const t = setup({ onError: (error) => errors.push(error) });
     t.mirror.setViewers(1);
     t.mirror.write("a");
-    const pending = t.mirror.tick();
     t.mirror.stop();
-    await new Promise((r) => setTimeout(r, 50));
+    await t.run();
     expect(t.frames()).toHaveLength(0);
     expect(errors).toHaveLength(0);
-    await expect(t.mirror.tick()).resolves.toBeUndefined();
-    expect(t.frames()).toHaveLength(0);
-    void pending;
   });
 });
