@@ -9,8 +9,9 @@ test.afterAll(async () => {
   await office?.stop();
 });
 
-type Hook = { __workforces: { personScreenPoint(name: string): { x: number; y: number } | null; hoverTip(): string | null } };
+type Hook = { __workforces: { personScreenPoint(name: string): { x: number; y: number } | null; hoverTip(): string | null; deskNoteOf(owner: string): string | null } };
 const hoverTip = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.hoverTip());
+const deskNote = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.deskNoteOf("ana"));
 
 async function openPeople(page: Page) {
   const panel = page.getByRole("dialog", { name: "Quem está aqui" });
@@ -19,7 +20,7 @@ async function openPeople(page: Page) {
   return panel;
 }
 
-test("recado no status: escrever pelo menu, ver no painel e ao passar o mouse, apagar (#77)", async () => {
+test("recado no status: escrever pelo menu, ver na mesa só em Ausente, apagar (#77, #105)", async () => {
   const anaPage = await office.login(await office.account("ana"));
   const biaPage = await office.login(await office.account("bia"));
 
@@ -38,26 +39,26 @@ test("recado no status: escrever pelo menu, ver no painel e ao passar o mouse, a
   await field.getByRole("button", { name: "Salvar recado" }).click();
   await expect(field).toHaveCount(0);
 
-  // Bia vê o recado abaixo de ana no painel.
-  const biaPanel = await openPeople(biaPage);
-  const anaLine = biaPanel.locator(".person-line", { hasText: "ana" });
-  await expect(anaLine.locator(".person-note")).toHaveText("Recado: almoçando, volto 14h");
-  await biaPage.keyboard.press("Escape");
+  // Disponível: o recado fica guardado, e ninguém o vê. O mini de ana mostra que há um pronto.
+  await anaPage.getByRole("button", { name: "Escritório", exact: true }).click();
+  await expect(anaPage.getByRole("button", { name: "Recado: almoçando, volto 14h", exact: true })).toBeVisible();
+  expect(await deskNote(biaPage)).toBeNull();
 
-  // Passar o mouse em ana mostra a dica com o recado.
-  await expect.poll(() => biaPage.evaluate(() => (window as unknown as Hook).__workforces.personScreenPoint("ana"))).not.toBeNull();
+  // Com a janela fora da tela, ana fica Ausente: o recado aparece na mesa dela, e só lá.
+  await office.setWindowShown(anaPage, false);
+  await expect.poll(() => deskNote(biaPage)).toBe("almoçando, volto 14h");
+  await expect(await openPeople(biaPage)).not.toContainText("almoçando");
+  await biaPage.keyboard.press("Escape");
   const point = (await biaPage.evaluate(() => (window as unknown as Hook).__workforces.personScreenPoint("ana")))!;
   await biaPage.mouse.move(point.x, point.y);
-  await expect.poll(() => hoverTip(biaPage)).toBe("almoçando, volto 14h");
-  await biaPage.mouse.move(5, 5);
-  await expect.poll(() => hoverTip(biaPage)).toBeNull();
+  await biaPage.waitForTimeout(300);
+  expect(await hoverTip(biaPage)).toBeNull();
 
-  // No menu de ana, o mini mostra o recado; "Apagar recado" some com ele nos dois.
-  await anaPage.getByRole("button", { name: "Escritório", exact: true }).click();
+  // De volta, ele some sozinho e continua guardado; "Apagar recado" o tira de vez.
+  await office.setWindowShown(anaPage, true);
+  await expect.poll(() => deskNote(biaPage)).toBeNull();
   await anaPage.getByRole("button", { name: "Recado: almoçando, volto 14h", exact: true }).click();
   await anaPage.getByRole("dialog", { name: "Recado" }).getByRole("button", { name: "Apagar recado" }).click();
-  const biaPanel2 = await openPeople(biaPage);
-  await expect(biaPanel2.locator(".person-line", { hasText: "ana" }).locator(".person-note")).toHaveCount(0);
-  const anaPanel = await openPeople(anaPage);
-  await expect(anaPanel.locator(".person-note")).toHaveCount(0);
+  await anaPage.getByRole("button", { name: "Escritório", exact: true }).click();
+  await expect(anaPage.getByRole("button", { name: "Recado", exact: true })).toBeVisible();
 });

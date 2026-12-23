@@ -9,10 +9,9 @@ describe("bolinha e ciclo do status (#60)", () => {
     expect(statusColor("away")).toBe(0xf4b41b);
   });
 
-  it("nextStatus alterna available → busy → away → available", () => {
+  it("nextStatus alterna só entre Disponível e Ocupado (#106)", () => {
     expect(nextStatus("available")).toBe("busy");
-    expect(nextStatus("busy")).toBe("away");
-    expect(nextStatus("away")).toBe("available");
+    expect(nextStatus("busy")).toBe("available");
   });
 
   it("quem está ausente aparece meio transparente; os outros, normais", () => {

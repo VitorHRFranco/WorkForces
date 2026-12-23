@@ -16,6 +16,8 @@ import { ReactionGate, canSendReactions, dispatchReaction } from "../game/reacti
 import { isTypingTarget, useTyping } from "../game/typing";
 import { OfficeConnection } from "../office/connection";
 import { IpcSocket } from "../office/ipc-socket";
+import { BusyMissed, missedText } from "../office/busy-missed";
+import { BusyOverlay } from "../office/busy-overlay";
 import { ChatBox } from "../office/chat-box";
 import { shouldAlert } from "../office/mention-alert";
 import type { ChatTabId } from "../office/chat-tabs";
@@ -27,7 +29,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
-import { StatusSender, StatusSignal, NoteKeeper, statusToResend } from "../office/status-signal";
+import { StatusSender, StatusSignal, NoteKeeper, statusToResend, type ChosenStatus } from "../office/status-signal";
 import { StatusNoteField } from "../office/status-note-field";
 import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
@@ -44,7 +46,7 @@ import { adminButtons, type AdminButton } from "../office/admin-actions";
 import { ConfirmAdminModal } from "../office/confirm-admin-modal";
 import { BannedModal } from "../office/banned-modal";
 import type { PersonRow } from "../office/people-list";
-import { meetingNames, peopleRows } from "../office/people-list";
+import { canNudge, meetingNames, peopleRows } from "../office/people-list";
 import { appearanceOf } from "../game/people";
 import { sendProfileAppearance, sendProfileDeskStyle, sendProfileRobotStyle } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
@@ -148,7 +150,12 @@ export function OfficePage() {
   );
   const typingSignal = useRef<TypingSignal | null>(null);
   const statusSignal = useMemo(() => new StatusSignal(Date.now()), []);
-  const [chosenStatus, setChosenStatus] = useState<PlayerStatus>("available");
+  const [chosenStatus, setChosenStatus] = useState<ChosenStatus>("available");
+  /** Modo Ocupado (#106): uma camada cobre o escritório, e nada anda, toca nem avisa até a pessoa voltar. */
+  const busy = chosenStatus === "busy";
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const missed = useMemo(() => new BusyMissed(), []);
   // O status vai ao servidor sem passar do limite dele: o que vier rápido demais espera e sai o último (#60).
   const statusFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusSender = useMemo(() => new StatusSender((status) => connection.current?.setStatus(status)), []);
@@ -190,6 +197,7 @@ export function OfficePage() {
   }, []);
   /** "Meus agentes" aberto neste agente: o clique na notificação do sistema (#72) ou no aviso do topo (#9). */
   const openAgent = (agentId: string) => {
+    if (busyRef.current) return;
     setFocusAgent((current) => ({ agentId, nonce: (current?.nonce ?? 0) + 1 }));
     setOwnOpen(true);
     setMenu(null);
@@ -204,7 +212,9 @@ export function OfficePage() {
   useEffect(() => {
     loadSounds();
   }, [loadSounds]);
-  useEffect(() => state.onDoor(() => uiSound.play("door")), [state]);
+  useEffect(() => state.onDoor(() => {
+    if (!busyRef.current) uiSound.play("door");
+  }), [state]);
   const applyAgentAlerts = useCallback(
     async (on: boolean) => {
       agentAlertsRef.current = on;
@@ -241,7 +251,7 @@ export function OfficePage() {
         else {
           const had = state.attention.get(event.agentId);
           state.setAttention(event.agentId, event.kind);
-          if (had !== event.kind) uiSound.play("bloop");
+          if (had !== event.kind && !busyRef.current) uiSound.play("bloop");
         }
       } else if (event.type === "focus") {
         openAgent(event.agentId);
@@ -355,6 +365,18 @@ export function OfficePage() {
   const [claimDeskId, setClaimDeskId] = useState<string | null>(null);
   /** O escritório acabou para você sem volta automática: cheio (#68), expulsa ou banida por um admin (#71). */
   const [endScreen, setEndScreen] = useState<"full" | "kicked" | "banned" | null>(null);
+  // Expulsa ou banida em Ocupado, a pessoa vê a tela de fim: os avisos dos agentes dela voltam.
+  const quiet = busy && endScreen === null;
+  useEffect(() => {
+    if (!quiet) return;
+    scene.current?.halt();
+    voice.controller.setBusy(true);
+    bridge?.attention?.setBusy(true);
+    return () => {
+      voice.controller.setBusy(false);
+      bridge?.attention?.setBusy(false);
+    };
+  }, [quiet, voice]);
   /** Administração (#71): a confirmação de expulsar/banir, a lista de banidos e o aviso de erro de uma ação. */
   const [adminConfirm, setAdminConfirm] = useState<{ kind: "kick" | "ban"; row: PersonRow } | null>(null);
   const [bannedOpen, setBannedOpen] = useState(false);
@@ -382,6 +404,7 @@ export function OfficePage() {
   useEffect(() => {
     const off = state.onLiveChat((entry) => {
       if (!shouldAlert(entry, state.me)) return;
+      if (busyRef.current) return missed.mention();
       if (!chatOpenRef.current) showChatToast(t("chat.mentionedYou", { name: entry.name }));
       if (!document.hasFocus()) bridge?.attention?.request();
       uiSound.play("bloop");
@@ -390,10 +413,24 @@ export function OfficePage() {
     const offPrivate = state.onLivePrivate((entry) => {
       if (entry.fromId === state.me?.id) return;
       setClosedTabs((closed) => (closed.has(entry.fromId) ? new Set([...closed].filter((id) => id !== entry.fromId)) : closed));
+      if (busyRef.current) return missed.privateMessage();
       if (!chatOpenRef.current || activeTabRef.current !== entry.fromId) showChatToast(t("chat.privateFrom", { name: entry.name }));
       if (!document.hasFocus()) bridge?.attention?.request();
       uiSound.play("bloop");
     });
+    // Cutucaram você (#107). Fora de foco, quem avisa é o app: a notificação toca o som do sistema mesmo com o escritório mudo.
+    const offNudged = state.onNudged((_fromId, name) => {
+      if (busyRef.current) return;
+      void bridge.attention
+        .nudge(name)
+        .catch(() => false)
+        .then((notified) => {
+          if (notified || busyRef.current) return;
+          showChatToast(t("nudge.received", { name }));
+          uiSound.play("bloop");
+        });
+    });
+    const offNudgeResult = state.onNudgeResult((toId, result) => showChatToast(t(`nudge.${result}`, { name: state.privateName(toId) })));
     const offFailed = state.onPrivateFailed((toId) => {
       showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) }));
       const text = lastPrivate.current.get(toId);
@@ -402,10 +439,12 @@ export function OfficePage() {
     return () => {
       off();
       offPrivate();
+      offNudged();
+      offNudgeResult();
       offFailed();
       if (mentionTimer.current) clearTimeout(mentionTimer.current);
     };
-  }, [state, showChatToast]);
+  }, [state, missed, showChatToast]);
 
   useEffect(() => {
     setLoadError(null);
@@ -576,7 +615,7 @@ export function OfficePage() {
   );
 
   /** As teclas do jogo: desligadas com um campo, um terminal ou um modal na frente. */
-  const gameKeys = !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
+  const gameKeys = !busy && !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
   usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && gameKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
 
   // Ao trocar de mesa (ou sair de todas), recomeça: sem aba escolhida, sem recusa, painel não fechado.
@@ -658,7 +697,7 @@ export function OfficePage() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.isComposing || event.defaultPrevented) return;
       // Com um modal na frente, o Esc é dele: nada atrás fecha junto.
-      if (pauseRef.current !== null || modalRef.current !== null) return;
+      if (busyRef.current || pauseRef.current !== null || modalRef.current !== null) return;
       const now = escState.current;
       // Olha o alvo do evento e o foco atual: o Esc do chat tira o foco do campo antes de o evento chegar aqui.
       const typingInField =
@@ -738,6 +777,29 @@ export function OfficePage() {
   const onAdminAction = (button: AdminButton, row: PersonRow) => {
     if (button === "kick" || button === "ban") setAdminConfirm({ kind: button, row });
     else runAdmin(api.admin.setAdmin(row.id, button === "promote"));
+  };
+
+  const chooseStatus = (next: ChosenStatus) => {
+    const changed = statusSignal.choose(next, Date.now());
+    setChosenStatus(statusSignal.chosen);
+    if (changed) {
+      state.setMyStatus(changed);
+      sendStatus(changed);
+    }
+    if (next === "busy") {
+      // Nada fica aberto por cima ou atrás da camada (#106); o chat e os painéis só se escondem, com o que tinham.
+      setMenu(null);
+      setPeopleOpen(false);
+      setModal(null);
+      setPause(null);
+      setAgentMenu(null);
+      setAdminConfirm(null);
+      setBannedOpen(false);
+      setClaimDeskId(null);
+      return;
+    }
+    const text = missedText(missed.take());
+    if (text !== null) showChatToast(text);
   };
 
   /** Um modal aberto pelo teclado a partir do menu Escritório: ao fechar, o foco volta ao "Escritório" (o mini sumiu com o menu). */
@@ -825,7 +887,7 @@ export function OfficePage() {
   const hasVoice = state.features.includes(FEATURE_VOICE);
 
   return (
-    <div class="office">
+    <div class={busy ? "office is-ocupado" : "office"} inert={busy}>
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
@@ -888,6 +950,8 @@ export function OfficePage() {
               appearanceOf={(id) => appearanceOf(state.players.get(id) ?? { id })}
               showStatus={state.features.includes(FEATURE_STATUS)}
               onMessage={hasPrivateChat ? openPrivate : undefined}
+              canNudge={(row) => canNudge(row, state.features)}
+              onNudge={(row) => connection.current?.nudge(row.id)}
               onPick={(personId) => {
                 if (noPathTimer.current) clearTimeout(noPathTimer.current);
                 setNoPathToast(false);
@@ -942,13 +1006,7 @@ export function OfficePage() {
                   onClose={() => setMenu(null)}
                   desk={myDesk ?? null}
                   status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
-                  onStatus={(next) => {
-                    const changed = statusSignal.choose(next, Date.now());
-                    setChosenStatus(statusSignal.chosen);
-                    if (!changed) return;
-                    state.setMyStatus(changed);
-                    sendStatus(changed);
-                  }}
+                  onStatus={chooseStatus}
                   note={state.features.includes(FEATURE_STATUS_NOTE) ? state.myStatusNote : undefined}
                   onNote={() => {
                     uiSound.play("open");
@@ -1046,16 +1104,17 @@ export function OfficePage() {
             />
           </>
         )}
-        {mentionToast && (
+        {/* Os avisos vão direto no body: em Ocupado (#106), ficariam à vista atrás da camada. */}
+        {!busy && mentionToast && (
           <Aviso>{mentionToast}</Aviso>
         )}
-        {noPathToast && !mentionToast && (
+        {!busy && noPathToast && !mentionToast && (
           <Aviso>{t("people.noPath")}</Aviso>
         )}
-        {claimToast && !mentionToast && !noPathToast && (
+        {!busy && claimToast && !mentionToast && !noPathToast && (
           <Aviso>{claimToast}</Aviso>
         )}
-        {adminToast && !mentionToast && !noPathToast && !claimToast && <Aviso>{adminToast}</Aviso>}
+        {!busy && adminToast && !mentionToast && !noPathToast && !claimToast && <Aviso>{adminToast}</Aviso>}
       </main>
       {agentMenu && (
         <AgentContextMenu
@@ -1065,6 +1124,7 @@ export function OfficePage() {
           onClose={() => setAgentMenu(null)}
         />
       )}
+      {busy && <BusyOverlay notice={notice ? localize(notice) : null} onBack={() => chooseStatus("available")} />}
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
       {modal === "note" && (
         <StatusNoteField

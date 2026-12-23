@@ -155,6 +155,8 @@ async function start(): Promise<void> {
   /** Alguém pediu para sair de verdade (before-quit): um reinício para atualizar que falha não desfaz isso. */
   let quitAsked = false;
   let window: BrowserWindow | null = null;
+  /** A pessoa está no modo Ocupado (#106): nada pisca nem vira notificação. */
+  let personBusy = false;
   let state: AppState | null = null;
   let relay: SocketRelay | null = null;
   let localAgents: LocalAgents | null = null;
@@ -446,8 +448,8 @@ async function start(): Promise<void> {
   /** As notificações na tela: sem uma referência viva, o coletor de lixo leva o objeto e o clique não chega. */
   const shown = new Set<Notification>();
   const notifyAttention = (agentId: string, kind: "done" | "waiting" | null): void => {
-    // A preferência antes do prazo: com os avisos desligados, nada conta para os 30 s de quem religa.
-    if (kind === null || !profile.agentAlerts() || attentionGate.decide(agentId, kind, Date.now()) !== "notify") return;
+    // A preferência e o Ocupado antes do prazo: calado, nada conta para os 30 s de quem religa ou volta.
+    if (kind === null || personBusy || !profile.agentAlerts() || attentionGate.decide(agentId, kind, Date.now()) !== "notify") return;
     // Só o apelido e o tipo, nunca o que está no terminal.
     const name = myAgents().find((agent) => agent.agentId === agentId)?.label || tr("agent.unnamed");
     const body = { title: tr(kind === "done" ? "agent.done" : "agent.waiting", { name }), body: tr("agent.alertBody") };
@@ -455,6 +457,9 @@ async function start(): Promise<void> {
       showWindow();
       sendToPage("agents:event", { type: "focus", agentId });
     };
+    showNotification(body, click);
+  };
+  const showNotification = (body: { title: string; body: string }, click: () => void): void => {
     if (recordNotifications) {
       const marks = globalThis as unknown as { __wfNotifications?: { title: string; click(): void }[] };
       (marks.__wfNotifications ??= []).push({ title: body.title, click });
@@ -726,7 +731,21 @@ async function start(): Promise<void> {
 
   // Menção no chat com a janela fora de foco: pisca na barra de tarefas até a pessoa voltar (#61).
   on("app:attentionRequest", () => {
-    if (window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+    if (!personBusy && window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+  });
+  // Cutucaram a pessoa com a janela fora de foco (#107): pisca e notifica; clicar abre o app.
+  handle("app:nudged", (from) => {
+    if (personBusy || typeof from !== "string" || !window || window.isDestroyed()) return false;
+    // Escondida ou minimizada, a janela pode ainda se dizer em foco.
+    if (window.isVisible() && !window.isMinimized() && window.isFocused()) return false;
+    // O nome é de outra pessoa: uma linha curta de texto.
+    const name = Array.from(from.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "")).slice(0, 40).join("");
+    window.flashFrame(true);
+    showNotification({ title: tr("nudge.received", { name }), body: tr("nudge.body") }, showWindow);
+    return true;
+  });
+  on("app:attentionBusy", (busy) => {
+    personBusy = busy === true;
   });
 
   // Os erros da página (só de ida): o portão limita quantos e de que tamanho, para uma página em laço não encher o disco.
@@ -853,6 +872,10 @@ async function start(): Promise<void> {
   });
   win.once("ready-to-show", () => win.show());
   win.on("focus", () => win.flashFrame(false));
+  // A página recarregou: ela começa Disponível (#106).
+  win.webContents.on("did-navigate", () => {
+    personBusy = false;
+  });
   // A janela sumiu da tela (minimizada ou fechada na bandeja) ou voltou: a página fica ausente ou disponível (#60).
   const windowHidden = (): void => sendToPage("app:windowHidden", win.isMinimized() || !win.isVisible());
   win.on("minimize", windowHidden);

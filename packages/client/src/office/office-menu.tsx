@@ -1,7 +1,7 @@
-import type { PlayerStatus } from "@workforces/protocol";
 import { nextStatus } from "../game/status-dot";
 import { Minis, StackButton, StackRow } from "./corner-stack";
 import { officeItems, type OfficeItem } from "./menu-state";
+import type { ChosenStatus } from "./status-signal";
 import { t } from "../i18n";
 
 /**
@@ -14,8 +14,8 @@ export function OfficeMenu(props: {
   onClose: () => void;
   desk: { closed: boolean } | null;
   /** Status escolhido pela pessoa, ou null quando o servidor não anuncia `FEATURE_STATUS` (#60). */
-  status: PlayerStatus | null;
-  onStatus: (next: PlayerStatus) => void;
+  status: ChosenStatus | null;
+  onStatus: (next: ChosenStatus) => void;
   /** O recado de agora (#77), ou undefined quando o servidor não anuncia `FEATURE_STATUS_NOTE` (sem o mini). */
   note?: string | null;
   onNote?: () => void;

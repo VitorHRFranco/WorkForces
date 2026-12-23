@@ -1,4 +1,4 @@
-import { roomAt, type OfficeMap, type PlayerRole, type PlayerStatus } from "@workforces/protocol";
+import { FEATURE_NUDGE, roomAt, type OfficeMap, type PlayerRole, type PlayerStatus } from "@workforces/protocol";
 import { lang } from "../i18n";
 import type { OfficeState } from "./office-state";
 
@@ -16,8 +16,6 @@ export interface PersonRow {
   status: PlayerStatus | undefined;
   /** Dono ou admin do escritório (#71); null = pessoa comum. */
   role: PlayerRole | null;
-  /** O recado junto do status (#77); null sem recado. */
-  note: string | null;
 }
 
 /** Quem está no escritório agora: você primeiro, depois os outros em ordem alfabética no idioma da página. */
@@ -36,11 +34,15 @@ export function peopleRows(state: Pick<OfficeState, "me" | "players" | "desks" |
       deskId: desks.get(player.id) ?? null,
       status: player.status,
       role: player.role ?? null,
-      note: player.statusNote ?? null,
     }),
   );
   const language = lang();
   return rows.sort((a, b) => Number(b.me) - Number(a.me) || a.name.localeCompare(b.name, language) || a.id - b.id);
+}
+
+/** Dá para cutucar esta pessoa (#107): outra, que não está Ocupada, num servidor que entende. */
+export function canNudge(row: PersonRow, features: readonly string[]): boolean {
+  return features.includes(FEATURE_NUDGE) && !row.me && row.status !== "busy";
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { PlayerStatus } from "@workforces/protocol";
+import type { ChosenStatus } from "../office/status-signal";
 
 const STATUS_COLORS: Record<PlayerStatus, number> = {
   available: 0x38d973,
@@ -19,9 +20,7 @@ export function statusColor(status: PlayerStatus | undefined): number | null {
   return status ? STATUS_COLORS[status] : null;
 }
 
-/** Próximo status no ciclo do menu Escritório: Disponível → Ocupado → Ausente → Disponível (#60). */
-export function nextStatus(status: PlayerStatus): PlayerStatus {
-  if (status === "available") return "busy";
-  if (status === "busy") return "away";
-  return "available";
+/** O outro status que dá para escolher no menu Escritório: Ausente é só automático (#106). */
+export function nextStatus(status: ChosenStatus): ChosenStatus {
+  return status === "available" ? "busy" : "available";
 }

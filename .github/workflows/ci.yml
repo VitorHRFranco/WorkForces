@@ -93,6 +93,14 @@ jobs:
           path: packages/e2e/test-results/voz-*.png
           retention-days: 7
           if-no-files-found: warn
+      # O modo Ocupado e o recado na mesa (busy.e2e.ts), para conferir a olho.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ocupado
+          path: packages/e2e/test-results/ocupado*.png
+          retention-days: 7
+          if-no-files-found: warn
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

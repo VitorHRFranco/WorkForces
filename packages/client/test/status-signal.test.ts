@@ -27,11 +27,14 @@ describe("o sinal de status e ausente automático (#60)", () => {
     expect(signal.effective).toBe("busy");
   });
 
-  it("ausente escolhido à mão não volta com movimento do mouse ou teclado", () => {
+  it("em Ocupado, nem minimizar nem ficar parado vira Ausente; voltar minimizado para Disponível vira (#106)", () => {
     const signal = new StatusSignal(0);
-    expect(signal.choose("away", 1_000)).toBe("away");
-    expect(signal.activity(2_000)).toBeNull();
-    expect(signal.effective).toBe("away");
+    signal.choose("busy", 0);
+    expect(signal.hidden(true, 1_000)).toBeNull();
+    expect(signal.tick(60 * 60_000)).toBeNull();
+    expect(signal.effective).toBe("busy");
+    expect(signal.choose("available", 60 * 60_000)).toBe("away");
+    expect(signal.hidden(false, 60 * 60_000 + 1_000)).toBe("available");
   });
 
   it("escolher disponível depois de 6 min parado conta como atividade e volta para disponível", () => {

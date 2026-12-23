@@ -34,6 +34,8 @@ export class VoiceController {
   /** No modo aberto, começa mutado a cada entrada no escritório. */
   private micMuted = false;
   private available = false;
+  /** Modo Ocupado (#106): nada toca nem sai, sem mexer nas preferências nem no mudo do microfone. */
+  private busy = false;
   private keyDown = false;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private opening = false;
@@ -56,11 +58,15 @@ export class VoiceController {
 
   /** O microfone está desmutado: no modo aberto, transmite; no apertar para falar, a tecla vale. */
   get micOn(): boolean {
-    return this.prefs.hearing && !this.micMuted;
+    return this.hearing && !this.micMuted;
+  }
+
+  private get hearing(): boolean {
+    return this.prefs.hearing && !this.busy;
   }
 
   get state(): VoiceState {
-    return { hearing: this.prefs.hearing, mic: this.micOn };
+    return { hearing: this.hearing, mic: this.micOn };
   }
 
   /** Sua voz está saindo agora. */
@@ -124,6 +130,14 @@ export class VoiceController {
     this.refresh();
   }
 
+  /** Entrou ou saiu do modo Ocupado (#106): ao sair, a voz volta como estava. */
+  setBusy(busy: boolean): void {
+    if (this.busy === busy) return;
+    this.busy = busy;
+    if (busy) this.silence();
+    this.refresh();
+  }
+
   /** O teste do microfone, nas Configurações, começou ou acabou. */
   setTesting(testing: boolean): void {
     this.testing = testing;
@@ -159,7 +173,7 @@ export class VoiceController {
   }
 
   heard(playerId: number, seq: number, opus: Uint8Array): void {
-    if (!this.available || !this.prefs.hearing || this.silenced.has(playerId)) return;
+    if (!this.available || !this.hearing || this.silenced.has(playerId)) return;
     const gain = this.deps.gainOf(playerId);
     this.deps.playback.play(playerId, seq, opus, gain);
     if (gain <= 0) return;
@@ -208,14 +222,17 @@ export class VoiceController {
     if (next.micId !== before.micId) this.error = null;
     // O microfone aberto fecha, e o `refresh` abaixo o reabre com a escolha nova.
     if (next.micId !== before.micId || next.noiseReduction !== before.noiseReduction) this.deps.mic.close();
-    if (!next.hearing) {
-      this.keyDown = false;
-      this.deps.playback.stop();
-      this.heardAt.clear();
-    }
+    if (!next.hearing) this.silence();
     this.deps.playback.setVolume(next.volume);
     if (next.outputId !== before.outputId) this.deps.playback.setOutput(next.outputId);
     this.refresh();
+  }
+
+  /** Para o que toca e solta a tecla de falar. */
+  private silence(): void {
+    this.keyDown = false;
+    this.deps.playback.stop();
+    this.heardAt.clear();
   }
 
   /** Leva o microfone ao que o estado de agora pede. */

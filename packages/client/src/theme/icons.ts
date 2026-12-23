@@ -38,6 +38,7 @@ export const ICONS = {
   headsetMudo: "<path d=\"M12 2a9 9 0 0 0-9 9v7.2A2.8 2.8 0 0 0 5.8 21H9v-8.6H5.8V11a6.2 6.2 0 0 1 12.4 0v1.4H15V21h3.2a2.8 2.8 0 0 0 2.8-2.8V11a9 9 0 0 0-9-9z\"></path><path d=\"M3.5 3.5l17 17\" fill=\"none\" stroke-width=\"6.4\" style=\"stroke: var(--paper)\"></path><path d=\"M4.1 2.3 21.7 19.9l-1.8 1.8L2.3 4.1z\"></path>",
   som: "<path d=\"M2.5 8.5h4L12 3.8v16.4l-5.5-4.7h-4z\"></path><path d=\"M14.6 7.2a6.2 6.2 0 0 1 0 9.6l1.6 2a8.8 8.8 0 0 0 0-13.6z\"></path>",
   somMudo: "<path d=\"M2.5 8.5h4L12 3.8v16.4l-5.5-4.7h-4z\"></path><path d=\"M14.6 7.2a6.2 6.2 0 0 1 0 9.6l1.6 2a8.8 8.8 0 0 0 0-13.6z\"></path><path d=\"M3.5 3.5l17 17\" fill=\"none\" stroke-width=\"6.4\" style=\"stroke: var(--paper)\"></path><path d=\"M4.1 2.3 21.7 19.9l-1.8 1.8L2.3 4.1z\"></path>",
+  cutucar: "<path d=\"M8.5 3.8a2 2 0 0 1 4 0V10l6.2 1.4a2.6 2.6 0 0 1 2 3l-1 4.8a3 3 0 0 1-3 2.4h-5.4a3 3 0 0 1-2.4-1.2L3.6 14.2a1.8 1.8 0 0 1 2.7-2.4l2.2 2z\"></path>",
 } as const;
 
 export type IconName = keyof typeof ICONS;

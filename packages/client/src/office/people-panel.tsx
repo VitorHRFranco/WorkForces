@@ -45,6 +45,8 @@ export function PeoplePanel({
   showStatus,
   onPick,
   onMessage,
+  canNudge,
+  onNudge,
   admin,
   voice,
 }: {
@@ -56,6 +58,9 @@ export function PeoplePanel({
   onPick(personId: number): void;
   /** Abre a conversa privada com a pessoa (#76); ausente num servidor que não entende privadas. */
   onMessage?(personId: number): void;
+  /** Quem dá para cutucar agora (#107), e o clique no botão. */
+  canNudge?(row: PersonRow): boolean;
+  onNudge?(row: PersonRow): void;
   /** Só para admins (#71): os botões em cada linha e os banidos no rodapé. */
   admin?: PeopleAdmin;
   /** Quem fala e quem mutou, e o botão de silenciar alguém só para você (#89). */
@@ -80,13 +85,6 @@ export function PeoplePanel({
                   {row.me && <span class="person-you"> ({t("people.you")})</span>}
                   {row.role && <span class={`person-role role-${row.role}`}>{t(row.role === "owner" ? "people.owner" : "people.admin")}</span>}
                 </span>
-                {/* O recado (#77): texto puro de outra pessoa, numa linha (o resto fica nas reticências e no title). */}
-                {row.note && (
-                  <span class="person-note" title={row.note}>
-                    <span class="sr-only">{t("office.note")}: </span>
-                    {row.note}
-                  </span>
-                )}
                 {row.agents > 0 && (
                   <span class="person-agents">{row.agents === 1 ? t("people.agentsOne", { count: 1 }) : t("people.agentsMany", { count: row.agents })}</span>
                 )}
@@ -107,6 +105,7 @@ export function PeoplePanel({
           );
           const buttons = admin?.buttonsFor(row) ?? [];
           const messageLabel = t("people.message", { name: row.name });
+          const nudgeLabel = t("nudge.action", { name: row.name });
           return (
             <li key={row.id} class="person-line">
               {row.me ? (
@@ -119,6 +118,11 @@ export function PeoplePanel({
               {onMessage && !row.me && (
                 <button type="button" class="person-message" title={messageLabel} aria-label={messageLabel} onClick={() => onMessage(row.id)}>
                   <Icon name="chat" size={16} />
+                </button>
+              )}
+              {onNudge && canNudge?.(row) && (
+                <button type="button" class="person-message" title={nudgeLabel} aria-label={nudgeLabel} onClick={() => onNudge(row)}>
+                  <Icon name="cutucar" size={16} />
                 </button>
               )}
               {voice && !row.me && (

@@ -3,7 +3,8 @@ import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
 import { AI_LOGOS } from "../theme/ai-logos";
-import { HOVER_BODY, hoverTarget, hoverTipFor } from "../office/hover-tip";
+import { HOVER_BODY, hoverTarget } from "../office/hover-tip";
+import { deskNotes } from "./desk-note";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraFrame, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
@@ -71,6 +72,12 @@ const OUTLINE = { stroke: "#1d2027", strokeThickness: 2 };
 const CLOSED_SIGN_BELOW = 10;
 const CLOSED_SIGN_COLOR = 0x9c3b3b;
 const CLOSED_SIGN_BORDER = 0x1d2027;
+/** O post-it do recado na mesa (#105). */
+const NOTE_PAPER = 0xf4b41b;
+const NOTE_INK = "#1d2027";
+const NOTE_TEXT_WIDTH = 92;
+/** O nome do dono (7 px, com o contorno) e uma folga: o post-it fica acima dele. */
+const PLATE_HEIGHT = 12;
 
 export interface OfficeSceneDeps {
   state: OfficeState;
@@ -141,7 +148,9 @@ export interface WorkforcesHook {
   robotPointsOf(name: string): { label: string; x: number; y: number }[];
   /** A marca da voz ao lado do nome da pessoa (#89); null sem marca. */
   voiceMarkOf(name: string): string | null;
-  /** O recado que a dica ao passar o mouse mostra agora (#77); null sem dica. */
+  /** O recado no post-it da mesa da pessoa com esse nome (#105); null sem post-it. */
+  deskNoteOf(ownerName: string): string | null;
+  /** O texto da dica ao passar o mouse agora: a cota do robô (#92); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
   bubbleOf(name: string): string | null;
@@ -176,6 +185,8 @@ export class OfficeScene extends Phaser.Scene {
   private myBubble!: BubbleView;
   /** A dica com o recado ao passar o mouse no personagem (#77). */
   private tip!: Phaser.GameObjects.Text;
+  /** Os recados desenhados nas mesas agora (#105). */
+  private shownNotes: ReadonlyMap<string, string> = new Map();
   private dir: Direction = "down";
   private zone: string | null = null;
   private room: string | null = null;
@@ -361,6 +372,10 @@ export class OfficeScene extends Phaser.Scene {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
         return person ? this.deps.voiceMark(person.id) : null;
       },
+      deskNoteOf: (ownerName) => {
+        const desk = [...this.deps.state.desks.values()].find((candidate) => candidate.ownerName === ownerName);
+        return (desk && this.shownNotes.get(desk.id)) ?? null;
+      },
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       bubbleOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
@@ -494,6 +509,11 @@ export class OfficeScene extends Phaser.Scene {
     return target !== null && this.walkTo(target);
   }
 
+  /** Para a caminhada automática (#106): quem fica Ocupado no caminho até alguém não chega lá. */
+  halt(): void {
+    if (this.ready) this.stopWalk();
+  }
+
   /** Interrompe a caminhada automática e para o personagem (#62). */
   private stopWalk(): void {
     this.walk = null;
@@ -508,42 +528,24 @@ export class OfficeScene extends Phaser.Scene {
     this.updateHoverTip();
   }
 
-  /**
-   * A dica com o recado de quem está sob o mouse (#77): acima do nome, só sem bolha de chat ou reação ativa e nunca durante
-   * a escolha da mesa (#68). Texto puro: o recado é de outra pessoa.
-   */
+  /** A dica com a cota do robô sob o mouse (#92); nunca durante a escolha da mesa (#68). */
   private updateHoverTip(): void {
     const { state } = this.deps;
     const pointer = this.input.activePointer;
     const at = this.pointerInside && !this.choosingShown ? { x: pointer.worldX, y: pointer.worldY } : null;
-    if (!at) {
-      this.tip.setVisible(false);
-      return;
-    }
-    const people: { id: number; x: number; y: number; name: Phaser.GameObjects.Text }[] = [];
-    for (const [id, remote] of this.remotes) people.push({ id, x: remote.sprite.x, y: remote.sprite.y, name: remote.name });
-    const meId = state.me?.id;
-    if (meId !== undefined) people.push({ id: meId, x: this.player.x, y: this.player.y, name: this.nameTag });
-    // Quem está na frente sob o mouse tampa os de trás, tenha recado ou não.
-    const person = hoverTarget(people, at);
-    // O robô (#92), se não houver ninguém na frente dele.
-    const entry = this.robotEntryAt(this.toPage(at.x, at.y));
-    if (entry && (person === null || entry.robot.y > person.y)) {
-      const quota = this.deps.quotaTip(entry.agent);
+    const entry = at ? this.robotEntryAt(this.toPage(at.x, at.y)) : null;
+    if (entry) {
+      const people: Point[] = [...this.remotes.values()].map(({ sprite }) => ({ x: sprite.x, y: sprite.y }));
+      if (state.me) people.push({ x: this.player.x, y: this.player.y });
+      // Quem está na frente sob o mouse tampa o robô.
+      const person = hoverTarget(people, at);
+      const quota = person === null || entry.robot.y > person.y ? this.deps.quotaTip(entry.agent) : null;
       if (quota !== null) {
         this.showRobotTip(quota, entry.robot);
         return;
       }
     }
-    const note = person ? state.players.get(person.id)?.statusNote : undefined;
-    const bubble = person !== null && note !== undefined && this.bubbles.content(person.id, state.typing.has(person.id), performance.now()) !== null;
-    const text = person ? hoverTipFor({ x: person.x, y: person.y, note }, at, bubble) : null;
-    if (!person || text === null) {
-      this.tip.setVisible(false);
-      return;
-    }
-    if (this.tip.text !== text) this.tip.setText(text);
-    this.tip.setPosition(person.x, person.name.y - person.name.displayHeight - 1).setVisible(true);
+    this.tip.setVisible(false);
   }
 
   /** A dica acima do robô, sem sair da tela: sem espaço em cima, ela vai para baixo. */
@@ -954,17 +956,21 @@ export class OfficeScene extends Phaser.Scene {
     const { state, map } = this.deps;
     // Só redesenha quando agentes ou mesas mudam (o estado também muda a cada passo dos outros jogadores).
     // O idioma entra na assinatura: trocar de idioma redesenha "livre" e "fechada".
-    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention]]);
+    const notes = deskNotes(state);
+    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention], [...notes]]);
     if (signature === this.deskSignature) return;
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
     this.deskObjects = [];
     this.robotSprites = [];
+    this.shownNotes = notes;
 
     this.applyDeskStyles();
 
     for (const view of layoutDesks(map, state.desks, state.agents.values())) {
       this.deskObjects.push(this.smallText(view.plate.x, view.plate.y, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2"));
+      const note = notes.get(view.deskId);
+      if (note !== undefined) this.deskObjects.push(...this.notePaper(view.plate.x, view.plate.y - PLATE_HEIGHT, note));
       if (view.closed) this.deskObjects.push(...this.closedSign(view.plate.x, view.plate.y + CLOSED_SIGN_BELOW));
       for (const { agent, at } of view.robots) {
         const look = robotLook(agent, state.attention.get(agent.id) ?? null, view.robotStyle);
@@ -1086,6 +1092,35 @@ export class OfficeScene extends Phaser.Scene {
       .strokeRect(left, top, width, height)
       .setDepth(SMALL_TEXT_DEPTH);
     return [board, text];
+  }
+
+  /** O recado do dono (#105): um post-it acima do nome na mesa, centrado em `x`, com a base em `bottom` ou dentro do mapa. */
+  private notePaper(x: number, bottom: number, note: string): Phaser.GameObjects.GameObject[] {
+    const text = this.add
+      .text(0, 0, note, {
+        fontFamily: "monospace",
+        fontSize: "7px",
+        color: NOTE_INK,
+        align: "center",
+        resolution: 4,
+        // O avançado quebra também uma palavra só, maior que a linha.
+        wordWrap: { width: NOTE_TEXT_WIDTH, useAdvancedWrap: true },
+      })
+      .setOrigin(0.5, 0)
+      .setDepth(SMALL_TEXT_DEPTH + 2);
+    const width = Math.ceil(text.width) + 8;
+    const height = Math.ceil(text.height) + 6;
+    const left = Math.round(Math.max(0, Math.min(x - width / 2, this.deps.map.widthPx - width)));
+    const top = Math.round(Math.max(0, bottom - height));
+    text.setPosition(left + width / 2, top + 3);
+    const paper = this.add
+      .graphics()
+      .fillStyle(NOTE_PAPER, 1)
+      .fillRect(left, top, width, height)
+      .lineStyle(1, CLOSED_SIGN_BORDER, 1)
+      .strokeRect(left, top, width, height)
+      .setDepth(SMALL_TEXT_DEPTH + 1);
+    return [paper, text];
   }
 
   private smallText(x: number, y: number, text: string, color: string): Phaser.GameObjects.Text {

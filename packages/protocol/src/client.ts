@@ -158,6 +158,10 @@ export const FEATURE_ROOMS = "rooms";
 export const FEATURE_SHARE = "share";
 /** O servidor entende o agente mudar de nome (#83): um servidor antigo derruba a ponte que manda `renamed`. */
 export const FEATURE_AGENT_RENAME = "agentRename";
+/** O servidor entende o cutucar (#107): um servidor antigo derruba quem manda `nudge`. */
+export const FEATURE_NUDGE = "nudge";
+/** De quanto em quanto tempo a mesma pessoa pode cutucar a mesma pessoa (#107). */
+export const NUDGE_GAP_MS = 30_000;
 /** Quantas mensagens o servidor guarda por sala (só na memória, e só enquanto há alguém nela). */
 export const ROOM_HISTORY = 100;
 
@@ -166,6 +170,9 @@ export const ROOM_HISTORY = 100;
  * Quem manda é a conexão, nunca o corpo; para si mesmo ou para quem não está no mapa volta `privateFailed`.
  */
 export const PrivateSend = z.object({ type: z.literal("privateChat"), toId: z.number().int().min(1), text: ChatText });
+
+/** Chama alguém que pode estar fora do app (#107). Só vai a um servidor que anunciou `FEATURE_NUDGE`. */
+export const Nudge = z.object({ type: z.literal("nudge"), toId: z.number().int().min(1) });
 
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean(), room: z.string().max(40).optional() });
@@ -217,7 +224,7 @@ export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.stri
 export const AgentInput = z.object({ type: z.literal("agentInput"), agentId: z.uuid(), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
 export type AgentInput = z.infer<typeof AgentInput>;
 
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice, Nudge]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -274,8 +281,16 @@ export const DeskClaimFailed = z.object({ type: z.literal("deskClaimFailed"), de
 /** O recado de um jogador mudou (#77), também para quem escreveu. Um cliente antigo ignora. */
 export const PlayerStatusNoteChanged = z.object({ type: z.literal("playerStatusNote"), playerId: z.number().int().min(1), note: z.string().max(400).nullable() });
 
+/** Alguém cutucou você (#107). Um cliente antigo ignora. */
+export const Nudged = z.object({ type: z.literal("nudged"), fromId: z.number().int().min(1), name: z.string() });
+
+/** O que houve com o seu `nudge` (#107): ninguém Ocupado é cutucado, e há um intervalo (`NUDGE_GAP_MS`) por pessoa. */
+export const NudgeOutcome = z.enum(["sent", "tooSoon", "busy", "offline"]);
+export type NudgeOutcome = z.infer<typeof NudgeOutcome>;
+export const NudgeResult = z.object({ type: z.literal("nudgeResult"), toId: z.number().int().min(1), result: NudgeOutcome });
+
 /** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
 export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft]);
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft, Nudged, NudgeResult]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

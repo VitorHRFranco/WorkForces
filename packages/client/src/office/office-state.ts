@@ -1,6 +1,6 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
+import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -39,6 +39,8 @@ export class OfficeState {
   private readonly liveReactionListeners = new Set<(playerId: number, reaction: Reaction) => void>();
   private readonly livePrivateListeners = new Set<(entry: PrivateEntry) => void>();
   private readonly privateFailedListeners = new Set<(toId: number) => void>();
+  private readonly nudgedListeners = new Set<(fromId: number, name: string) => void>();
+  private readonly nudgeResultListeners = new Set<(toId: number, result: NudgeOutcome) => void>();
   private readonly doorListeners = new Set<(player: PlayerInfo) => void>();
   private readonly doorRule: DoorRule;
 
@@ -73,6 +75,18 @@ export class OfficeState {
   onPrivateFailed(listener: (toId: number) => void): () => void {
     this.privateFailedListeners.add(listener);
     return () => this.privateFailedListeners.delete(listener);
+  }
+
+  /** Alguém cutucou você (#107). */
+  onNudged(listener: (fromId: number, name: string) => void): () => void {
+    this.nudgedListeners.add(listener);
+    return () => this.nudgedListeners.delete(listener);
+  }
+
+  /** O que houve com quem você cutucou (#107). */
+  onNudgeResult(listener: (toId: number, result: NudgeOutcome) => void): () => void {
+    this.nudgeResultListeners.add(listener);
+    return () => this.nudgeResultListeners.delete(listener);
   }
 
   /** Outra pessoa entrou no escritório e passou pela regra da porta (#65). O welcome não dispara. */
@@ -246,6 +260,12 @@ export class OfficeState {
       }
       case "privateFailed":
         for (const listener of this.privateFailedListeners) listener(message.toId);
+        return;
+      case "nudged":
+        for (const listener of this.nudgedListeners) listener(message.fromId, message.name);
+        return;
+      case "nudgeResult":
+        for (const listener of this.nudgeResultListeners) listener(message.toId, message.result);
         return;
       case "deskClaimFailed":
         for (const listener of this.claimFailedListeners) listener(message.deskId, message.reason);

@@ -178,11 +178,20 @@ export class World {
     return true;
   }
 
+  /** O recado que os outros veem (#105): só com a pessoa Ausente ou Ocupada. Em Disponível, ele fica guardado. */
+  visibleNote(userId: number): string | null {
+    return this.statuses.has(userId) ? (this.notes.get(userId) ?? null) : null;
+  }
+
+  /** O status de quem está online (#60); quem não mandou nenhum está Disponível. */
+  statusOf(userId: number): PlayerStatus {
+    return this.statuses.get(userId) ?? "available";
+  }
+
   /** Troca o status de sessão de quem está online (#60); devolve true só quando muda. */
   setStatus(userId: number, status: PlayerStatus): boolean {
     if (!this.players.has(userId)) return false;
-    const current = this.statuses.get(userId) ?? "available";
-    if (current === status) return false;
+    if (this.statusOf(userId) === status) return false;
     if (status === "available") this.statuses.delete(userId);
     else this.statuses.set(userId, status);
     return true;
@@ -230,14 +239,15 @@ export class World {
     return moved;
   }
 
-  online(): PlayerInfo[] {
-    return [...this.players.values()].map((player) => this.withStatus(player));
+  /** Quem está online. O recado guardado de `viewerId` vem sempre para ele; o dos outros, só o visível (#105). */
+  online(viewerId?: number): PlayerInfo[] {
+    return [...this.players.values()].map((player) => this.withStatus(player, viewerId));
   }
 
   /** O jogador com o status, o recado e a voz de agora (#60, #77, #89). */
-  private withStatus(player: PlayerInfo): PlayerInfo {
+  private withStatus(player: PlayerInfo, viewerId?: number): PlayerInfo {
     const status = this.statuses.get(player.id);
-    const statusNote = this.notes.get(player.id);
+    const statusNote = (player.id === viewerId ? this.notes.get(player.id) : this.visibleNote(player.id)) ?? undefined;
     const voice = this.voices.get(player.id);
     return { ...player, ...(status ? { status } : {}), ...(statusNote !== undefined ? { statusNote } : {}), ...(voice ? { voice } : {}) };
   }

@@ -38,6 +38,45 @@ function setup(prefs: Partial<VoicePrefs> = {}) {
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const failure = (name: string) => Object.assign(new Error(name), { name });
 
+describe("modo Ocupado (#106)", () => {
+  it("cala os dois sentidos sem gravar nada, e a volta devolve o que havia", async () => {
+    const { controller, mic, log } = setup();
+    controller.press();
+    await settle();
+    expect(mic.isOpen).toBe(true);
+    controller.setBusy(true);
+    expect(log.states.at(-1)).toEqual({ hearing: false, mic: false });
+    expect(mic).toMatchObject({ isOpen: false, sending: false });
+    controller.heard(2, 1, OPUS);
+    controller.press();
+    controller.packet(OPUS);
+    expect(log.played).toEqual([]);
+    expect(log.sent).toBe(0);
+    expect(log.saved).toEqual([]);
+    controller.setBusy(false);
+    expect(log.states.at(-1)).toEqual({ hearing: true, mic: true });
+    expect(mic.sending).toBe(false);
+  });
+
+  it("quem já estava com o microfone mutado volta mutado", () => {
+    const { controller, log } = setup();
+    controller.toggleMic();
+    controller.setBusy(true);
+    controller.setBusy(false);
+    expect(log.states.at(-1)).toEqual({ hearing: true, mic: false });
+  });
+
+  it("quem não ouvia volta sem ouvir, e reconectar em Ocupado continua calado", () => {
+    const { controller, log } = setup({ hearing: false });
+    controller.setBusy(true);
+    controller.leave();
+    controller.enter();
+    expect(log.states.at(-1)).toEqual({ hearing: false, mic: false });
+    controller.setBusy(false);
+    expect(controller.state.hearing).toBe(false);
+  });
+});
+
 describe("apertar para falar (#89)", () => {
   it("entra ouvindo, com o microfone fechado, e só transmite com a tecla", async () => {
     const { controller, mic, log } = setup();

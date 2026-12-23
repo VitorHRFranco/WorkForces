@@ -285,16 +285,6 @@ button.person-row:focus-visible {
   white-space: nowrap;
 }
 
-/* O recado junto do status (#77): uma linha, em itálico, cortada com reticências. */
-.person-note {
-  overflow: hidden;
-  color: var(--wf-text-2);
-  font-style: italic;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .person-you,
 .person-agents {
   color: var(--wf-text-2);
@@ -2954,6 +2944,25 @@ button.launcher-link:hover {
 
 .modal.is-foco-calmo :focus-visible {
   outline: none;
+}
+
+/* O modo Ocupado (#106): o escritório continua atrás, desfocado e sem os botões, até a pessoa voltar. */
+.modal-backdrop:has(.busy-card) {
+  backdrop-filter: blur(6px);
+}
+
+.office.is-ocupado .stage > :not(.game) {
+  visibility: hidden;
+}
+
+.busy-card {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+.busy-card p {
+  margin: 0;
 }
 
 /* A folha cresce só para baixo: as abas ficam no mesmo lugar a cada troca. */

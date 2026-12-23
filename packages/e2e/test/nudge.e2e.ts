@@ -1,0 +1,47 @@
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { startOffice, type Office } from "./support/office.js";
+
+let office: Office;
+test.beforeAll(async () => {
+  office = await startOffice();
+});
+test.afterAll(async () => {
+  await office?.stop();
+});
+
+type Marks = { __wfNotifications?: { title: string; click(): void }[] };
+const notifications = (app: ElectronApplication) => app.evaluate(() => ((globalThis as unknown as Marks).__wfNotifications ?? []).map((n) => n.title));
+const shown = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible());
+
+async function lineOf(page: Page, name: string) {
+  const panel = page.getByRole("dialog", { name: "Quem está aqui" });
+  if (!(await panel.isVisible())) await page.locator(".office-online").click();
+  await expect(panel).toBeVisible();
+  return panel.locator(".person-line", { hasText: name });
+}
+
+test("cutucar quem saiu da tela: notificação que traz o app de volta; Ocupado não dá para cutucar (#107)", async () => {
+  const anaPage = await office.login(await office.account("ana"));
+  const biaPage = await office.login(await office.account("bia"), undefined, { WF_E2E_NOTIFICATIONS: "1" });
+  const biaApp = office.appFor(biaPage);
+  await office.setWindowShown(biaPage, false);
+  const nudge = (await lineOf(anaPage, "bia")).getByRole("button", { name: "Cutucar bia" });
+  await expect((await lineOf(anaPage, "bia")).getByText("Ausente")).toHaveCount(1);
+
+  await nudge.click();
+  await expect(anaPage.locator(".wf-aviso")).toHaveText("Você cutucou bia");
+  await expect.poll(() => notifications(biaApp)).toEqual(["ana cutucou você"]);
+  await nudge.click();
+  await expect(anaPage.locator(".wf-aviso")).toHaveText("Espere um pouco para cutucar bia de novo.");
+  expect(await notifications(biaApp)).toEqual(["ana cutucou você"]);
+
+  await biaApp.evaluate(() => (globalThis as unknown as Required<Marks>).__wfNotifications[0]!.click());
+  await expect.poll(() => shown(biaApp)).toBe(true);
+
+  // Ocupada, o botão some para os outros.
+  await expect(nudge).toBeVisible();
+  await biaPage.getByRole("button", { name: "Escritório", exact: true }).click();
+  await biaPage.getByRole("button", { name: "Disponível", exact: true }).click();
+  await expect(biaPage.getByRole("dialog", { name: "Você está no modo ocupado" })).toBeVisible();
+  await expect(nudge).toHaveCount(0);
+});

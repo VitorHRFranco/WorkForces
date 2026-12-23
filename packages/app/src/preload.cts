@@ -48,7 +48,11 @@ const bridge: AppBridge = {
     restart: () => ipcRenderer.invoke("app:restartToUpdate"),
     onFailed: (listener) => subscribe<[]>("app:updateFailed", listener),
   },
-  attention: { request: () => ipcRenderer.send("app:attentionRequest") },
+  attention: {
+    request: () => ipcRenderer.send("app:attentionRequest"),
+    setBusy: (busy) => ipcRenderer.send("app:attentionBusy", busy),
+    nudge: (name) => ipcRenderer.invoke("app:nudged", name),
+  },
   windowState: { onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener) },
   prefs: {
     agentAlerts: {
