@@ -4,6 +4,7 @@ import { AgentState } from "./bridge.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
 import { DESK_ID_PATTERN } from "./map.js";
+import { MeetingClose, MeetingDecline, MeetingEnd, MeetingInfo, MeetingInvite, MeetingInvited, MeetingInviteResult, MeetingStart, MeetingUpdated } from "./meeting.js";
 import { PlayerVoice, SetVoice, VoiceState } from "./voice.js";
 
 export const AgentInfo = z.object({
@@ -226,7 +227,7 @@ export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.stri
 export const AgentInput = z.object({ type: z.literal("agentInput"), agentId: z.uuid(), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
 export type AgentInput = z.infer<typeof AgentInput>;
 
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice, Nudge]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice, Nudge, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -239,6 +240,8 @@ export const Welcome = z.object({
   chat: z.array(ChatEntry),
   /** As privadas guardadas em que a pessoa está, de qualquer par, em ordem de chegada (#76). Um servidor antigo não manda. */
   privateChats: z.array(PrivateEntry).optional(),
+  /** As reuniões em andamento (#122). Um servidor antigo não manda. */
+  meetings: z.array(MeetingInfo).optional(),
   /** O que este servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`, `FEATURE_CLAIM_DESK`, `FEATURE_ADMIN`, `FEATURE_STATUS_NOTE`, `FEATURE_PRIVATE_CHAT`). Um servidor antigo não manda. */
   features: z.array(z.string()).optional(),
   /**
@@ -294,5 +297,5 @@ export const NudgeResult = z.object({ type: z.literal("nudgeResult"), toId: z.nu
 /** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
 export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft, Nudged, NudgeResult]);
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft, Nudged, NudgeResult, MeetingUpdated, MeetingInvited, MeetingInviteResult]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

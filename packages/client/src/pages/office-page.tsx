@@ -1,5 +1,5 @@
 import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
+  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { uiSound } from "../audio/ui-sound";
@@ -11,7 +11,7 @@ import { ClaimDeskModal } from "../office/claim-desk-modal";
 import { GameView } from "../game/game-view";
 import { MoveSender } from "../game/move-sender";
 import { RemoteInput } from "../office/remote-input";
-import type { OfficeScene, OfficeSceneDeps } from "../game/office-scene";
+import type { OfficeScene, OfficeSceneDeps, WalkRequest } from "../game/office-scene";
 import { ReactionGate, canSendReactions, dispatchReaction } from "../game/reaction-keys";
 import { isTypingTarget, useTyping } from "../game/typing";
 import { OfficeConnection } from "../office/connection";
@@ -39,6 +39,7 @@ import { OwnPanel } from "../office/own-panel";
 import { QuotaTip } from "../office/quota-text";
 import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
 import { usePushToTalk } from "../voice/push-to-talk";
+import { MeetingBar, MeetingInvite } from "../office/meeting-bar";
 import { VoiceBar } from "../office/voice-bar";
 import { PeopleVoicePanel } from "../office/people-voice-panel";
 import { PauseMenu } from "../office/pause-menu";
@@ -359,7 +360,7 @@ export function OfficePage() {
   /** A lista "Quem está aqui" aberta pelo "N online" (#62). */
   const [peopleOpen, setPeopleOpen] = useState(false);
   /** O último pedido de ir até alguém: cada `nonce` novo a cena anda de novo. */
-  const [walkTo, setWalkTo] = useState<{ personId: number; nonce: number } | null>(null);
+  const [walkTo, setWalkTo] = useState<{ target: WalkRequest; nonce: number } | null>(null);
   /** Aviso curto quando não há caminho até quem foi escolhido na lista (#62). */
   const [noPathToast, setNoPathToast] = useState(false);
   const noPathTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -435,6 +436,17 @@ export function OfficePage() {
           uiSound.play("bloop");
         });
     });
+    // O convite para uma reunião (#122) fica no alto até a resposta; aqui é só chamar a atenção.
+    const offInvited = state.onMeetingInvited((name) => {
+      if (busyRef.current) return;
+      void bridge.attention
+        .meeting(name)
+        .catch(() => false)
+        .then((notified) => {
+          if (!notified && !busyRef.current) uiSound.play("bloop");
+        });
+    });
+    const offInviteResult = state.onInviteResult((toId, result) => showChatToast(t(result === "offline" ? "nudge.offline" : `meeting.${result}`, { name: state.privateName(toId) })));
     const offNudgeResult = state.onNudgeResult((toId, result) => showChatToast(t(`nudge.${result}`, { name: state.privateName(toId) })));
     const offFailed = state.onPrivateFailed((toId) => {
       showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) }));
@@ -446,6 +458,8 @@ export function OfficePage() {
       offPrivate();
       offNudged();
       offNudgeResult();
+      offInvited();
+      offInviteResult();
       offFailed();
       if (mentionTimer.current) clearTimeout(mentionTimer.current);
     };
@@ -598,6 +612,7 @@ export function OfficePage() {
           setMyRoom(room);
           if (room !== null) setActiveTab("room");
         },
+        onShutRoom: (room) => showChatToast(t("meeting.shut", { name: state.hostName(room) })),
         // Cutucar no mapa (#110): os avisos são os mesmos do botão em "N online".
         onPersonClick: (playerId) => {
           if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
@@ -621,7 +636,7 @@ export function OfficePage() {
         },
         onReact: sendReaction,
       },
-    [office, sendReaction],
+    [office, sendReaction, showChatToast],
   );
 
   /** As teclas do jogo: desligadas com um campo, um terminal ou um modal na frente. */
@@ -914,6 +929,15 @@ export function OfficePage() {
   const hasRooms = state.features.includes(FEATURE_ROOMS);
   /** A conversa da sala só aparece com o avatar dentro dela: um histórico que chegou atrasado, depois de sair, fica guardado. */
   const roomChat = hasRooms && state.room !== null && state.room === myRoom ? state.roomChat : null;
+  const hasMeetings = state.features.includes(FEATURE_MEETING);
+  const roomMeeting = myRoom === null ? null : (state.meetings.get(myRoom) ?? null);
+  const hosted = [...state.meetings.values()].find((meeting) => meeting.hostId === state.me?.id);
+  const othersMeeting = [...state.meetings.values()].find((meeting) => meeting.hostId !== state.me?.id);
+  const goTo = (target: WalkRequest) => {
+    if (noPathTimer.current) clearTimeout(noPathTimer.current);
+    setNoPathToast(false);
+    setWalkTo((previous) => ({ target, nonce: (previous?.nonce ?? 0) + 1 }));
+  };
   const chatTab: ChatTabId =
     activeTab === "room" ? (roomChat && hasPrivateChat ? "room" : "office") : hasPrivateChat && activeTab !== "office" && openTabs.includes(activeTab) ? activeTab : "office";
   chatTabRef.current = chatTab;
@@ -974,6 +998,31 @@ export function OfficePage() {
               {t("office.noDesk")}
             </p>
           )}
+          {/* O convite de uma reunião (#122): no modo Ocupado ele espera a volta. */}
+          {state.invite && !busy && !state.choosing && (
+            <MeetingInvite
+              name={state.invite.name}
+              onGo={() => {
+                goTo({ room: state.invite!.room });
+                state.dismissInvite();
+              }}
+              onDecline={() => {
+                connection.current?.meeting({ type: "meetingDecline", room: state.invite!.room });
+                state.dismissInvite();
+              }}
+            />
+          )}
+          {hasMeetings && myRoom !== null && state.room === myRoom && !state.choosing && (
+            <MeetingBar
+              meeting={roomMeeting}
+              mine={roomMeeting?.hostId === state.me.id}
+              hostName={state.hostName(myRoom)}
+              onStart={() => connection.current?.meeting({ type: "meetingStart", room: myRoom })}
+              onInvite={() => setPeopleOpen(true)}
+              onClose={(closed) => connection.current?.meeting({ type: "meetingClose", room: myRoom, closed })}
+              onEnd={() => connection.current?.meeting({ type: "meetingEnd", room: myRoom })}
+            />
+          )}
           {peopleOpen && !state.choosing && (
             <PeopleVoicePanel
               voice={hasVoice ? voice.controller : null}
@@ -986,10 +1035,16 @@ export function OfficePage() {
               onMessage={hasPrivateChat ? openPrivate : undefined}
               canNudge={(row) => canNudge(row, state.features)}
               onNudge={(row) => connection.current?.nudge(row.id)}
+              invites={
+                hosted && {
+                  has: (id) => hosted.guests.includes(id),
+                  onInvite: (toId) => connection.current?.meeting({ type: "meetingInvite", room: hosted.room, toId }),
+                }
+              }
+              onEndMeeting={isAdmin && othersMeeting ? () => connection.current?.meeting({ type: "meetingEnd", room: othersMeeting.room }) : undefined}
+              endMeetingLabel={othersMeeting && t("meeting.endOf", { name: state.hostName(othersMeeting.room) })}
               onPick={(personId) => {
-                if (noPathTimer.current) clearTimeout(noPathTimer.current);
-                setNoPathToast(false);
-                setWalkTo((previous) => ({ personId, nonce: (previous?.nonce ?? 0) + 1 }));
+                goTo({ personId });
                 setPeopleOpen(false);
               }}
               admin={

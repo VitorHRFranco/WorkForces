@@ -1,7 +1,7 @@
 import { parseOfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
-import { blockedZones, keepOut } from "../src/game/closed-desks";
+import { blockedZones, keepOut, shutRooms } from "../src/game/closed-desks";
 
 const map = parseOfficeMap(JSON.parse(officeTmj));
 const desks = new Map([
@@ -32,5 +32,14 @@ describe("keepOut (#109)", () => {
   });
   it("confere a posição arredondada, que é a que o servidor recebe", () => {
     expect(keepOut(refuses, { x: 50, y: 101 }, { x: 0, y: -10 }, 0.06)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe("shutRooms (#122)", () => {
+  const zone = map.rooms[0]!.zone;
+  it("a sala fechada para mim é parede, a não ser que eu já esteja nela", () => {
+    expect(shutRooms(map, () => true, { x: 288, y: 304 })).toEqual([zone]);
+    expect(shutRooms(map, () => true, { x: 680, y: 480 })).toEqual([]);
+    expect(shutRooms(map, () => false, { x: 288, y: 304 })).toEqual([]);
   });
 });

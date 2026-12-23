@@ -1,6 +1,6 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
+import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -21,6 +21,10 @@ export class OfficeState {
   room: string | null = null;
   /** A conversa dessa sala; some quando você sai. */
   roomChat: ChatEntry[] = [];
+  /** As reuniões em andamento (#122), pela sala; vazio num servidor sem elas. */
+  readonly meetings = new Map<string, MeetingInfo>();
+  /** O convite que espera a sua resposta (#122). */
+  invite: { room: string; name: string } | null = null;
   /** As conversas privadas (#76), pela outra pessoa; cada array é trocado a cada mensagem. */
   readonly privates = new Map<number, PrivateEntry[]>();
   /** O último nome conhecido de quem está numa conversa (para a aba de quem saiu do escritório). */
@@ -41,6 +45,8 @@ export class OfficeState {
   private readonly privateFailedListeners = new Set<(toId: number) => void>();
   private readonly nudgedListeners = new Set<(fromId: number, name: string) => void>();
   private readonly nudgeResultListeners = new Set<(toId: number, result: NudgeOutcome) => void>();
+  private readonly meetingInvitedListeners = new Set<(name: string) => void>();
+  private readonly inviteResultListeners = new Set<(toId: number, result: MeetingInviteOutcome) => void>();
   private readonly pushedBackListeners = new Set<(at: Point) => void>();
   private readonly doorListeners = new Set<(player: PlayerInfo) => void>();
   private readonly doorRule: DoorRule;
@@ -82,6 +88,37 @@ export class OfficeState {
   onNudged(listener: (fromId: number, name: string) => void): () => void {
     this.nudgedListeners.add(listener);
     return () => this.nudgedListeners.delete(listener);
+  }
+
+  /** Convidaram você para uma reunião (#122). */
+  onMeetingInvited(listener: (name: string) => void): () => void {
+    this.meetingInvitedListeners.add(listener);
+    return () => this.meetingInvitedListeners.delete(listener);
+  }
+
+  /** O que houve com quem você convidou (#122). */
+  onInviteResult(listener: (toId: number, result: MeetingInviteOutcome) => void): () => void {
+    this.inviteResultListeners.add(listener);
+    return () => this.inviteResultListeners.delete(listener);
+  }
+
+  /** A sala está fechada para você (#122)? */
+  isShut(room: string): boolean {
+    const meeting = this.meetings.get(room);
+    return meeting !== undefined && meeting.closed && !meeting.invited;
+  }
+
+  /** O nome de quem conduz a reunião da sala: o de agora, se a pessoa está no escritório. */
+  hostName(room: string): string {
+    const meeting = this.meetings.get(room);
+    return meeting ? (this.players.get(meeting.hostId)?.name ?? meeting.hostName) : "?";
+  }
+
+  /** O convite foi respondido: o aviso some, sem esperar o servidor. */
+  dismissInvite(): void {
+    this.invite = null;
+    this.version++;
+    for (const listener of this.listeners) listener();
   }
 
   /** O servidor recusou o seu passo para dentro de uma mesa fechada (#109): a posição que vale. */
@@ -146,6 +183,9 @@ export class OfficeState {
         // O servidor manda de novo todas as conversas da pessoa (as últimas de cada par): substitui as de antes.
         this.privates.clear();
         for (const entry of message.privateChats ?? []) this.addPrivate(entry);
+        this.meetings.clear();
+        for (const meeting of message.meetings ?? []) this.meetings.set(meeting.room, meeting);
+        if (this.invite && !this.meetings.get(this.invite.room)?.invited) this.invite = null;
         this.features = message.features ?? [];
         this.choosing = message.choosing === true;
         this.typing.clear();
@@ -244,6 +284,7 @@ export class OfficeState {
       }
       case "roomHistory":
         this.room = message.room;
+        if (this.invite?.room === message.room) this.invite = null;
         this.roomChat = message.chat.slice(-ROOM_HISTORY);
         break;
       case "roomLeft":
@@ -269,6 +310,20 @@ export class OfficeState {
       }
       case "privateFailed":
         for (const listener of this.privateFailedListeners) listener(message.toId);
+        return;
+      case "meetingUpdated":
+        if (message.meeting) this.meetings.set(message.room, message.meeting);
+        else this.meetings.delete(message.room);
+        if (this.invite?.room === message.room && !message.meeting?.invited) this.invite = null;
+        break;
+      case "meetingInvited":
+        // Quem já está na sala ganha só o direito de voltar.
+        if (this.room === message.room) return;
+        this.invite = { room: message.room, name: message.name };
+        for (const listener of this.meetingInvitedListeners) listener(message.name);
+        break;
+      case "meetingInviteResult":
+        for (const listener of this.inviteResultListeners) listener(message.toId, message.result);
         return;
       case "nudged":
         for (const listener of this.nudgedListeners) listener(message.fromId, message.name);

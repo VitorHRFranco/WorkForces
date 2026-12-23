@@ -703,6 +703,50 @@ button.person-row:focus-visible {
   font-weight: 600;
 }
 
+/* A reunião da sala (#122): o que está acontecendo e os botões de quem conduz. */
+.meeting-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--wf-text);
+}
+
+.meeting-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meeting-closed {
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #7a1f0c;
+  color: #fff;
+  font-size: 13px;
+}
+
+.people-end-meeting {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 8%);
+  color: var(--wf-text);
+  text-align: left;
+  font-size: 13px;
+}
+
+.people-end-meeting:hover,
+.people-end-meeting:focus-visible {
+  background: rgb(255 255 255 / 14%);
+}
+
+.person-message.is-invited {
+  color: var(--wf-verde);
+}
+
 /* O menu do botão direito num agente (#83), ao lado dele. */
 .agent-context {
   position: fixed;

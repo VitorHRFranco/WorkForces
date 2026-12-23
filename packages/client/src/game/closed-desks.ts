@@ -1,4 +1,4 @@
-import { bubbleAt, type DeskStates, type OfficeMap, type Point, type Rect } from "@workforces/protocol";
+import { bubbleAt, roomAt, type DeskStates, type OfficeMap, type Point, type Rect } from "@workforces/protocol";
 
 /** As zonas em que esta pessoa não pode entrar agora (#109): as mesas fechadas dos outros, menos a que já a tem dentro. */
 export function blockedZones(map: Pick<OfficeMap, "desks">, desks: DeskStates, userId: number, at: Point): Rect[] {
@@ -9,6 +9,12 @@ export function blockedZones(map: Pick<OfficeMap, "desks">, desks: DeskStates, u
       return desk !== undefined && desk.closed && desk.ownerId !== null && desk.ownerId !== userId && id !== inside;
     })
     .map((desk) => desk.zone);
+}
+
+/** As salas fechadas para esta pessoa (#122), menos a que já a tem dentro: parede no caminho automático. */
+export function shutRooms(map: Pick<OfficeMap, "rooms">, shut: (room: string) => boolean, at: Point): Rect[] {
+  const inside = roomAt(map, at);
+  return map.rooms.filter(({ id }) => id !== inside && shut(id)).map((room) => room.zone);
 }
 
 /**

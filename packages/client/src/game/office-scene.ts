@@ -1,9 +1,9 @@
-import { AiId, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, deskRefuses, parseDeskStyle, roomAt, type AgentInfo, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { AiId, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, deskRefuses, parseDeskStyle, roomAt, roomRefuses, type AgentInfo, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
 import { AI_LOGOS } from "../theme/ai-logos";
-import { blockedZones, keepOut } from "./closed-desks";
+import { blockedZones, keepOut, shutRooms } from "./closed-desks";
 import { shownAreas, type DeskArea } from "./desk-area";
 import { nudgeTarget, type MapPerson } from "./person-click";
 import { HOVER_BODY, hoverTarget } from "../office/hover-tip";
@@ -34,7 +34,6 @@ const TILES_KEY = "tiles";
 const PART_PREFIX = "part:";
 const PROPS_KEY = "props";
 const DOORS_KEY = "doors";
-const NO_ROOMS: ReadonlySet<string> = new Set();
 const MAP_KEY = "office";
 /** O selo da IA ao lado do robô (#9): o logo num círculo, em pixels do mapa. */
 const AI_BADGE_SIZE = 10;
@@ -88,6 +87,9 @@ const NOTE_TEXT_WIDTH = 92;
 /** O nome do dono (7 px, com o contorno) e uma folga: o post-it fica acima dele. */
 const PLATE_HEIGHT = 12;
 
+/** Até onde andar sozinho: uma pessoa (#62) ou uma sala (#122). */
+export type WalkRequest = { personId: number } | { room: string };
+
 export interface OfficeSceneDeps {
   state: OfficeState;
   map: OfficeMap;
@@ -99,6 +101,8 @@ export interface OfficeSceneDeps {
   onZone(deskId: string | null): void;
   /** Sala com chat próprio em que o avatar está (#78); null fora de todas. */
   onRoom(roomId: string | null): void;
+  /** Tentou entrar numa sala fechada sem convite (#122): uma vez por tentativa. */
+  onShutRoom(roomId: string): void;
   /** Clique no mapa, em coordenadas do mapa (a página decide se foi na própria mesa). Não move o avatar. */
   onDeskClick(point: Point): void;
   /** Clique em alguém que dá para cutucar (#110). Vale no lugar do clique na mesa. */
@@ -205,14 +209,16 @@ export class OfficeScene extends Phaser.Scene {
   private zone: string | null = null;
   private room: string | null = null;
   /** As portas do mapa (#121): as folhas e em que passo do giro cada uma está. */
-  private doors: { leaves: Phaser.GameObjects.Image[]; step: number }[] = [];
+  private doors: { leaves: Phaser.GameObjects.Image[]; step: number; sign: { lang: string; parts: Phaser.GameObjects.GameObject[] } | null }[] = [];
+  /** A sala fechada em que você está batendo agora (#122), para avisar uma vez só. */
+  private bumped: string | null = null;
   private doorsShown: DoorView[] = [];
   private keyboardWanted = true;
   private panelOpen = false;
   /** O create já rodou: a câmera e o avatar existem. */
   private ready = false;
   /** O "ir até a pessoa" pedido antes de a cena ficar pronta (#67). */
-  private readonly walkGate = new UntilReady<{ personId: number; onFailed?: () => void }>();
+  private readonly walkGate = new UntilReady<{ target: WalkRequest; onFailed?: () => void }>();
   /** O contorno branco da mesa livre sob o ponteiro (#68), e qual zona ele mostra agora ("" = nenhuma). */
   private deskHighlight!: Phaser.GameObjects.Graphics;
   /** As áreas das mesas por perto (#109), e o que está desenhado. */
@@ -435,7 +441,7 @@ export class OfficeScene extends Phaser.Scene {
     this.applyCamera();
     this.sync();
     const early = this.walkGate.ready();
-    if (early && !this.tryWalkToPerson(early.personId)) early.onFailed?.();
+    if (early && !this.tryWalk(early.target)) early.onFailed?.();
   }
 
   private deskScreenZone(deskId: string): { x0: number; y0: number; x1: number; y1: number } | null {
@@ -520,12 +526,26 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /**
-   * Ir até a pessoa (#62). Pedido antes de a cena ficar pronta: guardado e feito no fim do `create` (#67), sem o aviso
+   * Ir até a pessoa (#62) ou a sala (#122). Pedido antes de a cena ficar pronta: guardado e feito no fim do `create` (#67), sem o aviso
    * falso de "sem caminho". `onFailed`: não há caminho, ou a pessoa já saiu.
    */
-  walkToPerson(personId: number, onFailed?: () => void): void {
-    if (!this.walkGate.offer({ personId, onFailed })) return;
-    if (!this.tryWalkToPerson(personId)) onFailed?.();
+  walkOnRequest(target: WalkRequest, onFailed?: () => void): void {
+    if (!this.walkGate.offer({ target, onFailed })) return;
+    if (!this.tryWalk(target)) onFailed?.();
+  }
+
+  private tryWalk(target: WalkRequest): boolean {
+    return "personId" in target ? this.tryWalkToPerson(target.personId) : this.tryWalkToRoom(target.room);
+  }
+
+  /** Vai até a sala (#122): o chão livre mais perto do meio dela. */
+  private tryWalkToRoom(roomId: string): boolean {
+    const room = this.deps.map.rooms.find((candidate) => candidate.id === roomId);
+    if (!room || !this.grid) return false;
+    this.syncClosedDesks((this.seat && this.standAt) || { x: this.player.x, y: this.player.y });
+    const { x, y, width, height } = room.zone;
+    const target = this.grid.nearestFree({ x: x + width / 2, y: y + height / 2 });
+    return target !== null && this.walkTo(target);
   }
 
   /**
@@ -540,21 +560,37 @@ export class OfficeScene extends Phaser.Scene {
     let deskId: string | null = null;
     for (const desk of state.desks.values()) if (desk.ownerId === personId) deskId = desk.id;
     const spot = deskId === null ? undefined : map.desks.find((desk) => desk.id === deskId);
+    // Sem mesa e numa sala fechada para você (#122): não há como chegar, e o aviso diz por quê.
+    const room = roomAt(map, person);
+    if (!spot && room !== null && room !== this.room && state.isShut(room)) {
+      this.deps.onShutRoom(room);
+      return true;
+    }
     // Mesa fechada (#109): vai até a borda, no ponto mais perto da pessoa.
     const target = (spot ? deskTarget(this.grid, spot, map.seats) : null) ?? personTarget(this.grid, person);
     return target !== null && this.walkTo(target);
   }
 
-  /** Ir de `from` para `to` é entrar numa mesa fechada (#109)? Só num servidor que garante a regra. */
+  /** Ir de `from` para `to` é entrar numa mesa fechada (#109) ou numa sala fechada (#122)? Só num servidor que garante a regra. */
   private refuses(from: Point, to: Point): boolean {
     const { state, map } = this.deps;
+    if (roomRefuses(map, (room) => state.isShut(room), from, to)) return true;
     return state.me !== null && state.features.includes(FEATURE_DESK_BUBBLE) && deskRefuses(map, state.desks, state.me.id, from, to);
   }
 
-  /** As mesas fechadas viram parede no caminho automático (#109). */
+  /** As mesas (#109) e as salas (#122) fechadas viram parede no caminho automático. */
   private syncClosedDesks(at: Point): void {
     const { state, map } = this.deps;
-    this.grid?.setBlocked(state.me && state.features.includes(FEATURE_DESK_BUBBLE) ? blockedZones(map, state.desks, state.me.id, at) : []);
+    const desks = state.me && state.features.includes(FEATURE_DESK_BUBBLE) ? blockedZones(map, state.desks, state.me.id, at) : [];
+    this.grid?.setBlocked([...desks, ...shutRooms(map, (room) => state.isShut(room), at)]);
+  }
+
+  /** Avisa que a sala à frente está fechada (#122); de novo só depois de parar de empurrar a porta. */
+  private bumpRoom(from: Point, to: Point | null): void {
+    const { state, map } = this.deps;
+    const room = to && roomRefuses(map, (id) => state.isShut(id), from, to) ? roomAt(map, to) : null;
+    if (room !== null && room !== this.bumped) this.deps.onShutRoom(room);
+    this.bumped = room;
   }
 
   /** O servidor recusou o passo (a mesa fechou bem na hora de entrar, #109): volta à posição que vale. */
@@ -590,21 +626,27 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private createDoors(): void {
-    this.doors = this.deps.map.doors.map((door) => ({ step: 0, leaves: doorLeaves(door, 0).map(() => this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0)) }));
+    this.doors = this.deps.map.doors.map((door) => ({ step: 0, sign: null, leaves: doorLeaves(door, 0).map(() => this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0)) }));
     this.updateDoors(0);
   }
 
   /** Abre e encosta as portas conforme quem está por perto (#121). */
   private updateDoors(delta: number): void {
-    const { map } = this.deps;
+    const { map, state } = this.deps;
     if (map.doors.length === 0) return;
     const people = [...this.remotes.values()].map(({ sprite }) => ({ point: { x: sprite.x, y: sprite.y }, me: false }));
     if (this.player && !this.choosingShown) people.push({ point: { x: this.player.x, y: this.player.y }, me: true });
-    this.doorsShown = doorViews(map, people, NO_ROOMS, () => true);
+    this.doorsShown = doorViews(map, people, new Set([...state.meetings.values()].filter((meeting) => meeting.closed).map((meeting) => meeting.room)), (room) => !state.isShut(room));
     const animated = !document.documentElement.classList.contains("sem-animacao");
     for (const [index, door] of this.doors.entries()) {
       const { open, closed } = this.doorsShown[index]!;
       door.step = nextDoorStep(door.step, open, delta, animated);
+      const signed = closed && !open ? lang() : null;
+      if (signed !== (door.sign?.lang ?? null)) {
+        for (const part of door.sign?.parts ?? []) part.destroy();
+        const { zone } = map.doors[index]!;
+        door.sign = signed === null ? null : { lang: signed, parts: this.closedSign(zone.x + zone.width / 2, zone.y + zone.height / 2) };
+      }
       for (const [side, leaf] of doorLeaves(map.doors[index]!, Math.round(door.step)).entries()) {
         door.leaves[side]!.setPosition(leaf.x, leaf.y).setFrame(leaf.frame + (closed ? DOOR_FRAME.columns : 0)).setFlipX(leaf.flip).setDepth(SPRITE_DEPTH + leaf.base);
       }
@@ -697,6 +739,8 @@ export class OfficeScene extends Phaser.Scene {
     // O quadro de agora e mais um passo da física, que pode estar atrasado.
     const ahead = (delta + 1000 / 60) / 1000;
     const next = this.walk?.route[0];
+    /** Para onde este quadro quer ir, antes de qualquer porta barrar. */
+    let wanted = auto;
     if (auto && next) {
       const kept = keepOut(refuses, at, auto, Math.min(ahead, Math.hypot(next.x - at.x, next.y - at.y) / SPEED));
       if (kept !== auto) {
@@ -720,10 +764,13 @@ export class OfficeScene extends Phaser.Scene {
         this.player.setVelocity(auto.x, auto.y);
       } else {
         const length = Math.hypot(vx, vy) || 1;
-        const velocity = keepOut(refuses, at, { x: (vx / length) * SPEED, y: (vy / length) * SPEED }, ahead);
+        wanted = { x: (vx / length) * SPEED, y: (vy / length) * SPEED };
+        const velocity = keepOut(refuses, at, wanted, ahead);
         this.player.setVelocity(velocity.x, velocity.y);
       }
     }
+    const towards = wanted && (wanted.x !== 0 || wanted.y !== 0) ? { x: Math.round(at.x + wanted.x * ahead), y: Math.round(at.y + wanted.y * ahead) } : null;
+    this.bumpRoom(here, towards);
     this.player.setDepth(SPRITE_DEPTH + this.player.y).play(animKey(this.textureKey, poseOf(moving, this.dir, this.seat?.dir ?? null)), true);
 
     const position = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
