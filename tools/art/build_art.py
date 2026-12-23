@@ -11,6 +11,7 @@ não acessa a rede.
 """
 import argparse
 import json
+import math
 import os
 import sys
 import tempfile
@@ -154,10 +155,12 @@ def build_props():
 
 
 # ---------------------------------------------------------------- portas (sprites/doors.png)
-# Desenho próprio, com as cores das bordas da parede: de correr, sempre com duas folhas, dentro da espessura da parede.
+# Desenho próprio, com as cores das bordas da parede. Todas giram: a de frente tem duas folhas, que abrem para trás da parede; a de
+# lado, vista de cima, é uma folha fina na linha da parede, com a dobradiça embaixo, que abre para dentro do cômodo (à direita).
 
-DOOR_FRAME = (64, 96)
-DOOR_GAPS = (0, 7, 14, 21)  # quanto cada folha já entrou na parede, da porta encostada à aberta
+DOOR_FRAME = (96, 96)
+DOOR_ANGLES = (0, 28, 54, 74)  # o giro de cada quadro da de frente; no último ainda se vê um pouco da folha
+SIDE_ANGLES = (0, 30, 60, 90)
 DOOR_COLORS = {  # contorno, luz, folha, puxador
     "wood": ("#4a2a20", "#9a5b3a", "#74402b", "#e8c170"),
     "closed": ("#3a1210", "#a8392a", "#7a1f17", "#e8c170"),
@@ -180,7 +183,20 @@ def front_leaf(colors):
     return leaf
 
 
-def front_door(colors, gap, wall_top):
+def turned_leaf(leaf, angle):
+    """A folha girando para longe de quem olha: estreita e, quanto mais longe da dobradiça, mais alto no quadro."""
+    width, height = leaf.size
+    shown = max(1, round(width * math.cos(math.radians(angle))))
+    depth = width * math.sin(math.radians(angle))
+    image = Image.new("RGBA", leaf.size)
+    for x in range(shown):
+        far = x / max(1, shown - 1) if shown > 1 else 0
+        source = min(width - 1, x * width // shown)
+        image.paste(leaf.crop((source, 0, source + 1, height)), (x, -round(depth * far)))
+    return image
+
+
+def front_door(colors, angle, wall_top):
     """O vão de uma parede horizontal: o topo da parede por cima e, na face dela, o batente com as folhas."""
     image = Image.new("RGBA", DOOR_FRAME)
     for x in (0, 32):
@@ -193,30 +209,31 @@ def front_door(colors, gap, wall_top):
         draw.line((x, 33 if edge == "#6f6464" else 35, x, 95), fill=edge)
     draw.rectangle((4, 38, 59, 95), fill="#3a3446")
     draw.rectangle((5, 39, 58, 95), fill=(0, 0, 0, 0))
-    draw.rectangle((5, 39, 58, 41), fill="#2a2433")  # a sombra do batente, no alto do vão
-    leaf = front_leaf(colors)
-    image.paste(leaf.crop((gap, 0, 27, 57)), (5, 39))
-    image.paste(leaf.crop((gap, 0, 27, 57)).transpose(Image.FLIP_LEFT_RIGHT), (32 + gap, 39))
+    leaf = turned_leaf(front_leaf(colors), angle)
+    image.alpha_composite(leaf, (5, 39))
+    image.alpha_composite(leaf.transpose(Image.FLIP_LEFT_RIGHT), (32, 39))
+    if angle:
+        draw.rectangle((5, 39, 58, 41), fill="#2a2433")  # a sombra do batente, no alto do vão
     return image
 
 
-def side_door(colors, gap):
-    """O vão de uma parede vertical, visto de cima: a soleira no chão e as duas folhas na linha da parede."""
+def side_door(colors, angle):
+    """O vão de uma parede vertical, visto de cima como numa planta: a folha gira na dobradiça de baixo."""
     line, light, fill, metal = colors
+    leaf = Image.new("RGBA", (121, 121))  # a dobradiça no centro, para girar em volta dela
+    draw = ImageDraw.Draw(leaf)
+    draw.rectangle((57, 2, 63, 62), fill=line)
+    draw.rectangle((58, 3, 62, 61), fill=fill)
+    draw.line((58, 3, 58, 61), fill=light)
+    for x in (55, 64):  # a maçaneta, dos dois lados
+        draw.rectangle((x, 9, x + 1, 12), fill=metal)
+    leaf = leaf.rotate(-angle, resample=Image.NEAREST)
     image = Image.new("RGBA", DOOR_FRAME)
+    hinge = (16, 60)
+    image.paste(leaf.crop((60 - hinge[0], 60 - hinge[1], 121, 121)), (0, 0))
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, 31, 63), fill="#84592f")
-    for x, edge in ((0, "#5c3d24"), (1, "#a2794b"), (15, "#6b4728"), (16, "#6b4728"), (30, "#a2794b"), (31, "#5c3d24")):
-        draw.line((x, 0, x, 63), fill=edge)
-    for top, bottom, handle in ((0, 31 - round(gap * 26 / 21), 27), (32 + round(gap * 26 / 21), 63, 36)):
-        draw.rectangle((8, top, 23, bottom), fill=line)
-        draw.rectangle((9, top + 1, 22, bottom - 1), fill=light)
-        if bottom - top > 8:
-            draw.rectangle((10, top + 2, 21, bottom - 2), fill=fill)
-            draw.rectangle((12, top + 4, 19, bottom - 4), outline=line)
-        if gap == 0:
-            for x in (7, 24):
-                draw.line((x, handle - 2, x, handle + 2), fill=metal)
+    draw.rectangle((hinge[0] - 4, hinge[1] - 2, hinge[0] + 4, 63), fill=line)
+    draw.rectangle((hinge[0] - 3, hinge[1] - 1, hinge[0] + 3, 62), fill="#726b7e")
     return image
 
 
@@ -226,9 +243,9 @@ def build_doors(tileset):
     index = TILE_NAMES.index("top-h-mid")
     x, y = index % TILE_COLUMNS * T, index // TILE_COLUMNS * T
     wall_top = tileset.crop((x, y, x + T, y + T))
-    sheet = Image.new("RGBA", (2 * len(DOOR_GAPS) * width, len(DOOR_COLORS) * height))
+    sheet = Image.new("RGBA", (2 * len(DOOR_ANGLES) * width, len(DOOR_COLORS) * height))
     for row, colors in enumerate(DOOR_COLORS.values()):
-        frames = [front_door(colors, gap, wall_top) for gap in DOOR_GAPS] + [side_door(colors, gap) for gap in DOOR_GAPS]
+        frames = [front_door(colors, angle, wall_top) for angle in DOOR_ANGLES] + [side_door(colors, angle) for angle in SIDE_ANGLES]
         for column, frame in enumerate(frames):
             sheet.paste(frame, (column * width, row * height))
     return sheet
