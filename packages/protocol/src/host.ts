@@ -57,8 +57,13 @@ export function suggestedAddress(list: readonly HostAddressInfo[]): HostAddressI
   return list.find((info) => info.kind === "lan") ?? list[0] ?? null;
 }
 
+/** Por qual protocolo o roteador abriu a porta (#51). */
+export type MapVia = "upnp" | "pcp" | "nat-pmp";
+
 export interface WanStatus {
   mapping: "mapped" | "no-gateway" | "refused" | "port-taken";
+  /** Só com a porta aberta. */
+  via: MapVia | null;
   externalIp: string | null;
   /** O IP que o roteador informa não é público (CGNAT ou dois roteadores em sequência). */
   notPublic: boolean;

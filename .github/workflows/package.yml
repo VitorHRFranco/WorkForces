@@ -305,10 +305,18 @@ jobs:
           path: packages/e2e/test-results
           retention-days: 7
 
-  # O WorkForces Server dedicado (#45): monta os dois pacotes (o Node de cada sistema conferido por SHA-256), sobe o de
-  # Linux só com o que vem nele e confere https, criar conta, o console e o stop. Os dois pacotes vão para o release.
+  # O WorkForces Server dedicado (#45) para Linux, x64 e ARM64 (#52), cada um numa máquina do seu tipo: monta o pacote (o
+  # Node conferido por SHA-256), sobe só com o que vem nele e confere https, criar conta, o console e o stop. O de Windows
+  # sai do job windows. Os três pacotes vão para o release.
   server:
-    runs-on: ubuntu-latest
+    name: server (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-latest, machine: x86-64 }
+          - { arch: arm64, runner: ubuntu-24.04-arm, machine: ARM aarch64 }
     timeout-minutes: 20
     permissions:
       contents: read
@@ -321,15 +329,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Monta o WorkForces Server para Linux (o de Windows sai do job windows, que o testa)
-        run: pnpm --filter @workforces/app run stage-server -- --target linux-x64
+        run: pnpm --filter @workforces/app run stage-server -- --target linux-${{ matrix.arch }}
       - name: O pacote de Linux sobe sem Node no PATH, fala https, cria conta, obedece ao console e para
+        env:
+          ARCH: ${{ matrix.arch }}
+          MACHINE: ${{ matrix.machine }}
         run: |
           set -euo pipefail
           OUT=packages/app/release/out-server
           ls -l "$OUT"
           WORK=$(mktemp -d)
-          tar -xzf "$OUT/WorkForces-Server-linux-x64.tar.gz" -C "$WORK"
+          tar -xzf "$OUT/WorkForces-Server-linux-$ARCH.tar.gz" -C "$WORK"
           ROOT="$WORK/WorkForces-Server"
+          # Os dois binários são desta arquitetura, e o tar guardou o executável.
+          for bin in "$ROOT/node/node" "$ROOT/server/node_modules/better-sqlite3/prebuilds/linux-$ARCH.node"; do file -b "$bin"; file -b "$bin" | grep -qF "$MACHINE"; done
+          test "$(stat -c %a "$ROOT/start.sh" "$ROOT/node/node" | sort -u)" = 755
           printf '{ "name": "CI", "port": 4610, "officePassword": "segredo", "admins": [], "dataDir": "data" }\n' > "$ROOT/server.json"
           mkfifo "$WORK/console"
           # O log aparece no fim, dê certo ou não (também quando o health não responde).
@@ -350,7 +364,7 @@ jobs:
           grep -q "ana is now an owner" "$WORK/server.log"
       - uses: actions/upload-artifact@v7
         with:
-          name: servidor-linux
+          name: servidor-linux-${{ matrix.arch }}
           path: packages/app/release/out-server/*.tar.gz
           if-no-files-found: error
           retention-days: 7
@@ -470,7 +484,11 @@ jobs:
           path: instalador
       - uses: actions/download-artifact@v7
         with:
-          name: servidor-linux
+          name: servidor-linux-x64
+          path: instalador
+      - uses: actions/download-artifact@v7
+        with:
+          name: servidor-linux-arm64
           path: instalador
       - uses: actions/download-artifact@v7
         with:
@@ -498,7 +516,7 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: |
           set -euo pipefail
-          FILES=(WorkForces-Setup.exe WorkForces-Setup.exe.blockmap latest.yml WorkForces-Server-windows-x64.zip WorkForces-Server-linux-x64.tar.gz WorkForces.AppImage latest-linux.yml)
+          FILES=(WorkForces-Setup.exe WorkForces-Setup.exe.blockmap latest.yml WorkForces-Server-windows-x64.zip WorkForces-Server-linux-x64.tar.gz WorkForces-Server-linux-arm64.tar.gz WorkForces.AppImage latest-linux.yml)
           for f in "${FILES[@]}"; do [ -f "instalador/$f" ] || { echo "::error::falta $f"; exit 1; }; done
           echo "Ensaio: $GITHUB_REF não é uma tag, nada será criado."
           echo "Arquivos: ${FILES[*]}"
@@ -528,7 +546,11 @@ jobs:
           path: instalador
       - uses: actions/download-artifact@v7
         with:
-          name: servidor-linux
+          name: servidor-linux-x64
+          path: instalador
+      - uses: actions/download-artifact@v7
+        with:
+          name: servidor-linux-arm64
           path: instalador
       - uses: actions/download-artifact@v7
         with:
@@ -543,5 +565,5 @@ jobs:
             exit 1
           fi
           cd instalador
-          FILES=(WorkForces-Setup.exe WorkForces-Setup.exe.blockmap latest.yml WorkForces-Server-windows-x64.zip WorkForces-Server-linux-x64.tar.gz WorkForces.AppImage latest-linux.yml)
+          FILES=(WorkForces-Setup.exe WorkForces-Setup.exe.blockmap latest.yml WorkForces-Server-windows-x64.zip WorkForces-Server-linux-x64.tar.gz WorkForces-Server-linux-arm64.tar.gz WorkForces.AppImage latest-linux.yml)
           gh release create "$GITHUB_REF_NAME" --draft --generate-notes --title "WorkForces $VERSION" "${FILES[@]}"

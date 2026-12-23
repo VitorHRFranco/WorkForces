@@ -148,6 +148,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "host.addressChanged": "O endereço deste computador mudou de {from} para {to}. Quem já entrou precisa usar “Trocar endereço” no app.",
   "host.wan.portTaken": "O roteador diz que a porta {port} já está redirecionada para outro aparelho.",
   "host.wan.notMapped": "O roteador não abriu a porta {port} sozinho.",
+  "host.wan.mappedBy": "O roteador abriu a porta {port} por {via}.",
   "host.wan.noIp": "O roteador não informou o IP público; os convidados entram com o seu IP e a porta {port}.",
   "host.wan.notPublic": "O IP que o roteador informa ({ip}) não é público; os convidados entram com o seu IP e a porta {port}.",
   "host.err.read": "Não consegui ler o escritório deste computador. Volte e tente de novo.",

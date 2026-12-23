@@ -67,7 +67,7 @@ class FakeServer {
 /** O roteador de mentira: anota "open" e "close" na mesma lista do servidor, para conferir a ordem. */
 class FakePortMapper implements PortMapper {
   readonly ports: number[] = [];
-  result: MapResult = { ok: true, externalIp: "203.0.113.7" };
+  result: MapResult = { ok: true, via: "upnp", externalIp: "203.0.113.7" };
 
   constructor(private readonly calls: string[]) {}
 
@@ -453,20 +453,20 @@ describe("Host em WAN", () => {
     expect(host.status()).toMatchObject({
       state: "on",
       inviteOrigin: "https://203.0.113.7:4600",
-      wan: { mapping: "mapped", externalIp: "203.0.113.7", notPublic: false },
+      wan: { mapping: "mapped", via: "upnp", externalIp: "203.0.113.7", notPublic: false },
     });
   });
 
   it("o roteador informa 100.70.1.2 (CGNAT): avisa que não é público, o convite cai na LAN e o servidor sobe", async () => {
     const { host, server, portMapper } = setup();
-    portMapper.result = { ok: true, externalIp: "100.70.1.2" };
+    portMapper.result = { ok: true, via: "upnp", externalIp: "100.70.1.2" };
     await host.configure(WAN);
     expect((await host.turnOn()).ok).toBe(true);
     expect(server.launches[0]!.publicUrl).toBe("https://192.168.0.10:4600");
     expect(host.status()).toMatchObject({
       state: "on",
       inviteOrigin: "https://192.168.0.10:4600",
-      wan: { mapping: "mapped", externalIp: "100.70.1.2", notPublic: true },
+      wan: { mapping: "mapped", via: "upnp", externalIp: "100.70.1.2", notPublic: true },
     });
   });
 
@@ -479,7 +479,7 @@ describe("Host em WAN", () => {
     expect(host.status()).toMatchObject({
       state: "on",
       inviteOrigin: "https://192.168.0.10:4600",
-      wan: { mapping: reason, externalIp: null, notPublic: false },
+      wan: { mapping: reason, via: null, externalIp: null, notPublic: false },
     });
     expect(host.status()).not.toHaveProperty("usingLanFallback");
   });
@@ -536,11 +536,11 @@ describe("Host em WAN", () => {
 
   it("o roteador informa algo que não é IPv4: não vira aviso de CGNAT nem vai no convite", async () => {
     const { host, server, portMapper } = setup();
-    portMapper.result = { ok: true, externalIp: "<b>203.0.113.7</b>" };
+    portMapper.result = { ok: true, via: "upnp", externalIp: "<b>203.0.113.7</b>" };
     await host.configure(WAN);
     await host.turnOn();
     expect(server.launches[0]!.publicUrl).toBe("https://192.168.0.10:4600");
-    expect(host.status()).toMatchObject({ wan: { mapping: "mapped", externalIp: null, notPublic: false } });
+    expect(host.status()).toMatchObject({ wan: { mapping: "mapped", via: "upnp", externalIp: null, notPublic: false } });
   });
 
   it.each(["port-in-use", "timeout"] as const)("o servidor não sobe (%s): a porta no roteador é desfeita", async (error) => {
