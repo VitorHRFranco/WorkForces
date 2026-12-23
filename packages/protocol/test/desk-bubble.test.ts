@@ -34,6 +34,29 @@ describe("bubbleAt e zoneDistance (#109)", () => {
   });
 });
 
+describe("a divisa entre duas mesas encostadas (#109)", () => {
+  // x = 156 é o fim da mesa-1 e o começo da mesa-2: cada ponto é de uma mesa só.
+  const edge = { x: 156, y: 220 };
+  it.each([
+    ["aberta", ["mesa-2"]],
+    ["fechada", ["mesa-1", "mesa-2"]],
+  ])("com a vizinha %s, quem está na linha da mesa fechada só ouve e é ouvido dentro dela", (_, closed) => {
+    const desks = states(closed);
+    expect(bubbleAt(map, desks, edge)?.id).toBe("mesa-2");
+    expect(both(desks, edge, { x: 160, y: 260 })).toEqual([0, 0]);
+    expect(both(desks, edge, { x: 120, y: 220 })).toEqual([0, 0]);
+    expect(both(desks, edge, { x: 200, y: 220 })).toEqual([1, 1]);
+    expect(deskRefuses(map, desks, 3, { x: 157, y: 220 }, edge)).toBe(false);
+    expect(deskRefuses(map, desks, 3, { x: 155, y: 220 }, edge)).toBe(true);
+    expect(deskRefuses(map, desks, 2, { x: 157, y: 220 }, edge)).toBe(false);
+  });
+  it("com a vizinha livre também", () => {
+    const desks = new Map([...states(["mesa-2"]), ["mesa-1", { ownerId: null, closed: false }]] as const);
+    expect(both(desks, edge, { x: 160, y: 260 })).toEqual([0, 0]);
+    expect(both(desks, edge, { x: 200, y: 220 })).toEqual([1, 1]);
+  });
+});
+
 describe("hearingGain (#109)", () => {
   it("a sala isola como sempre", () => {
     expect(both(states(), { x: 600, y: 330 }, { x: 600, y: 310 })).toEqual([0, 0]);

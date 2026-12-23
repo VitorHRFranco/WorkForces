@@ -1,4 +1,4 @@
-import { inZone, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { inDeskArea, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { feetBlocked } from "./props";
 import { ARRIVE_PX } from "./route";
 import { SIT_RADIUS } from "./seating";
@@ -71,7 +71,7 @@ export class WalkGrid {
     for (let cy = 0; cy < this.rows; cy++) {
       for (let cx = 0; cx < this.cols; cx++) {
         const center = this.center({ cx, cy });
-        if (zones.some((zone) => inZone(zone, center))) this.blocked[cy * this.cols + cx] = 1;
+        if (zones.some((zone) => inDeskArea(zone, center))) this.blocked[cy * this.cols + cx] = 1;
       }
     }
   }
@@ -327,7 +327,7 @@ export function deskTarget(grid: WalkGrid, desk: DeskSpot, seats: readonly Seat[
       // Parado até SIT_RADIUS de um assento, o sentar automático puxaria para ele: seria o lugar do dono (#67). A caminhada
       // para até ARRIVE_PX antes do alvo, então a folga conta isso também.
       if (seats.some((seat) => Math.hypot(seat.x - point.x, seat.y - point.y) <= SIT_RADIUS + ARRIVE_PX)) continue;
-      if (!inZone(zone, point)) continue;
+      if (!inDeskArea(zone, point)) continue;
       const dx = point.x - centerX;
       const dy = point.y - centerY;
       const distSq = dx * dx + dy * dy;

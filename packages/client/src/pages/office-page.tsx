@@ -1019,6 +1019,7 @@ export function OfficePage() {
                     setPeopleOpen(false);
                     setModal("note");
                   }}
+                  deskBubble={state.features.includes(FEATURE_DESK_BUBBLE)}
                   onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
                   onPause={() => {
                     uiSound.play("open");

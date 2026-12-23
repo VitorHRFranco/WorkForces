@@ -554,6 +554,8 @@ export class OfficeScene extends Phaser.Scene {
     this.standAt = null;
     this.player.body.enable = !this.choosingShown;
     this.player.setPosition(at.x, at.y).setVelocity(0, 0);
+    // Com a janela fora da tela o jogo não roda: a página precisa saber já onde você está, para ouvir quem está perto.
+    this.deps.onMove({ x: at.x, y: at.y, dir: this.dir, moving: false });
   }
 
   /** Para a caminhada automática (#106): quem fica Ocupado no caminho até alguém não chega lá. */

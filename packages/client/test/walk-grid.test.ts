@@ -1,4 +1,4 @@
-import { inZone, parseOfficeMap, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { inDeskArea, inZone, parseOfficeMap, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
 import { solidRect } from "../src/game/props";
@@ -241,10 +241,10 @@ describe("mesas fechadas na grade (#109)", () => {
     grid.setBlocked([desk.zone]);
     const path = findPath(grid, from, to)!;
     expect(path.length).toBeGreaterThan(0);
-    expect(path.some((point) => inZone(desk.zone, point))).toBe(false);
+    expect(path.some((point) => inDeskArea(desk.zone, point))).toBe(false);
     expect(deskTarget(grid, desk, map.seats)).toBeNull();
     const near = personTarget(grid, { x: 192, y: 198 })!;
-    expect(inZone(desk.zone, near)).toBe(false);
+    expect(inDeskArea(desk.zone, near)).toBe(false);
     grid.setBlocked([]);
     expect(deskTarget(grid, desk, map.seats)).not.toBeNull();
   });

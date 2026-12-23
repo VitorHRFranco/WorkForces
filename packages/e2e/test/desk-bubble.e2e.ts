@@ -41,10 +41,11 @@ test("a bolha da mesa: área à vista de perto; fechada, quem está dentro fica 
   await biaPage.waitForTimeout(2_000);
   await biaPage.keyboard.up("ArrowUp");
   const stopped = await at(biaPage);
-  expect(stopped.y).toBeGreaterThan(bottom);
+  // A borda de baixo já é fora, e o que vale é a posição arredondada.
+  expect(Math.round(stopped.y)).toBeGreaterThanOrEqual(bottom);
   expect(stopped.y).toBeLessThan(outside.y);
   await waitArrived(anaPage, "bia", stopped);
-  expect((await seen(anaPage, "bia"))!.y).toBeGreaterThan(bottom);
+  expect(Math.round((await seen(anaPage, "bia"))!.y)).toBeGreaterThanOrEqual(bottom);
   await biaPage.screenshot({ path: "test-results/mesa-fechada.png" });
 
   // A dona entra com ela fechada; quando abre, bia entra de novo.
@@ -52,5 +53,5 @@ test("a bolha da mesa: área à vista de perto; fechada, quem está dentro fica 
   await anaPage.getByRole("button", { name: "Mesa: fechada" }).click();
   await expect.poll(() => areas(biaPage)).toEqual([{ deskId, closed: false }]);
   await walkTo(biaPage, inside, ["y"]);
-  expect((await at(biaPage)).y).toBeLessThanOrEqual(bottom);
+  expect((await at(biaPage)).y).toBeLessThan(bottom);
 });

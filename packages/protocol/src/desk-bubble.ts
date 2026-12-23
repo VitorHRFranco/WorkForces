@@ -1,5 +1,5 @@
 import type { DeskInfo } from "./client.js";
-import { inZone, roomAt, type DeskSpot, type OfficeMap, type Point, type Rect } from "./map.js";
+import { roomAt, type DeskSpot, type OfficeMap, type Point, type Rect } from "./map.js";
 import { voiceGain } from "./voice.js";
 
 /** Da borda da mesa aberta até o silêncio, para fora (#109), em pixels do mapa. */
@@ -10,9 +10,17 @@ export interface DeskStates {
   get(deskId: string): Pick<DeskInfo, "ownerId" | "closed"> | undefined;
 }
 
+/**
+ * O ponto está na área desta mesa (#109)? A borda da direita e a de baixo ficam de fora: as mesas do mapa se encostam, e na
+ * divisa cada ponto é de uma só. Sem isso, a voz de quem está nela sairia da mesa fechada.
+ */
+export function inDeskArea(zone: Rect, point: Point): boolean {
+  return point.x >= zone.x && point.x < zone.x + zone.width && point.y >= zone.y && point.y < zone.y + zone.height;
+}
+
 /** A mesa com dono sob o ponto (#109); null em mesa livre, que é chão comum, ou fora de mesa. */
 export function bubbleAt(map: Pick<OfficeMap, "desks">, desks: DeskStates, point: Point): DeskSpot | null {
-  const desk = map.desks.find((candidate) => inZone(candidate.zone, point));
+  const desk = map.desks.find((candidate) => inDeskArea(candidate.zone, point));
   return desk && (desks.get(desk.id)?.ownerId ?? null) !== null ? desk : null;
 }
 
