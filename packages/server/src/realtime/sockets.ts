@@ -416,7 +416,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         protocol: PROTOCOL_VERSION,
         // A conta lida agora: o papel pode ter mudado enquanto a pessoa escolhia a mesa (#71).
         me: { ...toMe(accounts.users.byId(user.id) ?? user), deskId: world.deskIdOf(user.id) },
-        players: world.online(),
+        players: world.online(user.id),
         agents: choosing ? agents : hub.agentInfos(),
         desks: world.desks(),
         chat: world.chat(),
@@ -537,13 +537,23 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (message.type === "setStatus") {
         // Trocar o status além do limite é só descartado, sem derrubar a conexão (#60).
         if (!statusRate.allow()) return;
-        if (world.setStatus(user.id, message.status)) hub.broadcast({ type: "playerStatus", playerId: user.id, status: message.status }, link);
+        const noteBefore = world.visibleNote(user.id);
+        if (!world.setStatus(user.id, message.status)) return;
+        hub.broadcast({ type: "playerStatus", playerId: user.id, status: message.status }, link);
+        // O recado aparece ao ficar Ausente ou Ocupado e some ao voltar (#105).
+        const note = world.visibleNote(user.id);
+        if (note !== noteBefore) hub.broadcast({ type: "playerStatusNote", playerId: user.id, note }, link);
         return;
       }
       if (message.type === "setStatusNote") {
-        // Recados além do limite são descartados sem derrubar a conexão (#77). Vai também a quem escreveu: é a confirmação.
+        // Recados além do limite são descartados sem derrubar a conexão (#77). Quem escreveu recebe sempre: é a confirmação.
+        // Os outros, só com ela Ausente ou Ocupada (#105).
         if (!noteRate.allow()) return;
-        if (world.setStatusNote(user.id, message.note)) hub.broadcast({ type: "playerStatusNote", playerId: user.id, note: message.note });
+        const visibleBefore = world.visibleNote(user.id);
+        if (!world.setStatusNote(user.id, message.note)) return;
+        link.send({ type: "playerStatusNote", playerId: user.id, note: message.note });
+        const visible = world.visibleNote(user.id);
+        if (visible !== visibleBefore) hub.broadcast({ type: "playerStatusNote", playerId: user.id, note: visible }, link);
         return;
       }
       if (message.type === "setVoice") {
