@@ -99,7 +99,7 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 
 To keep an office always on without depending on anyone's computer, run the **WorkForces Server** on any Windows or Linux machine (a home server, a VPS):
 
-1. Download `WorkForces-Server-windows-x64.zip` or `WorkForces-Server-linux-x64.tar.gz` from [Releases](../../releases) and extract it. Both are for 64-bit x86 machines; the Linux one needs a glibc distribution (Ubuntu, Debian, Fedora…; not Alpine).
+1. Download `WorkForces-Server-windows-x64.zip`, `WorkForces-Server-linux-x64.tar.gz` or `WorkForces-Server-linux-arm64.tar.gz` from [Releases](../../releases) and extract it. The x64 ones are for 64-bit x86 machines; the arm64 one is for 64-bit ARM Linux, such as an ARM cloud VM or a Raspberry Pi with a 64-bit system. On Linux, you need a glibc distribution (Ubuntu, Debian, Fedora…; not Alpine).
 2. Run `start.cmd` (Windows) or `./start.sh` (Linux). Node.js comes inside. The first run creates `server.json`.
 3. Open the port (default 4600, TCP) on the firewall and, for people outside your network, forward it on the router.
 4. Edit `server.json` to set the office name, the port, the office password and the admins, and restart. In the server window you can type `op`, `deop`, `kick`, `ban`, `unban`, `password` and `stop` (`help` lists them); `op` makes an owner, and `kick` also revokes the access of the person's computers and frees their desk. The `README.txt` inside explains each field.
