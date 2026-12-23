@@ -41,7 +41,7 @@ export function peopleRows(state: Pick<OfficeState, "me" | "players" | "desks" |
 }
 
 /** Dá para cutucar esta pessoa (#107): outra, que não está Ocupada, num servidor que entende. */
-export function canNudge(row: PersonRow, features: readonly string[]): boolean {
+export function canNudge(row: Pick<PersonRow, "me" | "status">, features: readonly string[]): boolean {
   return features.includes(FEATURE_NUDGE) && !row.me && row.status !== "busy";
 }
 

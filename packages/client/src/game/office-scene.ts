@@ -4,6 +4,8 @@ import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
 import { AI_LOGOS } from "../theme/ai-logos";
 import { blockedZones, keepOut } from "./closed-desks";
+import { shownAreas, type DeskArea } from "./desk-area";
+import { nudgeTarget, type MapPerson } from "./person-click";
 import { HOVER_BODY, hoverTarget } from "../office/hover-tip";
 import { deskNotes } from "./desk-note";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
@@ -73,6 +75,9 @@ const OUTLINE = { stroke: "#1d2027", strokeThickness: 2 };
 const CLOSED_SIGN_BELOW = 10;
 const CLOSED_SIGN_COLOR = 0x9c3b3b;
 const CLOSED_SIGN_BORDER = 0x1d2027;
+/** A área da mesa de alguém no chão (#109): verde aberta, vermelha fechada. */
+const AREA_OPEN = 0x7fd98a;
+const AREA_CLOSED = 0xe05a5a;
 /** O post-it do recado na mesa (#105). */
 const NOTE_PAPER = 0xf4b41b;
 const NOTE_INK = "#1d2027";
@@ -93,6 +98,8 @@ export interface OfficeSceneDeps {
   onRoom(roomId: string | null): void;
   /** Clique no mapa, em coordenadas do mapa (a página decide se foi na própria mesa). Não move o avatar. */
   onDeskClick(point: Point): void;
+  /** Clique em alguém que dá para cutucar (#110). Vale no lugar do clique na mesa. */
+  onPersonClick(playerId: number): void;
   /** Reação rápida pelas teclas 1 a 5 no mapa (#59). */
   onReact(reaction: Reaction): void;
   /** O que mostrar da voz ao lado do nome da pessoa (#89); null sem nada. */
@@ -151,6 +158,8 @@ export interface WorkforcesHook {
   voiceMarkOf(name: string): string | null;
   /** O recado no post-it da mesa da pessoa com esse nome (#105); null sem post-it. */
   deskNoteOf(ownerName: string): string | null;
+  /** As áreas de mesa demarcadas no chão agora (#109). */
+  deskAreas(): { deskId: string; closed: boolean }[];
   /** O texto da dica ao passar o mouse agora: a cota do robô (#92); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -199,6 +208,12 @@ export class OfficeScene extends Phaser.Scene {
   private readonly walkGate = new UntilReady<{ personId: number; onFailed?: () => void }>();
   /** O contorno branco da mesa livre sob o ponteiro (#68), e qual zona ele mostra agora ("" = nenhuma). */
   private deskHighlight!: Phaser.GameObjects.Graphics;
+  /** As áreas das mesas por perto (#109), e o que está desenhado. */
+  private deskAreas!: Phaser.GameObjects.Graphics;
+  private areasShown: DeskArea[] = [];
+  private areasKey = "";
+  /** Quem o clique cutucaria agora (#110). */
+  private nudgeId: number | null = null;
   private highlightKey = "";
   /** O ponteiro está sobre o jogo (fora dele, o `activePointer` guarda a última posição). */
   private pointerInside = false;
@@ -328,9 +343,14 @@ export class OfficeScene extends Phaser.Scene {
     // O clique só avisa a página (abrir "Meus agentes" na própria mesa): não anda, e não tira o foco de nenhum campo.
     // Só o botão principal: o direito e o do meio não abrem nada.
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      if (pointer.button === 0) this.deps.onDeskClick({ x: pointer.worldX, y: pointer.worldY });
+      if (pointer.button !== 0) return;
+      const at = { x: pointer.worldX, y: pointer.worldY };
+      const target = this.nudgeTargetAt(at);
+      if (target !== null) this.deps.onPersonClick(target);
+      else this.deps.onDeskClick(at);
     });
     // O contorno da mesa livre (#68): no chão, abaixo de móveis e pessoas.
+    this.deskAreas = this.add.graphics().setDepth(SPRITE_DEPTH - 2);
     this.deskHighlight = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
     this.input.on(Phaser.Input.Events.GAME_OVER, () => (this.pointerInside = true));
     this.input.on(Phaser.Input.Events.GAME_OUT, () => (this.pointerInside = false));
@@ -378,6 +398,7 @@ export class OfficeScene extends Phaser.Scene {
         const desk = [...this.deps.state.desks.values()].find((candidate) => candidate.ownerName === ownerName);
         return (desk && this.shownNotes.get(desk.id)) ?? null;
       },
+      deskAreas: () => this.areasShown.map(({ deskId, closed }) => ({ deskId, closed })),
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       bubbleOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
@@ -551,37 +572,73 @@ export class OfficeScene extends Phaser.Scene {
     // Escolhendo a mesa (#68): o próprio personagem não está no escritório (não anda, não senta, não manda posição).
     if (!this.choosingShown) this.updateMe(time, delta);
     this.updateRemotes(delta);
+    this.updateDeskAreas();
     this.updateHoverTip();
   }
 
-  /** A dica com a cota do robô sob o mouse (#92); nunca durante a escolha da mesa (#68). */
+  /** A área das mesas com dono por perto (#109); nada durante a escolha da mesa, nem num servidor sem a bolha. */
+  private updateDeskAreas(): void {
+    const { state, map } = this.deps;
+    const on = !this.choosingShown && state.features.includes(FEATURE_DESK_BUBBLE);
+    const areas = on ? shownAreas(map, state.desks, { x: this.player.x, y: this.player.y }) : [];
+    const key = areas.map(({ deskId, closed }) => `${deskId}:${closed}`).join();
+    if (key === this.areasKey) return;
+    this.areasKey = key;
+    this.areasShown = areas;
+    this.deskAreas.clear();
+    for (const { zone, closed } of areas) {
+      const color = closed ? AREA_CLOSED : AREA_OPEN;
+      this.deskAreas.fillStyle(color, 0.12).fillRect(zone.x, zone.y, zone.width, zone.height);
+      this.deskAreas.lineStyle(2, color, 0.8).strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2);
+    }
+  }
+
+  /** Quem está no mapa, onde a cena desenha cada um (para o mouse). */
+  private peopleOnMap(): MapPerson[] {
+    const { state } = this.deps;
+    const people: MapPerson[] = [...this.remotes].map(([id, { sprite }]) => ({ id, me: false, status: state.players.get(id)?.status ?? "available", x: sprite.x, y: sprite.y }));
+    if (state.me) people.push({ id: state.me.id, me: true, status: "available", x: this.player.x, y: this.player.y });
+    return people;
+  }
+
+  /** Quem o clique neste ponto do mapa cutucaria (#110); null se não é ninguém que dê para cutucar. */
+  private nudgeTargetAt(at: Point | null): number | null {
+    if (!at || this.choosingShown) return null;
+    const robotY = this.robotEntryAt(this.toPage(at.x, at.y))?.robot.y ?? null;
+    return nudgeTarget(this.peopleOnMap(), at, robotY, this.deps.state.features);
+  }
+
+  /** A dica do mouse: "Cutucar Fulano" (#110) ou a cota do robô (#92); nunca durante a escolha da mesa (#68). */
   private updateHoverTip(): void {
     const { state } = this.deps;
     const pointer = this.input.activePointer;
     const at = this.pointerInside && !this.choosingShown ? { x: pointer.worldX, y: pointer.worldY } : null;
+    const nudged = this.nudgeId === null ? undefined : this.remotes.get(this.nudgeId);
+    if (nudged && this.nudgeId !== null) {
+      const name = state.players.get(this.nudgeId)?.name ?? "";
+      this.showTip(t("nudge.action", { name }), nudged.sprite, nudged.name.y - nudged.name.displayHeight - 1);
+      return;
+    }
     const entry = at ? this.robotEntryAt(this.toPage(at.x, at.y)) : null;
     if (entry) {
-      const people: Point[] = [...this.remotes.values()].map(({ sprite }) => ({ x: sprite.x, y: sprite.y }));
-      if (state.me) people.push({ x: this.player.x, y: this.player.y });
       // Quem está na frente sob o mouse tampa o robô.
-      const person = hoverTarget(people, at);
+      const person = hoverTarget(this.peopleOnMap(), at);
       const quota = person === null || entry.robot.y > person.y ? this.deps.quotaTip(entry.agent) : null;
       if (quota !== null) {
-        this.showRobotTip(quota, entry.robot);
+        this.showTip(quota, entry.robot, entry.robot.y - ROBOT_SIZE.height - ROBOT_TIP_GAP);
         return;
       }
     }
     this.tip.setVisible(false);
   }
 
-  /** A dica acima do robô, sem sair da tela: sem espaço em cima, ela vai para baixo. */
-  private showRobotTip(text: string, robot: Point): void {
+  /** A dica com a base em `above`, sem sair da tela: sem espaço em cima, ela vai para baixo dos pés do robô ou da pessoa. */
+  private showTip(text: string, target: Point, above: number): void {
     if (this.tip.text !== text) this.tip.setText(text);
     const view = this.cameras.main.worldView;
     const half = this.tip.displayWidth / 2;
-    const above = robot.y - ROBOT_SIZE.height - ROBOT_TIP_GAP;
-    const x = Math.max(view.x + half, Math.min(robot.x, view.right - half));
-    const y = above - this.tip.displayHeight >= view.y ? above : robot.y + ROBOT_TIP_GAP + this.tip.displayHeight;
+    const x = Math.max(view.x + half, Math.min(target.x, view.right - half));
+    const y = above - this.tip.displayHeight >= view.y ? above : target.y + ROBOT_TIP_GAP + this.tip.displayHeight;
     this.tip.setPosition(x, y).setVisible(true);
   }
 
@@ -709,12 +766,14 @@ export class OfficeScene extends Phaser.Scene {
     const { state, map } = this.deps;
     const pointer = this.input.activePointer;
     pointer.updateWorldPoint(this.cameras.main);
-    const zone = this.pointerInside ? highlightedDesk(map, state.desks, { x: pointer.worldX, y: pointer.worldY }, state.features.includes(FEATURE_CLAIM_DESK)) : null;
-    const key = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : "";
+    // Com alguém para cutucar sob o mouse (#110), o clique é dele: a mesa livre não se acende.
+    this.nudgeId = this.nudgeTargetAt(this.pointerInside ? { x: pointer.worldX, y: pointer.worldY } : null);
+    const zone = this.pointerInside && this.nudgeId === null ? highlightedDesk(map, state.desks, { x: pointer.worldX, y: pointer.worldY }, state.features.includes(FEATURE_CLAIM_DESK)) : null;
+    const key = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.nudgeId !== null ? "pessoa" : "";
     if (key === this.highlightKey) return;
     this.highlightKey = key;
     this.deskHighlight.clear();
-    this.input.setDefaultCursor(zone ? "pointer" : "default");
+    this.input.setDefaultCursor(key ? "pointer" : "default");
     if (!zone) return;
     this.deskHighlight.fillStyle(0xffffff, 0.2).fillRect(zone.x, zone.y, zone.width, zone.height);
     this.deskHighlight.lineStyle(2, 0xffffff, 1).strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2);

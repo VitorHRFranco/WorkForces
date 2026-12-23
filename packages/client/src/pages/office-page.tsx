@@ -594,6 +594,11 @@ export function OfficePage() {
           setMyRoom(room);
           if (room !== null) setActiveTab("room");
         },
+        // Cutucar no mapa (#110): os avisos são os mesmos do botão em "N online".
+        onPersonClick: (playerId) => {
+          if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
+          connection.current?.nudge(playerId);
+        },
         // Os deps são criados uma vez: o estado de agora vem de refs.
         onDeskClick: (point) => {
           if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null) return;
