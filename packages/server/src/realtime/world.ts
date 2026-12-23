@@ -183,11 +183,15 @@ export class World {
     return this.statuses.has(userId) ? (this.notes.get(userId) ?? null) : null;
   }
 
+  /** O status de quem está online (#60); quem não mandou nenhum está Disponível. */
+  statusOf(userId: number): PlayerStatus {
+    return this.statuses.get(userId) ?? "available";
+  }
+
   /** Troca o status de sessão de quem está online (#60); devolve true só quando muda. */
   setStatus(userId: number, status: PlayerStatus): boolean {
     if (!this.players.has(userId)) return false;
-    const current = this.statuses.get(userId) ?? "available";
-    if (current === status) return false;
+    if (this.statusOf(userId) === status) return false;
     if (status === "available") this.statuses.delete(userId);
     else this.statuses.set(userId, status);
     return true;

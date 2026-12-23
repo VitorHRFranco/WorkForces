@@ -11,6 +11,7 @@ import {
   LOCAL_INPUT_MAX,
   FEATURE_STATUS_NOTE,
   FEATURE_CLAIM_DESK,
+  FEATURE_NUDGE,
   PICK_DESK_PARAM,
   FEATURE_REACTIONS,
   FEATURE_STATUS,
@@ -21,6 +22,7 @@ import {
   PROTOCOL_VERSION,
   parseJson,
   type ChatEntry,
+  type NudgeOutcome,
   type PlayerRole,
   type PrivateEntry,
   type ServerToClient,
@@ -33,6 +35,7 @@ import type { AppContext } from "../context.js";
 import { bearerToken, originAllowed, sessionIdOf } from "../http/cookies.js";
 import { toMe } from "../http/routes.js";
 import type { BridgeLink, ClientLink, Hub, WatchResult } from "./hub.js";
+import { NudgeGate } from "./nudge.js";
 import { PrivateLog } from "./private-log.js";
 import { ByteBudget, MessageRate } from "./rate.js";
 import { RoomLog } from "./room-log.js";
@@ -76,6 +79,8 @@ const STATUS_PER_SECOND = 2;
 const REACTIONS_PER_SECOND = 2;
 /** Recados por segundo (#77): o mesmo limite do status, numa cota própria (um não descarta o outro). */
 const NOTES_PER_SECOND = STATUS_PER_SECOND;
+/** Pedidos de cutucar por segundo (#107), contando os recusados; o excesso é descartado sem derrubar. */
+const NUDGES_PER_SECOND = 2;
 /** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
 const VOICE_STATES_PER_SECOND = 10;
 const CONNECTIONS_PER_MINUTE = 20;
@@ -143,7 +148,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
+  const nudges = new NudgeGate();
   const typing = new TypingTracker(ctx.now);
   /** Onde a pessoa estava digitando (#78): id da sala, ou null para o chat geral. */
   const typingRoom = new Map<number, string | null>();
@@ -204,6 +210,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         status: new MessageRate(STATUS_PER_SECOND, 1000, ctx.now),
         reaction: new MessageRate(REACTIONS_PER_SECOND, 1000, ctx.now),
         note: new MessageRate(NOTES_PER_SECOND, 1000, ctx.now),
+        nudge: new MessageRate(NUDGES_PER_SECOND, 1000, ctx.now),
         voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
         voiceConnect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
@@ -421,7 +428,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -454,7 +461,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, voice: voiceRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, voice: voiceRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -554,6 +561,15 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         link.send({ type: "playerStatusNote", playerId: user.id, note: message.note });
         const visible = world.visibleNote(user.id);
         if (visible !== visibleBefore) hub.broadcast({ type: "playerStatusNote", playerId: user.id, note: visible }, link);
+        return;
+      }
+      if (message.type === "nudge") {
+        if (!nudgeRate.allow()) return;
+        const { toId } = message;
+        const target = toId !== user.id && world.isOnline(toId) ? clients.get(toId) : undefined;
+        const result: NudgeOutcome = !target ? "offline" : world.statusOf(toId) === "busy" ? "busy" : nudges.allow(user.id, toId, ctx.now()) ? "sent" : "tooSoon";
+        if (result === "sent") target?.link.send({ type: "nudged", fromId: user.id, name: world.nameOf(user) });
+        link.send({ type: "nudgeResult", toId, result });
         return;
       }
       if (message.type === "setVoice") {

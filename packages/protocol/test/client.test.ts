@@ -8,6 +8,8 @@ describe("ClientToServer", () => {
   it("conhece watch, unwatch e move", () => {
     expect(ClientToServer.safeParse({ type: "watch", agentId }).success).toBe(true);
     expect(ClientToServer.safeParse({ type: "unwatch" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "nudge", toId: 2 }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "nudge", toId: 0 }).success).toBe(false);
     expect(ClientToServer.safeParse({ type: "input", agentId, data: "sair\r" }).success).toBe(false);
     expect(ClientToServer.safeParse({ type: "watch", agentId: "x" }).success).toBe(false);
     expect(ClientToServer.safeParse({ type: "move", x: 10.5, y: 20, dir: "left", moving: true }).success).toBe(true);
