@@ -18,6 +18,7 @@ import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
+import { DOOR_FRAME, doorLeaves, doorViews, nextDoorStep, type DoorView } from "./doors";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
@@ -32,6 +33,8 @@ const TILES_KEY = "tiles";
 /** As peças do personagem são carregadas como "part:<arquivo>" (sprites/parts/<arquivo>). */
 const PART_PREFIX = "part:";
 const PROPS_KEY = "props";
+const DOORS_KEY = "doors";
+const NO_ROOMS: ReadonlySet<string> = new Set();
 const MAP_KEY = "office";
 /** O selo da IA ao lado do robô (#9): o logo num círculo, em pixels do mapa. */
 const AI_BADGE_SIZE = 10;
@@ -160,6 +163,7 @@ export interface WorkforcesHook {
   deskNoteOf(ownerName: string): string | null;
   /** As áreas de mesa demarcadas no chão agora (#109). */
   deskAreas(): { deskId: string; closed: boolean }[];
+  doors(): DoorView[];
   /** O texto da dica ao passar o mouse agora: a cota do robô (#92); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -200,6 +204,9 @@ export class OfficeScene extends Phaser.Scene {
   private dir: Direction = "down";
   private zone: string | null = null;
   private room: string | null = null;
+  /** As portas do mapa (#121): as folhas e em que passo do giro cada uma está. */
+  private doors: { leaves: Phaser.GameObjects.Image[]; step: number }[] = [];
+  private doorsShown: DoorView[] = [];
   private keyboardWanted = true;
   private panelOpen = false;
   /** O create já rodou: a câmera e o avatar existem. */
@@ -254,6 +261,7 @@ export class OfficeScene extends Phaser.Scene {
       if (key) this.load.spritesheet(key, `${SPRITES_URL}/${key}.png`, { frameWidth: ROBOT_SIZE.width, frameHeight: ROBOT_SIZE.height });
     }
     this.load.image(PROPS_KEY, `${SPRITES_URL}/props.png`);
+    this.load.spritesheet(DOORS_KEY, `${SPRITES_URL}/doors.png`, { frameWidth: DOOR_FRAME.width, frameHeight: DOOR_FRAME.height });
     for (const id of REACTIONS) this.load.image(`${REACTION_TEXTURE_PREFIX}${id}`, `${SPRITES_URL}/reactions/${id}.png`);
   }
 
@@ -277,6 +285,7 @@ export class OfficeScene extends Phaser.Scene {
     this.createVoiceMarks();
     const { walls, wallRects } = this.createTilemap();
     const solids = this.createProps();
+    this.createDoors();
     this.grid = new WalkGrid(office.widthPx, office.heightPx, [...wallRects, ...office.props.flatMap((prop) => solidRect(prop) ?? [])]);
 
     const me = state.me!;
@@ -399,6 +408,7 @@ export class OfficeScene extends Phaser.Scene {
         return (desk && this.shownNotes.get(desk.id)) ?? null;
       },
       deskAreas: () => this.areasShown.map(({ deskId, closed }) => ({ deskId, closed })),
+      doors: () => this.doorsShown.map((door) => ({ ...door })),
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       bubbleOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
@@ -575,7 +585,30 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.choosingShown) this.updateMe(time, delta);
     this.updateRemotes(delta);
     this.updateDeskAreas();
+    this.updateDoors(delta);
     this.updateHoverTip();
+  }
+
+  private createDoors(): void {
+    this.doors = this.deps.map.doors.map((door) => ({ step: 0, leaves: doorLeaves(door, 0).map(() => this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0)) }));
+    this.updateDoors(0);
+  }
+
+  /** Abre e encosta as portas conforme quem está por perto (#121). */
+  private updateDoors(delta: number): void {
+    const { map } = this.deps;
+    if (map.doors.length === 0) return;
+    const people = [...this.remotes.values()].map(({ sprite }) => ({ point: { x: sprite.x, y: sprite.y }, me: false }));
+    if (this.player && !this.choosingShown) people.push({ point: { x: this.player.x, y: this.player.y }, me: true });
+    this.doorsShown = doorViews(map, people, NO_ROOMS, () => true);
+    const animated = !document.documentElement.classList.contains("sem-animacao");
+    for (const [index, door] of this.doors.entries()) {
+      const { open, closed } = this.doorsShown[index]!;
+      door.step = nextDoorStep(door.step, open, delta, animated);
+      for (const [side, leaf] of doorLeaves(map.doors[index]!, Math.round(door.step)).entries()) {
+        door.leaves[side]!.setPosition(leaf.x, leaf.y).setFrame(leaf.frame + (closed ? DOOR_FRAME.columns : 0)).setFlipX(leaf.flip).setDepth(SPRITE_DEPTH + leaf.base);
+      }
+    }
   }
 
   /** A área das mesas com dono por perto (#109); nada durante a escolha da mesa, nem num servidor sem a bolha. */

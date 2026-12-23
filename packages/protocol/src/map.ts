@@ -55,6 +55,17 @@ export interface MapRoom {
   zone: Rect;
 }
 
+/** Porta numa passagem (#121): só desenho; quem barra a entrada é a regra da sala. */
+export interface MapDoor {
+  id: string;
+  /** O vão da passagem. */
+  zone: Rect;
+  /** A sala que ela fecha; null quando não é de nenhuma. */
+  room: string | null;
+  /** Numa parede vertical: vista de lado. */
+  side: boolean;
+}
+
 export interface OfficeMap {
   tileSize: number;
   cols: number;
@@ -71,6 +82,8 @@ export interface OfficeMap {
   props: MapProp[];
   /** As salas com chat próprio, na ordem do mapa; vazio num mapa sem objetos `room`. */
   rooms: MapRoom[];
+  /** As portas, na ordem do mapa; vazio num mapa sem objetos `door`. */
+  doors: MapDoor[];
   /** Nome do arquivo da imagem do tileset, ao lado do .tmj. */
   tilesetImage: string;
 }
@@ -196,8 +209,18 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
     rooms.push({ id, name: typeof label === "string" && label.trim() ? label.trim().slice(0, 40) : id, zone });
   }
 
+  // Portas também são opcionais: uma inválida é ignorada, e uma sala desconhecida vira porta de nenhuma.
+  const doors: MapDoor[] = [];
+  for (const object of objects.filter((candidate) => kindOf(candidate) === "door")) {
+    const id = object.name ?? "";
+    const zone = { x: object.x, y: object.y, width: object.width ?? 0, height: object.height ?? 0 };
+    if (!DESK_ID_PATTERN.test(id) || doors.some((door) => door.id === id) || zone.width <= 0 || zone.height <= 0 || !insideRect(zone)) continue;
+    const room = propertyOf(object, "room");
+    doors.push({ id, zone, room: rooms.find((candidate) => candidate.id === room)?.id ?? null, side: zone.height > zone.width });
+  }
+
   const backgroundColor = tiled.backgroundcolor && COLOR_PATTERN.test(tiled.backgroundcolor) ? tiled.backgroundcolor : null;
-  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, rooms, tilesetImage };
+  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, rooms, doors, tilesetImage };
 }
 
 function readTileset(value: unknown, tileSize: number): string {

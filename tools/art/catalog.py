@@ -100,6 +100,7 @@ STATIC_FILES = [
     "Structure/Walls/Grainy Plain Wall.png",
     "Structure/Walls/Half-Wall Paneling A.png",
     "Structure/Wall Borders/Plain Smooth Border.png",
+    "Structure/Doors/32x48px Doors/12 Panel Door A.png",
     "Objects/Furniture/Desk, Office.png",
     "Objects/Small Items/Laptop.png",
     "Objects/Furniture/Seating/Chair, Office.png",

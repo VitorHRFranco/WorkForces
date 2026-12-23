@@ -153,6 +153,21 @@ def build_props():
     return props
 
 
+DOOR_FRAME = (64, 96)  # a dobradiça fica no meio da largura; a base da porta fechada de frente, em y=64
+DOOR_ROWS = {"wood": (0, 1), "closed": (7, 0)}  # (primeira coluna, linha) da cor na folha do LPC
+
+
+def build_doors():
+    """sprites/doors.png: uma linha por cor (madeira; vermelha, a da reunião fechada), da porta de frente à de lado."""
+    source = lpc("Structure/Doors/32x48px Doors/12 Panel Door A.png")
+    width, height = DOOR_FRAME
+    sheet = Image.new("RGBA", (4 * width, len(DOOR_ROWS) * height))
+    for y, (column, row) in enumerate(DOOR_ROWS.values()):
+        x = (column + 3) * width
+        sheet.alpha_composite(source.crop((x, row * height, x + 4 * width, (row + 1) * height)), (0, y * height))
+    return sheet
+
+
 def pack(images, width=512, pad=2):
     """Empacota em prateleiras (mais altos primeiro). Devolve (atlas, {nome: (x, y, w, h)})."""
     x = y = shelf = 0
@@ -623,6 +638,10 @@ def build_map(tileset_size):
     props += [("chair-back", 630 + 36 * i, 518) for i in range(4)]
     for sprite, x, y in props:
         add("prop", x, y, sprite=sprite)
+    add("room", 576, 320, "reuniao", 224, 256, label="Sala de reunião")
+    add("door", 544, 192, "porta-lounge", 32, 64)
+    add("door", 544, 448, "porta-reuniao", 32, 64, room="reuniao")
+    add("door", 736, 288, "porta-lounge-reuniao", 64, 32, room="reuniao")
 
     layer = lambda layer_id, name, data, **extra: {
         "id": layer_id, "name": name, "type": "tilelayer", "x": 0, "y": 0, "width": GW, "height": GH,
@@ -677,6 +696,7 @@ def generate(root, write_map=False):
     save_image(atlas, os.path.join(SPRITES, "props.png"))
     lines = [f'  "{name}": {json.dumps({"x": x, "y": y, "w": w, "h": h, "solid": props[name][1]})}' for name, (x, y, w, h) in sorted(places.items())]
     save_text("{\n" + ",\n".join(lines) + "\n}\n", os.path.join(GAME, "props.json"))
+    save_image(build_doors(), os.path.join(SPRITES, "doors.png"))
     save_image(build_robot(), os.path.join(SPRITES, "robot.png"))
     for color in ROBOT_PALETTES:
         save_image(build_robot(color), os.path.join(SPRITES, f"robot-{color}.png"))

@@ -104,6 +104,26 @@ describe("salas (#78)", () => {
     expect(roomAt(map, { x: 575, y: 480 })).toBeNull();
   });
 
+  it("as portas do mapa: três, as duas da sala de reunião com a sala, de lado nas paredes verticais (#121)", () => {
+    const map = parseOfficeMap(officeJson());
+    expect(map.doors).toEqual([
+      { id: "porta-lounge", zone: { x: 544, y: 192, width: 32, height: 64 }, room: null, side: true },
+      { id: "porta-reuniao", zone: { x: 544, y: 448, width: 32, height: 64 }, room: "reuniao", side: true },
+      { id: "porta-lounge-reuniao", zone: { x: 736, y: 288, width: 64, height: 32 }, room: "reuniao", side: false },
+    ]);
+  });
+
+  it("porta inválida ou repetida é ignorada, e a de uma sala que não existe não é de nenhuma (#121)", () => {
+    const door = (over: Json = {}) => ({ id: 960, name: "p", type: "door", x: 0, y: 0, width: 32, height: 64, ...over });
+    const data = officeJson();
+    for (const layer of data.layers) {
+      if (layer.type !== "objectgroup") continue;
+      layer.objects = layer.objects.filter((o: Json) => (o.type || o.class) !== "door");
+      layer.objects.push(door({ width: 0 }), door({ name: "Porta!" }), door({ x: 830 }), door({ properties: [{ name: "room", value: "nada" }] }), door());
+    }
+    expect(parseOfficeMap(data).doors).toEqual([{ id: "p", zone: { x: 0, y: 0, width: 32, height: 64 }, room: null, side: true }]);
+  });
+
   it("mapa sem room não tem salas", () => {
     const map = parseOfficeMap(broken((raw) => {
       const layer = raw.layers.find((l: Json) => l.type === "objectgroup");
