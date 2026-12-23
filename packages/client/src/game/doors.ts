@@ -2,7 +2,7 @@ import { roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point } from "
 
 /** A que distância do vão alguém abre a porta (#121), em pixels do mapa. */
 export const DOOR_NEAR_PX = 40;
-/** Quanto dura cada quadro da porta correndo. */
+/** Quanto dura cada quadro da porta girando. */
 export const DOOR_STEP_MS = 60;
 
 /** Na sala fechada a porta só abre para quem está passando por ela. */
@@ -12,7 +12,7 @@ export const DOOR_CLOSED_NEAR_PX = 12;
 const DOOR_STEPS = 4;
 const LAST_STEP = DOOR_STEPS - 1;
 /** Os quadros de sprites/doors.png (tools/art/build_art.py): por linha, os da porta de frente e os da de lado. */
-export const DOOR_FRAME = { width: 64, height: 96, columns: 2 * DOOR_STEPS };
+export const DOOR_FRAME = { width: 96, height: 96, columns: 2 * DOOR_STEPS };
 
 export interface DoorView {
   id: string;
@@ -52,7 +52,7 @@ export interface DoorImage {
 
 /**
  * A porta no passo `step` (0 encostada, `LAST_STEP` aberta). Numa parede horizontal ela cobre o topo da parede e a face abaixo dele:
- * quem passa fica atrás do batente e aparece pelo vão. Numa vertical, vista de cima, quem passa anda por cima da soleira.
+ * quem passa fica atrás do batente e aparece pelo vão. Numa vertical, vista de cima, a folha abre para a direita, por baixo de quem passa.
  */
 export function doorImage({ zone, side }: Pick<MapDoor, "zone" | "side">, step: number, closed: boolean): DoorImage {
   const frame = step + (side ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);

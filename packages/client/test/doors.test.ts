@@ -36,7 +36,7 @@ describe("as portas (#121)", () => {
     expect(open([{ point: { x: 535, y: 224 }, me: false }], CLOSED)).toEqual(["porta-lounge"]);
   });
 
-  it("a de frente cobre quem passa atrás do batente; a de lado fica no chão", () => {
+  it("a de frente cobre quem passa atrás do batente; a de lado fica por baixo dele", () => {
     const [lounge, , front] = map.doors;
     expect(doorImage(front!, 0, false)).toEqual({ x: 736, y: 288, frame: 0, base: 384 });
     expect(doorImage(front!, 3, true)).toMatchObject({ frame: 11 });
@@ -44,7 +44,7 @@ describe("as portas (#121)", () => {
     expect(doorSignAt(front!)).toEqual({ x: 768, y: 350 });
   });
 
-  it("corre aos poucos e para nas pontas; sem animação, troca na hora", () => {
+  it("gira aos poucos e para nas pontas; sem animação, troca na hora", () => {
     expect(nextDoorStep(0, true, DOOR_STEP_MS, true)).toBe(1);
     expect(nextDoorStep(2.5, true, DOOR_STEP_MS, true)).toBe(3);
     expect(nextDoorStep(0.5, false, DOOR_STEP_MS, true)).toBe(0);
