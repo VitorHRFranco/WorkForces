@@ -2946,6 +2946,25 @@ button.launcher-link:hover {
   outline: none;
 }
 
+/* O modo Ocupado (#106): o escritório continua atrás, desfocado e sem os botões, até a pessoa voltar. */
+.modal-backdrop:has(.busy-card) {
+  backdrop-filter: blur(6px);
+}
+
+.office.is-ocupado .stage > :not(.game) {
+  visibility: hidden;
+}
+
+.busy-card {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+
+.busy-card p {
+  margin: 0;
+}
+
 /* A folha cresce só para baixo: as abas ficam no mesmo lugar a cada troca. */
 .modal-backdrop:has(.pause-tabs) {
   align-items: flex-start;

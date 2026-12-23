@@ -165,6 +165,8 @@ export interface AppBridge {
   /** Pede atenção ao sistema com a janela fora de foco (ex.: menção no chat, #61). */
   attention: {
     request(): void;
+    /** Modo Ocupado (#106): enquanto vale, nada pisca nem vira notificação, nem o aviso dos agentes. */
+    setBusy(busy: boolean): void;
   };
   /** A janela do app sumiu da tela (minimizada ou fechada na bandeja) ou voltou (#60). */
   windowState: {
