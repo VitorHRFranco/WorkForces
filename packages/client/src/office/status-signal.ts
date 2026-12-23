@@ -3,12 +3,15 @@ import { FEATURE_STATUS, FEATURE_STATUS_NOTE, type PlayerStatus } from "@workfor
 /** Depois de 5 min sem mexer no app, quem está "available" vira "away" sozinho (#60). */
 export const AWAY_AFTER_MS = 300_000;
 
+/** O que a pessoa pode escolher: Ausente é passageiro, e só o app o põe, a partir de Disponível (#106). */
+export type ChosenStatus = Exclude<PlayerStatus, "away">;
+
 /**
  * Junta o status escolhido pela pessoa com a inatividade no app (#60).
  * Cada método devolve o novo status efetivo quando ele muda (ou null); não sabe nada de rede.
  */
 export class StatusSignal {
-  private _chosen: PlayerStatus = "available";
+  private _chosen: ChosenStatus = "available";
   private _effective: PlayerStatus = "available";
   private lastActivity: number;
   /** App minimizado ou fechado na bandeja (página oculta). */
@@ -18,7 +21,7 @@ export class StatusSignal {
     this.lastActivity = now;
   }
 
-  get chosen(): PlayerStatus {
+  get chosen(): ChosenStatus {
     return this._chosen;
   }
 
@@ -27,7 +30,7 @@ export class StatusSignal {
   }
 
   /** A pessoa trocou o status à mão: conta como atividade agora. */
-  choose(status: PlayerStatus, now: number): PlayerStatus | null {
+  choose(status: ChosenStatus, now: number): PlayerStatus | null {
     this._chosen = status;
     this.lastActivity = now;
     return this.update(now);

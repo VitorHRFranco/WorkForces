@@ -27,7 +27,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
-import { StatusSender, StatusSignal, NoteKeeper, statusToResend } from "../office/status-signal";
+import { StatusSender, StatusSignal, NoteKeeper, statusToResend, type ChosenStatus } from "../office/status-signal";
 import { StatusNoteField } from "../office/status-note-field";
 import { TypingSignal } from "../office/typing-signal";
 import { OfficeMenu } from "../office/office-menu";
@@ -148,7 +148,7 @@ export function OfficePage() {
   );
   const typingSignal = useRef<TypingSignal | null>(null);
   const statusSignal = useMemo(() => new StatusSignal(Date.now()), []);
-  const [chosenStatus, setChosenStatus] = useState<PlayerStatus>("available");
+  const [chosenStatus, setChosenStatus] = useState<ChosenStatus>("available");
   // O status vai ao servidor sem passar do limite dele: o que vier rápido demais espera e sai o último (#60).
   const statusFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
   const statusSender = useMemo(() => new StatusSender((status) => connection.current?.setStatus(status)), []);
