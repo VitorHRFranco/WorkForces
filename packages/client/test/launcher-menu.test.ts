@@ -94,20 +94,20 @@ describe("as informações de Meu escritório", () => {
 
   it("WAN sem IP do roteador e sem a porta aberta: as duas linhas, sem ensinar nada", () => {
     expect(
-      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://192.168.0.10:4600", wan: { mapping: "no-gateway", externalIp: null, notPublic: false } })),
+      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://192.168.0.10:4600", wan: { mapping: "no-gateway", via: null, externalIp: null, notPublic: false } })),
     ).toEqual(["O roteador não informou o IP público; os convidados entram com o seu IP e a porta 4600.", "O roteador não abriu a porta 4600 sozinho."]);
   });
 
-  it("WAN com a porta aberta e IP público: só o endereço", () => {
+  it("WAN com a porta aberta e IP público: o endereço e por qual protocolo ela abriu (#51)", () => {
     expect(
-      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://187.42.10.7:4600", wan: { mapping: "mapped", externalIp: "187.42.10.7", notPublic: false } })),
-    ).toEqual(["Os convidados entram por 187.42.10.7:4600"]);
+      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://187.42.10.7:4600", wan: { mapping: "mapped", via: "nat-pmp", externalIp: "187.42.10.7", notPublic: false } })),
+    ).toEqual(["Os convidados entram por 187.42.10.7:4600", "O roteador abriu a porta 4600 por NAT-PMP."]);
   });
 
   it("WAN com IP que não é público (CGNAT): uma linha diz que o IP informado não é público, e como entrar (#43)", () => {
     expect(
-      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://192.168.0.10:4600", wan: { mapping: "mapped", externalIp: "100.70.1.2", notPublic: true } })),
-    ).toEqual(["O IP que o roteador informa (100.70.1.2) não é público; os convidados entram com o seu IP e a porta 4600."]);
+      mineInfo(host({ state: "on", settings: wan, inviteOrigin: "https://192.168.0.10:4600", wan: { mapping: "mapped", via: "upnp", externalIp: "100.70.1.2", notPublic: true } })),
+    ).toEqual(["O IP que o roteador informa (100.70.1.2) não é público; os convidados entram com o seu IP e a porta 4600.", "O roteador abriu a porta 4600 por UPnP."]);
   });
 
   it("com senha do escritório, avisa que ela é pedida para criar conta (#42)", () => {

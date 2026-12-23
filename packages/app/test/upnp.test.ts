@@ -134,7 +134,7 @@ describe("parseSsdpResponse", () => {
 describe("upnpPortMapper sobre o cliente IGD", () => {
   it("IGD v1 só com WANIPConnection:1: pede a porta no controlURL e devolve o IP público", async () => {
     const router = await startRouter();
-    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, externalIp: "203.0.113.7" });
+    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, via: "upnp", externalIp: "203.0.113.7" });
     const [add] = router.soapCalls("AddPortMapping");
     expect(add).toEqual({
       method: "POST",
@@ -148,7 +148,7 @@ describe("upnpPortMapper sobre o cliente IGD", () => {
 
   it("só WANPPPConnection:1 (PPPoE): funciona", async () => {
     const router = await startRouter({ description: () => description([{ type: PPP1, control: "/ctl/ppp" }]) });
-    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, externalIp: "203.0.113.7" });
+    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, via: "upnp", externalIp: "203.0.113.7" });
     expect(router.soapCalls("AddPortMapping")[0]).toMatchObject({ path: "/ctl/ppp", soapAction: `"${PPP1}#AddPortMapping"` });
   });
 
@@ -201,7 +201,7 @@ describe("upnpPortMapper sobre o cliente IGD", () => {
 
   it("725 (só concessão permanente): repete com NewLeaseDuration 0 e abre", async () => {
     const router = await startRouter({ reply: (action, count) => (action === "AddPortMapping" && count === 1 ? fault(725) : undefined) });
-    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, externalIp: "203.0.113.7" });
+    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, via: "upnp", externalIp: "203.0.113.7" });
     expect(router.soapCalls("AddPortMapping").map((call) => call.body)).toEqual([
       envelope(`<u:AddPortMapping xmlns:u="${IP1}">${addArgs(3600)}</u:AddPortMapping>`),
       envelope(`<u:AddPortMapping xmlns:u="${IP1}">${addArgs(0)}</u:AddPortMapping>`),
@@ -210,14 +210,14 @@ describe("upnpPortMapper sobre o cliente IGD", () => {
 
   it("GetExternalIPAddress que falha: porta aberta, externalIp null", async () => {
     const router = await startRouter({ reply: (action) => (action === "GetExternalIPAddress" ? fault(501) : undefined) });
-    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, externalIp: null });
+    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, via: "upnp", externalIp: null });
   });
 
   it("IP público que não é IPv4: externalIp null", async () => {
     const router = await startRouter({
       reply: (action) => (action === "GetExternalIPAddress" ? ok(action, "<NewExternalIPAddress>fe80::1</NewExternalIPAddress>") : undefined),
     });
-    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, externalIp: null });
+    expect(await mapperFor(at(router.location)).open(4600)).toEqual({ ok: true, via: "upnp", externalIp: null });
   });
 
   it("close() manda DeletePortMapping da mesma porta ao serviço usado", async () => {

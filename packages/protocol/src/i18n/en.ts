@@ -146,6 +146,7 @@ export const en = {
   "host.addressChanged": "This computer's address changed from {from} to {to}. People who already joined need to use “Change address” in the app.",
   "host.wan.portTaken": "The router says port {port} is already forwarded to another device.",
   "host.wan.notMapped": "The router didn't open port {port} automatically.",
+  "host.wan.mappedBy": "The router opened port {port} via {via}.",
   "host.wan.noIp": "The router didn't report the public IP; guests join with your IP and port {port}.",
   "host.wan.notPublic": "The IP the router reports ({ip}) isn't public; guests join with your IP and port {port}.",
   "host.err.read": "Couldn't read this computer's office. Go back and try again.",

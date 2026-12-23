@@ -50,7 +50,7 @@ const errorText = (error: unknown): string => (error instanceof Error ? error.me
 type InviteHost = { host: string; loopback: boolean };
 
 /** O que vem do roteador não é confiável: só um IPv4 vale como IP público (nem aviso, nem convite com o resto). */
-const onlyIPv4 = (mapped: MapResult): MapResult => (mapped.ok && mapped.externalIp !== null && !isIPv4(mapped.externalIp) ? { ok: true, externalIp: null } : mapped);
+const onlyIPv4 = (mapped: MapResult): MapResult => (mapped.ok && mapped.externalIp !== null && !isIPv4(mapped.externalIp) ? { ...mapped, externalIp: null } : mapped);
 
 /** O escritório deste computador: as escolhas, o servidor embutido e o estado que a tela mostra. */
 export class Host {
@@ -304,6 +304,7 @@ export class Host {
     const externalIp = mapped.ok ? mapped.externalIp : null;
     return {
       mapping: mapped.ok ? "mapped" : mapped.reason,
+      via: mapped.ok ? mapped.via : null,
       externalIp,
       notPublic: externalIp !== null && classifyIp(externalIp) !== "public",
     };

@@ -1,5 +1,8 @@
+import type { MapVia } from "@workforces/protocol";
 import { isIPv4 } from "node:net";
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
+import { defaultGateway } from "./gateway.js";
+import { natPmp, pcp, udpPortMapper } from "./pcp.js";
 import { ANSWER_MS, findIgd, nodeUpnpTransport, SEARCH_MS, soap, soapValue, type IgdService, type UpnpTransport } from "./upnp.js";
 
 /** Desfazer a porta não segura o desligar nem a saída do app por mais que isto. */
@@ -13,7 +16,7 @@ const CONFLICT = 718;
 /** OnlyPermanentLeasesSupported: o roteador só aceita concessão sem prazo (0). */
 const ONLY_PERMANENT = 725;
 
-export type MapResult = { ok: true; externalIp: string | null } | { ok: false; reason: "no-gateway" | "refused" | "port-taken" };
+export type MapResult = { ok: true; via: MapVia; externalIp: string | null } | { ok: false; reason: "no-gateway" | "refused" | "port-taken" };
 
 /** Abre a porta do escritório no roteador e a desfaz ao desligar. */
 export interface PortMapper {
@@ -189,11 +192,46 @@ export function upnpPortMapper(
     const answer = await soap(transport, service, "GetExternalIPAddress", [], AbortSignal.timeout(ANSWER_MS));
     if (!answer.ok) {
       log(`o roteador abriu a porta, mas não disse o IP público (${answer.detail})`);
-      return { ok: true, externalIp: null };
+      return { ok: true, via: "upnp", externalIp: null };
     }
     const ip = soapValue(answer.text, "NewExternalIPAddress");
-    return { ok: true, externalIp: ip !== null && isIPv4(ip) ? ip : null };
+    return { ok: true, via: "upnp", externalIp: ip !== null && isIPv4(ip) ? ip : null };
   }
 
   return { open, close };
+}
+
+/**
+ * Tenta um de cada vez, na ordem, até a porta abrir; quem abriu é quem a desfaz. Um roteador que recusa por um protocolo pode
+ * aceitar por outro (o UPnP vem desligado em muitos). Só para antes se a porta já é de outro aparelho.
+ */
+export function firstPortMapper(mappers: readonly PortMapper[]): PortMapper {
+  let active: PortMapper | null = null;
+  const close = async (): Promise<void> => {
+    const mapper = active;
+    active = null;
+    await mapper?.close();
+  };
+  return {
+    close,
+    async open(port) {
+      await close();
+      let failure: MapResult = { ok: false, reason: "no-gateway" };
+      for (const mapper of mappers) {
+        const result = await mapper.open(port);
+        if (result.ok) active = mapper;
+        if (result.ok || result.reason === "port-taken") return result;
+        // "Recusou" diz mais que "ninguém respondeu".
+        if (result.reason === "refused") failure = result;
+      }
+      return failure;
+    },
+  };
+}
+
+/** Os três jeitos de pedir a porta ao roteador (#51): UPnP, PCP e NAT-PMP, nessa ordem. */
+export function routerPortMapper(log: (m: string) => void): PortMapper {
+  const localAddress = (host: string): string | null => localAddressFor(host);
+  const gateway = (): Promise<string | null> => defaultGateway({ isLocal: (host) => localAddress(host) !== null, log });
+  return firstPortMapper([upnpPortMapper({ log }), udpPortMapper(pcp, { gateway, localAddress, log }), udpPortMapper(natPmp, { gateway, localAddress, log })]);
 }

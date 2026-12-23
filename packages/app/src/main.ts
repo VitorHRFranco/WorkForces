@@ -39,7 +39,7 @@ import { Host, type HostTurnOn } from "./host/host.js";
 import { canListen } from "./host/ports.js";
 import { EmbeddedServer } from "./host/server-process.js";
 import { DEFAULT_HOST_PORT, HostSettingsStore } from "./host/settings.js";
-import { upnpPortMapper } from "./host/wan.js";
+import { routerPortMapper } from "./host/wan.js";
 import { buildDiagnostic, bridgeLogPath } from "./log/diagnostic.js";
 import { createLogger } from "./log/logger.js";
 import { mainLog, setMainLogger, withReason } from "./log/main-log.js";
@@ -312,7 +312,7 @@ async function start(): Promise<void> {
   const officeHost = new Host({
     settings: HostSettingsStore.load(join(userData, "host.json"), logTo("escritório")),
     server: new EmbeddedServer({ log: (message, level) => logTo("escritório", level, "[escritório] ")(message) }),
-    portMapper: upnpPortMapper({ log: logTo("escritório") }),
+    portMapper: routerPortMapper(logTo("escritório")),
     findNode: nodePath,
     isPortFree: canListen,
     // Só os testes mudam a primeira porta tentada (vários apps na mesma máquina do CI).

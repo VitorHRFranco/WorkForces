@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from "node:os";
 import { describe, expect, it } from "vitest";
-import { classifyIp, localAddressFor } from "../src/host/wan.js";
+import { classifyIp, firstPortMapper, localAddressFor, type MapResult, type PortMapper } from "../src/host/wan.js";
 
 const v4 = (address: string, netmask: string): NetworkInterfaceInfo => ({
   address,
@@ -35,5 +35,41 @@ describe("localAddressFor", () => {
   it("acha o adaptador na rede do roteador; fora de todas as redes, null", () => {
     expect(localAddressFor("192.168.0.1", machine)).toBe("192.168.0.10");
     expect(localAddressFor("10.0.0.1", machine)).toBeNull();
+  });
+});
+
+describe("firstPortMapper (#51)", () => {
+  const fake = (name: string, result: MapResult, calls: string[]): PortMapper => ({
+    async open() {
+      calls.push(`${name} abre`);
+      return result;
+    },
+    async close() {
+      calls.push(`${name} desfaz`);
+    },
+  });
+  const mute: MapResult = { ok: false, reason: "no-gateway" };
+  const refused: MapResult = { ok: false, reason: "refused" };
+  const opened: MapResult = { ok: true, via: "pcp", externalIp: null };
+
+  it.each([mute, refused])("se o primeiro não abre ($reason), tenta o seguinte e para no que abriu, que é quem desfaz", async (first) => {
+    const calls: string[] = [];
+    const mapper = firstPortMapper([fake("a", first, calls), fake("b", opened, calls), fake("c", opened, calls)]);
+    expect(await mapper.open(4600)).toEqual(opened);
+    await mapper.close();
+    await mapper.close();
+    expect(calls).toEqual(["a abre", "b abre", "b desfaz"]);
+  });
+
+  it("porta de outro aparelho: não tenta os outros", async () => {
+    const calls: string[] = [];
+    const taken: MapResult = { ok: false, reason: "port-taken" };
+    expect(await firstPortMapper([fake("a", taken, calls), fake("b", opened, calls)]).open(4600)).toEqual(taken);
+    expect(calls).toEqual(["a abre"]);
+  });
+
+  it("nenhum abriu: conta a recusa, se alguém recusou", async () => {
+    expect(await firstPortMapper([fake("a", refused, []), fake("b", mute, [])]).open(4600)).toEqual(refused);
+    expect(await firstPortMapper([fake("a", mute, []), fake("b", mute, [])]).open(4600)).toEqual(mute);
   });
 });
