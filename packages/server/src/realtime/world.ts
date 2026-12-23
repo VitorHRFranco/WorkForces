@@ -1,4 +1,4 @@
-import { LIMITS, VOICE, type Appearance, type DeskStyle, type RobotStyle, inZone, roomAt, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inZone, roomAt, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -28,6 +28,13 @@ export class World {
   private readonly styles: Map<number, DeskStyle>;
   /** O estilo do robô de cada pessoa (#75, espelho do banco): segue a pessoa para a mesa que ela ocupar. */
   private readonly robotStyles: Map<number, RobotStyle>;
+  /** O dono e a porta de cada mesa, para as regras da bolha (#109). */
+  private readonly deskStates: DeskStates = {
+    get: (deskId) => {
+      const owner = this.ownerByDesk.get(deskId);
+      return { ownerId: owner?.id ?? null, closed: owner !== undefined && this.closed.has(owner.id) };
+    },
+  };
 
   constructor(
     readonly map: OfficeMap,
@@ -121,11 +128,15 @@ export class World {
     return this.players.has(userId);
   }
 
-  /** Entra no mapa: na última posição conhecida ou na entrada. Quem já está online continua onde está. */
+  /**
+   * Entra no mapa: na última posição conhecida ou na entrada. Quem já está online continua onde está. Quem estava na mesa
+   * fechada de outra pessoa saiu dela ao cair: volta na entrada (#109).
+   */
   join(person: Person, appearance: Appearance | null, role: PlayerRole | null = null): PlayerInfo {
     const current = this.players.get(person.id);
     if (current) return this.withStatus(current);
-    const last = this.lastSeen.get(person.id);
+    const seen = this.lastSeen.get(person.id);
+    const last = seen && !deskRefuses(this.map, this.deskStates, person.id, null, seen) ? seen : undefined;
     // A aparência do join vale sempre (a gravada no banco é a verdade), inclusive para quem volta pelo lastSeen.
     const { role: _lastRole, ...base }: PlayerInfo = last
       ? { ...last, name: this.nameOf(person), moving: false, appearance }
@@ -210,14 +221,12 @@ export class World {
     return this.voices.get(userId) ?? null;
   }
 
-  /** A voz de um alcança o outro (#89): os dois na mesma sala, ou os dois fora de sala e perto. As paredes da sala isolam. */
+  /** A voz de um alcança o outro (#89): as paredes da sala isolam, e a mesa com dono contém a voz (#109). */
   canHear(speakerId: number, listenerId: number): boolean {
     const from = this.position(speakerId);
     const to = this.position(listenerId);
     if (speakerId === listenerId || !from || !to) return false;
-    const room = roomAt(this.map, from);
-    if (room !== roomAt(this.map, to)) return false;
-    return room !== null || Math.hypot(from.x - to.x, from.y - to.y) < VOICE.silentPx;
+    return hearingGain(this.map, this.deskStates, from, to) > 0;
   }
 
   leave(userId: number): void {
@@ -230,13 +239,18 @@ export class World {
     this.voices.delete(userId);
   }
 
-  /** Nova posição, limitada aos limites do mapa (colisão com paredes é conferida só no navegador). */
-  move(userId: number, x: number, y: number, dir: Direction, moving: boolean): PlayerInfo | null {
+  /**
+   * Nova posição, limitada aos limites do mapa (colisão com paredes é conferida só no navegador). `refused`: o passo entrava
+   * na mesa fechada de outra pessoa (#109), e ela continua onde estava, parada.
+   */
+  move(userId: number, x: number, y: number, dir: Direction, moving: boolean): { player: PlayerInfo; refused: boolean } | null {
     const player = this.players.get(userId);
     if (!player) return null;
-    const moved: PlayerInfo = { ...player, x: clamp(x, 0, this.map.widthPx), y: clamp(y, 0, this.map.heightPx), dir, moving };
+    const to = { x: clamp(x, 0, this.map.widthPx), y: clamp(y, 0, this.map.heightPx) };
+    const refused = deskRefuses(this.map, this.deskStates, userId, player, to);
+    const moved: PlayerInfo = refused ? { ...player, dir, moving: false } : { ...player, ...to, dir, moving };
     this.players.set(userId, moved);
-    return moved;
+    return { player: moved, refused };
   }
 
   /** Quem está online. O recado guardado de `viewerId` vem sempre para ele; o dos outros, só o visível (#105). */

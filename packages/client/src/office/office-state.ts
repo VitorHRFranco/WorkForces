@@ -1,6 +1,6 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
+import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -41,6 +41,7 @@ export class OfficeState {
   private readonly privateFailedListeners = new Set<(toId: number) => void>();
   private readonly nudgedListeners = new Set<(fromId: number, name: string) => void>();
   private readonly nudgeResultListeners = new Set<(toId: number, result: NudgeOutcome) => void>();
+  private readonly pushedBackListeners = new Set<(at: Point) => void>();
   private readonly doorListeners = new Set<(player: PlayerInfo) => void>();
   private readonly doorRule: DoorRule;
 
@@ -81,6 +82,12 @@ export class OfficeState {
   onNudged(listener: (fromId: number, name: string) => void): () => void {
     this.nudgedListeners.add(listener);
     return () => this.nudgedListeners.delete(listener);
+  }
+
+  /** O servidor recusou o seu passo para dentro de uma mesa fechada (#109): a posição que vale. */
+  onPushedBack(listener: (at: Point) => void): () => void {
+    this.pushedBackListeners.add(listener);
+    return () => this.pushedBackListeners.delete(listener);
   }
 
   /** O que houve com quem você cutucou (#107). */
@@ -170,6 +177,8 @@ export class OfficeState {
         // A cópia mantém a mesma referência de `appearance` de propósito: a cena compara por identidade para não remontar
         // o personagem a cada passo.
         this.players.set(player.id, { ...player, x: message.x, y: message.y, dir: message.dir, moving: message.moving });
+        // O seu próprio movimento só volta quando foi recusado.
+        if (player.id === this.me?.id) for (const listener of this.pushedBackListeners) listener({ x: message.x, y: message.y });
         break;
       }
       case "playerAppearance": {

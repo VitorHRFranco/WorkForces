@@ -11,7 +11,7 @@ describe("World: presença", () => {
     const world = new World(map, new Map());
     expect(world.join(ana, null)).toEqual({ id: 1, name: "ana", x: map.spawn.x, y: map.spawn.y, dir: "down", moving: false, appearance: null });
     expect(world.isOnline(1)).toBe(true);
-    expect(world.move(1, 99_999, -5, "right", true)).toEqual({ id: 1, name: "ana", x: map.widthPx, y: 0, dir: "right", moving: true, appearance: null });
+    expect(world.move(1, 99_999, -5, "right", true)).toEqual({ player: { id: 1, name: "ana", x: map.widthPx, y: 0, dir: "right", moving: true, appearance: null }, refused: false });
     expect(world.move(2, 10, 10, "up", true)).toBeNull();
     world.leave(1);
     expect(world.isOnline(1)).toBe(false);

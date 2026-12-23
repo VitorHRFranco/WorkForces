@@ -1,4 +1,4 @@
-import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
+import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
   FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
@@ -320,7 +320,8 @@ export function OfficePage() {
           const speaker = state.players.get(playerId);
           // Antes do primeiro quadro da cena, a posição com que o servidor recebeu você.
           const me = myPosition.current ?? (state.me ? state.players.get(state.me.id) : undefined);
-          return speaker && mapRef.current && me ? gainBetween(mapRef.current, speaker, me) : 0;
+          const desks = state.features.includes(FEATURE_DESK_BUBBLE) ? state.desks : null;
+          return speaker && mapRef.current && me ? gainBetween(mapRef.current, desks, speaker, me) : 0;
         },
         onFellBack: () => showChatToast(t("voice.fellBack")),
       }),
@@ -592,6 +593,11 @@ export function OfficePage() {
           // A conversa só some com o roomLeft do servidor; aqui a aba se esconde (fora) ou é escolhida (ao entrar).
           setMyRoom(room);
           if (room !== null) setActiveTab("room");
+        },
+        // Cutucar no mapa (#110): os avisos são os mesmos do botão em "N online".
+        onPersonClick: (playerId) => {
+          if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
+          connection.current?.nudge(playerId);
         },
         // Os deps são criados uma vez: o estado de agora vem de refs.
         onDeskClick: (point) => {
@@ -1013,6 +1019,7 @@ export function OfficePage() {
                     setPeopleOpen(false);
                     setModal("note");
                   }}
+                  deskBubble={state.features.includes(FEATURE_DESK_BUBBLE)}
                   onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
                   onPause={() => {
                     uiSound.play("open");

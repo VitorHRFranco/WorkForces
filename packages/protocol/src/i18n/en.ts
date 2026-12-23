@@ -279,6 +279,8 @@ export const en = {
   "office.deskClosed": "Desk: closed",
   "office.deskOpenHint": "Anyone who walks up sees your agents' terminal. Click to close.",
   "office.deskClosedHint": "Nobody sees your agents' terminal. Click to open.",
+  "office.bubbleOpenHint": "Anyone who walks up sees your agents' terminal and hears the conversation. Click to close.",
+  "office.bubbleClosedHint": "Nobody can come in, hear the conversation or see your agents' terminal. Click to open.",
   "office.pause": "Menu (Esc)",
   "office.leave": "Leave the office",
   "desk.claimTitle": "Take this desk?",

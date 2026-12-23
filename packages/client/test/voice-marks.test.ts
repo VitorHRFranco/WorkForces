@@ -4,16 +4,25 @@ import { OfficeState } from "../src/office/office-state";
 import { gainBetween, voiceMark } from "../src/voice";
 
 describe("o volume entre duas pessoas (#89)", () => {
-  const map = { rooms: [{ id: "reuniao", name: "Sala", zone: { x: 500, y: 400, width: 200, height: 100 } }] };
+  const map = { rooms: [{ id: "reuniao", name: "Sala", zone: { x: 500, y: 400, width: 200, height: 100 } }], desks: [{ id: "mesa-1", zone: { x: 0, y: 0, width: 100, height: 100 }, slots: [] }] };
   it("cai com a distância, some longe, e a parede da sala isola os dois lados", () => {
-    expect(gainBetween(map, { x: 0, y: 0 }, { x: 50, y: 0 })).toBe(1);
-    const middle = gainBetween(map, { x: 0, y: 0 }, { x: 160, y: 0 });
+    expect(gainBetween(map, null, { x: 0, y: 0 }, { x: 50, y: 0 })).toBe(1);
+    const middle = gainBetween(map, null, { x: 0, y: 0 }, { x: 160, y: 0 });
     expect(middle).toBeGreaterThan(0);
     expect(middle).toBeLessThan(1);
-    expect(gainBetween(map, { x: 0, y: 0 }, { x: 300, y: 0 })).toBe(0);
-    expect(gainBetween(map, { x: 490, y: 450 }, { x: 510, y: 450 })).toBe(0);
-    expect(gainBetween(map, { x: 510, y: 450 }, { x: 490, y: 450 })).toBe(0);
-    expect(gainBetween(map, { x: 505, y: 405 }, { x: 695, y: 495 })).toBe(1);
+    expect(gainBetween(map, null, { x: 0, y: 0 }, { x: 300, y: 0 })).toBe(0);
+    expect(gainBetween(map, null, { x: 490, y: 450 }, { x: 510, y: 450 })).toBe(0);
+    expect(gainBetween(map, null, { x: 510, y: 450 }, { x: 490, y: 450 })).toBe(0);
+    expect(gainBetween(map, null, { x: 505, y: 405 }, { x: 695, y: 495 })).toBe(1);
+  });
+});
+
+describe("o volume com a bolha da mesa (#109)", () => {
+  it("vale a regra do servidor quando ele a anuncia; sem ela, só a distância", () => {
+    const map = { rooms: [], desks: [{ id: "mesa-1", zone: { x: 0, y: 0, width: 100, height: 100 }, slots: [] }] };
+    const desks = new Map([["mesa-1", { ownerId: 1, closed: true }]]);
+    expect(gainBetween(map, desks, { x: 50, y: 50 }, { x: 50, y: 110 })).toBe(0);
+    expect(gainBetween(map, null, { x: 50, y: 50 }, { x: 50, y: 110 })).toBe(1);
   });
 });
 

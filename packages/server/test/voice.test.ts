@@ -79,17 +79,19 @@ async function go(tab: TestSocket, to: { x: number; y: number }): Promise<void> 
 const until = (voice: VoiceSocket, mark: number) => waitUntil(() => voice.heard.some((packet) => packet.mark === mark), 5000, `pacote ${mark}`);
 
 describe("voz por proximidade (#89)", () => {
-  it("a mesa ao lado ouve; a outra fileira e quem fala, não", async () => {
+  it("quem está na mesma mesa ouve; a mesa vizinha, a outra fileira e quem fala, não (#109)", async () => {
     const { enter } = await setup();
     const ana = await enter("ana", DESK);
     const bia = await enter("bia", NEXT_DESK);
     const caio = await enter("caio", OTHER_ROW);
     ana.voice.say(1);
-    await until(bia.voice, 1);
-    expect(bia.voice.heard).toEqual([{ from: ana.id, mark: 1 }]);
-    await caio.go(NEXT_DESK);
+    await settle(ana.tab);
+    await bia.go(DESK);
+    await caio.go(DESK);
     ana.voice.say(2);
+    await until(bia.voice, 2);
     await until(caio.voice, 2);
+    expect(bia.voice.heard).toEqual([{ from: ana.id, mark: 2 }]);
     expect(caio.voice.heard).toEqual([{ from: ana.id, mark: 2 }]);
     expect(ana.voice.heard).toEqual([]);
   });

@@ -19,6 +19,8 @@ export function OfficeMenu(props: {
   /** O recado de agora (#77), ou undefined quando o servidor não anuncia `FEATURE_STATUS_NOTE` (sem o mini). */
   note?: string | null;
   onNote?: () => void;
+  /** O servidor garante a bolha da mesa (#109)? Sem isso, fechar só esconde o terminal, e a dica diz só isso. */
+  deskBubble: boolean;
   onToggleDesk: () => void;
   onPause: () => void;
   /** A escolha veio do teclado (Enter ou Espaço num mini): o foco volta ao "Escritório" quando o modal fechar. */
@@ -69,7 +71,7 @@ export function OfficeMenu(props: {
             class={desk?.closed ? "is-fechada" : undefined}
             icon="mesa"
             label={desk?.closed ? t("office.deskClosed") : t("office.deskOpen")}
-            hint={desk?.closed ? t("office.deskClosedHint") : t("office.deskOpenHint")}
+            hint={desk?.closed ? t(props.deskBubble ? "office.bubbleClosedHint" : "office.deskClosedHint") : t(props.deskBubble ? "office.bubbleOpenHint" : "office.deskOpenHint")}
             onClick={props.onToggleDesk}
           />
         );

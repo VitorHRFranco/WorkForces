@@ -1,4 +1,4 @@
-import { inZone, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { inDeskArea, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { feetBlocked } from "./props";
 import { ARRIVE_PX } from "./route";
 import { SIT_RADIUS } from "./seating";
@@ -38,11 +38,14 @@ export class WalkGrid {
   readonly cols: number;
   readonly rows: number;
   private readonly passable: Uint8Array;
+  /** As células dentro de uma mesa fechada (#109): mudam com o escritório, ao contrário das paredes. */
+  private blocked: Uint8Array;
 
   constructor(widthPx: number, heightPx: number, blocks: readonly Rect[]) {
     this.cols = Math.max(0, Math.floor(widthPx / WALK_CELL));
     this.rows = Math.max(0, Math.floor(heightPx / WALK_CELL));
     this.passable = new Uint8Array(this.cols * this.rows);
+    this.blocked = new Uint8Array(this.cols * this.rows);
 
     const allBlocks: Rect[] = [
       ...blocks,
@@ -61,10 +64,23 @@ export class WalkGrid {
     }
   }
 
+  /** Fecha as células com o centro numa destas zonas (#109); as de antes voltam a abrir. */
+  setBlocked(zones: readonly Rect[]): void {
+    this.blocked = new Uint8Array(this.cols * this.rows);
+    if (zones.length === 0) return;
+    for (let cy = 0; cy < this.rows; cy++) {
+      for (let cx = 0; cx < this.cols; cx++) {
+        const center = this.center({ cx, cy });
+        if (zones.some((zone) => inDeskArea(zone, center))) this.blocked[cy * this.cols + cx] = 1;
+      }
+    }
+  }
+
   /** A célula existe na grade e está livre para os pés do personagem? */
   free(cell: WalkCell): boolean {
     if (cell.cx < 0 || cell.cx >= this.cols || cell.cy < 0 || cell.cy >= this.rows) return false;
-    return this.passable[cell.cy * this.cols + cell.cx] === 1;
+    const index = cell.cy * this.cols + cell.cx;
+    return this.passable[index] === 1 && this.blocked[index] === 0;
   }
 
   /** Índice da célula que contém o ponto em pixels do mapa. */
@@ -94,7 +110,7 @@ export class WalkGrid {
     const check = (cx: number, cy: number): void => {
       if (cx < 0 || cx >= this.cols || cy < 0 || cy >= this.rows) return;
       const index = cy * this.cols + cx;
-      if (this.passable[index] !== 1) return;
+      if (this.passable[index] !== 1 || this.blocked[index] === 1) return;
       if (avoided?.has(index)) return;
       const point = this.center({ cx, cy });
       const dx = point.x - p.x;
@@ -311,7 +327,7 @@ export function deskTarget(grid: WalkGrid, desk: DeskSpot, seats: readonly Seat[
       // Parado até SIT_RADIUS de um assento, o sentar automático puxaria para ele: seria o lugar do dono (#67). A caminhada
       // para até ARRIVE_PX antes do alvo, então a folga conta isso também.
       if (seats.some((seat) => Math.hypot(seat.x - point.x, seat.y - point.y) <= SIT_RADIUS + ARRIVE_PX)) continue;
-      if (!inZone(zone, point)) continue;
+      if (!inDeskArea(zone, point)) continue;
       const dx = point.x - centerX;
       const dy = point.y - centerY;
       const distSq = dx * dx + dy * dy;

@@ -1,4 +1,4 @@
-import { DEFAULT_VOICE_PREFS, roomAt, voiceGain, type AppBridge, type MapRoom, type Point, type VoicePrefs, type VoiceState } from "@workforces/protocol";
+import { DEFAULT_VOICE_PREFS, hearingGain, roomAt, voiceGain, type AppBridge, type DeskStates, type OfficeMap, type Point, type VoicePrefs, type VoiceState } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { MicCapture } from "./capture";
 import { VoiceController } from "./controller";
@@ -9,8 +9,12 @@ const TICK_MS = 100;
 /** Arrastando o volume, grava só quando a pessoa para. */
 const SAVE_MS = 300;
 
-/** O volume entre duas pessoas (#89), com a mesma regra do servidor: a sala isola, e dentro dela todos se ouvem por igual. */
-export function gainBetween(map: { rooms: MapRoom[] }, speaker: Point, listener: Point): number {
+/**
+ * O volume entre duas pessoas (#89), com a mesma regra do servidor: a sala isola, e a mesa com dono contém a voz (#109).
+ * `desks` null: um servidor antigo, sem a bolha da mesa.
+ */
+export function gainBetween(map: Pick<OfficeMap, "rooms" | "desks">, desks: DeskStates | null, speaker: Point, listener: Point): number {
+  if (desks) return hearingGain(map, desks, speaker, listener);
   const room = roomAt(map, speaker);
   if (room !== roomAt(map, listener)) return 0;
   return room !== null ? 1 : voiceGain(Math.hypot(speaker.x - listener.x, speaker.y - listener.y));

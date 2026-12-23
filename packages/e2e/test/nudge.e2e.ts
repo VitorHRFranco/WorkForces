@@ -13,6 +13,14 @@ type Marks = { __wfNotifications?: { title: string; click(): void }[] };
 const notifications = (app: ElectronApplication) => app.evaluate(() => ((globalThis as unknown as Marks).__wfNotifications ?? []).map((n) => n.title));
 const shown = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible());
 
+type Hook = { __workforces: { personScreenPoint(name: string): { x: number; y: number } | null; hoverTip(): string | null } };
+const hoverTip = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.hoverTip());
+async function pointAt(page: Page, name: string) {
+  const point = (await page.evaluate((who) => (window as unknown as Hook).__workforces.personScreenPoint(who), name))!;
+  await page.mouse.move(point.x, point.y);
+  return point;
+}
+
 async function lineOf(page: Page, name: string) {
   const panel = page.getByRole("dialog", { name: "Quem está aqui" });
   if (!(await panel.isVisible())) await page.locator(".office-online").click();
@@ -38,10 +46,21 @@ test("cutucar quem saiu da tela: notificação que traz o app de volta; Ocupado 
   await biaApp.evaluate(() => (globalThis as unknown as Required<Marks>).__wfNotifications[0]!.click());
   await expect.poll(() => shown(biaApp)).toBe(true);
 
+  // No mapa (#110): o mouse em ana oferece cutucar, e o clique cutuca.
+  const point = await pointAt(biaPage, "ana");
+  await expect.poll(() => hoverTip(biaPage)).toBe("Cutucar ana");
+  await biaPage.mouse.click(point.x, point.y);
+  await expect(biaPage.locator(".wf-aviso")).toHaveText("Você cutucou ana");
+
   // Ocupada, o botão some para os outros.
   await expect(nudge).toBeVisible();
   await biaPage.getByRole("button", { name: "Escritório", exact: true }).click();
   await biaPage.getByRole("button", { name: "Disponível", exact: true }).click();
   await expect(biaPage.getByRole("dialog", { name: "Você está no modo ocupado" })).toBeVisible();
   await expect(nudge).toHaveCount(0);
+  // Nem no mapa.
+  await anaPage.locator(".office-online").click();
+  await pointAt(anaPage, "bia");
+  await anaPage.waitForTimeout(300);
+  expect(await hoverTip(anaPage)).toBeNull();
 });
