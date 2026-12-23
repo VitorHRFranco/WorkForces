@@ -51,8 +51,8 @@ test("recado no status: escrever pelo menu, ver na mesa só em Ausente, apagar (
   await biaPage.keyboard.press("Escape");
   const point = (await biaPage.evaluate(() => (window as unknown as Hook).__workforces.personScreenPoint("ana")))!;
   await biaPage.mouse.move(point.x, point.y);
-  await biaPage.waitForTimeout(300);
-  expect(await hoverTip(biaPage)).toBeNull();
+  // O mouse na pessoa oferece cutucar (#110), e não mostra o recado.
+  await expect.poll(() => hoverTip(biaPage)).toBe("Cutucar ana");
 
   // De volta, ele some sozinho e continua guardado; "Apagar recado" o tira de vez.
   await office.setWindowShown(anaPage, true);
