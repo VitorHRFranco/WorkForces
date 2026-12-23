@@ -12,6 +12,7 @@ import {
   FEATURE_STATUS_NOTE,
   FEATURE_CLAIM_DESK,
   FEATURE_NUDGE,
+  FEATURE_DESK_BUBBLE,
   PICK_DESK_PARAM,
   FEATURE_REACTIONS,
   FEATURE_STATUS,
@@ -428,7 +429,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE],
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -478,7 +479,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (!moveRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too much movement");
         const moved = world.move(user.id, message.x, message.y, message.dir, message.moving);
         if (moved) {
-          hub.broadcast({ type: "playerMoved", playerId: moved.id, x: moved.x, y: moved.y, dir: moved.dir, moving: moved.moving }, link);
+          const { id: playerId, x, y, dir, moving } = moved.player;
+          // Recusado na porta de uma mesa fechada (#109): quem andou também recebe, para voltar à posição que vale.
+          hub.broadcast({ type: "playerMoved", playerId, x, y, dir, moving }, moved.refused ? undefined : link);
           onRoomChange(user.id, link);
         }
         hub.recheckWatch(link);
