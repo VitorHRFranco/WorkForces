@@ -1,4 +1,4 @@
-import type { HostStatus, Occupancy, OfficeSummary } from "@workforces/protocol";
+import type { HostStatus, MapVia, Occupancy, OfficeSummary } from "@workforces/protocol";
 import { hostOf } from "../../address";
 import { t } from "../../i18n";
 
@@ -62,6 +62,9 @@ export function stageName(offices: readonly OfficeSummary[], continueId: string 
   return office?.userName ?? null;
 }
 
+/** Os protocolos têm o mesmo nome nos dois idiomas. */
+const VIA_NAMES: Record<MapVia, string> = { upnp: "UPnP", pcp: "PCP", "nat-pmp": "NAT-PMP" };
+
 /**
  * A faixa de informações de Meu escritório com ele ligado (#40): por onde os convidados entram e, na WAN, o que o roteador
  * fez. Uma linha cada, sem ensinar nada de rede. Desligado, nenhuma.
@@ -78,5 +81,6 @@ export function mineInfo(host: HostStatus): string[] {
   const lines = [first];
   if (wan.mapping === "port-taken") lines.push(t("host.wan.portTaken", { port }));
   else if (wan.mapping !== "mapped") lines.push(t("host.wan.notMapped", { port }));
+  else if (wan.via) lines.push(t("host.wan.mappedBy", { port, via: VIA_NAMES[wan.via] }));
   return [...lines, ...password];
 }
