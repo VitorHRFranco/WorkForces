@@ -192,7 +192,7 @@ export const en = {
   "office.customize": "Customize character",
   "office.menu": "Office",
   "office.note": "Note",
-  "office.noteHint": "A short note next to your status, until you clear it or leave.",
+  "office.noteHint": "Shows on your desk while you are Away or Busy.",
   "office.notePlaceholder": "e.g. at lunch, back at 2pm",
   "office.noteSave": "Save note",
   "office.noteClear": "Clear note",

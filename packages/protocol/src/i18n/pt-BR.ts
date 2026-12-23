@@ -194,7 +194,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "office.customize": "Personalizar personagem",
   "office.menu": "Escritório",
   "office.note": "Recado",
-  "office.noteHint": "Um recado curto junto do status, até você apagar ou sair.",
+  "office.noteHint": "Aparece na sua mesa quando você está Ausente ou Ocupado.",
   "office.notePlaceholder": "ex.: almoçando, volto 14h",
   "office.noteSave": "Salvar recado",
   "office.noteClear": "Apagar recado",

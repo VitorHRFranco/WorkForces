@@ -349,6 +349,15 @@ export class Office {
     return page;
   }
 
+  /** Tira a janela da tela, como a bandeja (a pessoa fica Ausente), ou a traz de volta. */
+  async setWindowShown(page: Page, shown: boolean): Promise<void> {
+    await this.appFor(page).evaluate(({ BrowserWindow }, show) => {
+      const window = BrowserWindow.getAllWindows()[0]!;
+      if (show) window.show();
+      else window.hide();
+    }, shown);
+  }
+
   /** O app (processo principal) da página aberta por `login`. */
   appFor(page: Page): ElectronApplication {
     const found = this.launched.get(page);

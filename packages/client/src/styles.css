@@ -285,16 +285,6 @@ button.person-row:focus-visible {
   white-space: nowrap;
 }
 
-/* O recado junto do status (#77): uma linha, em itálico, cortada com reticências. */
-.person-note {
-  overflow: hidden;
-  color: var(--wf-text-2);
-  font-style: italic;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .person-you,
 .person-agents {
   color: var(--wf-text-2);

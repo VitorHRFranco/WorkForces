@@ -1,7 +1,7 @@
 import type { Point } from "@workforces/protocol";
 
 /**
- * A caixa do corpo onde o mouse mostra a dica (#77), em pixels do mapa a partir dos pés: a largura do desenho e dos pés
+ * A caixa do corpo da pessoa para o mouse (#77), em pixels do mapa a partir dos pés: a largura do desenho e dos pés
  * até perto do nome (que fica 50 px acima).
  */
 export const HOVER_BODY = { width: 24, height: 46 };
@@ -16,13 +16,4 @@ export function hoverTarget<T extends Point>(people: readonly T[], pointer: Poin
   let best: T | null = null;
   for (const person of people) if (under(person, pointer) && (best === null || person.y > best.y)) best = person;
   return best;
-}
-
-/**
- * O recado a mostrar ao passar o mouse no personagem (#77): só com o mouse na caixa do corpo e sem bolha de chat ou
- * reação ativa, que tem prioridade. Não sabe nada de tela.
- */
-export function hoverTipFor(person: { x: number; y: number; note: string | null | undefined }, pointer: Point | null, bubbleActive: boolean): string | null {
-  if (!person.note || !pointer || bubbleActive || !under(person, pointer)) return null;
-  return person.note;
 }
