@@ -3,7 +3,7 @@ import { startOffice, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
-  office = await startOffice();
+  office = await startOffice({ admins: ["caio"] });
 });
 test.afterAll(async () => {
   await office?.stop();
@@ -35,7 +35,7 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
   await expect(bar(ana)).toContainText("fechada");
   await expect.poll(() => door(caio)).toMatchObject({ closed: true });
 
-  // Caio, sem convite, para na porta, que não abre para ninguém.
+  // Caio é o dono do escritório, mas sem convite também para na porta.
   await walkTo(caio, { x: 528, y: 490 }, ["x", "y"]);
   await caio.keyboard.down("ArrowRight");
   await expect(caio.locator(".wf-aviso", { hasText: "A reunião de ana está fechada." })).toBeVisible();
@@ -50,8 +50,18 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
   await expect(invite).toHaveCount(0);
   await expect(button(bia, "Encerrar")).toHaveCount(0);
 
-  // Encerrada, a sala abre e Caio entra.
+  // O dono pode encerrar a reunião dos outros; ela acaba para todos, e ana inicia e encerra outra pela barra.
+  await caio.locator(".office-online").click();
+  await button(caio, "Encerrar a reunião de ana").click();
+  await expect(bar(bia)).toHaveCount(0);
+  await expect(button(caio, "Encerrar a reunião de ana")).toHaveCount(0);
+  await caio.keyboard.press("Escape");
+  await button(ana, "Iniciar reunião").click();
+  await button(ana, "Fechar a sala").click();
+  await expect.poll(() => door(caio)).toMatchObject({ closed: true });
   await button(ana, "Encerrar").click();
+
+  // Encerrada, a sala abre e Caio entra.
   await expect.poll(() => door(caio)).toMatchObject({ closed: false });
   await walkTo(caio, { x: 600, y: 490 });
   await expect(button(caio, "Iniciar reunião")).toBeVisible();
