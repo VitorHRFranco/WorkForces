@@ -457,6 +457,9 @@ async function start(): Promise<void> {
       showWindow();
       sendToPage("agents:event", { type: "focus", agentId });
     };
+    showNotification(body, click);
+  };
+  const showNotification = (body: { title: string; body: string }, click: () => void): void => {
     if (recordNotifications) {
       const marks = globalThis as unknown as { __wfNotifications?: { title: string; click(): void }[] };
       (marks.__wfNotifications ??= []).push({ title: body.title, click });
@@ -729,6 +732,14 @@ async function start(): Promise<void> {
   // Menção no chat com a janela fora de foco: pisca na barra de tarefas até a pessoa voltar (#61).
   on("app:attentionRequest", () => {
     if (!personBusy && window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+  });
+  // Cutucaram a pessoa com a janela fora de foco (#107): pisca e notifica; clicar abre o app.
+  on("app:nudged", (from) => {
+    if (personBusy || typeof from !== "string" || !window || window.isDestroyed() || window.isFocused()) return;
+    // O nome é de outra pessoa: uma linha curta de texto.
+    const name = Array.from(from.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "")).slice(0, 40).join("");
+    window.flashFrame(true);
+    showNotification({ title: tr("nudge.received", { name }), body: tr("nudge.body") }, showWindow);
   });
   on("app:attentionBusy", (busy) => {
     personBusy = busy === true;

@@ -46,7 +46,7 @@ import { adminButtons, type AdminButton } from "../office/admin-actions";
 import { ConfirmAdminModal } from "../office/confirm-admin-modal";
 import { BannedModal } from "../office/banned-modal";
 import type { PersonRow } from "../office/people-list";
-import { meetingNames, peopleRows } from "../office/people-list";
+import { canNudge, meetingNames, peopleRows } from "../office/people-list";
 import { appearanceOf } from "../game/people";
 import { sendProfileAppearance, sendProfileDeskStyle, sendProfileRobotStyle } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
@@ -416,6 +416,14 @@ export function OfficePage() {
       if (!document.hasFocus()) bridge?.attention?.request();
       uiSound.play("bloop");
     });
+    // Cutucaram você (#107). Fora de foco, quem avisa é o app: a notificação toca o som do sistema mesmo com o escritório mudo.
+    const offNudged = state.onNudged((_fromId, name) => {
+      if (busyRef.current) return;
+      if (!document.hasFocus()) return bridge?.attention?.nudge(name);
+      showChatToast(t("nudge.received", { name }));
+      uiSound.play("bloop");
+    });
+    const offNudgeResult = state.onNudgeResult((toId, result) => showChatToast(t(`nudge.${result}`, { name: state.privateName(toId) })));
     const offFailed = state.onPrivateFailed((toId) => {
       showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) }));
       const text = lastPrivate.current.get(toId);
@@ -424,6 +432,8 @@ export function OfficePage() {
     return () => {
       off();
       offPrivate();
+      offNudged();
+      offNudgeResult();
       offFailed();
       if (mentionTimer.current) clearTimeout(mentionTimer.current);
     };
@@ -933,6 +943,8 @@ export function OfficePage() {
               appearanceOf={(id) => appearanceOf(state.players.get(id) ?? { id })}
               showStatus={state.features.includes(FEATURE_STATUS)}
               onMessage={hasPrivateChat ? openPrivate : undefined}
+              canNudge={(row) => canNudge(row, state.features)}
+              onNudge={(row) => connection.current?.nudge(row.id)}
               onPick={(personId) => {
                 if (noPathTimer.current) clearTimeout(noPathTimer.current);
                 setNoPathToast(false);

@@ -366,6 +366,23 @@ describe("OfficeState: mensagens privadas (#76)", () => {
   });
 });
 
+describe("cutucar (#107)", () => {
+  it("quem cutucou e o resultado chegam aos ouvintes, sem redesenhar", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    const heard: unknown[] = [];
+    state.onNudged((fromId, name) => heard.push([fromId, name]));
+    const off = state.onNudgeResult((toId, result) => heard.push([toId, result]));
+    const before = state.version;
+    state.apply({ type: "nudged", fromId: 2, name: "bia" });
+    state.apply({ type: "nudgeResult", toId: 2, result: "tooSoon" });
+    off();
+    state.apply({ type: "nudgeResult", toId: 2, result: "sent" });
+    expect(heard).toEqual([[2, "bia"], [2, "tooSoon"]]);
+    expect(state.version).toBe(before);
+  });
+});
+
 describe("chat da sala (#78)", () => {
   const roomChat = (id: number, room = "reuniao"): ServerToClient => ({ type: "chat", id, fromId: 2, name: "bia", text: "na sala", at: id, room });
 

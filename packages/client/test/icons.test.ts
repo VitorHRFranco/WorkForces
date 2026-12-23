@@ -10,6 +10,7 @@ describe("símbolos cheios (#29)", () => {
       "play", "predio", "conta", "mais", "terminal", "olho", "teclado", "fechar", "dado", "check",
       "expulsar", "banir", "promover", "rebaixar", "recado", "ajustes", "voltar", "menu",
       "microfone", "microfoneMudo", "headset", "headsetMudo", "som", "somMudo",
+      "cutucar",
     ]);
   });
 

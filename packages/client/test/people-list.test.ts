@@ -1,6 +1,6 @@
 import type { AgentInfo, DeskInfo, PlayerInfo, WelcomeMe } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { meetingNames, peopleRows } from "../src/office/people-list";
+import { canNudge, meetingNames, peopleRows, type PersonRow } from "../src/office/people-list";
 
 function player(id: number, name: string, extra: Partial<PlayerInfo> = {}): PlayerInfo {
   return { id, name, x: 0, y: 0, dir: "down", moving: false, ...extra };
@@ -65,6 +65,17 @@ describe("peopleRows: papéis (#71)", () => {
     const rows = peopleRows(base);
     expect(rows.find((row) => row.id === 1)?.role).toBe("owner");
     expect(rows.find((row) => row.id === 3)?.role).toBeNull();
+  });
+});
+
+describe("canNudge (#107)", () => {
+  it("dá para cutucar os outros, menos quem está Ocupado e num servidor antigo", () => {
+    const row = (extra: Partial<PersonRow>): PersonRow => ({ id: 2, name: "bia", me: false, agents: 0, deskId: null, status: undefined, role: null, ...extra });
+    expect(canNudge(row({}), ["nudge"])).toBe(true);
+    expect(canNudge(row({ status: "away" }), ["nudge"])).toBe(true);
+    expect(canNudge(row({ status: "busy" }), ["nudge"])).toBe(false);
+    expect(canNudge(row({ me: true }), ["nudge"])).toBe(false);
+    expect(canNudge(row({}), [])).toBe(false);
   });
 });
 

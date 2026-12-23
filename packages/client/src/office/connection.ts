@@ -82,6 +82,11 @@ export class OfficeConnection {
     return this.send({ type: "privateChat", toId, text });
   }
 
+  /** Cutuca uma pessoa (#107). Só vai a um servidor que anunciou `FEATURE_NUDGE`: quem chama confere. */
+  nudge(toId: number): boolean {
+    return this.send({ type: "nudge", toId });
+  }
+
   /** Começou ou parou de digitar no chat (#57). Só vai a um servidor que anunciou `FEATURE_TYPING`: quem chama confere. */
   typing(active: boolean, room?: string): boolean {
     return this.send(room !== undefined ? { type: "typing", active, room } : { type: "typing", active });
