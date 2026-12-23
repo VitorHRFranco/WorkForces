@@ -51,7 +51,7 @@ const bridge: AppBridge = {
   attention: {
     request: () => ipcRenderer.send("app:attentionRequest"),
     setBusy: (busy) => ipcRenderer.send("app:attentionBusy", busy),
-    nudge: (name) => ipcRenderer.send("app:nudged", name),
+    nudge: (name) => ipcRenderer.invoke("app:nudged", name),
   },
   windowState: { onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener) },
   prefs: {

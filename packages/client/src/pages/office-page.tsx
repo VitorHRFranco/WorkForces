@@ -327,16 +327,6 @@ export function OfficePage() {
     [],
   );
   useEffect(() => () => voice.dispose(), [voice]);
-  useEffect(() => {
-    if (!busy) return;
-    scene.current?.halt();
-    voice.controller.setBusy(true);
-    bridge?.attention?.setBusy(true);
-    return () => {
-      voice.controller.setBusy(false);
-      bridge?.attention?.setBusy(false);
-    };
-  }, [busy, voice]);
   /** As conversas privadas abertas no chat (#76): as escolhidas, mais as que têm mensagens, menos as que a pessoa fechou. */
   const [chosenTabs, setChosenTabs] = useState<number[]>([]);
   const [closedTabs, setClosedTabs] = useState<ReadonlySet<number>>(() => new Set());
@@ -375,6 +365,18 @@ export function OfficePage() {
   const [claimDeskId, setClaimDeskId] = useState<string | null>(null);
   /** O escritório acabou para você sem volta automática: cheio (#68), expulsa ou banida por um admin (#71). */
   const [endScreen, setEndScreen] = useState<"full" | "kicked" | "banned" | null>(null);
+  // Expulsa ou banida em Ocupado, a pessoa vê a tela de fim: os avisos dos agentes dela voltam.
+  const quiet = busy && endScreen === null;
+  useEffect(() => {
+    if (!quiet) return;
+    scene.current?.halt();
+    voice.controller.setBusy(true);
+    bridge?.attention?.setBusy(true);
+    return () => {
+      voice.controller.setBusy(false);
+      bridge?.attention?.setBusy(false);
+    };
+  }, [quiet, voice]);
   /** Administração (#71): a confirmação de expulsar/banir, a lista de banidos e o aviso de erro de uma ação. */
   const [adminConfirm, setAdminConfirm] = useState<{ kind: "kick" | "ban"; row: PersonRow } | null>(null);
   const [bannedOpen, setBannedOpen] = useState(false);
@@ -419,9 +421,14 @@ export function OfficePage() {
     // Cutucaram você (#107). Fora de foco, quem avisa é o app: a notificação toca o som do sistema mesmo com o escritório mudo.
     const offNudged = state.onNudged((_fromId, name) => {
       if (busyRef.current) return;
-      if (!document.hasFocus()) return bridge?.attention?.nudge(name);
-      showChatToast(t("nudge.received", { name }));
-      uiSound.play("bloop");
+      void bridge.attention
+        .nudge(name)
+        .catch(() => false)
+        .then((notified) => {
+          if (notified || busyRef.current) return;
+          showChatToast(t("nudge.received", { name }));
+          uiSound.play("bloop");
+        });
     });
     const offNudgeResult = state.onNudgeResult((toId, result) => showChatToast(t(`nudge.${result}`, { name: state.privateName(toId) })));
     const offFailed = state.onPrivateFailed((toId) => {
@@ -1097,16 +1104,17 @@ export function OfficePage() {
             />
           </>
         )}
-        {mentionToast && (
+        {/* Os avisos vão direto no body: em Ocupado (#106), ficariam à vista atrás da camada. */}
+        {!busy && mentionToast && (
           <Aviso>{mentionToast}</Aviso>
         )}
-        {noPathToast && !mentionToast && (
+        {!busy && noPathToast && !mentionToast && (
           <Aviso>{t("people.noPath")}</Aviso>
         )}
-        {claimToast && !mentionToast && !noPathToast && (
+        {!busy && claimToast && !mentionToast && !noPathToast && (
           <Aviso>{claimToast}</Aviso>
         )}
-        {adminToast && !mentionToast && !noPathToast && !claimToast && <Aviso>{adminToast}</Aviso>}
+        {!busy && adminToast && !mentionToast && !noPathToast && !claimToast && <Aviso>{adminToast}</Aviso>}
       </main>
       {agentMenu && (
         <AgentContextMenu

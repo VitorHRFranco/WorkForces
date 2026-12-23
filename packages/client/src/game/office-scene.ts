@@ -509,12 +509,12 @@ export class OfficeScene extends Phaser.Scene {
     return target !== null && this.walkTo(target);
   }
 
-  /** Interrompe a caminhada automática e para o personagem (#62). */
   /** Para a caminhada automática (#106): quem fica Ocupado no caminho até alguém não chega lá. */
   halt(): void {
     if (this.ready) this.stopWalk();
   }
 
+  /** Interrompe a caminhada automática e para o personagem (#62). */
   private stopWalk(): void {
     this.walk = null;
     if (!this.seat) this.player.setVelocity(0, 0);

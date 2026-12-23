@@ -16,6 +16,9 @@ const seenByBia = (page: Page) =>
     return { note: hook.deskNoteOf("ana"), voice: hook.voiceMarkOf("ana") };
   });
 
+/** Com os 60 caracteres que cabem. */
+const NOTE = "em reunião com o cliente até 15h30, se urgente chame a Carla";
+
 test("modo Ocupado: parado, calado e sem botões, até Voltar para Disponível (#106)", async () => {
   const anaPage = await office.login(await office.account("ana"));
   const biaPage = await office.login(await office.account("bia"));
@@ -24,7 +27,7 @@ test("modo Ocupado: parado, calado e sem botões, até Voltar para Disponível (
   await officeButton.click();
   await anaPage.getByRole("button", { name: "Recado", exact: true }).click();
   const field = anaPage.getByRole("dialog", { name: "Recado" });
-  await field.getByRole("textbox", { name: "Recado" }).fill("em reunião");
+  await field.getByRole("textbox", { name: "Recado" }).fill(NOTE);
   await field.getByRole("button", { name: "Salvar recado" }).click();
   await expect(field).toHaveCount(0);
 
@@ -53,7 +56,11 @@ test("modo Ocupado: parado, calado e sem botões, até Voltar para Disponível (
   await anaPage.keyboard.up("w");
 
   // Para os outros: o recado na mesa e a marca de quem não ouve.
-  await expect.poll(() => seenByBia(biaPage)).toEqual({ note: "em reunião", voice: "deaf" });
+  await expect.poll(() => seenByBia(biaPage)).toEqual({ note: NOTE, voice: "deaf" });
+  // Bia vai até a mesa de ana: a captura mostra o recado mais comprido inteiro.
+  await biaPage.locator(".office-online").click();
+  await biaPage.locator("button.person-row", { hasText: "ana" }).click();
+  await biaPage.waitForTimeout(4_000);
   await biaPage.screenshot({ path: "test-results/ocupado-recado-na-mesa.png" });
 
   // Uma menção chega em silêncio e só aparece na volta.

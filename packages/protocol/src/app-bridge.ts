@@ -167,8 +167,11 @@ export interface AppBridge {
     request(): void;
     /** Modo Ocupado (#106): enquanto vale, nada pisca nem vira notificação, nem o aviso dos agentes. */
     setBusy(busy: boolean): void;
-    /** Alguém cutucou você com a janela fora de foco (#107): pisca na barra de tarefas e notifica. */
-    nudge(name: string): void;
+    /**
+     * Alguém cutucou você (#107): com a janela fora de foco, pisca na barra de tarefas, notifica e devolve true. False
+     * com a janela em foco: a página mostra o aviso. Só o app decide, para um cutucão nunca se perder entre os dois.
+     */
+    nudge(name: string): Promise<boolean>;
   };
   /** A janela do app sumiu da tela (minimizada ou fechada na bandeja) ou voltou (#60). */
   windowState: {
