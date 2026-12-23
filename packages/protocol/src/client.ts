@@ -160,6 +160,8 @@ export const FEATURE_SHARE = "share";
 export const FEATURE_AGENT_RENAME = "agentRename";
 /** O servidor entende o cutucar (#107): um servidor antigo derruba quem manda `nudge`. */
 export const FEATURE_NUDGE = "nudge";
+/** O servidor garante a bolha da mesa (#109): a voz contida e a mesa fechada sem entrada. Sem isto, o app não as aplica. */
+export const FEATURE_DESK_BUBBLE = "deskBubble";
 /** De quanto em quanto tempo a mesma pessoa pode cutucar a mesma pessoa (#107). */
 export const NUDGE_GAP_MS = 30_000;
 /** Quantas mensagens o servidor guarda por sala (só na memória, e só enquanto há alguém nela). */
