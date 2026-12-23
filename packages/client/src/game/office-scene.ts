@@ -1,8 +1,9 @@
-import { AiId, FEATURE_CLAIM_DESK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, parseDeskStyle, roomAt, type AgentInfo, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { AiId, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, deskAt, deskRefuses, parseDeskStyle, roomAt, type AgentInfo, type Appearance, type Direction, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
 import { AI_LOGOS } from "../theme/ai-logos";
+import { blockedZones, keepOut } from "./closed-desks";
 import { HOVER_BODY, hoverTarget } from "../office/hover-tip";
 import { deskNotes } from "./desk-note";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
@@ -338,6 +339,7 @@ export class OfficeScene extends Phaser.Scene {
     const unsubscribe = state.subscribe(() => this.sync());
     const offLiveChat = state.onLiveChat((entry) => this.bubbles.showMessage(entry.fromId, entry.text, performance.now()));
     const offLiveReaction = state.onLiveReaction((playerId, reaction) => this.bubbles.showReaction(playerId, reaction, performance.now()));
+    const offPushedBack = state.onPushedBack((at) => this.pushBack(at));
     // Trocar de idioma não chega pelo estado do escritório: redesenha as etiquetas do mapa ("livre", "fechada"…) na hora.
     const offLang = onLangChange(() => this.sync());
     // Para os testes E2E: só lê o que já vai para todo mundo (a posição, pelo `move`) ou está na tela (a aparência).
@@ -389,6 +391,7 @@ export class OfficeScene extends Phaser.Scene {
       unsubscribe();
       offLiveChat();
       offLiveReaction();
+      offPushedBack();
       offLang();
       document.removeEventListener("keydown", onKeyDown);
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
@@ -475,6 +478,7 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.ready || !this.grid) return false;
     const here = { x: this.player.x, y: this.player.y };
     const from = this.seat ? (this.standAt ?? here) : here;
+    this.syncClosedDesks(from);
     const path = findPath(this.grid, from, target);
     if (!path) return false;
     // Primeiro ao centro da própria célula: dali em diante, cada trecho segue a grade (sem roçar quina de móvel).
@@ -501,12 +505,34 @@ export class OfficeScene extends Phaser.Scene {
     const { state, map } = this.deps;
     const person = state.players.get(personId);
     if (!this.grid || !person || personId === state.me?.id) return false;
+    this.syncClosedDesks((this.seat && this.standAt) || { x: this.player.x, y: this.player.y });
     let deskId: string | null = null;
     for (const desk of state.desks.values()) if (desk.ownerId === personId) deskId = desk.id;
     const spot = deskId === null ? undefined : map.desks.find((desk) => desk.id === deskId);
-    // Zona da mesa toda fechada (não deveria acontecer): vai para perto da pessoa.
+    // Mesa fechada (#109): vai até a borda, no ponto mais perto da pessoa.
     const target = (spot ? deskTarget(this.grid, spot, map.seats) : null) ?? personTarget(this.grid, person);
     return target !== null && this.walkTo(target);
+  }
+
+  /** Ir de `from` para `to` é entrar numa mesa fechada (#109)? Só num servidor que garante a regra. */
+  private refuses(from: Point, to: Point): boolean {
+    const { state, map } = this.deps;
+    return state.me !== null && state.features.includes(FEATURE_DESK_BUBBLE) && deskRefuses(map, state.desks, state.me.id, from, to);
+  }
+
+  /** As mesas fechadas viram parede no caminho automático (#109). */
+  private syncClosedDesks(at: Point): void {
+    const { state, map } = this.deps;
+    this.grid?.setBlocked(state.me && state.features.includes(FEATURE_DESK_BUBBLE) ? blockedZones(map, state.desks, state.me.id, at) : []);
+  }
+
+  /** O servidor recusou o passo (a mesa fechou bem na hora de entrar, #109): volta à posição que vale. */
+  private pushBack(at: Point): void {
+    this.walk = null;
+    this.seat = null;
+    this.standAt = null;
+    this.player.body.enable = !this.choosingShown;
+    this.player.setPosition(at.x, at.y).setVelocity(0, 0);
   }
 
   /** Para a caminhada automática (#106): quem fica Ocupado no caminho até alguém não chega lá. */
@@ -523,7 +549,7 @@ export class OfficeScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     this.updateDeskHighlight();
     // Escolhendo a mesa (#68): o próprio personagem não está no escritório (não anda, não senta, não manda posição).
-    if (!this.choosingShown) this.updateMe(time);
+    if (!this.choosingShown) this.updateMe(time, delta);
     this.updateRemotes(delta);
     this.updateHoverTip();
   }
@@ -560,7 +586,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** O seu avatar: teclas, caminhada automática, sentar, a posição para o servidor e a zona de mesa. */
-  private updateMe(time: number): void {
+  private updateMe(time: number, delta: number): void {
     const keysOn = this.input.keyboard?.enabled === true;
     const pressed = (...keys: Phaser.Input.Keyboard.Key[]) => keysOn && keys.some((key) => key.isDown);
     const vx = (pressed(this.cursors.right, this.wasd.D) ? 1 : 0) - (pressed(this.cursors.left, this.wasd.A) ? 1 : 0);
@@ -571,6 +597,20 @@ export class OfficeScene extends Phaser.Scene {
       const tick = walkTick(this.walk, vx !== 0 || vy !== 0, { x: this.player.x, y: this.player.y }, time, SPEED);
       this.walk = tick.walk;
       if (tick.walk) auto = tick.velocity;
+    }
+    // Na porta de uma mesa fechada (#109): as teclas deslizam pela borda, e a caminhada automática termina ali.
+    const at = { x: this.player.x, y: this.player.y };
+    const here = { x: Math.round(at.x), y: Math.round(at.y) };
+    const refuses = (to: Point) => this.refuses(here, to);
+    // O quadro de agora e mais um passo da física, que pode estar atrasado.
+    const ahead = (delta + 1000 / 60) / 1000;
+    const next = this.walk?.route[0];
+    if (auto && next) {
+      const kept = keepOut(refuses, at, auto, Math.min(ahead, Math.hypot(next.x - at.x, next.y - at.y) / SPEED));
+      if (kept !== auto) {
+        this.walk = null;
+        auto = null;
+      }
     }
     const moving = vx !== 0 || vy !== 0 || auto !== null;
     if (moving) {
@@ -588,7 +628,8 @@ export class OfficeScene extends Phaser.Scene {
         this.player.setVelocity(auto.x, auto.y);
       } else {
         const length = Math.hypot(vx, vy) || 1;
-        this.player.setVelocity((vx / length) * SPEED, (vy / length) * SPEED);
+        const velocity = keepOut(refuses, at, { x: (vx / length) * SPEED, y: (vy / length) * SPEED }, ahead);
+        this.player.setVelocity(velocity.x, velocity.y);
       }
     }
     this.player.setDepth(SPRITE_DEPTH + this.player.y).play(animKey(this.textureKey, poseOf(moving, this.dir, this.seat?.dir ?? null)), true);
@@ -642,7 +683,8 @@ export class OfficeScene extends Phaser.Scene {
     const { state, map } = this.deps;
     const at = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
     const others = [...state.players.values()].filter((player) => player.id !== state.me?.id);
-    const seat = nearestSeat(map.seats, at, others);
+    // O assento de uma mesa fechada não puxa quem está do lado de fora (#109).
+    const seat = nearestSeat(map.seats.filter((candidate) => !this.refuses(at, candidate)), at, others);
     if (!seat) return;
     this.seat = seat;
     this.standAt = at;

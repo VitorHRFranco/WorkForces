@@ -228,3 +228,45 @@ describe("grade de passagem e caminho", () => {
     }
   });
 });
+
+describe("mesas fechadas na grade (#109)", () => {
+  const { widthPx, heightPx, blocks, map } = officeBlocks();
+  const zones = map.desks.map((desk) => desk.zone);
+
+  it("o caminho contorna a zona, a mesa deixa de ter alvo dentro, e [] desfaz", () => {
+    const grid = new WalkGrid(widthPx, heightPx, blocks);
+    const desk = map.desks[1]!;
+    const from = { x: 60, y: 220 };
+    const to = { x: 330, y: 220 };
+    grid.setBlocked([desk.zone]);
+    const path = findPath(grid, from, to)!;
+    expect(path.length).toBeGreaterThan(0);
+    expect(path.some((point) => inZone(desk.zone, point))).toBe(false);
+    expect(deskTarget(grid, desk, map.seats)).toBeNull();
+    const near = personTarget(grid, { x: 192, y: 198 })!;
+    expect(inZone(desk.zone, near)).toBe(false);
+    grid.setBlocked([]);
+    expect(deskTarget(grid, desk, map.seats)).not.toBeNull();
+  });
+
+  it("com as 8 mesas fechadas, ninguém fica preso: toda célula livre se alcança da entrada", () => {
+    const grid = new WalkGrid(widthPx, heightPx, blocks);
+    grid.setBlocked(zones);
+    const start = grid.cellOf(map.spawn);
+    const seen = new Set([start.cy * grid.cols + start.cx]);
+    const queue = [start];
+    while (queue.length > 0) {
+      const { cx, cy } = queue.pop()!;
+      for (const next of [{ cx: cx + 1, cy }, { cx: cx - 1, cy }, { cx, cy: cy + 1 }, { cx, cy: cy - 1 }]) {
+        const id = next.cy * grid.cols + next.cx;
+        if (!grid.free(next) || seen.has(id)) continue;
+        seen.add(id);
+        queue.push(next);
+      }
+    }
+    let free = 0;
+    for (let cy = 0; cy < grid.rows; cy++) for (let cx = 0; cx < grid.cols; cx++) if (grid.free({ cx, cy })) free++;
+    expect(free).toBeGreaterThan(3000);
+    expect(seen.size).toBe(free);
+  });
+});

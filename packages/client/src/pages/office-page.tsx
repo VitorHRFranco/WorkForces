@@ -1,4 +1,4 @@
-import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
+import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
   FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_ROOMS, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
@@ -320,7 +320,8 @@ export function OfficePage() {
           const speaker = state.players.get(playerId);
           // Antes do primeiro quadro da cena, a posição com que o servidor recebeu você.
           const me = myPosition.current ?? (state.me ? state.players.get(state.me.id) : undefined);
-          return speaker && mapRef.current && me ? gainBetween(mapRef.current, speaker, me) : 0;
+          const desks = state.features.includes(FEATURE_DESK_BUBBLE) ? state.desks : null;
+          return speaker && mapRef.current && me ? gainBetween(mapRef.current, desks, speaker, me) : 0;
         },
         onFellBack: () => showChatToast(t("voice.fellBack")),
       }),

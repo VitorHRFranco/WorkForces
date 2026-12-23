@@ -472,3 +472,17 @@ describe("OfficeState: porta (#65)", () => {
     expect(doors).toEqual(["p10", "carla"]);
   });
 });
+
+describe("a recusa na porta da mesa fechada (#109)", () => {
+  it("o movimento com o próprio id avisa a cena; o dos outros, não", () => {
+    const state = new OfficeState();
+    state.apply({ ...welcome(), players: [{ id: 1, name: "ana", x: 1, y: 1, dir: "down", moving: false }, { id: 2, name: "bia", x: 2, y: 2, dir: "down", moving: false }] } as ServerToClient);
+    const back: unknown[] = [];
+    const off = state.onPushedBack((at) => back.push(at));
+    state.apply({ type: "playerMoved", playerId: 2, x: 5, y: 6, dir: "up", moving: true });
+    expect(back).toEqual([]);
+    state.apply({ type: "playerMoved", playerId: 1, x: 7, y: 8, dir: "up", moving: false });
+    expect(back).toEqual([{ x: 7, y: 8 }]);
+    off();
+  });
+});
