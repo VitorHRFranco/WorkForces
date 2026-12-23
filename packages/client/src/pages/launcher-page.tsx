@@ -7,6 +7,7 @@ import { navigate, routePath } from "../router";
 import { CreditsModal } from "../credits/credits-modal";
 import { DEFAULT_PORT, displayName, joinAddress } from "../address";
 import { t } from "../i18n";
+import { PostIt } from "../theme/postit";
 import { useHostStatus } from "./host-page";
 import { AddressFields } from "./launcher/address-fields";
 import { LauncherFrame } from "./launcher/frame";
@@ -170,9 +171,9 @@ export function LauncherPage() {
   const addressForm = (
     <form class="launcher-form" onSubmit={submitAddress}>
       <AddressFields ip={ip} port={port} onIp={setIp} onPort={setPort} />
-      <button type="submit" class="wf-primary" disabled={busy}>
+      <PostIt submit paper="amarelo" size="pequeno" class="wf-botao" label={t("launcher.continue")} hint={null} disabled={busy}>
         {t("launcher.continue")}
-      </button>
+      </PostIt>
     </form>
   );
 

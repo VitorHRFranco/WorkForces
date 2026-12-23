@@ -39,6 +39,7 @@ function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; 
           {office.pinned && (
             <button
               type="button"
+              class="office-more-item"
               aria-label={t("launcher.changeAddressOf", { host: displayName(office) })}
               onClick={() => {
                 setOpen(false);
@@ -50,6 +51,7 @@ function MoreMenu({ office, onForget, onStartChange }: { office: OfficeSummary; 
           )}
           <button
             type="button"
+            class="office-more-item"
             aria-label={t("launcher.forgetOf", { host: displayName(office) })}
             onClick={() => {
               setOpen(false);
@@ -124,12 +126,12 @@ export function OfficesView(props: {
               {office.pinned && props.changing === office.id && (
                 <form class="office-change" onSubmit={(event) => props.onSubmitChange(event, office)}>
                   {props.changeFields}
-                  <button type="submit" class="wf-primary">
+                  <PostIt submit paper="amarelo" size="pequeno" class="wf-botao" label={t("common.save")} hint={null}>
                     {t("common.save")}
-                  </button>
-                  <button type="button" onClick={props.onCancelChange}>
+                  </PostIt>
+                  <PostIt paper="escuro-2" size="pequeno" class="wf-botao" label={t("common.cancel")} hint={null} onClick={props.onCancelChange}>
                     {t("common.cancel")}
-                  </button>
+                  </PostIt>
                 </form>
               )}
             </li>

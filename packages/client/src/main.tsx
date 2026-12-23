@@ -43,8 +43,10 @@ function reportErrors(): void {
 
 if (!hasBridge()) {
   render(
-    <main class="card">
-      <p>Open the office through the WorkForces app.</p>
+    <main class="office-fora">
+      <section class="modal is-ficha office-card">
+        <p>Open the office through the WorkForces app.</p>
+      </section>
     </main>,
     root,
   );
