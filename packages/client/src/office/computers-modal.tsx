@@ -2,6 +2,7 @@ import type { TokenInfo } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { api, errorText } from "../api";
 import { formatDate } from "../format";
+import { PostIt } from "../theme/postit";
 import { Modal } from "./modal";
 import { localize, t } from "../i18n";
 
@@ -45,17 +46,17 @@ export function ComputersModal({ onClose }: { onClose: () => void }) {
             {confirming === token.id ? (
               <span class="tokens-confirm" role="group" aria-label={t("computers.confirm", { name: token.name })}>
                 <span>{t("computers.confirm", { name: token.name })}</span>
-                <button type="button" onClick={() => revoke(token)}>
+                <PostIt paper="amarelo" size="pequeno" class="wf-botao" label={t("computers.revoke")} hint={null} onClick={() => revoke(token)}>
                   {t("computers.revoke")}
-                </button>
-                <button type="button" onClick={() => setConfirming(null)} autoFocus>
+                </PostIt>
+                <PostIt paper="escuro-2" size="pequeno" class="wf-botao" label={t("common.cancel")} hint={null} onClick={() => setConfirming(null)} autoFocus>
                   {t("common.cancel")}
-                </button>
+                </PostIt>
               </span>
             ) : (
-              <button type="button" onClick={() => setConfirming(token.id)}>
+              <PostIt paper="escuro-2" size="pequeno" class="wf-botao" label={t("computers.revoke")} hint={null} onClick={() => setConfirming(token.id)}>
                 {t("computers.revoke")}
-              </button>
+              </PostIt>
             )}
             <span class="muted">
               {t("computers.created", { date: formatDate(token.createdAt) })} · {token.lastUsedAt ? t("computers.used", { date: formatDate(token.lastUsedAt) }) : t("computers.neverUsed")}

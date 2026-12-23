@@ -180,6 +180,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "host.createAndEnter": "Criar e entrar",
   "office.reconnecting": "Reconectando ao escritório…",
   "office.nameTaken": "Neste escritório, esse nome já é de outra pessoa. Aqui você continua como {old}.",
+  "office.loadFailedTitle": "Não deu para entrar",
+  "office.outTitle": "Você está fora do escritório",
   "office.end.outdated": "Este app e o escritório estão em versões diferentes. Atualize o WorkForces ou peça para atualizarem o servidor.",
   "office.end.origin": "O escritório recusou a conexão deste app. Volte aos escritórios e entre de novo.",
   "office.choose": "Escolha sua mesa: clique numa mesa livre.",

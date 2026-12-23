@@ -5,6 +5,7 @@ type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "class" | "chil
 
 /**
  * Um botão de papel colorido com o cantinho dobrado (spec 7.3). O nome acessível é sempre o `label`.
+ * `submit`: é o botão que envia o formulário.
  * `hint` é a dica nativa (`title`); sem ela, a dica é o próprio `label`, e `null` tira a dica (quem mostra um balão próprio).
  */
 export function PostIt({
@@ -14,13 +15,14 @@ export function PostIt({
   class: extra,
   label,
   hint,
+  submit = false,
   children,
   ...rest
-}: { paper: Paper; size?: PostItSize; chosen?: boolean; class?: string; label: string; hint?: string | null; children: ComponentChildren } & ButtonProps) {
+}: { paper: Paper; size?: PostItSize; chosen?: boolean; class?: string; label: string; hint?: string | null; submit?: boolean; children: ComponentChildren } & ButtonProps) {
   return (
     <button
       {...rest}
-      type="button"
+      type={submit ? "submit" : "button"}
       class={postItClass({ paper, size, chosen, extra })}
       aria-label={label}
       title={hint === null ? undefined : (hint ?? label)}

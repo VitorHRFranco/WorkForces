@@ -178,6 +178,8 @@ export const en = {
   "host.createAndEnter": "Create and join",
   "office.reconnecting": "Reconnecting to the office…",
   "office.nameTaken": "In this office, that name already belongs to someone else. Here you are still {old}.",
+  "office.loadFailedTitle": "Couldn't get in",
+  "office.outTitle": "You're not in the office",
   "office.end.outdated": "This app and the office are on different versions. Update WorkForces or ask for the server to be updated.",
   "office.end.origin": "The office refused this app's connection. Go back to the offices and join again.",
   "office.choose": "Choose your desk: click a free one.",

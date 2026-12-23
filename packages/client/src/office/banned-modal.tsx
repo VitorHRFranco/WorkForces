@@ -1,5 +1,6 @@
 import type { BannedUser } from "@workforces/protocol";
 import { t } from "../i18n";
+import { PostIt } from "../theme/postit";
 import { Modal } from "./modal";
 
 /** As contas banidas do escritório (#71), com "Desbanir": o escritório hospedado não tem console. */
@@ -24,9 +25,9 @@ export function BannedModal({
           <p class="error" role="alert">
             {error}
           </p>
-          <button type="button" onClick={onRetry}>
+          <PostIt paper="amarelo" size="pequeno" class="wf-botao" label={t("common.tryAgain")} hint={null} onClick={onRetry}>
             {t("common.tryAgain")}
-          </button>
+          </PostIt>
         </div>
       ) : users === null ? (
         <p class="banned-empty">{t("common.loading")}</p>
@@ -37,9 +38,9 @@ export function BannedModal({
           {users.map((user) => (
             <li key={user.id}>
               <span class="banned-name">{user.name}</span>
-              <button type="button" onClick={() => onUnban(user)} aria-label={t("admin.unbanName", { name: user.name })}>
+              <PostIt paper="escuro-2" size="pequeno" class="wf-botao" label={t("admin.unbanName", { name: user.name })} hint={null} onClick={() => onUnban(user)}>
                 {t("admin.unban")}
-              </button>
+              </PostIt>
             </li>
           ))}
         </ul>

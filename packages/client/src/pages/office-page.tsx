@@ -32,6 +32,7 @@ import { OfficeState, useOfficeVersion } from "../office/office-state";
 import { StatusSender, StatusSignal, NoteKeeper, statusToResend, type ChosenStatus } from "../office/status-signal";
 import { StatusNoteField } from "../office/status-note-field";
 import { TypingSignal } from "../office/typing-signal";
+import { OfficeCard } from "../office/office-card";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
@@ -52,6 +53,8 @@ import { sendProfileAppearance, sendProfileDeskStyle, sendProfileRobotStyle } fr
 import { sendProfileName } from "../office/send-name";
 import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
+import { Logo } from "../theme/logo";
+import { PostIt } from "../theme/postit";
 import { navigate } from "../router";
 import { localize, t } from "../i18n";
 
@@ -822,14 +825,11 @@ export function OfficePage() {
     return (
       <div class="office">
         <main class="stage">
-          <div class="card">
-            <p class="error" role="alert">
-              {t(`office.end.${endScreen}`)}
-            </p>
-            <button type="button" onClick={() => navigate("/")}>
+          <OfficeCard title={t("office.outTitle")} text={t(`office.end.${endScreen}`)}>
+            <PostIt paper="amarelo" size="grande" class="cz-acao" label={t("common.backToOffices")} hint={null} onClick={() => navigate("/")}>
               {t("common.backToOffices")}
-            </button>
-          </div>
+            </PostIt>
+          </OfficeCard>
         </main>
       </div>
     );
@@ -840,15 +840,16 @@ export function OfficePage() {
     return (
       <div class="office">
         <main class="stage">
-          <div class="card">
-            <p class="error" role="alert">
-              {localize(loadError)}
-            </p>
-            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+          <OfficeCard title={t("office.loadFailedTitle")} text={localize(loadError)}>
+            <PostIt paper="amarelo" size="grande" class="cz-acao" label={t("common.tryAgain")} hint={null} onClick={() => setAttempt((n) => n + 1)}>
               {t("common.tryAgain")}
-            </button>
-            <button
-              type="button"
+            </PostIt>
+            <PostIt
+              paper="laranja"
+              size="pequeno"
+              class="wf-botao"
+              label={t("office.myAgents")}
+              hint={null}
               onClick={() => {
                 // Mesmo som da pilha do canto: abrir aqui toca "open", e o X do painel ("closeOwn") toca "close".
                 if (ownOpen) closeOwn();
@@ -859,11 +860,11 @@ export function OfficePage() {
               }}
             >
               {t("office.myAgents")}
-            </button>
-            <button type="button" onClick={() => navigate("/")}>
+            </PostIt>
+            <PostIt paper="azul" size="pequeno" class="wf-botao" label={t("common.backToOffices")} hint={null} onClick={() => navigate("/")}>
               {t("common.backToOffices")}
-            </button>
-          </div>
+            </PostIt>
+          </OfficeCard>
           {ownOpen && <OwnPanel onClose={closeOwn} onFocusChange={setOwnFocused} focusAgent={focusAgent} onViewing={onViewing} />}
         </main>
       </div>
@@ -871,9 +872,10 @@ export function OfficePage() {
   }
   if (!me || !sceneDeps || !state.me) {
     return (
-      <p class={notice ? "notice" : "loading"} role="status">
-        {notice ? localize(notice) : t("common.loading")}
-      </p>
+      <div class="office-fora office-carregando">
+        <Logo size={96} title={false} />
+        <p role="status">{notice ? localize(notice) : t("common.loading")}</p>
+      </div>
     );
   }
 
@@ -936,9 +938,9 @@ export function OfficePage() {
             <div class="notice choose-desk" role="status">
               <span>{t("office.choose")}</span>
               {/* Sem os menus durante a escolha, a saída fica aqui (#68). */}
-              <button type="button" onClick={() => navigate("/")}>
+              <PostIt paper="azul" size="pequeno" class="wf-botao" label={t("common.backToOffices")} hint={null} onClick={() => navigate("/")}>
                 {t("common.backToOffices")}
-              </button>
+              </PostIt>
             </div>
           )}
           {state.me.deskId === null && !state.choosing && (

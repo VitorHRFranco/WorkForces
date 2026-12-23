@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { Icon } from "../theme/icon";
+import { PostIt } from "../theme/postit";
 import type { MicError } from "../voice/capture";
 import type { VoiceController } from "../voice/controller";
 import { keyName, useVoiceVersion } from "../voice";
@@ -35,9 +36,9 @@ export function VoiceBar({ voice, left, onMicSettings }: { voice: VoiceControlle
         <div class="voice-error" role="alert">
           <span>{micErrorText(error)}</span>
           {error === "blocked" && onMicSettings && (
-            <button type="button" onClick={onMicSettings}>
+            <PostIt paper="amarelo" size="pequeno" class="wf-botao" label={t("voice.openSettings")} hint={null} onClick={onMicSettings}>
               {t("voice.openSettings")}
-            </button>
+            </PostIt>
           )}
         </div>
       )}
