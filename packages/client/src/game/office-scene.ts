@@ -18,7 +18,7 @@ import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
-import { DOOR_FRAME, doorLeaves, doorViews, nextDoorStep, type DoorView } from "./doors";
+import { DOOR_FRAME, doorImage, doorSignAt, doorViews, nextDoorStep, type DoorView } from "./doors";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
@@ -208,8 +208,8 @@ export class OfficeScene extends Phaser.Scene {
   private dir: Direction = "down";
   private zone: string | null = null;
   private room: string | null = null;
-  /** As portas do mapa (#121): as folhas e em que passo do giro cada uma está. */
-  private doors: { leaves: Phaser.GameObjects.Image[]; step: number; sign: { lang: string; parts: Phaser.GameObjects.GameObject[] } | null }[] = [];
+  /** As portas do mapa (#121): a imagem, em que passo cada uma está e a placa de sala fechada (#122). */
+  private doors: { image: Phaser.GameObjects.Image; step: number; sign: { lang: string; parts: Phaser.GameObjects.GameObject[] } | null }[] = [];
   /** A sala fechada em que você está batendo agora (#122), para avisar uma vez só. */
   private bumped: string | null = null;
   private doorsShown: DoorView[] = [];
@@ -626,7 +626,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private createDoors(): void {
-    this.doors = this.deps.map.doors.map((door) => ({ step: 0, sign: null, leaves: doorLeaves(door, 0).map(() => this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0)) }));
+    this.doors = this.deps.map.doors.map(() => ({ step: 0, sign: null, image: this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0) }));
     this.updateDoors(0);
   }
 
@@ -641,15 +641,15 @@ export class OfficeScene extends Phaser.Scene {
     for (const [index, door] of this.doors.entries()) {
       const { open, closed } = this.doorsShown[index]!;
       door.step = nextDoorStep(door.step, open, delta, animated);
-      const signed = closed && !open ? lang() : null;
+      // Na porta de lado, fina, a placa taparia quem está perto: ali basta o vermelho.
+      const signed = closed && !open && !map.doors[index]!.side ? lang() : null;
       if (signed !== (door.sign?.lang ?? null)) {
         for (const part of door.sign?.parts ?? []) part.destroy();
-        const { zone } = map.doors[index]!;
-        door.sign = signed === null ? null : { lang: signed, parts: this.closedSign(zone.x + zone.width / 2, zone.y + zone.height / 2) };
+        const middle = doorSignAt(map.doors[index]!);
+        door.sign = signed === null ? null : { lang: signed, parts: this.closedSign(middle.x, middle.y) };
       }
-      for (const [side, leaf] of doorLeaves(map.doors[index]!, Math.round(door.step)).entries()) {
-        door.leaves[side]!.setPosition(leaf.x, leaf.y).setFrame(leaf.frame + (closed ? DOOR_FRAME.columns : 0)).setFlipX(leaf.flip).setDepth(SPRITE_DEPTH + leaf.base);
-      }
+      const { x, y, frame, base } = doorImage(map.doors[index]!, Math.round(door.step), closed);
+      door.image.setPosition(x, y).setFrame(frame).setDepth(SPRITE_DEPTH + base);
     }
   }
 

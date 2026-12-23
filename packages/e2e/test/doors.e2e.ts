@@ -24,11 +24,12 @@ test("as portas abrem para quem chega e encostam depois, também na tela dos out
 
   // Entra pela porta: ela não barra a passagem, e encosta quando a pessoa se afasta.
   await walkTo(ana, { x: 596, y: 410 });
-  await walkTo(ana, { x: 750, y: 410 });
+  await walkTo(ana, { x: 680, y: 410 });
   await expect.poll(() => openDoors(ana)).toEqual([]);
   await expect.poll(() => openDoors(bia)).toEqual([]);
 
   // Da sala ao lounge pela porta de cima, e do lounge ao salão pela do lado.
+  await walkTo(ana, { x: 750, y: 410 });
   await walkTo(ana, { x: 750, y: 340 });
   await expect.poll(() => openDoors(bia)).toEqual(["porta-lounge-reuniao"]);
   await walkTo(ana, { x: 750, y: 230 });

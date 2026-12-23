@@ -23,7 +23,6 @@ O LPC Revised é obra destes artistas, listados no `Credits.txt` da raiz da cole
 | Grainy Plain Wall | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Arabic Elements](https://opengameart.org/content/lpc-arabic-elements) |
 | Half-Wall Paneling A | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Interior Castle Tiles](https://opengameart.org/content/lpc-interior-castle-tiles) |
 | Plain Smooth Border | Eliza Wyatt (DeathsDarling) | LPC Revised |
-| 12 Panel Door A | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Animated Doors](https://opengameart.org/content/lpc-animated-doors) |
 
 ¹ O `Credits.txt` de `Structure/Floor` lista "Geometric Carpet A" e "Geometric Carpet B", ambos originais de Eliza Wyatt, mas não tem entrada para o "C", que é da mesma série.
 

@@ -40,6 +40,30 @@ export function MeetingBar({
   );
 }
 
+/** Quem convidar (#122): uma linha por pessoa, com o botão escrito. */
+export function InvitePicker({ people, invited, onInvite }: { people: readonly { id: number; name: string }[]; invited(id: number): boolean; onInvite(id: number): void }) {
+  return (
+    <div class="people-panel" role="dialog" aria-label={t("meeting.inviteTitle")}>
+      <p class="people-title">{t("meeting.inviteTitle")}</p>
+      {people.length === 0 && <p class="people-meeting">{t("meeting.nobody")}</p>}
+      <ul class="people-list">
+        {people.map(({ id, name }) => (
+          <li key={id} class="invite-line">
+            <span class="person-name">{name}</span>
+            {invited(id) ? (
+              <span class="invite-done">{t("meeting.invitedMark")}</span>
+            ) : (
+              <PostIt paper="verde" size="pequeno" class="wf-botao" label={t("meeting.inviteName", { name })} hint={null} onClick={() => onInvite(id)}>
+                {t("meeting.invite")}
+              </PostIt>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** O convite para uma reunião (#122): fica até a pessoa responder, entrar na sala ou a reunião acabar. */
 export function MeetingInvite({ name, onGo, onDecline }: { name: string; onGo(): void; onDecline(): void }) {
   return (

@@ -14,8 +14,8 @@ const placeOf = (page: Page, name: string) => page.evaluate((who) => (window as 
 const door = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.doors().find((one) => one.id === "porta-reuniao"));
 const bar = (page: Page) => page.getByRole("group", { name: "Reunião", exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-/** A parede entre o salão e a sala fica em x = 544 a 576. */
-const ROOM_LEFT = 576;
+/** A sala começa na face de fora da parede. */
+const ROOM_LEFT = 544;
 
 test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#122)", async () => {
   const ana = await office.login(await office.account("ana"));
@@ -30,7 +30,7 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
 
   await button(ana, "Convidar").click();
   await button(ana, "Convidar bia para a reunião").click();
-  await expect(button(ana, "bia já tem convite")).toBeDisabled();
+  await expect(ana.getByRole("dialog", { name: "Quem você quer convidar?" })).toContainText("Convite enviado");
   await button(ana, "Fechar a sala").click();
   await expect(bar(ana)).toContainText("fechada");
   await expect.poll(() => door(caio)).toMatchObject({ closed: true });

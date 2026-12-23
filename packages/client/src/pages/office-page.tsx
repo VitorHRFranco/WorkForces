@@ -39,7 +39,7 @@ import { OwnPanel } from "../office/own-panel";
 import { QuotaTip } from "../office/quota-text";
 import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
 import { usePushToTalk } from "../voice/push-to-talk";
-import { MeetingBar, MeetingInvite } from "../office/meeting-bar";
+import { InvitePicker, MeetingBar, MeetingInvite } from "../office/meeting-bar";
 import { VoiceBar } from "../office/voice-bar";
 import { PeopleVoicePanel } from "../office/people-voice-panel";
 import { PauseMenu } from "../office/pause-menu";
@@ -359,6 +359,11 @@ export function OfficePage() {
   }, []);
   /** A lista "Quem está aqui" aberta pelo "N online" (#62). */
   const [peopleOpen, setPeopleOpen] = useState(false);
+  /** A lista aberta pelo "Convidar" da reunião (#122) só serve para convidar. */
+  const [inviting, setInviting] = useState(false);
+  useEffect(() => {
+    if (!peopleOpen) setInviting(false);
+  }, [peopleOpen]);
   /** O último pedido de ir até alguém: cada `nonce` novo a cena anda de novo. */
   const [walkTo, setWalkTo] = useState<{ target: WalkRequest; nonce: number } | null>(null);
   /** Aviso curto quando não há caminho até quem foi escolhido na lista (#62). */
@@ -1018,12 +1023,22 @@ export function OfficePage() {
               mine={roomMeeting?.hostId === state.me.id}
               hostName={state.hostName(myRoom)}
               onStart={() => connection.current?.meeting({ type: "meetingStart", room: myRoom })}
-              onInvite={() => setPeopleOpen(true)}
+              onInvite={() => {
+                setInviting(!inviting);
+                setPeopleOpen(!inviting);
+              }}
               onClose={(closed) => connection.current?.meeting({ type: "meetingClose", room: myRoom, closed })}
               onEnd={() => connection.current?.meeting({ type: "meetingEnd", room: myRoom })}
             />
           )}
-          {peopleOpen && !state.choosing && (
+          {peopleOpen && !state.choosing && inviting && hosted && (
+            <InvitePicker
+              people={peopleRows(state).filter((row) => !row.me)}
+              invited={(id) => hosted.guests.includes(id)}
+              onInvite={(toId) => connection.current?.meeting({ type: "meetingInvite", room: hosted.room, toId })}
+            />
+          )}
+          {peopleOpen && !state.choosing && !(inviting && hosted) && (
             <PeopleVoicePanel
               voice={hasVoice ? voice.controller : null}
               stateOf={(id) => state.players.get(id)?.voice}

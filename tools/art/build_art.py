@@ -15,7 +15,7 @@ import os
 import sys
 import tempfile
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog  # noqa: E402
@@ -153,18 +153,84 @@ def build_props():
     return props
 
 
-DOOR_FRAME = (64, 96)  # a dobradiça fica no meio da largura; a base da porta fechada de frente, em y=64
-DOOR_ROWS = {"wood": (0, 1), "closed": (7, 0)}  # (primeira coluna, linha) da cor na folha do LPC
+# ---------------------------------------------------------------- portas (sprites/doors.png)
+# Desenho próprio, com as cores das bordas da parede: de correr, sempre com duas folhas, dentro da espessura da parede.
+
+DOOR_FRAME = (64, 96)
+DOOR_GAPS = (0, 7, 14, 21)  # quanto cada folha já entrou na parede, da porta encostada à aberta
+DOOR_COLORS = {  # contorno, luz, folha, puxador
+    "wood": ("#4a2a20", "#9a5b3a", "#74402b", "#e8c170"),
+    "closed": ("#3a1210", "#a8392a", "#7a1f17", "#e8c170"),
+}
 
 
-def build_doors():
-    """sprites/doors.png: uma linha por cor (madeira; vermelha, a da reunião fechada), da porta de frente à de lado."""
-    source = lpc("Structure/Doors/32x48px Doors/12 Panel Door A.png")
+def front_leaf(colors):
+    """A folha da esquerda vista de frente; a da direita é o espelho."""
+    line, light, fill, metal = colors
+    leaf = Image.new("RGBA", (27, 57), line)
+    draw = ImageDraw.Draw(leaf)
+    draw.rectangle((1, 1, 25, 55), fill=light)
+    draw.rectangle((2, 2, 25, 55), fill=fill)
+    for top, bottom in ((5, 24), (29, 51)):
+        draw.rectangle((5, top, 21, bottom), fill=line)
+        draw.rectangle((6, top + 1, 21, bottom), fill=light)
+        draw.rectangle((6, top + 1, 20, bottom - 1), fill=fill)
+    draw.rectangle((23, 24, 24, 32), fill=line)
+    draw.line((23, 25, 23, 31), fill=metal)
+    return leaf
+
+
+def front_door(colors, gap, wall_top):
+    """O vão de uma parede horizontal: o topo da parede por cima e, na face dela, o batente com as folhas."""
+    image = Image.new("RGBA", DOOR_FRAME)
+    for x in (0, 32):
+        image.paste(wall_top, (x, 0))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 32, 63, 95), fill="#c4b59f")
+    draw.line((0, 32, 63, 32), fill="#4b4b60")
+    draw.rectangle((0, 33, 63, 34), fill="#e3e7d3")
+    for x, edge in ((0, "#6f6464"), (1, "#e3e7d3"), (62, "#e3e7d3"), (63, "#6f6464")):
+        draw.line((x, 33 if edge == "#6f6464" else 35, x, 95), fill=edge)
+    draw.rectangle((4, 38, 59, 95), fill="#3a3446")
+    draw.rectangle((5, 39, 58, 95), fill=(0, 0, 0, 0))
+    draw.rectangle((5, 39, 58, 41), fill="#2a2433")  # a sombra do batente, no alto do vão
+    leaf = front_leaf(colors)
+    image.paste(leaf.crop((gap, 0, 27, 57)), (5, 39))
+    image.paste(leaf.crop((gap, 0, 27, 57)).transpose(Image.FLIP_LEFT_RIGHT), (32 + gap, 39))
+    return image
+
+
+def side_door(colors, gap):
+    """O vão de uma parede vertical, visto de cima: a soleira no chão e as duas folhas na linha da parede."""
+    line, light, fill, metal = colors
+    image = Image.new("RGBA", DOOR_FRAME)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 31, 63), fill="#84592f")
+    for x, edge in ((0, "#5c3d24"), (1, "#a2794b"), (15, "#6b4728"), (16, "#6b4728"), (30, "#a2794b"), (31, "#5c3d24")):
+        draw.line((x, 0, x, 63), fill=edge)
+    for top, bottom, handle in ((0, 31 - round(gap * 26 / 21), 27), (32 + round(gap * 26 / 21), 63, 36)):
+        draw.rectangle((8, top, 23, bottom), fill=line)
+        draw.rectangle((9, top + 1, 22, bottom - 1), fill=light)
+        if bottom - top > 8:
+            draw.rectangle((10, top + 2, 21, bottom - 2), fill=fill)
+            draw.rectangle((12, top + 4, 19, bottom - 4), outline=line)
+        if gap == 0:
+            for x in (7, 24):
+                draw.line((x, handle - 2, x, handle + 2), fill=metal)
+    return image
+
+
+def build_doors(tileset):
+    """sprites/doors.png: uma linha por cor (madeira; vermelha, a da sala fechada), com os passos da de frente e os da de lado."""
     width, height = DOOR_FRAME
-    sheet = Image.new("RGBA", (4 * width, len(DOOR_ROWS) * height))
-    for y, (column, row) in enumerate(DOOR_ROWS.values()):
-        x = (column + 3) * width
-        sheet.alpha_composite(source.crop((x, row * height, x + 4 * width, (row + 1) * height)), (0, y * height))
+    index = TILE_NAMES.index("top-h-mid")
+    x, y = index % TILE_COLUMNS * T, index // TILE_COLUMNS * T
+    wall_top = tileset.crop((x, y, x + T, y + T))
+    sheet = Image.new("RGBA", (2 * len(DOOR_GAPS) * width, len(DOOR_COLORS) * height))
+    for row, colors in enumerate(DOOR_COLORS.values()):
+        frames = [front_door(colors, gap, wall_top) for gap in DOOR_GAPS] + [side_door(colors, gap) for gap in DOOR_GAPS]
+        for column, frame in enumerate(frames):
+            sheet.paste(frame, (column * width, row * height))
     return sheet
 
 
@@ -590,6 +656,7 @@ def build_map(tileset_size):
 
     for (x, y) in cells:
         n, s, e, w = (x, y - 1) in cells, (x, y + 1) in cells, (x + 1, y) in cells, (x - 1, y) in cells
+        e = e or (y == 9 and x + 1 in DOORS_Y9)  # o topo da parede segue por cima da porta, sem emenda
         if (e or w) and not (n or s):
             name = "top-h-mid" if (e and w) else ("top-h-left" if e else "top-h-right")
         elif (n or s) and not (e or w):
@@ -638,7 +705,8 @@ def build_map(tileset_size):
     props += [("chair-back", 630 + 36 * i, 518) for i in range(4)]
     for sprite, x, y in props:
         add("prop", x, y, sprite=sprite)
-    add("room", 576, 320, "reuniao", 224, 256, label="Sala de reunião")
+    # A sala começa na face de fora das paredes: quem não pode entrar para antes da porta, e não em cima dela.
+    add("room", 544, 288, "reuniao", 256, 288, label="Sala de reunião")
     add("door", 544, 192, "porta-lounge", 32, 64)
     add("door", 544, 448, "porta-reuniao", 32, 64, room="reuniao")
     add("door", 736, 288, "porta-lounge-reuniao", 64, 32, room="reuniao")
@@ -696,7 +764,7 @@ def generate(root, write_map=False):
     save_image(atlas, os.path.join(SPRITES, "props.png"))
     lines = [f'  "{name}": {json.dumps({"x": x, "y": y, "w": w, "h": h, "solid": props[name][1]})}' for name, (x, y, w, h) in sorted(places.items())]
     save_text("{\n" + ",\n".join(lines) + "\n}\n", os.path.join(GAME, "props.json"))
-    save_image(build_doors(), os.path.join(SPRITES, "doors.png"))
+    save_image(build_doors(build_tileset()), os.path.join(SPRITES, "doors.png"))
     save_image(build_robot(), os.path.join(SPRITES, "robot.png"))
     for color in ROBOT_PALETTES:
         save_image(build_robot(color), os.path.join(SPRITES, f"robot-{color}.png"))

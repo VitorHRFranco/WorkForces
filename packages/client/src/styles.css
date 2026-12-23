@@ -714,6 +714,20 @@ button.person-row:focus-visible {
   color: var(--wf-text);
 }
 
+.invite-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 2px 8px;
+}
+
+.invite-done {
+  color: var(--wf-verde);
+  font-size: 14px;
+}
+
 .meeting-title {
   display: flex;
   align-items: center;
