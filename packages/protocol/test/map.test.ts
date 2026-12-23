@@ -92,7 +92,7 @@ describe("salas (#78)", () => {
 
   it("o mapa padrão tem a sala de reunião, com os 8 assentos de reunião dentro", () => {
     const map = parseOfficeMap(officeJson());
-    expect(map.rooms).toEqual([{ id: "reuniao", name: "Sala de reunião", zone: { x: 576, y: 320, width: 224, height: 256 } }]);
+    expect(map.rooms).toEqual([{ id: "reuniao", name: "Sala de reunião", zone: { x: 544, y: 288, width: 256, height: 288 } }]);
     const room = map.rooms[0]!.zone;
     expect(map.seats.filter((seat) => inZone(room, seat))).toHaveLength(8);
   });
@@ -101,7 +101,7 @@ describe("salas (#78)", () => {
     const map = parseOfficeMap(officeJson());
     expect(roomAt(map, { x: 680, y: 480 })).toBe("reuniao");
     expect(roomAt(map, { x: 288, y: 304 })).toBeNull();
-    expect(roomAt(map, { x: 575, y: 480 })).toBeNull();
+    expect(roomAt(map, { x: 543, y: 480 })).toBeNull();
   });
 
   it("as portas do mapa: três, as duas da sala de reunião com a sala, de lado nas paredes verticais (#121)", () => {

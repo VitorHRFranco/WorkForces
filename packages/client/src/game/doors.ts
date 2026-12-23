@@ -2,13 +2,17 @@ import { roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point } from "
 
 /** A que distância do vão alguém abre a porta (#121), em pixels do mapa. */
 export const DOOR_NEAR_PX = 40;
-/** Quanto dura cada quadro da porta girando. */
+/** Quanto dura cada quadro da porta correndo. */
 export const DOOR_STEP_MS = 60;
 
-/** Os quadros de sprites/doors.png (tools/art/build_art.py), um por passo do giro: a porta de frente e, no fim, de lado. */
-export const DOOR_FRAME = { width: 64, height: 96, columns: 4 };
-/** Da porta de frente à de lado são quatro quadros, com três passos entre eles. */
-const LAST_STEP = DOOR_FRAME.columns - 1;
+/** Na sala fechada a porta só abre para quem está passando por ela. */
+export const DOOR_CLOSED_NEAR_PX = 12;
+
+/** Quantos quadros tem cada porta, da encostada à aberta. */
+const DOOR_STEPS = 4;
+const LAST_STEP = DOOR_STEPS - 1;
+/** Os quadros de sprites/doors.png (tools/art/build_art.py): por linha, os da porta de frente e os da de lado. */
+export const DOOR_FRAME = { width: 64, height: 96, columns: 2 * DOOR_STEPS };
 
 export interface DoorView {
   id: string;
@@ -27,41 +31,40 @@ export function doorViews(
   closedRooms: ReadonlySet<string>,
   mayEnter: (room: string) => boolean,
 ): DoorView[] {
-  return map.doors.map(({ id, zone, room }) => {
+  return map.doors.map(({ id, zone, room, side }) => {
+    // A porta de frente fica na face da parede, abaixo do vão: quem vem de baixo chega nela antes.
+    const passage = side ? zone : { ...zone, height: DOOR_FRAME.height };
     const closed = room !== null && closedRooms.has(room);
     const open = people.some(
-      ({ point, me }) => zoneDistance(zone, point) <= DOOR_NEAR_PX && (!closed || roomAt(map, point) === room || (me && mayEnter(room!))),
+      ({ point, me }) => zoneDistance(passage, point) <= (closed ? DOOR_CLOSED_NEAR_PX : DOOR_NEAR_PX) && (!closed || roomAt(map, point) === room || (me && mayEnter(room!))),
     );
     return { id, open, closed };
   });
 }
 
-/** Uma folha da porta na cena: onde fica o canto do quadro, qual quadro e a base (para a ordem de desenho). */
-export interface DoorLeaf {
+/** Onde desenhar uma porta, com qual quadro e em que ordem. */
+export interface DoorImage {
   x: number;
   y: number;
   frame: number;
-  flip: boolean;
   base: number;
 }
 
 /**
- * As folhas de uma porta no passo `step` do giro (0 encostada, `LAST_STEP` aberta). Numa parede horizontal são duas, que abrem para
- * baixo; numa vertical, uma, que encostada é vista de lado e aberta se apoia na parede de cima, sem tapar a passagem.
+ * A porta no passo `step` (0 encostada, `LAST_STEP` aberta). Numa parede horizontal ela cobre o topo da parede e a face abaixo dele:
+ * quem passa fica atrás do batente e aparece pelo vão. Numa vertical, vista de cima, quem passa anda por cima da soleira.
  */
-export function doorLeaves(door: Pick<MapDoor, "zone" | "side">, step: number): DoorLeaf[] {
-  const { x, y, width, height } = door.zone;
-  if (door.side) {
-    const lift = Math.round((step * 40) / LAST_STEP);
-    return [{ x: x + width / 2 - 32 + Math.round((step * 16) / LAST_STEP), y: y - 16 - lift, frame: LAST_STEP - step, flip: false, base: step === 0 ? y + height : y + 48 - lift }];
-  }
-  const top = y + height - 64;
-  const base = y + height + Math.round((step * 16) / LAST_STEP);
-  const left = { x: x - 32, y: top, frame: step, flip: false, base };
-  return [left, { ...left, x: x + width - 32, flip: true }];
+export function doorImage({ zone, side }: Pick<MapDoor, "zone" | "side">, step: number, closed: boolean): DoorImage {
+  const frame = step + (side ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
+  return { x: zone.x, y: zone.y, frame, base: side ? zone.y : zone.y + DOOR_FRAME.height };
 }
 
-/** O passo seguinte do giro, rumo a aberta ou encostada; sem animação, vai direto. */
+/** O meio da porta, onde fica a placa "fechada". */
+export function doorMiddle({ zone, side }: Pick<MapDoor, "zone" | "side">): Point {
+  return { x: zone.x + zone.width / 2, y: zone.y + (side ? zone.height / 2 : 62) };
+}
+
+/** O passo seguinte, rumo a aberta ou encostada; sem animação, vai direto. */
 export function nextDoorStep(step: number, open: boolean, deltaMs: number, animated: boolean): number {
   const target = open ? LAST_STEP : 0;
   if (!animated) return target;
