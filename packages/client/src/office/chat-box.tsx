@@ -47,6 +47,7 @@ export function ChatBox({
   myName,
   names,
   onSend,
+  onTab,
   onOpen,
   onOpenChange,
   onTypingInput,
@@ -58,6 +59,8 @@ export function ChatBox({
   myName: string | null;
   names: readonly string[];
   onSend: (text: string) => boolean;
+  /** O Tab no campo, sem menções para completar (#117). */
+  onTab?: () => void;
   onOpen?: () => void;
   /** Avisa a página quando o chat abre ou fecha, para o aviso de menção (#61). */
   onOpenChange?: (open: boolean) => void;
@@ -424,6 +427,12 @@ export function ChatBox({
                     setDismissed(true);
                     return;
                   }
+                }
+                // O foco e o texto ficam no campo: o Tab só mostra quem está online (#117).
+                if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                  event.preventDefault();
+                  if (!event.shiftKey && !event.repeat) onTab?.();
+                  return;
                 }
                 if (event.key === "Escape") hide();
               }}

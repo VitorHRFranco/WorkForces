@@ -1,10 +1,16 @@
-import type { ComponentChildren } from "preact";
+import { createContext, type ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
-import { useEffect, useId, useLayoutEffect, useRef } from "preact/hooks";
+import { useContext, useEffect, useId, useLayoutEffect, useRef } from "preact/hooks";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
-import { nextFocusIndex } from "./focus-trap";
+import { nextFocusIndex, ownsArrows } from "./focus-trap";
 import { t } from "../i18n";
+
+/**
+ * Dentro do escritório (#117): as setas para cima e para baixo andam entre os controles do modal, e o Tab só anda quando há
+ * campos. Fora dele, o Tab anda sempre e as setas rolam a página.
+ */
+export const InOffice = createContext(false);
 
 const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], summary, [tabindex]:not([tabindex="-1"])';
 
@@ -46,6 +52,7 @@ export function Modal({
   const onEscapeRef = useRef(onEscape ?? onClose);
   onEscapeRef.current = onEscape ?? onClose;
   const dialog = useRef<HTMLDivElement>(null);
+  const inOffice = useContext(InOffice);
   const titleId = useId();
 
   useEffect(() => {
@@ -56,13 +63,16 @@ export function Modal({
     const box = dialog.current;
     if (box && !box.contains(document.activeElement)) box.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     const onTab = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || !box) return;
+      const arrow = inOffice && (event.key === "ArrowUp" || event.key === "ArrowDown");
+      if ((event.key !== "Tab" && !arrow) || !box) return;
+      if (arrow && (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || ownsArrows(document.activeElement as HTMLElement | null))) return;
       // checkVisibility pega também visibility:hidden e content-visibility; offsetParent sozinho não.
       const visible = (element: HTMLElement) => (typeof element.checkVisibility === "function" ? element.checkVisibility({ visibilityProperty: true }) : element.offsetParent !== null);
       const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((element) => visible(element) || element === document.activeElement);
       if (items.length === 0) return;
       event.preventDefault();
-      items[nextFocusIndex(items.length, items.indexOf(document.activeElement as HTMLElement), event.shiftKey)]!.focus();
+      if (inOffice && !arrow && !items.some((element) => element.matches("input, select, textarea"))) return;
+      items[nextFocusIndex(items.length, items.indexOf(document.activeElement as HTMLElement), arrow ? event.key === "ArrowUp" : event.shiftKey)]!.focus();
     };
     document.addEventListener("keydown", onTab, true);
     return () => {

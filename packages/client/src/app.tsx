@@ -4,6 +4,7 @@ import { bridge } from "./bridge";
 import { CustomizeScreen } from "./customize/customize-screen";
 import { randomAppearance } from "./customize/options";
 import { HostPage } from "./pages/host-page";
+import { InOffice } from "./office/modal";
 import { LauncherPage } from "./pages/launcher-page";
 import { LoginPage } from "./pages/login-page";
 import { OfficePage } from "./pages/office-page";
@@ -15,7 +16,12 @@ function Routes() {
   const path = usePath();
   const generation = useGeneration();
   if (path === "/login") return <LoginPage key={generation} />;
-  if (path === "/office") return <OfficePage key={generation} />;
+  if (path === "/office")
+    return (
+      <InOffice.Provider value={true}>
+        <OfficePage key={generation} />
+      </InOffice.Provider>
+    );
   if (path === "/host") return <HostPage key={generation} />;
   return <LauncherPage key={generation} />;
 }
