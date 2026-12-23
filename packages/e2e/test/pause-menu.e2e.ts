@@ -26,8 +26,15 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   // O anel de foco só aparece quando a pessoa anda pelo teclado: depois do Esc parecia seleção (#82).
   const ring = () => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
   expect(await ring()).toBe("none");
+  // O Tab não anda entre os botões; quem anda são as setas, e o Enter escolhe (#117).
   await page.keyboard.press("Tab");
+  await expect(cont).toBeFocused();
+  expect(await ring()).toBe("none");
+  await page.keyboard.press("ArrowDown");
+  await expect(pause.getByRole("button", { name: "Configurações" })).toBeFocused();
   await expect.poll(ring).toBe("solid");
+  await page.keyboard.press("ArrowUp");
+  await expect(cont).toBeFocused();
   await cont.click();
   await expect(pause).toHaveCount(0);
 

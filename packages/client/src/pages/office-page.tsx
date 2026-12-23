@@ -51,6 +51,7 @@ import { canNudge, meetingNames, peopleRows } from "../office/people-list";
 import { appearanceOf } from "../game/people";
 import { sendProfileAppearance, sendProfileDeskStyle, sendProfileRobotStyle } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
+import { tabAction } from "../office/tab-key";
 import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
 import { Logo } from "../theme/logo";
@@ -748,6 +749,31 @@ export function OfficePage() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  /** Abre ou fecha "Quem está aqui" pelo teclado (#117); os menus dão lugar a ela. */
+  const togglePeople = useCallback(() => {
+    if (escState.current.menu !== null) uiSound.play("close");
+    setMenu(null);
+    setAgentMenu(null);
+    setPeopleOpen((open) => !open);
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const now = escState.current;
+      const action = tabAction(event, {
+        ready: now.ready,
+        choosing: now.choosing,
+        modal: document.querySelector(".modal") !== null,
+        typing: isTypingTarget(event.target as HTMLElement | null) || isTypingTarget(document.activeElement as HTMLElement | null),
+      });
+      if (action === null || action === "pass") return;
+      event.preventDefault();
+      if (action === "toggle") togglePeople();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [togglePeople]);
+
   // O palco só existe depois de carregar: a ref de callback liga e desliga a medição junto com ele.
   const stageRef = useCallback((element: HTMLElement | null) => {
     stageObserver.current?.disconnect();
@@ -1082,6 +1108,7 @@ export function OfficePage() {
                 lastPrivate.current.set(chatTab, text);
                 return connection.current?.privateChat(chatTab, text) ?? false;
               }}
+              onTab={togglePeople}
               onOpen={() => setMenu(null)}
               onOpenChange={(isOpen) => {
                 chatOpenRef.current = isOpen;

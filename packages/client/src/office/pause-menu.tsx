@@ -49,11 +49,12 @@ export function PauseMenu({
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Tab" || event.key.startsWith("Arrow")) setKeyboard(true);
+      // No menu principal, só de botões, o Tab não anda (#117).
+      if ((event.key === "Tab" && view === "settings") || event.key.startsWith("Arrow")) setKeyboard(true);
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [view]);
   const [sounds, setSounds] = useState<SoundPrefs | null>(null);
   const soundsRef = useRef<SoundPrefs>(DEFAULT_SOUNDS);
   if (sounds !== null) soundsRef.current = sounds;
