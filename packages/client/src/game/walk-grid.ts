@@ -1,4 +1,5 @@
 import { inDeskArea, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { mapBorders } from "./collide";
 import { feetBlocked } from "./props";
 import { ARRIVE_PX } from "./route";
 import { SIT_RADIUS } from "./seating";
@@ -8,9 +9,6 @@ export const WALK_CELL = 8;
 
 /** Para quem não tem mesa, o alvo fica 16 px abaixo dos pés da pessoa. */
 const PERSON_TARGET_OFFSET_Y = 16;
-
-/** Largura das paredes invisíveis nas bordas do mapa (maior que a caixa dos pés). */
-const BORDER_THICKNESS = 100;
 
 /** Uma célula na grade de passagem (coluna e linha). */
 export interface WalkCell {
@@ -47,13 +45,7 @@ export class WalkGrid {
     this.passable = new Uint8Array(this.cols * this.rows);
     this.blocked = new Uint8Array(this.cols * this.rows);
 
-    const allBlocks: Rect[] = [
-      ...blocks,
-      { x: -BORDER_THICKNESS, y: -BORDER_THICKNESS, width: BORDER_THICKNESS, height: heightPx + BORDER_THICKNESS * 2 },
-      { x: widthPx, y: -BORDER_THICKNESS, width: BORDER_THICKNESS, height: heightPx + BORDER_THICKNESS * 2 },
-      { x: -BORDER_THICKNESS, y: -BORDER_THICKNESS, width: widthPx + BORDER_THICKNESS * 2, height: BORDER_THICKNESS },
-      { x: -BORDER_THICKNESS, y: heightPx, width: widthPx + BORDER_THICKNESS * 2, height: BORDER_THICKNESS },
-    ];
+    const allBlocks = [...blocks, ...mapBorders(widthPx, heightPx)];
 
     for (let cy = 0; cy < this.rows; cy++) {
       for (let cx = 0; cx < this.cols; cx++) {

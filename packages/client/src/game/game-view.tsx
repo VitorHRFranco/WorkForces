@@ -39,7 +39,6 @@ export function GameView({
       pixelArt: true,
       backgroundColor: deps.map.backgroundColor ?? "#000000",
       scale: { mode: Phaser.Scale.RESIZE, width: element.clientWidth, height: element.clientHeight },
-      physics: { default: "arcade", arcade: { gravity: { x: 0, y: 0 } } },
       scene: [officeScene],
     });
     scene.current = officeScene;

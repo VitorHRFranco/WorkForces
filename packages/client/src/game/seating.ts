@@ -37,7 +37,7 @@ const STAND_OFFSETS = [
 /**
  * Onde ficar em pé quem voltou exatamente no ponto de um assento (recarregou a página sentado).
  * Fora do ponto, para ninguém aparecer sentado no lugar de outra pessoa; perto o bastante para sentar de novo;
- * com os pés fora dos móveis. As paredes ficam com a física.
+ * com os pés fora dos móveis. As paredes ficam com o `slide`.
  */
 export function standSpot(seat: Point, solids: readonly Rect[]): Point {
   for (const [dx, dy] of STAND_OFFSETS) {

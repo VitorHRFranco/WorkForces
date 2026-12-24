@@ -3,6 +3,7 @@ import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
 import { AI_LOGOS } from "../theme/ai-logos";
+import { mapBorders, slide } from "./collide";
 import { blockedZones, keepOut, shutRooms } from "./closed-desks";
 import { shownAreas, type DeskArea } from "./desk-area";
 import { nudgeTarget, type MapPerson } from "./person-click";
@@ -16,7 +17,7 @@ import { highlightedDesk } from "./desk-click";
 import { decoBase, deskPropOf, deskSprites, desksFrame } from "./desk-style-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
-import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
+import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { DOOR_FRAME, DOOR_TOP, doorImage, doorSignAt, doorViews, knockDoorAt, knockSpots, nextDoorStep, type DoorView, type DoorWay } from "./doors";
 import { propDef, propOrigin, solidRect } from "./props";
@@ -189,7 +190,9 @@ type ArrowKeys = Record<"up" | "down" | "left" | "right", Phaser.Input.Keyboard.
 type WasdKeys = Record<"W" | "A" | "S" | "D", Phaser.Input.Keyboard.Key>;
 
 export class OfficeScene extends Phaser.Scene {
-  private player!: Phaser.Types.Physics.Arcade.SpriteWithDynamicBody;
+  private player!: Phaser.GameObjects.Sprite;
+  /** Tudo o que barra a passagem: paredes, móveis e as bordas do mapa. */
+  private solids: readonly Rect[] = [];
   private nameTag!: Phaser.GameObjects.Text;
   private myStatusDot!: Phaser.GameObjects.Arc;
   private myVoiceMark!: Phaser.GameObjects.Image;
@@ -302,32 +305,25 @@ export class OfficeScene extends Phaser.Scene {
     this.createAnimations();
     this.createAiBadges();
     this.createVoiceMarks();
-    const { walls, wallRects } = this.createTilemap();
-    const solids = this.createProps();
+    const walls = this.createTilemap();
+    this.createProps();
     this.createDoors();
-    this.grid = new WalkGrid(office.widthPx, office.heightPx, [...wallRects, ...office.props.flatMap((prop) => solidRect(prop) ?? [])]);
+    const furniture = office.props.flatMap((prop) => solidRect(prop) ?? []);
+    this.grid = new WalkGrid(office.widthPx, office.heightPx, [...walls, ...furniture]);
+    this.solids = [...walls, ...furniture, ...mapBorders(office.widthPx, office.heightPx)];
 
     const me = state.me!;
     const saved = state.players.get(me.id) ?? office.spawn;
     // Quem recarrega a página sentado volta no ponto do assento: começa em pé ao lado e senta de novo sozinho, se o assento estiver livre.
     const savedSeat = seatAt(office.seats, saved);
-    const start = savedSeat ? standSpot(savedSeat, office.props.flatMap((prop) => solidRect(prop) ?? [])) : saved;
+    const start = savedSeat ? standSpot(savedSeat, furniture) : saved;
     // A sua aparência sai do seu jogador no estado; sem ele ainda, a de hoje pelo id.
     this.appearanceSource = state.players.get(me.id)?.appearance;
     this.textureKey = this.people.acquire(appearanceOf({ id: me.id, appearance: this.appearanceSource }));
-    this.player = this.physics.add.sprite(start.x, start.y, this.textureKey, 0);
-    this.player.setDisplayOrigin(PERSON_FRAME / 2, FOOT_Y);
-    this.player.body.setSize(FOOTPRINT.width, FOOTPRINT.height).setOffset((PERSON_FRAME - FOOTPRINT.width) / 2, FOOT_Y - FOOTPRINT.height);
-    this.player.setCollideWorldBounds(true);
-    this.physics.world.setBounds(0, 0, office.widthPx, office.heightPx);
-    for (const layer of walls) this.physics.add.collider(this.player, layer);
-    this.physics.add.collider(this.player, solids);
+    this.player = this.add.sprite(start.x, start.y, this.textureKey, 0).setDisplayOrigin(PERSON_FRAME / 2, FOOT_Y);
     this.nameTag = this.label(me.name);
     this.myStatusDot = this.createStatusDot();
     this.myVoiceMark = this.createVoiceMark();
-    // A física (60 passos/s) move o avatar só depois do `update()`, no POST_UPDATE, e só nos quadros em que deu um passo:
-    // posicionado no `update()`, o nome ficava um passo para trás nesses quadros e "tremia" em telas acima de 60 Hz.
-    // Este ouvinte vem depois do da física (registrado ao iniciar a cena), então lê a posição já atualizada.
     this.myBubble = new BubbleView(this, BUBBLE_DEPTH);
     this.tip = this.add
       .text(0, 0, "", { fontFamily: "monospace", fontSize: "8px", color: "#f4f1e8", backgroundColor: "#1d2027e0", padding: { x: 3, y: 1 }, resolution: 4 })
@@ -641,8 +637,7 @@ export class OfficeScene extends Phaser.Scene {
     this.walk = null;
     this.seat = null;
     this.standAt = null;
-    this.player.body.enable = !this.choosingShown;
-    this.player.setPosition(at.x, at.y).setVelocity(0, 0);
+    this.player.setPosition(at.x, at.y);
     // Com a janela fora da tela o jogo não roda: a página precisa saber já onde você está, para ouvir quem está perto.
     this.deps.onMove({ x: at.x, y: at.y, dir: this.dir, moving: false });
   }
@@ -655,7 +650,6 @@ export class OfficeScene extends Phaser.Scene {
   /** Interrompe a caminhada automática e para o personagem (#62). */
   private stopWalk(): void {
     this.walk = null;
-    if (!this.seat) this.player.setVelocity(0, 0);
   }
 
   update(time: number, delta: number): void {
@@ -803,8 +797,7 @@ export class OfficeScene extends Phaser.Scene {
     const at = { x: this.player.x, y: this.player.y };
     const here = { x: Math.round(at.x), y: Math.round(at.y) };
     const refuses = (to: Point) => this.refuses(here, to);
-    // O quadro de agora e mais um passo da física, que pode estar atrasado.
-    const ahead = (delta + 1000 / 60) / 1000;
+    const ahead = delta / 1000;
     const next = this.walk?.route[0];
     /** Para onde este quadro quer ir, antes de qualquer porta barrar. */
     let wanted = auto;
@@ -827,14 +820,15 @@ export class OfficeScene extends Phaser.Scene {
       this.trySit();
     }
     if (!this.seat) {
-      if (auto) {
-        this.player.setVelocity(auto.x, auto.y);
-      } else {
+      let velocity = auto;
+      if (!velocity) {
         const length = Math.hypot(vx, vy) || 1;
         wanted = { x: (vx / length) * SPEED, y: (vy / length) * SPEED };
-        const velocity = keepOut(refuses, at, wanted, ahead);
-        this.player.setVelocity(velocity.x, velocity.y);
+        velocity = keepOut(refuses, at, wanted, ahead);
       }
+      // Daqui, e não de `at`: quem acabou de levantar já saiu do assento.
+      const to = slide({ x: this.player.x, y: this.player.y }, { x: velocity.x * ahead, y: velocity.y * ahead }, this.solids);
+      this.player.setPosition(to.x, to.y);
     }
     const towards = wanted && (wanted.x !== 0 || wanted.y !== 0) ? { x: Math.round(at.x + wanted.x * ahead), y: Math.round(at.y + wanted.y * ahead) } : null;
     this.bumpRoom(here, towards);
@@ -900,9 +894,6 @@ export class OfficeScene extends Phaser.Scene {
     this.seat = seat;
     this.standAt = at;
     this.dir = seat.dir;
-    this.player.setVelocity(0, 0);
-    // Sentado, o corpo sai da física: o assento pode ficar dentro do móvel (sofá, poltrona).
-    this.player.body.enable = false;
     this.player.setPosition(seat.x, seat.y);
   }
 
@@ -912,7 +903,6 @@ export class OfficeScene extends Phaser.Scene {
     this.seat = null;
     this.standAt = null;
     this.player.setPosition(back.x, back.y);
-    this.player.body.enable = true;
   }
 
   /** Contorno branco na mesa livre sob o ponteiro (#68), só num servidor que deixa trocar de mesa; o cursor vira a mãozinha. */
@@ -946,7 +936,6 @@ export class OfficeScene extends Phaser.Scene {
     this.player.setVisible(visible);
     this.nameTag.setVisible(visible);
     this.myStatusDot.setVisible(visible);
-    this.player.body.enable = visible;
     if (visible) {
       // Uma caminhada pedida antes de entrar não vale: o personagem começa parado onde o servidor o pôs.
       this.walk = null;
@@ -1123,31 +1112,26 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** Desenha as camadas do Tiled; devolve as que bloqueiam a passagem (propriedade `collides`) e o retângulo de cada tile delas. */
-  private createTilemap(): { walls: Phaser.Tilemaps.TilemapLayer[]; wallRects: Rect[] } {
+  private createTilemap(): Rect[] {
     this.cache.tilemap.add(MAP_KEY, { format: Phaser.Tilemaps.Formats.TILED_JSON, data: this.deps.tiledJson });
     const tilemap = this.make.tilemap({ key: MAP_KEY });
     const tileset = tilemap.addTilesetImage(tilemap.tilesets[0]!.name, TILES_KEY);
-    const walls: Phaser.Tilemaps.TilemapLayer[] = [];
     const wallRects: Rect[] = [];
     for (const layerData of tilemap.layers) {
       const layer = tileset ? (tilemap.createLayer(layerData.name, tileset, 0, 0) as Phaser.Tilemaps.TilemapLayer | null) : null;
       const properties = (layerData.properties ?? []) as { name: string; value: unknown }[];
       if (layer && properties.some((property) => property.name === "collides" && property.value === true)) {
-        layer.setCollisionByExclusion([-1]);
-        walls.push(layer);
-        // Os mesmos tiles que a física bloqueia fecham a grade de passagem (#62).
         for (const row of layerData.data) {
           for (const tile of row) if (tile.index !== -1) wallRects.push({ x: tile.pixelX, y: tile.pixelY, width: tile.width, height: tile.height });
         }
       }
     }
-    return { walls, wallRects };
+    return wallRects;
   }
 
-  /** Móveis e decoração, ordenados pela base; devolve os blocos invisíveis que barram a passagem. */
-  private createProps(): Phaser.GameObjects.Zone[] {
+  /** Móveis e decoração, ordenados pela base. */
+  private createProps(): void {
     const texture = this.textures.get(PROPS_KEY);
-    const solids: Phaser.GameObjects.Zone[] = [];
     for (const prop of this.deps.map.props) {
       const def = propDef(prop.sprite);
       if (!def) {
@@ -1157,13 +1141,7 @@ export class OfficeScene extends Phaser.Scene {
       if (!texture.has(prop.sprite)) texture.add(prop.sprite, 0, def.x, def.y, def.w, def.h);
       const origin = propOrigin(def);
       this.propImages.set(prop, this.add.image(prop.x, prop.y, PROPS_KEY, prop.sprite).setDisplayOrigin(origin.x, origin.y).setDepth(SPRITE_DEPTH + prop.y));
-      const solid = solidRect(prop);
-      if (!solid) continue;
-      const zone = this.add.zone(solid.x + solid.width / 2, solid.y + solid.height / 2, solid.width, solid.height);
-      this.physics.add.existing(zone, true);
-      solids.push(zone);
     }
-    return solids;
   }
 
   /** Um quadro do atlas de móveis, registrado na primeira vez em que aparece; false se o atlas não o tem. */
