@@ -1,5 +1,5 @@
 import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
+  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { uiSound } from "../audio/ui-sound";
@@ -39,7 +39,9 @@ import { OwnPanel } from "../office/own-panel";
 import { QuotaTip } from "../office/quota-text";
 import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
 import { usePushToTalk } from "../voice/push-to-talk";
-import { InvitePicker, KnockBar, KnockRequests, MeetingBar, MeetingInvite } from "../office/meeting-bar";
+import { InvitePicker, KnockBar, KnockRequests, MeetingBar, MeetingInvite, ScheduleAlerts } from "../office/meeting-bar";
+import { ScheduleModal } from "../office/schedule-modal";
+import { minutesUntil } from "../office/schedule-time";
 import { VoiceBar } from "../office/voice-bar";
 import { PeopleVoicePanel } from "../office/people-voice-panel";
 import { PauseMenu } from "../office/pause-menu";
@@ -78,9 +80,12 @@ export function OfficePage() {
   const [notice, setNotice] = useState<string | null>(null);
   /** O nome do perfil é de outra pessoa neste escritório: aqui a conta continua com o nome de antes (#49). */
   const [nameNotice, setNameNotice] = useState<string | null>(null);
-  const [modal, setModal] = useState<"computers" | "customize" | "note" | null>(null);
+  const [modal, setModal] = useState<"computers" | "customize" | "note" | "schedule" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
+  const [reconnecting, setReconnecting] = useState(false);
+  /** Relógio local (em ms) para atualizar minutos faltando e horários na janela Reuniões (#124). */
+  const [scheduleNow, setScheduleNow] = useState(() => Date.now());
   /** O menu do botão direito num agente seu (#83). */
   const [agentMenu, setAgentMenu] = useState<AgentMenuTarget | null>(null);
   /** Menu de pausa no Esc (#80): fechado, nos itens ou nas configurações. */
@@ -470,6 +475,27 @@ export function OfficePage() {
       else if (result === "letIn") uiSound.play("bloop");
       else showChatToast(t(result === "busy" ? "nudge.busy" : `knock.${result}`, { name }));
     });
+    // Aviso de reunião marcada (#124): em Ocupado, silêncio total; fora de foco, notificação do sistema com o assunto.
+    const offScheduleAlert = state.onScheduleAlert((kind, meeting) => {
+      if (busyRef.current) return;
+      const now = Date.now();
+      setScheduleNow(now);
+      if (kind === "cancelled") {
+        showChatToast(t("schedule.cancelled", { name: meeting.host.name, title: meeting.title }));
+      }
+      const minutes = kind === "soon" ? minutesUntil(meeting.startsAt, now) : undefined;
+      void bridge.attention
+        .schedule({
+          kind,
+          title: meeting.title,
+          ...(kind === "cancelled" ? { name: meeting.host.name } : {}),
+          ...(minutes !== undefined ? { minutes } : {}),
+        })
+        .catch(() => false)
+        .then((notified) => {
+          if (!notified && !busyRef.current) uiSound.play("bloop");
+        });
+    });
     const offNudgeResult = state.onNudgeResult((toId, result) => showChatToast(t(`nudge.${result}`, { name: state.privateName(toId) })));
     const offFailed = state.onPrivateFailed((toId) => {
       showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) }));
@@ -485,6 +511,7 @@ export function OfficePage() {
       offInviteResult();
       offKnocked();
       offKnockResult();
+      offScheduleAlert();
       offFailed();
       if (mentionTimer.current) clearTimeout(mentionTimer.current);
     };
@@ -524,6 +551,10 @@ export function OfficePage() {
           if (note) sendNote(note.note);
           if (watchingRef.current) conn.watch(watchingRef.current);
           if (state.features.includes(FEATURE_VOICE) && !state.choosing) voice.enter();
+          if (modalRef.current === "schedule") {
+            if (state.features.includes(FEATURE_SCHEDULE)) conn.schedule({ type: "scheduleOpen" });
+            else setModal(null);
+          }
         } else if (message.type === "playerLeft") {
           voice.controller.left(message.playerId);
         } else if (message.type === "playerStatusNote" && message.playerId === state.me?.id) {
@@ -541,6 +572,7 @@ export function OfficePage() {
         }
       },
       onStatus: (status) => {
+        setReconnecting(status === "reconnecting");
         if (status === "reconnecting") voice.leave();
         if (endedRef.current) return;
         setNotice(status === "reconnecting" ? t("office.reconnecting") : null);
@@ -582,6 +614,8 @@ export function OfficePage() {
       const now = Date.now();
       typing.tick(now);
       applyStatus(statusSignal.tick(now));
+      state.pruneExpiredSchedules(now);
+      if (modalRef.current === "schedule" || state.scheduleAlerts.size > 0) setScheduleNow(now);
     }, 1000);
     let cancelled = false;
     // A aparência do perfil vai antes do socket, para o welcome já trazê-la; falha ou demora não seguram a entrada.
@@ -879,6 +913,9 @@ export function OfficePage() {
       setClaimDeskId(null);
       return;
     }
+    const now = Date.now();
+    state.pruneExpiredSchedules(now);
+    setScheduleNow(now);
     const text = missedText(missed.take());
     if (text !== null) showChatToast(text);
   };
@@ -961,6 +998,7 @@ export function OfficePage() {
   /** A conversa da sala só aparece com o avatar dentro dela: um histórico que chegou atrasado, depois de sair, fica guardado. */
   const roomChat = hasRooms && state.room !== null && state.room === myRoom ? state.roomChat : null;
   const hasMeetings = state.features.includes(FEATURE_MEETING);
+  const hasSchedule = state.features.includes(FEATURE_SCHEDULE);
   const roomMeeting = myRoom === null ? null : (state.meetings.get(myRoom) ?? null);
   const hosted = [...state.meetings.values()].find((meeting) => meeting.hostId === state.me?.id);
   const othersMeeting = [...state.meetings.values()].find((meeting) => meeting.hostId !== state.me?.id);
@@ -1042,6 +1080,27 @@ export function OfficePage() {
                 connection.current?.meeting({ type: "meetingDecline", room: state.invite!.room });
                 state.dismissInvite();
               }}
+            />
+          )}
+          {/* Avisos de reuniões marcadas (#124): no modo Ocupado esperam a volta, se a reunião ainda não acabou. */}
+          {hasSchedule && state.scheduleAlerts.size > 0 && !busy && !state.choosing && (
+            <ScheduleAlerts
+              alerts={[...state.scheduleAlerts.values()].filter((alert) => !(alert.kind === "now" && myRoom === alert.meeting.room))}
+              meId={state.me.id}
+              now={scheduleNow}
+              otherHostInRoom={(room) => {
+                const active = state.meetings.get(room);
+                return active && active.hostId !== state.me!.id ? state.hostName(room) : null;
+              }}
+              onGo={(meeting) => {
+                goTo({ room: meeting.room });
+                state.dismissScheduleAlert(meeting.id);
+              }}
+              onDecline={(id) => {
+                if (hasSchedule) connection.current?.schedule({ type: "scheduleDecline", id });
+                state.dismissScheduleAlert(id);
+              }}
+              onDismiss={(id) => state.dismissScheduleAlert(id)}
             />
           )}
           {knockable !== null && state.isShut(knockable) && !busy && !state.choosing && (
@@ -1152,6 +1211,17 @@ export function OfficePage() {
                   }}
                   deskBubble={state.features.includes(FEATURE_DESK_BUBBLE)}
                   onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
+                  onSchedule={
+                    hasSchedule
+                      ? () => {
+                          uiSound.play("open");
+                          setPeopleOpen(false);
+                          setScheduleNow(Date.now());
+                          setModal("schedule");
+                          connection.current?.schedule({ type: "scheduleOpen" });
+                        }
+                      : undefined
+                  }
                   onPause={() => {
                     uiSound.play("open");
                     setPeopleOpen(false);
@@ -1273,6 +1343,28 @@ export function OfficePage() {
             noteKeeper.choose(note);
             sendNote(note);
           }}
+        />
+      )}
+      {modal === "schedule" && hasSchedule && office && (
+        <ScheduleModal
+          rooms={office.map.rooms}
+          mine={state.scheduledMine}
+          busy={state.scheduledBusy}
+          people={state.schedulePeople}
+          meId={state.me.id}
+          isAdmin={isAdmin}
+          now={scheduleNow}
+          reconnecting={reconnecting}
+          onResult={(listener) => state.onScheduleResult(listener)}
+          onCreate={(draft) => (hasSchedule ? (connection.current?.schedule({ type: "scheduleCreate", ...draft }) ?? false) : false)}
+          onCancel={(id) => {
+            if (hasSchedule) connection.current?.schedule({ type: "scheduleCancel", id });
+          }}
+          onDecline={(id) => {
+            if (hasSchedule) connection.current?.schedule({ type: "scheduleDecline", id });
+            state.dismissScheduleAlert(id);
+          }}
+          onClose={closeModal}
         />
       )}
       {/* Rebaixada com a confirmação aberta: ela some junto com os botões. */}

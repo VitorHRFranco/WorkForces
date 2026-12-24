@@ -1,6 +1,6 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type KnockOutcome, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
+import { FEATURE_SCHEDULE, LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type BusySlot, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type KnockOutcome, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type Reaction, type ScheduleAlertKind, type ScheduleOutcome, type SchedulePerson, type ScheduledMeeting, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -27,6 +27,14 @@ export class OfficeState {
   invite: { room: string; name: string; letIn?: true } | null = null;
   /** A sala em cuja porta você bateu e espera a resposta (#123). */
   knocking: string | null = null;
+  /** As reuniões marcadas em que você está (marcou ou foi convidado), ordenadas por horário (#124). */
+  scheduledMine: ScheduledMeeting[] = [];
+  /** Os horários ocupados por outras reuniões (#124), sem assunto nem nomes. */
+  scheduledBusy: BusySlot[] = [];
+  /** Contas ativas do escritório para convidar (#124); preenchido ao abrir a janela Reuniões. */
+  schedulePeople: SchedulePerson[] | null = null;
+  /** Avisos ativos de reuniões marcadas (`soon` ou `now`), pelo id da reunião (#124). */
+  readonly scheduleAlerts = new Map<number, { kind: "soon" | "now"; meeting: ScheduledMeeting }>();
   /** As conversas privadas (#76), pela outra pessoa; cada array é trocado a cada mensagem. */
   readonly privates = new Map<number, PrivateEntry[]>();
   /** O último nome conhecido de quem está numa conversa (para a aba de quem saiu do escritório). */
@@ -51,6 +59,8 @@ export class OfficeState {
   private readonly inviteResultListeners = new Set<(toId: number, result: MeetingInviteOutcome) => void>();
   private readonly knockedListeners = new Set<(name: string, mine: boolean) => void>();
   private readonly knockResultListeners = new Set<(result: KnockOutcome, hostName: string) => void>();
+  private readonly scheduleAlertListeners = new Set<(kind: ScheduleAlertKind, meeting: ScheduledMeeting) => void>();
+  private readonly scheduleResultListeners = new Set<(result: ScheduleOutcome, clash?: BusySlot) => void>();
   private readonly pushedBackListeners = new Set<(at: Point) => void>();
   private readonly doorListeners = new Set<(player: PlayerInfo) => void>();
   private readonly doorRule: DoorRule;
@@ -116,6 +126,44 @@ export class OfficeState {
   onKnockResult(listener: (result: KnockOutcome, hostName: string) => void): () => void {
     this.knockResultListeners.add(listener);
     return () => this.knockResultListeners.delete(listener);
+  }
+
+  /** Aviso de reunião marcada (`soon`, `now` ou `cancelled`, #124). */
+  onScheduleAlert(listener: (kind: ScheduleAlertKind, meeting: ScheduledMeeting) => void): () => void {
+    this.scheduleAlertListeners.add(listener);
+    return () => this.scheduleAlertListeners.delete(listener);
+  }
+
+  /** Resposta do servidor ao tentar marcar uma reunião (#124). */
+  onScheduleResult(listener: (result: ScheduleOutcome, clash?: BusySlot) => void): () => void {
+    this.scheduleResultListeners.add(listener);
+    return () => this.scheduleResultListeners.delete(listener);
+  }
+
+  /** Fecha o aviso da reunião marcada sem recusar (#124). */
+  dismissScheduleAlert(id: number): void {
+    if (!this.scheduleAlerts.delete(id)) return;
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Remove da lista e dos avisos as reuniões marcadas que já acabaram (#124). */
+  pruneExpiredSchedules(now: number): void {
+    const alive = (slot: { startsAt: number; minutes: number }) => slot.startsAt + slot.minutes * 60_000 > now;
+    const nextMine = this.scheduledMine.filter(alive);
+    const nextBusy = this.scheduledBusy.filter(alive);
+    let changed = nextMine.length !== this.scheduledMine.length || nextBusy.length !== this.scheduledBusy.length;
+    if (nextMine.length !== this.scheduledMine.length) this.scheduledMine = nextMine;
+    if (nextBusy.length !== this.scheduledBusy.length) this.scheduledBusy = nextBusy;
+    for (const [id, alert] of this.scheduleAlerts) {
+      if (!alive(alert.meeting)) {
+        this.scheduleAlerts.delete(id);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    this.version++;
+    for (const listener of this.listeners) listener();
   }
 
   /** A sala está fechada para você (#122)? */
@@ -205,6 +253,12 @@ export class OfficeState {
         // Sair do escritório desfaz a batida (#123).
         this.knocking = null;
         this.features = message.features ?? [];
+        if (!this.features.includes(FEATURE_SCHEDULE)) {
+          this.scheduledMine = [];
+          this.scheduledBusy = [];
+          this.schedulePeople = null;
+          this.scheduleAlerts.clear();
+        }
         this.choosing = message.choosing === true;
         this.typing.clear();
         break;
@@ -303,6 +357,7 @@ export class OfficeState {
       case "roomHistory":
         this.room = message.room;
         if (this.invite?.room === message.room) this.invite = null;
+        for (const [id, alert] of this.scheduleAlerts) if (alert.meeting.room === message.room) this.scheduleAlerts.delete(id);
         this.roomChat = message.chat.slice(-ROOM_HISTORY);
         break;
       case "roomLeft":
@@ -353,6 +408,46 @@ export class OfficeState {
         else if (this.knocking === message.room) this.knocking = null;
         if (message.result === "letIn" && this.room !== message.room) this.invite = { room: message.room, name, letIn: true };
         for (const listener of this.knockResultListeners) listener(message.result, name);
+        break;
+      }
+      case "scheduleList":
+        this.scheduledMine = [...message.mine].sort((a, b) => a.startsAt - b.startsAt || a.id - b.id);
+        this.scheduledBusy = [...message.busy].sort((a, b) => a.startsAt - b.startsAt || (a.id ?? 0) - (b.id ?? 0));
+        if (message.people !== undefined) this.schedulePeople = message.people;
+        for (const [id, alert] of this.scheduleAlerts) {
+          const updated = this.scheduledMine.find((meeting) => meeting.id === id);
+          if (!updated || (this.me && updated.guests.some((guest) => guest.id === this.me!.id && guest.declined))) {
+            this.scheduleAlerts.delete(id);
+          } else {
+            this.scheduleAlerts.set(id, { ...alert, meeting: updated });
+          }
+        }
+        break;
+      case "scheduleResult":
+        for (const listener of this.scheduleResultListeners) listener(message.result, message.clash);
+        return;
+      case "scheduleAlert": {
+        if (message.kind === "cancelled") {
+          const had = this.scheduleAlerts.delete(message.meeting.id);
+          for (const listener of this.scheduleAlertListeners) listener("cancelled", message.meeting);
+          if (!had) return;
+          break;
+        }
+        // Quem já está na sala não recebe aviso "now" (#124).
+        if (message.kind === "now" && this.room === message.meeting.room) {
+          const had = this.scheduleAlerts.delete(message.meeting.id);
+          if (!had) return;
+          break;
+        }
+        const existing = this.scheduleAlerts.get(message.meeting.id);
+        if (existing?.kind === "now" && message.kind === "soon") {
+          this.scheduleAlerts.set(message.meeting.id, { kind: "now", meeting: message.meeting });
+          break;
+        }
+        this.scheduleAlerts.set(message.meeting.id, { kind: message.kind, meeting: message.meeting });
+        if (!existing || existing.kind !== message.kind) {
+          for (const listener of this.scheduleAlertListeners) listener(message.kind, message.meeting);
+        }
         break;
       }
       case "nudged":
