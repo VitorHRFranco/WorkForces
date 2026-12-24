@@ -1,12 +1,9 @@
 import { roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point } from "@workforces/protocol";
 
-/** A que distância do vão alguém abre a porta (#121), em pixels do mapa. */
-export const DOOR_NEAR_PX = 14;
+/** A que distância da soleira os pés de alguém abrem a porta (#121), em pixels do mapa: quase dentro do vão. */
+export const DOOR_NEAR_PX = 6;
 /** Quanto dura cada quadro da porta girando. */
 export const DOOR_STEP_MS = 45;
-
-/** Na sala fechada a porta só abre para quem está passando por ela. */
-export const DOOR_CLOSED_NEAR_PX = 8;
 
 /** Quantos quadros tem cada porta, da encostada à aberta. */
 const DOOR_STEPS = 4;
@@ -17,6 +14,8 @@ export const DOOR_FRAME = { width: 128, height: 128, columns: 2 * DOOR_STEPS };
 const DOOR_MARGIN = 32;
 /** Do topo da parede ao pé da porta: o vão e a face da parede abaixo dele, onde ficam as folhas. */
 const DOOR_FOOT = 96;
+/** Daqui até o pé é a soleira. Quem vem de cima anda antes por trás da parede e do batente, e ainda não chegou à porta. */
+const DOOR_HEAD = 64;
 
 /** Para onde as folhas abrem no mapa. */
 export type DoorWay = "up" | "down";
@@ -41,17 +40,17 @@ export function doorViews(
   mayEnter: (room: string) => boolean,
 ): DoorView[] {
   return map.doors.map(({ id, zone, room }) => {
-    const passage = { ...zone, height: DOOR_FOOT };
+    const passage = { ...zone, y: zone.y + DOOR_HEAD, height: DOOR_FOOT - DOOR_HEAD };
     const closed = room !== null && closedRooms.has(room);
     let opener: Point | null = null;
-    let nearest = closed ? DOOR_CLOSED_NEAR_PX : DOOR_NEAR_PX;
+    let nearest = DOOR_NEAR_PX;
     for (const { point, me } of people) {
       const distance = zoneDistance(passage, point);
       if (distance > nearest || (closed && roomAt(map, point) !== room && !(me && mayEnter(room!)))) continue;
       opener = point;
       nearest = distance;
     }
-    return { id, open: opener !== null, closed, way: opener && opener.y < zone.y + DOOR_FOOT / 2 ? "down" : "up" };
+    return { id, open: opener !== null, closed, way: opener && opener.y < passage.y + passage.height / 2 ? "down" : "up" };
   });
 }
 
