@@ -9,7 +9,7 @@ describe("símbolos cheios (#29)", () => {
       "robo", "camisa", "escritorio", "chat", "convite", "computadores", "mesa", "idioma", "creditos", "sair",
       "play", "predio", "conta", "mais", "terminal", "olho", "teclado", "fechar", "dado", "check",
       "expulsar", "banir", "promover", "rebaixar", "recado", "ajustes", "voltar", "menu",
-      "microfone", "microfoneMudo", "headset", "headsetMudo", "som", "somMudo",
+      "microfone", "microfoneMudo", "headset", "headsetMudo", "som", "somMudo", "monitor", "monitorBarrado",
       "cutucar", "calendario",
     ]);
   });

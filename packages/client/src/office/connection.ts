@@ -98,6 +98,11 @@ export class OfficeConnection {
     return this.send(message);
   }
 
+  /** Tela compartilhada (#118): só vai a um servidor que anunciou `FEATURE_SCREEN`. */
+  screen(message: Extract<ClientToServer, { type: `screen${string}` }>): boolean {
+    return this.send(message);
+  }
+
   nudge(toId: number): boolean {
     return this.send({ type: "nudge", toId });
   }

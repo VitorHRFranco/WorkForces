@@ -1,12 +1,12 @@
 import { FEATURE_ADMIN, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
+  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { uiSound } from "../audio/ui-sound";
 import { BoardModal, noticeText as boardNoticeText } from "../board/board-modal";
 import { BoardState } from "../board/board-state";
 import { bridge } from "../bridge";
-import { cornerRight, topWidth, voiceBarCenter } from "../game/camera";
+import { cornerRight, screenPanelSpot, topWidth, voiceBarCenter } from "../game/camera";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
 import { Aviso } from "../office/aviso";
 import { ClaimDeskModal } from "../office/claim-desk-modal";
@@ -45,6 +45,11 @@ import { InvitePicker, KnockBar, KnockRequests, MeetingBar, MeetingInvite, Sched
 import { ScheduleModal } from "../office/schedule-modal";
 import { minutesUntil } from "../office/schedule-time";
 import { VoiceBar } from "../office/voice-bar";
+import { createScreen, useScreenVersion } from "../screen";
+import { ScreenButton } from "../screen/screen-button";
+import { OwnShareNotice, ScreenHidden, ScreenLarge, ScreenPanel } from "../screen/screen-panel";
+import { placeKey, shareButtonState } from "../screen/share-button";
+import { ShareDialog } from "../screen/share-dialog";
 import { PeopleVoicePanel } from "../office/people-voice-panel";
 import { PauseMenu } from "../office/pause-menu";
 import { canOpenPause, pauseAfterKey, type PauseView } from "../office/pause-state";
@@ -82,7 +87,7 @@ export function OfficePage() {
   const [notice, setNotice] = useState<string | null>(null);
   /** O nome do perfil é de outra pessoa neste escritório: aqui a conta continua com o nome de antes (#49). */
   const [nameNotice, setNameNotice] = useState<string | null>(null);
-  const [modal, setModal] = useState<"computers" | "customize" | "note" | "schedule" | "board" | null>(null);
+  const [modal, setModal] = useState<"computers" | "customize" | "note" | "schedule" | "board" | "share" | "screen" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
   const [boardNotice, setBoardNotice] = useState<{ text: string; nonce: number } | null>(null);
@@ -357,6 +362,35 @@ export function OfficePage() {
     [],
   );
   useEffect(() => () => voice.dispose(), [voice]);
+  // A tela compartilhada (#118): a sua, ou a de quem está no mesmo lugar.
+  const screen = useMemo(
+    () =>
+      createScreen({
+        bridge: bridge.screen,
+        send: (message) => {
+          // O servidor confere onde você está: a posição chega antes do pedido.
+          if (message.type === "screenStart") moves.flush();
+          return connection.current?.screen(message) ?? false;
+        },
+        isMe: (userId) => userId === state.me?.id,
+        onEnded: (reason, place, by) =>
+          showChatToast(
+            reason === "byHost" ? t("screen.stoppedBy", { name: by ?? "?" }) : t(reason === "connection" ? "screen.dropped" : place.kind === "room" ? "screen.leftRoom" : "screen.leftDesk"),
+          ),
+      }),
+    [],
+  );
+  useEffect(() => () => screen.dispose(), [screen]);
+  useScreenVersion(screen);
+  /** Muda quando você entra ou sai de um lugar onde se compartilha a tela: o botão muda junto. */
+  const [, setShareSpot] = useState("");
+  const [systemPicks, setSystemPicks] = useState(false);
+  useEffect(() => {
+    void bridge?.screen
+      ?.picker()
+      .then((picker) => setSystemPicks(picker === "system"))
+      .catch(() => {});
+  }, []);
   /** As conversas privadas abertas no chat (#76): as escolhidas, mais as que têm mensagens, menos as que a pessoa fechou. */
   const [chosenTabs, setChosenTabs] = useState<number[]>([]);
   const [closedTabs, setClosedTabs] = useState<ReadonlySet<number>>(() => new Set());
@@ -406,12 +440,14 @@ export function OfficePage() {
     if (!quiet) return;
     scene.current?.halt();
     voice.controller.setBusy(true);
+    screen.setBusy(true);
     bridge?.attention?.setBusy(true);
     return () => {
       voice.controller.setBusy(false);
+      screen.setBusy(false);
       bridge?.attention?.setBusy(false);
     };
-  }, [quiet, voice]);
+  }, [quiet, voice, screen]);
   /** Administração (#71): a confirmação de expulsar/banir, a lista de banidos e o aviso de erro de uma ação. */
   const [adminConfirm, setAdminConfirm] = useState<{ kind: "kick" | "ban"; row: PersonRow } | null>(null);
   const [bannedOpen, setBannedOpen] = useState(false);
@@ -618,6 +654,14 @@ export function OfficePage() {
           message.type === "boardClosed"
         ) {
           boardState.apply(message);
+        } else if (
+          message.type === "screenState" ||
+          message.type === "screenAccepted" ||
+          message.type === "screenRefused" ||
+          message.type === "screenTune" ||
+          message.type === "screenEnded"
+        ) {
+          screen.apply(message);
         } else if (message.type === "playerLeft") {
           voice.controller.left(message.playerId);
         } else if (message.type === "playerStatusNote" && message.playerId === state.me?.id) {
@@ -636,12 +680,16 @@ export function OfficePage() {
       },
       onStatus: (status) => {
         setReconnecting(status === "reconnecting");
-        if (status === "reconnecting") voice.leave();
+        if (status === "reconnecting") {
+          voice.leave();
+          screen.disconnected();
+        }
         if (endedRef.current) return;
         setNotice(status === "reconnecting" ? t("office.reconnecting") : null);
       },
       onEnd: (reason) => {
         voice.leave();
+        screen.disconnected();
         closeBoard();
         if (reason === "unauthorized") navigate("/login", { replace: true });
         else if (reason === "outdated") end(t("office.end.outdated"));
@@ -671,10 +719,14 @@ export function OfficePage() {
     const activityEvents = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
     for (const event of activityEvents) document.addEventListener(event, onActivity, { passive: true });
     // Minimizar o app ou fechá-lo na bandeja deixa a página oculta: ausente na hora; ao voltar, disponível de novo.
-    const onVisibility = () => applyStatus(statusSignal.hidden(document.visibilityState === "hidden", Date.now()));
+    const onHidden = (hidden: boolean) => {
+      applyStatus(statusSignal.hidden(hidden, Date.now()));
+      screen.setWindowHidden(hidden);
+    };
+    const onVisibility = () => onHidden(document.visibilityState === "hidden");
     document.addEventListener("visibilitychange", onVisibility);
     // No app, a janela avisa direto ao minimizar, restaurar, ir para a bandeja e voltar (não depende da visibilidade da página).
-    const offWindow = bridge?.windowState?.onHidden((hidden) => applyStatus(statusSignal.hidden(hidden, Date.now())));
+    const offWindow = bridge?.windowState?.onHidden(onHidden);
     const signalTick = setInterval(() => {
       const now = Date.now();
       typing.tick(now);
@@ -725,6 +777,7 @@ export function OfficePage() {
         tilesUrl: `/map/${office.map.tilesetImage}`,
         onMove: (move) => {
           myPosition.current = move;
+          setShareSpot(placeKey(screenPlaceAt(office.map, state.desks, move)));
           moves.update(move);
         },
         voiceMark: (playerId) =>
@@ -776,9 +829,22 @@ export function OfficePage() {
 
   /** As teclas do jogo: desligadas com um campo, um terminal ou um modal na frente. */
   const gameKeys = !busy && !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
-  /** Falar por tecla também funciona com o quadro branco aberto, menos enquanto a pessoa escreve num post-it (#119). */
-  const pttKeys = !busy && !typing && !ownFocused && !deskFocused && (modal === null || modal === "board") && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
+  /** Falar por tecla também funciona com a tela de alguém ampliada (#118) e com o quadro branco aberto, menos enquanto a pessoa escreve num post-it (#119). */
+  const pttKeys = !busy && !typing && !ownFocused && !deskFocused && (modal === null || modal === "board" || modal === "screen") && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
   usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && pttKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
+
+  const hasScreen = state.features.includes(FEATURE_SCREEN);
+  const at = myPosition.current ?? (state.me ? state.players.get(state.me.id) : undefined);
+  const sharePlace = hasScreen && office && at ? screenPlaceAt(office.map, state.desks, at) : null;
+  const canShare = state.me !== null && canShareAt(sharePlace, state.desks, state.me.id);
+  const watchedScreen = hasScreen ? screen.others : null;
+  // A tela acabou, ou a mesa deixou de ser sua, com a janela dela na frente.
+  const orphanModal = (modal === "screen" && watchedScreen === null) || (modal === "share" && !canShare);
+  useEffect(() => {
+    if (!orphanModal) return;
+    if (modal === "share") screen.stop();
+    setModal(null);
+  }, [orphanModal]);
 
   // Ao trocar de mesa (ou sair de todas), recomeça: sem aba escolhida, sem recusa, painel não fechado.
   useEffect(() => {
@@ -1087,6 +1153,28 @@ export function OfficePage() {
   chatTabRef.current = chatTab;
   const panelOpen = ownOpen || deskAgents.length > 0;
   const hasVoice = state.features.includes(FEATURE_VOICE);
+  const spot = screenPanelSpot(stageWidth, panelOpen);
+  const showsScreen = watchedScreen !== null && !state.choosing;
+  const beside = showsScreen && spot.beside;
+  const canStopScreen = watchedScreen !== null && (isAdmin || (watchedScreen.place.kind === "room" && hosted?.room === watchedScreen.place.id));
+  const screenView =
+    !showsScreen ? null : screen.hidden ? (
+      <ScreenHidden screen={screen} share={watchedScreen} right={beside ? spot.right : null} />
+    ) : modal === "screen" ? null : (
+      <ScreenPanel
+        screen={screen}
+        share={watchedScreen}
+        width={spot.width}
+        right={beside ? spot.right : null}
+        canStop={canStopScreen}
+        onEnlarge={() => {
+          uiSound.play("open");
+          setMenu(null);
+          setPeopleOpen(false);
+          setModal("screen");
+        }}
+      />
+    );
 
   return (
     <div class={busy ? "office is-ocupado" : "office"} inert={busy}>
@@ -1106,7 +1194,7 @@ export function OfficePage() {
             noPathTimer.current = setTimeout(() => setNoPathToast(false), NO_PATH_TOAST_MS);
           }}
         />
-        <div class="office-top" style={{ maxWidth: `${topWidth(stageWidth, panelOpen)}px` }}>
+        <div class="office-top" style={{ maxWidth: `${Math.min(topWidth(stageWidth, panelOpen), beside ? stageWidth - spot.right - spot.width - 24 : Infinity)}px` }}>
           <OfficeStatus name={state.me.name} online={state.players.size} peopleOpen={peopleOpen && !state.choosing} onTogglePeople={() => setPeopleOpen(!peopleOpen)} disabled={state.choosing} />
           {/* Um agente seu parado à sua espera: também dentro do app, porque a notificação do sistema pode estar desligada (#9). */}
           {[...state.attention].map(([agentId, kind]) => {
@@ -1247,7 +1335,10 @@ export function OfficePage() {
               }
             />
           )}
+          {systemPicks && screen.sharing && <OwnShareNotice screen={screen} viewers={screen.share?.viewers ?? 0} />}
+          {!beside && screenView}
         </div>
+        {beside && screenView}
         {/* Escolhendo a mesa ao entrar (#68): ainda fora do escritório, sem menus, painéis nem chat. */}
         {!state.choosing && (
           <>
@@ -1311,7 +1402,22 @@ export function OfficePage() {
                 />
               }
             />
-            {hasVoice && <VoiceBar voice={voice.controller} left={voiceBarCenter(stageWidth, panelOpen, menu !== null)} onMicSettings={bridge.voice.openMicSettings} />}
+            {hasVoice && (
+              <VoiceBar voice={voice.controller} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} onMicSettings={bridge.voice.openMicSettings}>
+                {hasScreen && (
+                  <ScreenButton
+                    state={shareButtonState({ live: screen.sharing, canShare, others: watchedScreen })}
+                    onStop={() => screen.stop()}
+                    onShare={() => {
+                      uiSound.play("open");
+                      setMenu(null);
+                      setPeopleOpen(false);
+                      setModal("share");
+                    }}
+                  />
+                )}
+              </VoiceBar>
+            )}
             {ownOpen && (
               <OwnPanel
                 onClose={closeOwn}
@@ -1453,6 +1559,16 @@ export function OfficePage() {
           onClose={closeModal}
         />
       )}
+      {modal === "share" && canShare && sharePlace && (
+        <ShareDialog
+          bridge={bridge.screen}
+          screen={screen}
+          place={sharePlace}
+          deskOpen={sharePlace.kind === "desk" && state.desks.get(sharePlace.id)?.closed !== true}
+          onClose={closeModal}
+        />
+      )}
+      {modal === "screen" && watchedScreen && <ScreenLarge screen={screen} share={watchedScreen} canStop={canStopScreen} onClose={closeModal} />}
       {/* Rebaixada com a confirmação aberta: ela some junto com os botões. */}
       {adminConfirm !== null && isAdmin && (
         <ConfirmAdminModal

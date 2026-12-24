@@ -1,0 +1,255 @@
+import { encodeScreen, type AppBridge, type ClientToServer, type ScreenPlace, type ScreenShare, type SideSocketEvent } from "@workforces/protocol";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ScreenController } from "../src/screen/controller";
+import { placeKey, shareButtonState } from "../src/screen/share-button";
+
+beforeEach(() => void vi.useFakeTimers({ now: 1_000 }));
+afterEach(() => void vi.useRealTimers());
+const settle = () => vi.advanceTimersByTimeAsync(0);
+const ROOM: ScreenPlace = { kind: "room", id: "sala" };
+const share = (id: number, viewers = 0, name = "bia"): ScreenShare => ({ id, place: ROOM, userId: 2, name, viewers });
+
+function setup() {
+  const log = { sent: [] as ClientToServer[], strip: [] as (number | null)[], opened: [] as number[], closed: [] as number[], packets: 0, ended: [] as string[], sender: [] as string[], source: 0 };
+  const world = { chooses: true, autoOpen: true, sends: true, capture: null as Promise<void> | null, captureFails: false };
+  let onEvent: (id: number, event: SideSocketEvent) => void = () => {};
+  let onStop: (byPerson: boolean) => void = () => {};
+  let sendFrame: (key: boolean, timeMs: number, data: Uint8Array) => void = () => {};
+  let endCapture: () => void = () => {};
+  const bridge: AppBridge["screen"] = {
+    picker: async () => "list",
+    sources: async () => [],
+    choose: async () => world.chooses,
+    sharing: (viewers) => void log.strip.push(viewers),
+    onStop: (listener) => {
+      onStop = listener;
+      return () => {};
+    },
+    open: (id) => {
+      log.opened.push(id);
+      if (world.autoOpen) queueMicrotask(() => onEvent(id, { type: "open" }));
+    },
+    send: () => void log.packets++,
+    close: (id) => void log.closed.push(id),
+    onEvent: (listener) => {
+      onEvent = listener;
+      return () => {};
+    },
+  };
+  const controller = new ScreenController({
+    bridge,
+    canvas: {} as HTMLCanvasElement,
+    isMe: (userId) => userId === 1,
+    send: (message) => world.sends && log.sent.push(message) > 0,
+    onEnded: (reason, _place, by) => void log.ended.push(by ? `${reason} ${by}` : reason),
+    now: () => Date.now(),
+    capture: async () => {
+      await world.capture;
+      if (world.captureFails) throw new Error("não");
+      return { next: () => new Promise(() => {}), stop: () => void log.source++ };
+    },
+    createSender: (source, deps) => {
+      sendFrame = deps.send;
+      endCapture = deps.onEnd;
+      return {
+        setActive: (active) => void log.sender.push(active ? "anda" : "espera"),
+        tune: (bitrate, key) => void log.sender.push(`${bitrate}${key ? " inteiro" : ""}`),
+        behind: () => void log.sender.push("atrás"),
+        stop: () => source.stop(),
+      };
+    },
+  });
+  const start = async () => {
+    const result = controller.start(ROOM, "window:1:0");
+    await settle();
+    controller.apply({ type: "screenState", share: { ...share(7), userId: 1, name: "ana" } });
+    controller.apply({ type: "screenAccepted", id: 7 });
+    await settle();
+    return result;
+  };
+  return { controller, log, world, start, event: (event: SideSocketEvent) => onEvent(log.opened.at(-1)!, event), stop: (byPerson: boolean) => onStop(byPerson), frame: () => sendFrame(true, 1, new Uint8Array([1])), endCapture: () => endCapture() };
+}
+
+describe("compartilhar (#118)", () => {
+  it("começa depois da conexão e do aceite, e a faixa conta quem vê", async () => {
+    const { controller, log, start, frame } = setup();
+    expect(await start()).toBeNull();
+    expect(log.sent).toEqual([{ type: "screenStart", place: ROOM }]);
+    expect(controller).toMatchObject({ sharing: true, others: null });
+    expect(log.strip).toEqual([0]);
+    controller.apply({ type: "screenState", share: { ...share(7, 2), userId: 1 } });
+    expect(log.strip.at(-1)).toBe(2);
+    expect(log.sender).toEqual(["espera", "anda"]);
+    frame();
+    expect(log.packets).toBe(1);
+  });
+
+  it("no meio do começo, a própria tela não aparece como a de outra pessoa", async () => {
+    const { controller, log } = setup();
+    void controller.start(ROOM, "window:1:0");
+    await settle();
+    controller.apply({ type: "screenState", share: { ...share(7), userId: 1 } });
+    expect(controller.others).toBeNull();
+    expect(log.sent.some((message) => message.type === "screenWatch")).toBe(false);
+  });
+
+  it("recusada, sem conexão ou sem captura: solta tudo e diz por quê", async () => {
+    const refused = setup();
+    const result = refused.controller.start(ROOM, "x");
+    await settle();
+    refused.controller.apply({ type: "screenRefused", reason: "busy" });
+    expect(await result).toBe("busy");
+    expect(refused.log).toMatchObject({ source: 1, strip: [null] });
+    expect(refused.controller.live).toBe(false);
+
+    const offline = setup();
+    offline.world.autoOpen = false;
+    const waiting = offline.controller.start(ROOM, "x");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await waiting).toBe("connection");
+    expect(offline.log.closed).toEqual(offline.log.opened);
+
+    const gone = setup();
+    gone.world.chooses = false;
+    expect(await gone.controller.start(ROOM, "x")).toBe("capture");
+    gone.world.chooses = true;
+    gone.world.captureFails = true;
+    expect(await gone.controller.start(ROOM, "x")).toBe("capture");
+    // Na escolha do sistema, falhar é a pessoa ter desistido.
+    expect(await gone.controller.start(ROOM, null)).toBe("cancelled");
+  });
+
+  it("cancelou com a escolha do sistema aberta: a captura que chega depois é solta, e a faixa fecha", async () => {
+    const { controller, log, world } = setup();
+    let pick = () => {};
+    world.capture = new Promise((resolve) => (pick = resolve));
+    const result = controller.start(ROOM, null);
+    await settle();
+    controller.stop();
+    const before = log.strip.length;
+    pick();
+    expect(await result).toBe("cancelled");
+    expect(log.source).toBe(1);
+    expect(log.strip.length).toBeGreaterThan(before);
+    expect(log.strip.at(-1)).toBeNull();
+    expect(log.sent).toEqual([]);
+  });
+
+  it("cancelou enquanto o servidor aceitava: a tela não fica no ar", async () => {
+    const { controller, log } = setup();
+    const result = controller.start(ROOM, "x");
+    await settle();
+    controller.stop();
+    expect(await result).toBe("cancelled");
+    controller.apply({ type: "screenAccepted", id: 9 });
+    expect(log.sent.at(-1)).toEqual({ type: "screenStop", id: 9 });
+    expect(controller.live).toBe(false);
+  });
+
+  it("para pelo botão, pela faixa, pela janela fechada e pelo Ocupado sem aviso; o resto avisa", async () => {
+    for (const how of ["botão", "faixa", "janela", "ocupado"]) {
+      const { controller, log, start, stop, endCapture } = setup();
+      await start();
+      if (how === "botão") controller.stop();
+      else if (how === "faixa") stop(true);
+      else if (how === "janela") endCapture();
+      else controller.setBusy(true);
+      expect(log.sent.at(-1), how).toEqual({ type: "screenStop", id: 7 });
+      expect(log.strip.at(-1), how).toBeNull();
+      expect(log, how).toMatchObject({ source: 1, ended: [] });
+      expect(controller.others, how).toBeNull();
+      controller.apply({ type: "screenEnded", id: 7, reason: "stopped" });
+      expect(log.ended, how).toEqual([]);
+    }
+    const left = setup();
+    await left.start();
+    left.controller.apply({ type: "screenEnded", id: 6, reason: "leftPlace" });
+    expect(left.controller.sharing).toBe(true);
+    left.controller.apply({ type: "screenEnded", id: 7, reason: "byHost", by: "caio" });
+    expect(left.log).toMatchObject({ source: 1, ended: ["byHost caio"] });
+    const dropped = setup();
+    await dropped.start();
+    dropped.controller.disconnected();
+    dropped.controller.disconnected();
+    expect(dropped.log.ended).toEqual(["connection"]);
+    const cut = setup();
+    await cut.start();
+    cut.stop(false);
+    expect(cut.log.ended).toEqual(["connection"]);
+  });
+});
+
+describe("assistir (#118)", () => {
+  const packet = (id: number) => ({ type: "packet", data: encodeScreen({ id, key: false, timeMs: 1, data: new Uint8Array([1]) }) }) as const;
+
+  it("a tela que aparece abre sozinha, e só valem os pacotes dela", async () => {
+    const { controller, log, event } = setup();
+    controller.apply({ type: "screenState", share: share(3) });
+    expect(log.sent).toEqual([{ type: "screenWatch", id: 3, active: true }]);
+    await settle();
+    event(packet(2));
+    event(packet(3));
+    expect(controller.counts.received).toBe(1);
+    controller.apply({ type: "screenState", share: null });
+    expect(log.closed).toEqual(log.opened);
+    expect(controller.others).toBeNull();
+  });
+
+  it("esconder, minimizar e ficar Ocupado param de receber; a próxima tela não nasce escondida", () => {
+    const { controller, log } = setup();
+    controller.apply({ type: "screenState", share: share(3) });
+    controller.setHidden(true);
+    expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 3, active: false });
+    expect(log.closed).toEqual(log.opened);
+    controller.setWindowHidden(true);
+    controller.setHidden(false);
+    expect(log.sent).toHaveLength(2);
+    controller.setWindowHidden(false);
+    expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 3, active: true });
+    controller.setBusy(true);
+    expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 3, active: false });
+    controller.setBusy(false);
+    controller.setHidden(true);
+    controller.apply({ type: "screenState", share: share(4) });
+    expect(controller.hidden).toBe(false);
+    expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 4, active: true });
+  });
+
+  it("o pedido que não coube no limite sai de novo", async () => {
+    const { controller, log, world } = setup();
+    world.sends = false;
+    controller.apply({ type: "screenState", share: share(3) });
+    world.sends = true;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(log.sent).toEqual([{ type: "screenWatch", id: 3, active: true }]);
+  });
+
+  it("a conexão da tela caiu: religa sozinha, cada vez com mais espera", async () => {
+    const { controller, log, event, world } = setup();
+    controller.apply({ type: "screenState", share: share(3) });
+    await settle();
+    world.autoOpen = false;
+    event({ type: "close" });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(log.opened).toHaveLength(2);
+    event({ type: "close" });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(log.opened).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(log.opened).toHaveLength(3);
+  });
+});
+
+describe("o botão (#118)", () => {
+  it("os quatro estados", () => {
+    expect(shareButtonState({ live: false, canShare: true, others: null })).toEqual({ kind: "ready" });
+    expect(shareButtonState({ live: true, canShare: true, others: null })).toEqual({ kind: "live" });
+    expect(shareButtonState({ live: false, canShare: true, others: share(1) })).toEqual({ kind: "taken", name: "bia" });
+    // Na mesa de outra pessoa, mesmo com ela no ar.
+    expect(shareButtonState({ live: false, canShare: false, others: share(1) })).toEqual({ kind: "barred" });
+  });
+
+  it("a chave do lugar separa sala, mesa e corredor", () => {
+    expect(new Set([placeKey(null), placeKey(ROOM), placeKey({ kind: "desk", id: "sala" })]).size).toBe(3);
+  });
+});

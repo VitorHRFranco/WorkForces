@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraFrame, cornerRight, panelInset, topWidth, voiceBarCenter } from "../src/game/camera";
+import { cameraFrame, cornerRight, panelInset, screenPanelSpot, topWidth, voiceBarCenter } from "../src/game/camera";
 
 describe("câmera com o painel do terminal", () => {
   it("o painel cobre a direita do canvas; a câmera só desvia se sobrar mapa à vista", () => {
@@ -41,6 +41,20 @@ describe("câmera com o painel do terminal", () => {
     expect(voiceBarCenter(800, false, true) + 64).toBeLessThanOrEqual(800 - 380);
     expect(voiceBarCenter(600, false, true) - 64).toBeGreaterThanOrEqual(80);
     expect(voiceBarCenter(400, true, true) - 64).toBeGreaterThanOrEqual(80);
+  });
+
+  it("com o botão da tela (#118), a barrinha mais larga continua longe do chat e dos menus", () => {
+    expect(voiceBarCenter(800, false, true, true) + 85).toBeLessThanOrEqual(800 - 380);
+    expect(voiceBarCenter(800, true, false, true) - 85).toBeGreaterThanOrEqual(80);
+    expect(voiceBarCenter(800, true, false, true) + 85).toBeLessThanOrEqual(800 - 492);
+  });
+
+  it("o painel da tela (#118) fica no alto do mapa à vista; sem espaço ao lado dos avisos, embaixo deles", () => {
+    expect(screenPanelSpot(1280, false)).toEqual({ right: 12, width: 340, beside: true });
+    expect(screenPanelSpot(800, false)).toEqual({ right: 12, width: 340, beside: true });
+    expect(screenPanelSpot(1600, true)).toEqual({ right: 784, width: 340, beside: true });
+    expect(screenPanelSpot(1040, true)).toMatchObject({ width: 340, beside: false });
+    expect(screenPanelSpot(800, true)).toMatchObject({ width: 284, beside: false });
   });
 
   it("os avisos do alto não passam por cima do painel aberto", () => {

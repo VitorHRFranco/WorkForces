@@ -48,7 +48,8 @@ describe("as regras de escrita (#93)", () => {
       "pt-BR": /excluir|silenciar|voltar a ouvir|administrador|administra|quem cuida|dono fora|\btoken/i,
       en: /\bdelete\b|\bsilence\b|\bhear\b.*again|whoever runs|\bpick\b|\benter (an|the) office|didn't answer|\btoken/i,
     };
-    each((text, where) => expect(text, where).not.toMatch(retired[where.startsWith("en") ? "en" : "pt-BR"]));
+    // "Token" saiu como nome da nossa chave de acesso; o aviso da tela compartilhada (#118) fala dos tokens de outros programas.
+    each((text, where) => expect(where.endsWith(" screen.warning") ? text.replace(/tokens/, "") : text, where).not.toMatch(retired[where.startsWith("en") ? "en" : "pt-BR"]));
   });
 
   it("cada parte da roupa tem o mesmo nome na aba e na cor", () => {
