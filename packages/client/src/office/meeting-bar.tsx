@@ -1,6 +1,8 @@
-import type { MeetingInfo } from "@workforces/protocol";
+import type { MeetingInfo, ScheduledMeeting } from "@workforces/protocol";
 import { t } from "../i18n";
+import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
+import { minutesUntil } from "./schedule-time";
 
 /** A reunião da sala em que você está (#122), no alto à esquerda. Os botões de conduzir são só de quem conduz. */
 export function MeetingBar({
@@ -112,5 +114,61 @@ export function MeetingInvite({ name, letIn = false, onGo, onDecline }: { name: 
         {t("meeting.decline")}
       </PostIt>
     </div>
+  );
+}
+
+/** Avisos de reuniões marcadas (#124): lembrete com minutos reais, aviso na hora e aviso de sala ocupada por outra reunião. */
+export function ScheduleAlerts({
+  alerts,
+  meId,
+  now,
+  otherHostInRoom,
+  onGo,
+  onDecline,
+  onDismiss,
+}: {
+  alerts: readonly { kind: "soon" | "now"; meeting: ScheduledMeeting }[];
+  meId: number;
+  now: number;
+  /** Quando há outra reunião em andamento na sala (outro hostId), devolve o nome de quem a conduz; senão, null. */
+  otherHostInRoom(room: string): string | null;
+  onGo(meeting: ScheduledMeeting): void;
+  onDecline(id: number): void;
+  onDismiss(id: number): void;
+}) {
+  return (
+    <>
+      {alerts.map(({ kind, meeting }) => {
+        const isHost = meeting.host.id === meId;
+        const otherHost = isHost && kind === "now" ? otherHostInRoom(meeting.room) : null;
+        let text: string;
+        if (kind === "soon") {
+          const minutes = minutesUntil(meeting.startsAt, now);
+          text = minutes === 1 ? t("schedule.soonOne", { title: meeting.title }) : t("schedule.soonMany", { title: meeting.title, minutes });
+        } else if (otherHost !== null) {
+          text = t("schedule.nowBusyRoom", { title: meeting.title, name: otherHost });
+        } else {
+          text = t("schedule.now", { title: meeting.title });
+        }
+        return (
+          <div key={meeting.id} class="notice meeting-bar meeting-invite schedule-alert" role="status">
+            <span class="meeting-title">{text}</span>
+            <span class="schedule-alert-actions">
+              <PostIt paper="verde" size="pequeno" class="wf-botao" label={t("schedule.go")} hint={null} onClick={() => onGo(meeting)}>
+                {t("schedule.go")}
+              </PostIt>
+              {!isHost && (
+                <PostIt paper="azul" size="pequeno" class="wf-botao" label={t("schedule.declineName", { title: meeting.title })} hint={null} onClick={() => onDecline(meeting.id)}>
+                  {t("schedule.decline")}
+                </PostIt>
+              )}
+              <PostIt paper="escuro-2" size="pequeno" class="wf-botao schedule-alert-close" label={t("schedule.dismiss")} onClick={() => onDismiss(meeting.id)}>
+                <Icon name="fechar" size={14} />
+              </PostIt>
+            </span>
+          </div>
+        );
+      })}
+    </>
   );
 }

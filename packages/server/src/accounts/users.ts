@@ -137,6 +137,11 @@ export class UserStore {
     this.db.prepare("update users set disabled_at = null where id = ?").run(id);
   }
 
+  /** As contas ativas do escritório, por nome, só id e nome (convidados da reunião marcada, #124). */
+  active(): { id: number; name: string }[] {
+    return this.db.prepare("select id, name from users where disabled_at is null order by name_key asc, id asc").all() as { id: number; name: string }[];
+  }
+
   /** As contas desativadas (banidas), por nome. */
   disabled(): BannedUser[] {
     return this.db.prepare("select id, name from users where disabled_at is not null order by name_key").all() as BannedUser[];

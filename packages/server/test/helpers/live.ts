@@ -1,12 +1,13 @@
 import type { AddressInfo } from "node:net";
 import WebSocket, { type ClientOptions } from "ws";
+import type { ServerConfig } from "../../src/config.js";
 import { createServer } from "../../src/server.js";
 import { ORIGIN, testConfig } from "./setup.js";
 import { waitUntil } from "./wait.js";
 
-export async function startLiveServer(options: { dbFile?: string; sweepMs?: number; helloTimeoutMs?: number; graceMs?: number; heartbeatMs?: number; typingSweepMs?: number; now?: () => number } = {}) {
+export async function startLiveServer(options: { dbFile?: string; sweepMs?: number; helloTimeoutMs?: number; graceMs?: number; heartbeatMs?: number; typingSweepMs?: number; now?: () => number; config?: Partial<ServerConfig> } = {}) {
   const logs: string[] = [];
-  const server = createServer(testConfig(), {
+  const server = createServer(testConfig(options.config), {
     dbFile: options.dbFile ?? ":memory:",
     log: (message) => logs.push(message),
     graceMs: options.graceMs ?? 50,

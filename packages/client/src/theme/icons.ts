@@ -39,6 +39,7 @@ export const ICONS = {
   som: "<path d=\"M2.5 8.5h4L12 3.8v16.4l-5.5-4.7h-4z\"></path><path d=\"M14.6 7.2a6.2 6.2 0 0 1 0 9.6l1.6 2a8.8 8.8 0 0 0 0-13.6z\"></path>",
   somMudo: "<path d=\"M2.5 8.5h4L12 3.8v16.4l-5.5-4.7h-4z\"></path><path d=\"M14.6 7.2a6.2 6.2 0 0 1 0 9.6l1.6 2a8.8 8.8 0 0 0 0-13.6z\"></path><path d=\"M3.5 3.5l17 17\" fill=\"none\" stroke-width=\"6.4\" style=\"stroke: var(--paper)\"></path><path d=\"M4.1 2.3 21.7 19.9l-1.8 1.8L2.3 4.1z\"></path>",
   cutucar: "<path d=\"M8.5 3.8a2 2 0 0 1 4 0V10l6.2 1.4a2.6 2.6 0 0 1 2 3l-1 4.8a3 3 0 0 1-3 2.4h-5.4a3 3 0 0 1-2.4-1.2L3.6 14.2a1.8 1.8 0 0 1 2.7-2.4l2.2 2z\"></path>",
+  calendario: "<rect x=\"2.5\" y=\"4.5\" width=\"19\" height=\"17\" rx=\"2.2\"></rect><rect x=\"6.2\" y=\"1.8\" width=\"2.6\" height=\"5\" rx=\"1.2\"></rect><rect x=\"15.2\" y=\"1.8\" width=\"2.6\" height=\"5\" rx=\"1.2\"></rect><rect x=\"5\" y=\"9.4\" width=\"14\" height=\"2\" rx=\"1\" style=\"fill: var(--paper)\"></rect><rect x=\"5.5\" y=\"13.2\" width=\"3.2\" height=\"3.2\" rx=\".6\" style=\"fill: var(--paper)\"></rect><rect x=\"10.4\" y=\"13.2\" width=\"3.2\" height=\"3.2\" rx=\".6\" style=\"fill: var(--paper)\"></rect><rect x=\"15.3\" y=\"13.2\" width=\"3.2\" height=\"3.2\" rx=\".6\" style=\"fill: var(--paper)\"></rect>",
 } as const;
 
 export type IconName = keyof typeof ICONS;

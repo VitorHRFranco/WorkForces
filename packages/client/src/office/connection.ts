@@ -88,6 +88,11 @@ export class OfficeConnection {
     return this.send(message);
   }
 
+  /** Reuniões marcadas (#124): só vai a um servidor que anunciou `FEATURE_SCHEDULE`. */
+  schedule(message: Extract<ClientToServer, { type: `schedule${string}` }>): boolean {
+    return this.send(message);
+  }
+
   nudge(toId: number): boolean {
     return this.send({ type: "nudge", toId });
   }

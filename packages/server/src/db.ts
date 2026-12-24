@@ -45,6 +45,27 @@ const MIGRATIONS: readonly string[] = [
   `alter table users add column desk_style text;`,
   // Estilo do robô (#75): cor e acessório dos robôs dos agentes, escolhidos no app; null = clássico sem acessório.
   `alter table users add column robot_style text;`,
+  // Reunião marcada (#124): sobrevive a reinícios; reminded_at e alerted_at evitam avisos repetidos. O número nunca volta em
+  // outra reunião: o app guarda por ele os avisos já vistos.
+  `create table scheduled_meetings (
+     id integer primary key autoincrement,
+     room text not null,
+     title text not null,
+     starts_at integer not null,
+     minutes integer not null,
+     host_id integer not null references users(id) on delete cascade,
+     reminded_at integer,
+     alerted_at integer
+   );
+   create index scheduled_meetings_starts_at on scheduled_meetings(starts_at);
+   create index scheduled_meetings_room_starts_at on scheduled_meetings(room, starts_at);
+   create table scheduled_guests (
+     meeting_id integer not null references scheduled_meetings(id) on delete cascade,
+     user_id integer not null references users(id) on delete cascade,
+     declined integer not null default 0,
+     primary key (meeting_id, user_id)
+   );
+   create index scheduled_guests_user_id on scheduled_guests(user_id);`,
 ];
 
 export function openDb(file: string): Db {
