@@ -295,7 +295,7 @@
 .board-toast {
   position: absolute;
   left: 50%;
-  bottom: 28px;
+  bottom: 22px;
   transform: translateX(-50%);
   z-index: 12;
   /* Dura o que o aviso dura (TOAST_MS) e some aos poucos no fim. */
@@ -303,13 +303,13 @@
   box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - 32px);
-  padding: 13px 28px 14px;
-  border-radius: 16px;
+  padding: 8px 18px 9px;
+  border-radius: 11px;
   background: rgba(31, 35, 36, 0.94);
   color: var(--wf-amarelo);
   font-family: var(--wf-font-titulo);
   font-weight: 600;
-  font-size: 24px;
+  font-size: 17px;
   line-height: 1.2;
   text-align: center;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
