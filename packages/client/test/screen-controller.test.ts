@@ -235,6 +235,11 @@ describe("assistir (#118)", () => {
     expect(controller.canvas.width).toBe(640);
     controller.apply({ type: "screenState", share: share(4) });
     expect(controller.canvas.width).toBe(0);
+    // Outro escritório, ou o mesmo reiniciado: o número repetido é de outra tela.
+    controller.canvas.width = 640;
+    controller.disconnected();
+    controller.apply({ type: "screenState", share: share(4) });
+    expect(controller.canvas.width).toBe(0);
   });
 
   it("a escolha do sistema negada depois de cancelar não mexe na faixa de outro começo", async () => {

@@ -51,6 +51,10 @@
   flex: none;
 }
 
+.share-dialog .customize-actions {
+  margin-top: 14px;
+}
+
 .share-who,
 .share-empty,
 .share-failure {

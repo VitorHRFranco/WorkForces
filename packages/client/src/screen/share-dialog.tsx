@@ -37,8 +37,7 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
     if (!open.current) return;
     setStarting(false);
     if (result === null) return onClose();
-    if (result === "cancelled") return;
-    setFailure(result);
+    if (result !== "cancelled") setFailure(result);
     // A lista vale para uma escolha só, e a janela pode ter fechado.
     if (listing !== "system") void load();
   };

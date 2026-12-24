@@ -208,6 +208,8 @@ export class ScreenController {
     const mine = this.mine;
     this.release();
     this.share = null;
+    // O escritório que reinicia recomeça os números: a tela 1 de depois não é a de antes.
+    this.shown = null;
     this.sync();
     this.changed();
     if (mine) this.deps.onEnded("connection", mine.place, undefined);

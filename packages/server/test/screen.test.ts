@@ -295,4 +295,18 @@ describe("ScreenRelay (#118)", () => {
     link(2);
     expect(of(1, "screenState").at(-1)!.share!.viewers).toBe(1);
   });
+
+  it("esconder e mostrar três vezes seguidas, com a conexão abrindo depois do pedido, ainda pede a imagem logo", () => {
+    const { relay, share, sockets, link, keysAsked, clock } = setup();
+    const id = share();
+    for (let time = 1; time <= 3; time++) {
+      sockets.get(2)!.terminate();
+      relay.watch(2, id, true);
+      link(2);
+      clock.now += 1_000;
+      relay.tick();
+      expect(keysAsked(), `vez ${time}`).toBeGreaterThanOrEqual(time);
+      relay.watch(2, id, false);
+    }
+  });
 });

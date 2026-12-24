@@ -74,8 +74,11 @@ export class ScreenRelay {
       if (this.links.get(userId) === ws) this.unlink(userId);
     });
     for (const share of this.shares.values()) {
-      if (!share.viewers.has(userId)) continue;
-      this.restart(share, userId);
+      const viewer = share.viewers.get(userId);
+      if (!viewer) continue;
+      // Quem pediu para ver antes de a conexão abrir ainda não gastou a pressa.
+      if (viewer.fresh) this.askKey(share);
+      else this.restart(share, userId);
       this.tell(share);
     }
     this.retune();

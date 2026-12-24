@@ -1,6 +1,6 @@
 import type { ScreenShare } from "@workforces/protocol";
 import type { ComponentChildren } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { Modal } from "../office/modal";
 import { PostIt } from "../theme/postit";
@@ -61,11 +61,27 @@ export function ScreenHidden({ screen, share, right }: { screen: ScreenControlle
   );
 }
 
-/** A tela enchendo a janela do app; em tamanho real, arrastar move. */
+const PAN_STEP = 60;
+const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** A tela enchendo a janela do app; em tamanho real, arrastar ou as setas movem. */
 export function ScreenLarge({ screen, share, canStop, onClose }: { screen: ScreenController; share: ScreenShare; canStop: boolean; onClose: () => void }) {
   const box = useImage(screen);
   const [real, setReal] = useState(false);
   const drag = useRef<{ x: number; y: number } | null>(null);
+  // Em tamanho real as setas movem a imagem, em vez de andar entre os botões do modal; Enter ali mesmo volta a caber na janela.
+  useEffect(() => {
+    if (!real) return;
+    const onKey = (event: KeyboardEvent) => {
+      const step = ARROWS[event.key];
+      if (!step) return;
+      event.preventDefault();
+      event.stopPropagation();
+      box.current?.scrollBy(step[0] * PAN_STEP, step[1] * PAN_STEP);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [real, box]);
   const sizeLabel = t(real ? "screen.fit" : "screen.realSize");
   return (
     <Modal
@@ -75,14 +91,15 @@ export function ScreenLarge({ screen, share, canStop, onClose }: { screen: Scree
       onClose={onClose}
       actions={
         <>
+          {/* O primeiro botão recebe o foco ao abrir: nunca o "Parar" da tela de outra pessoa. */}
+          <Small label={sizeLabel} onClick={() => setReal(!real)}>
+            {sizeLabel}
+          </Small>
           {canStop && (
             <Small label={t("screen.stopOther", { name: share.name })} onClick={() => screen.stopOther()}>
               {t("app.sharing.stop")}
             </Small>
           )}
-          <Small label={sizeLabel} onClick={() => setReal(!real)}>
-            {sizeLabel}
-          </Small>
           <Small label={t("screen.shrink")} paper="azul" onClick={onClose}>
             {t("screen.shrink")}
           </Small>

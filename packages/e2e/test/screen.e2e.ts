@@ -90,13 +90,21 @@ test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some 
     await biaPage.screenshot({ path: "test-results/tela-ampliada.png" });
     await large.getByRole("button", { name: "Tamanho real" }).click();
     await expect(large.getByRole("button", { name: "Caber na janela" })).toBeVisible();
+    // Numa janela baixa a imagem não cabe em tamanho real: a seta para baixo a move.
+    await office.appFor(biaPage).evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 420));
+    const scrolled = () => large.locator(".screen-frame").evaluate((frame) => frame.scrollTop);
+    await expect.poll(async () => (await biaPage.keyboard.press("ArrowDown"), scrolled())).toBeGreaterThan(0);
+    await office.appFor(biaPage).evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 640));
     await biaPage.keyboard.press("Escape");
     await expect(large).toBeHidden();
     await expect(panel(biaPage)).toBeVisible();
 
     await panel(biaPage).getByRole("button", { name: "Esconder" }).click();
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
+    // A imagem de antes continua pintada: o que prova a volta são quadros novos.
+    const { drawn } = await counts(biaPage);
     await biaPage.getByRole("button", { name: "Ver a tela de ana" }).click();
+    await expect.poll(async () => (await counts(biaPage)).drawn).toBeGreaterThan(drawn);
     await seesToy(biaPage);
 
     await anaStrip.locator("#parar").click();
@@ -136,15 +144,20 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
     await share(anaPage, toy.choice);
     await expect(panel(biaPage)).toHaveCount(0);
 
+    await toy.animate();
     await walkTo(biaPage, inside);
     await seesToy(biaPage);
+    const before = (await counts(anaPage)).sent;
+    await expect.poll(async () => (await counts(anaPage)).sent).toBeGreaterThan(before + 10);
     await expect(button(biaPage, "Apenas na sua mesa/Sala de reunião")).toHaveAttribute("aria-disabled", "true");
     await biaPage.screenshot({ path: "test-results/tela-na-mesa.png" });
 
     await walkTo(biaPage, { x: inside.x, y: zone.y + zone.height + 30 }, ["y"]);
     await expect(panel(biaPage)).toHaveCount(0);
-    const { received } = await counts(biaPage);
-    await stays(async () => (await counts(biaPage)).received, received);
+    // A janela continua mudando, mas sem ninguém dentro nada mais sai do computador de ana.
+    await expect(await strip(anaPage).then((one) => one.locator("#texto"))).toHaveText("Você está compartilhando: ninguém vendo");
+    const { sent } = await counts(anaPage);
+    await stays(async () => (await counts(anaPage)).sent, sent);
     await expect(button(anaPage, "Parar de compartilhar")).toBeVisible();
 
     await button(anaPage, "Parar de compartilhar").click();
