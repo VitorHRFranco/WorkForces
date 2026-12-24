@@ -1,43 +1,97 @@
 import type { MeetingInfo, ScheduledMeeting } from "@workforces/protocol";
+import { useEffect, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { minutesUntil } from "./schedule-time";
 
-/** A reunião da sala em que você está (#122), no alto à esquerda. Os botões de conduzir são só de quem conduz. */
+/** A reunião e o quadro da sala em que você está (#122, #119), no alto à esquerda. Os botões de conduzir são só de quem conduz. */
 export function MeetingBar({
   meeting,
   mine,
   hostName,
+  hasMeetings = true,
+  confirmSecretErase = false,
   onStart,
   onInvite,
   onClose,
   onEnd,
+  onBoard,
 }: {
   /** null: ninguém iniciou uma reunião nesta sala. */
   meeting: MeetingInfo | null;
   mine: boolean;
   hostName: string;
+  /** Servidor entende reuniões (#122); se falso, mostra só o quadro. */
+  hasMeetings?: boolean;
+  /** Pede confirmação na própria faixa antes de abrir a porta ou encerrar (o quadro reservado será apagado, #119). */
+  confirmSecretErase?: boolean;
   onStart(): void;
   onInvite(): void;
   onClose(closed: boolean): void;
   onEnd(): void;
+  /** Presente quando o servidor suporta o quadro branco (#119). */
+  onBoard?: () => void;
 }) {
-  const button = (label: string, onClick: () => void) => (
-    <PostIt paper="azul" size="pequeno" class="wf-botao" label={label} hint={null} onClick={onClick}>
+  const [pendingAction, setPendingAction] = useState<"open" | "end" | null>(null);
+
+  useEffect(() => {
+    if (!mine || !meeting?.closed) setPendingAction(null);
+  }, [mine, meeting?.closed]);
+
+  const button = (label: string, onClick: () => void, paper: "azul" | "amarelo" | "escuro-2" = "azul") => (
+    <PostIt paper={paper} size="pequeno" class="wf-botao" label={label} hint={null} onClick={onClick}>
       {label}
     </PostIt>
   );
-  if (!meeting) return <div class="meeting-bar is-empty">{button(t("meeting.start"), onStart)}</div>;
+
+  if (!meeting) {
+    return (
+      <div class="meeting-bar is-empty">
+        {hasMeetings && button(t("meeting.start"), onStart)}
+        {onBoard && button(t("board.button"), onBoard)}
+      </div>
+    );
+  }
+
+  if (pendingAction !== null && mine && meeting.closed) {
+    const confirmLabel = t(pendingAction === "open" ? "meeting.open" : "meeting.end");
+    return (
+      <div class="notice meeting-bar" role="group" aria-label={t("meeting.region")}>
+        <span class="meeting-title">{t("board.secretEraseConfirm")}</span>
+        {button(
+          confirmLabel,
+          () => {
+            const action = pendingAction;
+            setPendingAction(null);
+            if (action === "open") onClose(false);
+            else onEnd();
+          },
+          "amarelo",
+        )}
+        {button(t("common.cancel"), () => setPendingAction(null), "escuro-2")}
+      </div>
+    );
+  }
+
   return (
     <div class="notice meeting-bar" role="group" aria-label={t("meeting.region")}>
       <span class="meeting-title">
         {mine ? t("meeting.yours") : t("meeting.of", { name: hostName })}
         {meeting.closed && <span class="meeting-closed">{t("map.closed")}</span>}
       </span>
+      {onBoard && button(t("board.button"), onBoard)}
       {mine && button(t("meeting.invite"), onInvite)}
-      {mine && button(t(meeting.closed ? "meeting.open" : "meeting.close"), () => onClose(!meeting.closed))}
-      {mine && button(t("meeting.end"), onEnd)}
+      {mine &&
+        button(t(meeting.closed ? "meeting.open" : "meeting.close"), () => {
+          if (meeting.closed && confirmSecretErase) setPendingAction("open");
+          else onClose(!meeting.closed);
+        })}
+      {mine &&
+        button(t("meeting.end"), () => {
+          if (meeting.closed && confirmSecretErase) setPendingAction("end");
+          else onEnd();
+        })}
     </div>
   );
 }

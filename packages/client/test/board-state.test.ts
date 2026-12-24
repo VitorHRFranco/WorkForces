@@ -1,0 +1,279 @@
+import { describe, expect, it } from "vitest";
+import { BOARD_CLIENT_RATE, BOARD_RESULT_TIMEOUT_MS, BoardState, type BoardClientMessage, type BoardNotice } from "../src/board/board-state";
+
+function setup() {
+  let now = 10_000;
+  const sent: BoardClientMessage[] = [];
+  const notices: BoardNotice[] = [];
+  let closed = false;
+  const state = new BoardState({
+    me: () => ({ id: 1, name: "ana" }),
+    send: (msg) => {
+      sent.push(msg);
+      return true;
+    },
+    now: () => now,
+    onNotice: (n) => notices.push(n),
+    onClosedByServer: () => {
+      closed = true;
+    },
+  });
+  const advance = (ms: number) => {
+    now += ms;
+    state.tick(now);
+  };
+  const openBoard = (board = 1, extra: Partial<{ secret: boolean; canClear: boolean; notes: BoardState["notes"]; strokes: BoardState["strokes"] }> = {}) => {
+    state.open("reuniao");
+    state.apply({
+      type: "board",
+      room: "reuniao",
+      board,
+      secret: extra.secret ?? false,
+      canClear: extra.canClear ?? true,
+      notes: extra.notes ?? [],
+      strokes: extra.strokes ?? [],
+    });
+    sent.length = 0;
+  };
+  return { state, sent, notices, advance, openBoard, isClosed: () => closed, getNow: () => now };
+}
+
+describe("BoardState (#119)", () => {
+  it("ação otimista de post-it liga ref ao id, coalescing na fila nunca passa de 20/s e desfazer cada ação funciona", () => {
+    const { state, sent, notices, openBoard } = setup();
+    openBoard(1);
+
+    // 1) Criar post-it otimista e confirmar no servidor.
+    const tempId = state.addNote(100, 120, "amarelo", "Ideia");
+    expect(tempId).toBeLessThan(0);
+    expect(state.notes).toHaveLength(1);
+    const addMsg = sent[0]!;
+    expect(addMsg).toMatchObject({ type: "boardNoteAdd", board: 1, x: 100, y: 120, color: "amarelo", text: "Ideia" });
+    const addRef = (addMsg as { ref: number }).ref;
+
+    // Servidor devolve boardResult ANTES do boardNote.
+    state.apply({ type: "boardResult", ref: addRef, result: "ok", id: 10, rev: 1 });
+    state.apply({
+      type: "boardNote",
+      note: { id: 10, rev: 1, x: 100, y: 120, color: "amarelo", text: "Ideia", heldBy: null },
+    });
+    expect(state.notes).toEqual([{ id: 10, rev: 1, x: 100, y: 120, color: "amarelo", text: "Ideia", heldBy: null }]);
+
+    // 2) Mover post-it livre (com rev) + registrar undo -> depois apagar -> desfazer apagar (ganha id 15) -> desfazer mover -> desfazer criar.
+    sent.length = 0;
+    state.setNote(10, { x: 200, y: 220 }, { useRev: true, recordUndoPrev: { x: 100, y: 120, color: "amarelo", text: "Ideia" } });
+    const moveRef = (sent[0] as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: moveRef, result: "ok", id: 10, rev: 2 });
+    state.apply({ type: "boardNote", note: { id: 10, rev: 2, x: 200, y: 220, color: "amarelo", text: "Ideia", heldBy: null } });
+
+    sent.length = 0;
+    state.removeNote(10);
+    const remRef = (sent[0] as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: remRef, result: "ok", id: 10 });
+    state.apply({ type: "boardNoteGone", id: 10 });
+    expect(state.notes).toEqual([]);
+
+    // Undo #1 (desfaz remove): envia boardNoteAdd -> servidor devolve id 15, rev 1.
+    sent.length = 0;
+    expect(state.undoLast()).toBe(true);
+    expect(sent[0]).toMatchObject({ type: "boardNoteAdd", board: 1, x: 200, y: 220, color: "amarelo", text: "Ideia" });
+    const undoAddRef = (sent[0] as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: undoAddRef, result: "ok", id: 15, rev: 1 });
+    state.apply({ type: "boardNote", note: { id: 15, rev: 1, x: 200, y: 220, color: "amarelo", text: "Ideia", heldBy: null } });
+
+    // Undo #2 (desfaz mover): aponta para id 15 com rev 1!
+    sent.length = 0;
+    expect(state.undoLast()).toBe(true);
+    expect(sent[0]).toMatchObject({ type: "boardNoteSet", board: 1, id: 15, rev: 1, x: 100, y: 120 });
+    const undoMoveRef = (sent[0] as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: undoMoveRef, result: "ok", id: 15, rev: 2 });
+    state.apply({ type: "boardNote", note: { id: 15, rev: 2, x: 100, y: 120, color: "amarelo", text: "Ideia", heldBy: null } });
+
+    // Undo #3 (desfaz criar): aponta para id 15 com rev 2!
+    sent.length = 0;
+    expect(state.undoLast()).toBe(true);
+    expect(sent[0]).toMatchObject({ type: "boardNoteRemove", board: 1, id: 15, rev: 2 });
+    const undoDelRef = (sent[0] as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: undoDelRef, result: "ok", id: 15 });
+    state.apply({ type: "boardNoteGone", id: 15 });
+    expect(state.notes).toEqual([]);
+    expect(notices).toEqual([]);
+  });
+
+  it("desfazer quando outra pessoa já mudou avisa 'changed' e restaura", () => {
+    const { state, sent, notices, openBoard } = setup();
+    openBoard(1, {
+      notes: [{ id: 5, rev: 1, x: 10, y: 10, color: "azul", text: "antes", heldBy: null }],
+    });
+    state.setNote(5, { color: "rosa" }, { useRev: true, recordUndoPrev: { x: 10, y: 10, color: "azul", text: "antes" } });
+    const setRef = (sent[0] as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: setRef, result: "ok", id: 5, rev: 2 });
+    // Outra pessoa muda para rev 3.
+    state.apply({ type: "boardNote", note: { id: 5, rev: 3, x: 10, y: 10, color: "verde", text: "outro", heldBy: null } });
+
+    sent.length = 0;
+    state.undoLast();
+    const undoRef = (sent[0] as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: undoRef, result: "changed", id: 5, rev: 3 });
+    expect(notices).toEqual([{ kind: "changed" }]);
+    expect(state.notes[0]).toMatchObject({ color: "verde", text: "outro" });
+  });
+
+  it("passar a borracha por 50 traços nunca passa de 20 msg/s e apaga todos os 50 ao drenar a fila", () => {
+    const { state, sent, advance, openBoard } = setup();
+    const strokes = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, color: "preto" as const, points: [i * 10, 10, i * 10, 50] }));
+    openBoard(1, { strokes });
+    advance(1_000);
+
+    for (let i = 1; i <= 50; i++) state.eraseStroke(i);
+    expect(state.strokes).toEqual([]);
+    // Primeira rajada: no máximo 20 mensagens enviadas!
+    expect(sent).toHaveLength(BOARD_CLIENT_RATE);
+
+    advance(1_000);
+    expect(sent).toHaveLength(40);
+    advance(1_000);
+    expect(sent).toHaveLength(50);
+    expect(state.queueLength).toBe(0);
+  });
+
+  it("ação otimista sem boardResult por 5 s pede o quadro de novo (boardOpen)", () => {
+    const { state, sent, advance, openBoard } = setup();
+    openBoard(1);
+
+    state.addNote(50, 50, "verde", "sem resposta");
+    expect(sent).toHaveLength(1);
+    advance(BOARD_RESULT_TIMEOUT_MS - 1);
+    expect(sent.filter((m) => m.type === "boardOpen")).toEqual([]);
+    advance(1);
+    expect(sent.filter((m) => m.type === "boardOpen")).toEqual([{ type: "boardOpen", room: "reuniao" }]);
+  });
+
+  it("próprio traço não duplica quando boardStrokePart volta; reconexão no meio de um traço e texto em edição respeita o número do quadro", () => {
+    const { state, sent, openBoard } = setup();
+    openBoard(1, {
+      notes: [{ id: 7, rev: 1, x: 50, y: 50, color: "amarelo", text: "original", heldBy: null }],
+    });
+
+    // Desenha um traço em pedaços: boardResult + boardStrokePart não duplicam.
+    state.beginStroke("azul", 10, 10);
+    state.appendStrokePoint(40, 80);
+    state.flushStrokeChunk(false);
+    const sMsg = sent[0]!;
+    expect(sMsg).toMatchObject({ type: "boardStroke", board: 1, color: "azul", done: false });
+    const sRef = (sMsg as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: sRef, result: "ok", id: 20 });
+    state.apply({ type: "boardStrokePart", id: 20, color: "azul", points: [10, 10, 40, 80] });
+    state.appendStrokePoint(80, 20);
+    state.endStroke();
+    state.apply({ type: "boardResult", ref: sRef, result: "ok", id: 20 });
+    state.apply({ type: "boardStrokePart", id: 20, color: "azul", points: [80, 20] });
+    expect(state.strokes).toEqual([{ id: 20, color: "azul", points: [10, 10, 40, 80, 80, 20] }]);
+
+    // Edita o post-it 7 e sofre reconexão no MESMO quadro (board = 1): texto em edição volta!
+    state.startEditing(7);
+    state.updateEditingDraft("rascunho salvo");
+    sent.length = 0;
+    state.onReconnect();
+    expect(sent[0]).toEqual({ type: "boardOpen", room: "reuniao" });
+    sent.length = 0;
+    state.apply({
+      type: "board",
+      room: "reuniao",
+      board: 1,
+      secret: false,
+      canClear: true,
+      notes: [{ id: 7, rev: 1, x: 50, y: 50, color: "amarelo", text: "original", heldBy: null }],
+      strokes: [{ id: 20, color: "azul", points: [10, 10, 40, 40, 80, 80] }],
+    });
+    expect(state.editing?.text).toBe("rascunho salvo");
+    expect(sent.some((m) => m.type === "boardNoteSet" && m.text === "rascunho salvo")).toBe(true);
+
+    // Agora entra quadro reservado (board = 2): substitui tudo, zera undo e descarta rascunho!
+    state.apply({ type: "board", room: "reuniao", board: 2, secret: true, canClear: true, notes: [], strokes: [] });
+    expect(state.editing).toBeNull();
+    expect(state.canUndo).toBe(false);
+    expect(state.secret).toBe(true);
+
+    // Escreve no reservado (board = 2) e a porta abre (board = 3): texto do reservado NUNCA é mandado ao quadro da sala!
+    const secretTemp = state.addNote(10, 10, "rosa", "SEGREDO", { autoEdit: true })!;
+    state.apply({ type: "boardResult", ref: (sent.at(-1) as { ref: number }).ref, result: "ok", id: 1, rev: 1 });
+    expect(secretTemp).toBeLessThan(0);
+    state.updateEditingDraft("SEGREDO-EM-EDICAO");
+    sent.length = 0;
+    state.apply({
+      type: "board",
+      room: "reuniao",
+      board: 3,
+      secret: false,
+      canClear: true,
+      notes: [{ id: 7, rev: 2, x: 50, y: 50, color: "amarelo", text: "da sala", heldBy: null }],
+      strokes: [],
+    });
+    expect(state.editing).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it("post-it recém-criado e deixado vazio é apagado ao sair dele", () => {
+    const { state, sent, openBoard } = setup();
+    openBoard(1);
+    state.addNote(200, 200, "amarelo", "", { autoEdit: true });
+    const addRef = (sent[0] as { ref: number }).ref;
+    state.apply({ type: "boardResult", ref: addRef, result: "ok", id: 1, rev: 1 });
+    state.apply({ type: "boardNote", note: { id: 1, rev: 1, x: 200, y: 200, color: "amarelo", text: "", heldBy: { id: 1, name: "ana" } } });
+
+    sent.length = 0;
+    state.finishEditing();
+    expect(state.notes).toEqual([]);
+    expect(sent.some((m) => m.type === "boardNoteRemove" && m.id === 1)).toBe(true);
+    expect(state.canUndo).toBe(false);
+  });
+
+  it("mantém chave estável e rascunho quando boardNote sem hold chega logo após addNote", () => {
+    const { state, sent, openBoard } = setup();
+    openBoard(1);
+    const tempId = state.addNote(200, 200, "amarelo", "", { autoEdit: true })!;
+    const keyBefore = state.noteKey(tempId);
+    state.updateEditingDraft("ideia");
+    const addRef = (sent[0] as { ref: number }).ref;
+
+    // Servidor confirma addNote (id=5) e repassa boardNote com heldBy: null antes de boardNoteHold voltar.
+    state.apply({ type: "boardResult", ref: addRef, result: "ok", id: 5, rev: 1 });
+    state.apply({ type: "boardNote", note: { id: 5, rev: 1, x: 200, y: 200, color: "amarelo", text: "", heldBy: null } });
+
+    expect(state.noteKey(5)).toBe(keyBefore);
+    expect(state.editing?.noteId).toBe(5);
+    expect(state.editing?.text).toBe("ideia");
+    expect(state.notes[0]?.text).toBe("ideia");
+    expect(state.notes[0]?.heldBy?.id).toBe(1);
+  });
+
+  it("eco atrasado durante arrasto não puxa post-it para trás e desfazer usa o rev final do servidor", () => {
+    const { state, sent, openBoard } = setup();
+    openBoard(1, { notes: [{ id: 3, rev: 1, x: 100, y: 100, color: "azul", text: "nota", heldBy: null }] });
+
+    state.holdNote(3);
+    const prev = { x: 100, y: 100, color: "azul" as const, text: "nota" };
+    state.setNote(3, { x: 200, y: 150 }, { useRev: false });
+    const setRef1 = (sent.at(-1) as { ref: number }).ref;
+    state.setNote(3, { x: 400, y: 250 }, { useRev: false });
+    const setRef2 = (sent.at(-1) as { ref: number }).ref;
+
+    // Eco do primeiro passo chega com o segundo passo ainda em voo: posição fica em (400, 250).
+    state.apply({ type: "boardResult", ref: setRef1, result: "ok", id: 3, rev: 2 });
+    state.apply({ type: "boardNote", note: { id: 3, rev: 2, x: 200, y: 150, color: "azul", text: "nota", heldBy: { id: 1, name: "ana" } } });
+    expect(state.notes[0]?.x).toBe(400);
+    expect(state.notes[0]?.y).toBe(250);
+
+    // Arrasto termina e registra na pilha antes mesmo do segundo boardResult voltar.
+    state.recordNoteMoveUndo(3, prev);
+    state.dropNote(3);
+    state.apply({ type: "boardResult", ref: setRef2, result: "ok", id: 3, rev: 3 });
+
+    sent.length = 0;
+    expect(state.undoLast()).toBe(true);
+    const undoMsg = sent.find((m) => m.type === "boardNoteSet");
+    expect(undoMsg).toMatchObject({ type: "boardNoteSet", id: 3, rev: 3, x: 100, y: 100 });
+  });
+});
+

@@ -1,8 +1,10 @@
-import { FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
+import { FEATURE_ADMIN, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
   FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_TYPING, FEATURE_VOICE, parseOfficeMap, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { uiSound } from "../audio/ui-sound";
+import { BoardModal, noticeText as boardNoticeText } from "../board/board-modal";
+import { BoardState } from "../board/board-state";
 import { bridge } from "../bridge";
 import { cornerRight, topWidth, voiceBarCenter } from "../game/camera";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
@@ -80,9 +82,13 @@ export function OfficePage() {
   const [notice, setNotice] = useState<string | null>(null);
   /** O nome do perfil é de outra pessoa neste escritório: aqui a conta continua com o nome de antes (#49). */
   const [nameNotice, setNameNotice] = useState<string | null>(null);
-  const [modal, setModal] = useState<"computers" | "customize" | "note" | "schedule" | null>(null);
+  const [modal, setModal] = useState<"computers" | "customize" | "note" | "schedule" | "board" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
+  const [boardVersion, setBoardVersion] = useState(0);
+  const [boardNotice, setBoardNotice] = useState<{ text: string; nonce: number } | null>(null);
+  /** O que o app sabe sobre o quadro reservado de cada sala fechada (vazio, com algo, ou desconhecido). */
+  const secretBoardStatus = useRef(new Map<string, "unknown" | "empty" | "content">());
   const [reconnecting, setReconnecting] = useState(false);
   /** Relógio local (em ms) para atualizar minutos faltando e horários na janela Reuniões (#124). */
   const [scheduleNow, setScheduleNow] = useState(() => Date.now());
@@ -145,6 +151,27 @@ export function OfficePage() {
   useOfficeVersion(state);
   const scene = useRef<OfficeScene | null>(null);
   const connection = useRef<OfficeConnection | null>(null);
+  const boardState = useMemo(() => {
+    const board = new BoardState({
+      me: () => ({ id: state.me?.id ?? 0, name: state.me?.name ?? "" }),
+      send: (message) => connection.current?.board(message) ?? false,
+      onChange: () => {
+        if (board.room !== null && board.loaded && board.secret) {
+          const hasContent = board.notes.length > 0 || board.strokes.length > 0 || board.liveStroke !== null;
+          secretBoardStatus.current.set(board.room, hasContent ? "content" : "empty");
+        }
+        setBoardVersion((version) => version + 1);
+      },
+      onNotice: (item) => setBoardNotice((current) => ({ text: boardNoticeText(item), nonce: (current?.nonce ?? 0) + 1 })),
+      onClosedByServer: () => {
+        if (modalRef.current === "board") {
+          uiSound.play("close");
+          setModal(null);
+        }
+      },
+    });
+    return board;
+  }, [state]);
   const reactionGate = useMemo(() => new ReactionGate(), []);
   const sendReaction = useCallback(
     (reaction: Reaction) => {
@@ -530,10 +557,44 @@ export function OfficePage() {
       .catch((failure: unknown) => setLoadError(errorText(failure)));
   }, [attempt]);
 
+  const openBoard = useCallback(
+    (room: string) => {
+      if (busyRef.current || state.choosing || endedRef.current) return;
+      if (!state.features.includes(FEATURE_BOARD)) return;
+      if (modalRef.current === "board" && boardState.room === room) return;
+      uiSound.play("open");
+      setMenu(null);
+      setPeopleOpen(false);
+      setAgentMenu(null);
+      dropPause();
+      moves.flush();
+      setBoardNotice(null);
+      setModal("board");
+      boardState.open(room);
+    },
+    [state, boardState, dropPause, moves],
+  );
+  const closeBoard = useCallback(() => {
+    if (boardState.room !== null && boardState.loaded && boardState.secret) {
+      const hasContent = boardState.notes.length > 0 || boardState.strokes.length > 0 || boardState.liveStroke !== null;
+      if (hasContent) {
+        secretBoardStatus.current.set(boardState.room, "content");
+      } else {
+        const map = mapRef.current;
+        const othersInRoom = map ? meetingNames(state, map, boardState.room).length > 1 : true;
+        secretBoardStatus.current.set(boardState.room, othersInRoom ? "unknown" : "empty");
+      }
+    }
+    boardState.close();
+  }, [boardState, state]);
+  useEffect(() => () => boardState.close(), [boardState]);
+
   useEffect(() => {
     if (!me) return;
     const end = (text: string) => {
       endedRef.current = true;
+      closeBoard();
+      setModal((current) => (current === "board" ? null : current));
       dropPause();
       setNotice(text);
     };
@@ -541,6 +602,10 @@ export function OfficePage() {
       onMessage: (message) => {
         state.apply(message);
         if (message.type === "welcome") {
+          secretBoardStatus.current.clear();
+          for (const meeting of message.meetings ?? []) {
+            if (meeting.closed) secretBoardStatus.current.set(meeting.room, "unknown");
+          }
           // Depois de reconectar, o servidor não sabe onde o avatar está: manda a posição antes de voltar a assistir.
           moves.resend();
           const resend = statusToResend(statusSignal, state.features, state.players.get(state.me?.id ?? -1)?.status);
@@ -556,6 +621,34 @@ export function OfficePage() {
             if (state.features.includes(FEATURE_SCHEDULE)) conn.schedule({ type: "scheduleOpen" });
             else setModal(null);
           }
+          if (modalRef.current === "board") {
+            if (state.features.includes(FEATURE_BOARD) && !state.choosing) boardState.onReconnect();
+            else {
+              closeBoard();
+              setModal(null);
+            }
+          }
+        } else if (message.type === "meetingUpdated") {
+          if (!message.meeting || !message.meeting.closed) {
+            secretBoardStatus.current.delete(message.room);
+          } else if (!secretBoardStatus.current.has(message.room)) {
+            secretBoardStatus.current.set(message.room, "unknown");
+          }
+        } else if (message.type === "roomLeft") {
+          if (modalRef.current === "board" && boardState.room === message.room) {
+            closeBoard();
+            setModal(null);
+          }
+        } else if (
+          message.type === "board" ||
+          message.type === "boardNote" ||
+          message.type === "boardNoteGone" ||
+          message.type === "boardStrokePart" ||
+          message.type === "boardStrokeGone" ||
+          message.type === "boardResult" ||
+          message.type === "boardClosed"
+        ) {
+          boardState.apply(message);
         } else if (message.type === "playerLeft") {
           voice.controller.left(message.playerId);
         } else if (message.type === "playerStatusNote" && message.playerId === state.me?.id) {
@@ -580,12 +673,14 @@ export function OfficePage() {
       },
       onEnd: (reason) => {
         voice.leave();
+        closeBoard();
         if (reason === "unauthorized") navigate("/login", { replace: true });
         else if (reason === "outdated") end(t("office.end.outdated"));
         else if (reason === "origin") end(t("office.end.origin"));
         else if (reason === "full" || reason === "kicked" || reason === "banned") {
           endedRef.current = true;
           setPause(null);
+          setModal(null);
           setEndScreen(reason);
         }
         else end(t("office.end.elsewhere"));
@@ -682,7 +777,7 @@ export function OfficePage() {
           if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
           setWalkTo((previous) => ({ target: { board: boardId }, nonce: (previous?.nonce ?? 0) + 1 }));
         },
-        onBoard: () => {},
+        onBoard: openBoard,
         onShutRoom: (room) => showChatToast(t("meeting.shut", { name: state.hostName(room) })),
         // Cutucar no mapa (#110): os avisos são os mesmos do botão em "N online".
         onPersonClick: (playerId) => {
@@ -707,12 +802,14 @@ export function OfficePage() {
         },
         onReact: sendReaction,
       },
-    [office, sendReaction, showChatToast],
+    [office, openBoard, sendReaction, showChatToast],
   );
 
   /** As teclas do jogo: desligadas com um campo, um terminal ou um modal na frente. */
   const gameKeys = !busy && !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
-  usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && gameKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
+  /** Falar por tecla também funciona com o quadro branco aberto, menos enquanto a pessoa escreve num post-it (#119). */
+  const pttKeys = !busy && !typing && !ownFocused && !deskFocused && (modal === null || modal === "board") && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
+  usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && pttKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
 
   // Ao trocar de mesa (ou sair de todas), recomeça: sem aba escolhida, sem recusa, painel não fechado.
   useEffect(() => {
@@ -909,6 +1006,7 @@ export function OfficePage() {
     }
     if (next === "busy") {
       // Nada fica aberto por cima ou atrás da camada (#106); o chat e os painéis só se escondem, com o que tinham.
+      if (modalRef.current === "board") closeBoard();
       setMenu(null);
       setPeopleOpen(false);
       setModal(null);
@@ -929,6 +1027,7 @@ export function OfficePage() {
   /** Um modal aberto pelo teclado a partir do menu Escritório: ao fechar, o foco volta ao "Escritório" (o mini sumiu com o menu). */
   const closeModal = () => {
     (document.activeElement as HTMLElement | null)?.blur();
+    if (modal === "board") closeBoard();
     if (modal !== null) uiSound.play("close");
     setModal(null);
     // Computadores abre das Configurações do Esc (#82) e volta para elas.
@@ -1005,7 +1104,9 @@ export function OfficePage() {
   const roomChat = hasRooms && state.room !== null && state.room === myRoom ? state.roomChat : null;
   const hasMeetings = state.features.includes(FEATURE_MEETING);
   const hasSchedule = state.features.includes(FEATURE_SCHEDULE);
+  const hasBoard = state.features.includes(FEATURE_BOARD);
   const roomMeeting = myRoom === null ? null : (state.meetings.get(myRoom) ?? null);
+  const confirmSecretErase = hasBoard && myRoom !== null && roomMeeting?.closed === true && secretBoardStatus.current.get(myRoom) !== "empty";
   const hosted = [...state.meetings.values()].find((meeting) => meeting.hostId === state.me?.id);
   const othersMeeting = [...state.meetings.values()].find((meeting) => meeting.hostId !== state.me?.id);
   const goTo = (target: WalkRequest) => {
@@ -1116,11 +1217,13 @@ export function OfficePage() {
           {hosted?.knocks && !busy && !state.choosing && (
             <KnockRequests people={hosted.knocks} onAnswer={(fromId, letIn) => connection.current?.meeting({ type: "knockAnswer", room: hosted.room, fromId, letIn })} />
           )}
-          {hasMeetings && myRoom !== null && state.room === myRoom && !state.choosing && (
+          {(hasMeetings || hasBoard) && myRoom !== null && state.room === myRoom && !state.choosing && (
             <MeetingBar
-              meeting={roomMeeting}
+              meeting={hasMeetings ? roomMeeting : null}
               mine={roomMeeting?.hostId === state.me.id}
               hostName={state.hostName(myRoom)}
+              hasMeetings={hasMeetings}
+              confirmSecretErase={confirmSecretErase}
               onStart={() => connection.current?.meeting({ type: "meetingStart", room: myRoom })}
               onInvite={() => {
                 setInviting(!inviting);
@@ -1128,6 +1231,7 @@ export function OfficePage() {
               }}
               onClose={(closed) => connection.current?.meeting({ type: "meetingClose", room: myRoom, closed })}
               onEnd={() => connection.current?.meeting({ type: "meetingEnd", room: myRoom })}
+              onBoard={hasBoard ? () => openBoard(myRoom) : undefined}
             />
           )}
           {peopleOpen && !state.choosing && inviting && hosted && (
@@ -1371,6 +1475,15 @@ export function OfficePage() {
             if (hasSchedule) connection.current?.schedule({ type: "scheduleDecline", id });
             state.dismissScheduleAlert(id);
           }}
+          onClose={closeModal}
+        />
+      )}
+      {modal === "board" && hasBoard && (
+        <BoardModal
+          board={boardState}
+          meId={state.me.id}
+          version={boardVersion}
+          notice={boardNotice}
           onClose={closeModal}
         />
       )}

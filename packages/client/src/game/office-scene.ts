@@ -182,6 +182,8 @@ export interface WorkforcesHook {
   doors(): DoorView[];
   /** O meio das folhas da porta em coordenadas da página (#123); null se ela não existe. */
   doorScreenPoint(doorId: string): Point | null;
+  /** O meio do quadro branco na parede em coordenadas da página (#119); null se ele não existe. */
+  boardScreenPoint(boardId: string): Point | null;
   /** O texto da dica ao passar o mouse agora: a cota do robô (#92); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -411,6 +413,10 @@ export class OfficeScene extends Phaser.Scene {
       doorScreenPoint: (doorId) => {
         const door = this.deps.map.doors.find((candidate) => candidate.id === doorId);
         return door ? this.toPage(door.zone.x + door.zone.width / 2, door.zone.y + DOOR_FOOT - 20) : null;
+      },
+      boardScreenPoint: (boardId) => {
+        const board = this.deps.map.boards.find((candidate) => candidate.id === boardId);
+        return board ? this.toPage(board.zone.x + board.zone.width / 2, board.zone.y + board.zone.height / 2) : null;
       },
       robotScreenPoint: (ownerName) => {
         const entry = this.robotSprites.find((candidate) => candidate.ownerName === ownerName);
