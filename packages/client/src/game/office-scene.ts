@@ -18,7 +18,7 @@ import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOTPRINT, FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
-import { DOOR_FRAME, doorImage, doorViews, nextDoorStep, type DoorView } from "./doors";
+import { DOOR_FRAME, doorImage, doorViews, nextDoorStep, type DoorView, type DoorWay } from "./doors";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
@@ -205,7 +205,7 @@ export class OfficeScene extends Phaser.Scene {
   private zone: string | null = null;
   private room: string | null = null;
   /** As portas do mapa (#121): as folhas e em que passo do giro cada uma está. */
-  private doors: { image: Phaser.GameObjects.Image; step: number }[] = [];
+  private doors: { image: Phaser.GameObjects.Image; step: number; way: DoorWay }[] = [];
   private doorsShown: DoorView[] = [];
   private keyboardWanted = true;
   private panelOpen = false;
@@ -408,7 +408,7 @@ export class OfficeScene extends Phaser.Scene {
         return (desk && this.shownNotes.get(desk.id)) ?? null;
       },
       deskAreas: () => this.areasShown.map(({ deskId, closed }) => ({ deskId, closed })),
-      doors: () => this.doorsShown.map((door) => ({ ...door })),
+      doors: () => this.doorsShown.map((door, index) => ({ ...door, way: this.doors[index]!.way })),
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       bubbleOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
@@ -590,7 +590,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private createDoors(): void {
-    this.doors = this.deps.map.doors.map(() => ({ step: 0, image: this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0) }));
+    this.doors = this.deps.map.doors.map(() => ({ step: 0, way: "up" as const, image: this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0) }));
     this.updateDoors(0);
   }
 
@@ -603,9 +603,11 @@ export class OfficeScene extends Phaser.Scene {
     this.doorsShown = doorViews(map, people, NO_ROOMS, () => true);
     const animated = !document.documentElement.classList.contains("sem-animacao");
     for (const [index, door] of this.doors.entries()) {
-      const { open, closed } = this.doorsShown[index]!;
+      const { open, closed, way } = this.doorsShown[index]!;
+      // O lado se escolhe com a porta encostada: quem atravessa não a faz virar no meio do caminho.
+      if (door.step === 0) door.way = way;
       door.step = nextDoorStep(door.step, open, delta, animated);
-      const { x, y, frame, base } = doorImage(map.doors[index]!, Math.round(door.step), closed);
+      const { x, y, frame, base } = doorImage(map.doors[index]!, Math.round(door.step), door.way, closed);
       door.image.setPosition(x, y).setFrame(frame).setDepth(SPRITE_DEPTH + base);
     }
   }

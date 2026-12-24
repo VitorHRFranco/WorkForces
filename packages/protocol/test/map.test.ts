@@ -25,8 +25,8 @@ const propObject = (sprite: unknown, x = 80) => ({ id: 901, name: "", type: "pro
 describe("parseOfficeMap", () => {
   it("lê o mapa do repositório: 8 mesas com 3 posições de robô, entrada, assentos, móveis e um tileset embutido", () => {
     const map = parseOfficeMap(officeJson());
-    expect(map).toMatchObject({ tileSize: 32, cols: 26, rows: 19, widthPx: 832, heightPx: 608, backgroundColor: "#2e2a3a", tilesetImage: "office.png" });
-    expect(map.spawn).toEqual({ x: 288, y: 304 });
+    expect(map).toMatchObject({ tileSize: 32, cols: 26, rows: 24, widthPx: 832, heightPx: 768, backgroundColor: "#2e2a3a", tilesetImage: "office.png" });
+    expect(map.spawn).toEqual({ x: 288, y: 352 });
     expect(map.desks.map((desk) => desk.id)).toEqual(["mesa-1", "mesa-2", "mesa-3", "mesa-4", "mesa-5", "mesa-6", "mesa-7", "mesa-8"]);
     expect(map.desks[0]).toEqual({
       id: "mesa-1",
@@ -40,7 +40,7 @@ describe("parseOfficeMap", () => {
     expect(map.desks.every((desk) => desk.slots.length === 3)).toBe(true);
     expect(map.seats).toHaveLength(20);
     expect(map.seats[0]).toEqual({ x: 72, y: 198, dir: "up" });
-    expect(map.props).toHaveLength(45);
+    expect(map.props).toHaveLength(47);
     expect(map.props[0]).toEqual({ x: 72, y: 179, sprite: "desk-wood" });
   });
 
@@ -92,25 +92,25 @@ describe("salas (#78)", () => {
 
   it("o mapa padrão tem a sala de reunião, com os 8 assentos de reunião dentro", () => {
     const map = parseOfficeMap(officeJson());
-    expect(map.rooms).toEqual([{ id: "reuniao", name: "Sala de reunião", zone: { x: 544, y: 288, width: 256, height: 288 } }]);
+    expect(map.rooms).toEqual([{ id: "reuniao", name: "Sala de reunião", zone: { x: 544, y: 448, width: 256, height: 288 } }]);
     const room = map.rooms[0]!.zone;
     expect(map.seats.filter((seat) => inZone(room, seat))).toHaveLength(8);
   });
 
   it("roomAt: dentro da sala dá o id; no corredor ou colado na parede de fora, null (sem folga)", () => {
     const map = parseOfficeMap(officeJson());
-    expect(roomAt(map, { x: 680, y: 480 })).toBe("reuniao");
-    expect(roomAt(map, { x: 288, y: 304 })).toBeNull();
-    expect(roomAt(map, { x: 543, y: 480 })).toBeNull();
+    expect(roomAt(map, { x: 680, y: 560 })).toBe("reuniao");
+    expect(roomAt(map, { x: 640, y: 440 })).toBeNull();
+    expect(roomAt(map, { x: 543, y: 560 })).toBeNull();
   });
 
-  it("as portas do mapa: três, as duas da sala de reunião com a sala, de lado nas paredes verticais (#121)", () => {
+  it("as portas do mapa: a do lounge e a da sala de reunião, as duas para o corredor (#121)", () => {
     const map = parseOfficeMap(officeJson());
     expect(map.doors).toEqual([
-      { id: "porta-lounge", zone: { x: 544, y: 192, width: 32, height: 64 }, room: null, side: true },
-      { id: "porta-reuniao", zone: { x: 544, y: 448, width: 32, height: 64 }, room: "reuniao", side: true },
-      { id: "porta-lounge-reuniao", zone: { x: 736, y: 288, width: 64, height: 32 }, room: "reuniao", side: false },
+      { id: "porta-lounge", zone: { x: 704, y: 288, width: 64, height: 32 }, room: null },
+      { id: "porta-reuniao", zone: { x: 736, y: 448, width: 64, height: 32 }, room: "reuniao" },
     ]);
+    expect(map.doors.map(({ zone }) => roomAt(map, { x: zone.x + 32, y: zone.y - 1 }))).toEqual([null, null]);
   });
 
   it("porta inválida ou repetida é ignorada, e a de uma sala que não existe não é de nenhuma (#121)", () => {
@@ -121,7 +121,7 @@ describe("salas (#78)", () => {
       layer.objects = layer.objects.filter((o: Json) => (o.type || o.class) !== "door");
       layer.objects.push(door({ width: 0 }), door({ name: "Porta!" }), door({ x: 830 }), door({ properties: [{ name: "room", value: "nada" }] }), door());
     }
-    expect(parseOfficeMap(data).doors).toEqual([{ id: "p", zone: { x: 0, y: 0, width: 32, height: 64 }, room: null, side: true }]);
+    expect(parseOfficeMap(data).doors).toEqual([{ id: "p", zone: { x: 0, y: 0, width: 32, height: 64 }, room: null }]);
   });
 
   it("mapa sem room não tem salas", () => {

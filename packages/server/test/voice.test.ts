@@ -10,12 +10,12 @@ afterEach(async () => {
   for (const server of servers.splice(0)) await server.app.close();
 });
 
-/** Na parede de cima da sala de reunião (y = 320), dos dois lados, e bem longe. */
-const IN_ROOM = { x: 600, y: 330 };
-const BY_THE_WALL = { x: 540, y: 310 };
+/** Na parede de cima da sala de reunião (y = 448), dos dois lados, e bem longe. */
+const IN_ROOM = { x: 600, y: 490 };
+const BY_THE_WALL = { x: 600, y: 440 };
 const DESK = { x: 72, y: 198 };
 const NEXT_DESK = { x: 192, y: 198 };
-const OTHER_ROW = { x: 72, y: 422 };
+const OTHER_ROW = { x: 72, y: 502 };
 
 class VoiceSocket {
   readonly heard: { from: number; mark: number }[] = [];

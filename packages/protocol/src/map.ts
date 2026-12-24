@@ -55,15 +55,13 @@ export interface MapRoom {
   zone: Rect;
 }
 
-/** Porta numa passagem (#121): só desenho; quem barra a entrada é a regra da sala. */
+/** Porta numa passagem de parede horizontal (#121): só desenho; quem barra a entrada é a regra da sala. */
 export interface MapDoor {
   id: string;
   /** O vão da passagem. */
   zone: Rect;
   /** A sala que ela fecha; null quando não é de nenhuma. */
   room: string | null;
-  /** Numa parede vertical: vista de lado. */
-  side: boolean;
 }
 
 export interface OfficeMap {
@@ -216,7 +214,7 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
     const zone = { x: object.x, y: object.y, width: object.width ?? 0, height: object.height ?? 0 };
     if (!DESK_ID_PATTERN.test(id) || doors.some((door) => door.id === id) || zone.width <= 0 || zone.height <= 0 || !insideRect(zone)) continue;
     const room = propertyOf(object, "room");
-    doors.push({ id, zone, room: rooms.find((candidate) => candidate.id === room)?.id ?? null, side: zone.height > zone.width });
+    doors.push({ id, zone, room: rooms.find((candidate) => candidate.id === room)?.id ?? null });
   }
 
   const backgroundColor = tiled.backgroundcolor && COLOR_PATTERN.test(tiled.backgroundcolor) ? tiled.backgroundcolor : null;
