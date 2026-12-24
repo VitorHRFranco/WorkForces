@@ -387,6 +387,9 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     expect(bId2).toBeGreaterThan(bId1);
     expect(cleared.notes).toEqual([]);
     expect(cleared.strokes).toEqual([]);
+    // Vai junto quem limpou, só desta vez: reabrir o quadro não repete o aviso.
+    expect(cleared.clearedBy).toEqual({ id: bia.id, name: "bia" });
+    expect(await next(ana.socket, "board", () => ana.socket.send({ type: "boardOpen", room: ROOM }))).not.toHaveProperty("clearedBy");
 
     // Ação atrasada com o número anterior ao limpar dá "changed".
     const staleAfterClear = await next(ana.socket, "boardResult", () =>

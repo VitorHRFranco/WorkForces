@@ -23,7 +23,7 @@ const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), textarea:not([di
 function noticeText(notice: BoardNotice): string {
   if (notice.kind === "full") return t("board.err.full");
   if (notice.kind === "changed") return t("board.err.changed");
-  return t("board.editing", { name: notice.name });
+  return t(notice.kind === "cleared" ? "board.cleared" : "board.editing", { name: notice.name });
 }
 
 export interface BoardModalProps {

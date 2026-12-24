@@ -221,7 +221,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   };
   /** Envia o quadro inteiro (com `secret` e `canClear` certos para esta pessoa). */
-  const sendBoardSnapshot = (userId: number, room: string) => {
+  const sendBoardSnapshot = (userId: number, room: string, clearedBy?: { id: number; name: string }) => {
     if (boardRoomByUser.get(userId) !== room || world.roomOf(userId) !== room) return;
     const client = clients.get(userId);
     if (!client) return;
@@ -235,12 +235,13 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       canClear: canClearFor(userId, room),
       notes,
       strokes,
+      ...(clearedBy && { clearedBy }),
     });
   };
   /** Reenvia o quadro para todos com ele aberto na sala (porta abriu/fechou, reunião mudou, limpeza). */
-  const syncBoardRoom = (room: string) => {
+  const syncBoardRoom = (room: string, clearedBy?: { id: number; name: string }) => {
     for (const [userId, openRoom] of [...boardRoomByUser]) {
-      if (openRoom === room) sendBoardSnapshot(userId, room);
+      if (openRoom === room) sendBoardSnapshot(userId, room, clearedBy);
     }
   };
   /** Caminho único para encerrar o quadro reservado quando a porta abre ou a reunião acaba (#119). */
@@ -975,7 +976,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         }
         if (!canClearFor(user.id, room)) return;
         trackSecretUse(room, () => boards.clear(room));
-        syncBoardRoom(room);
+        syncBoardRoom(room, { id: user.id, name: world.nameOf(user) });
         return;
       }
       if (message.type === "setVoice") {

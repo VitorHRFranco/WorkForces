@@ -400,6 +400,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "board.saveFilter": "Imagem PNG",
   "board.saveFailed": "Não consegui salvar a imagem do quadro.",
   "board.editing": "{name} está mexendo",
+  "board.cleared": "{name} limpou o quadro",
   "board.err.changed": "Outra pessoa já mudou isso.",
   "board.err.full": "O quadro está cheio. Apague algo para continuar.",
   "board.notePlaceholder": "Escreva aqui…",

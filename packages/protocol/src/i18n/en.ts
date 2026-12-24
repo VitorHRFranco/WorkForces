@@ -398,6 +398,7 @@ export const en = {
   "board.saveFilter": "PNG image",
   "board.saveFailed": "Could not save the board image.",
   "board.editing": "{name} is editing",
+  "board.cleared": "{name} cleared the board",
   "board.err.changed": "Someone else already changed this.",
   "board.err.full": "The board is full. Erase something to continue.",
   "board.notePlaceholder": "Write here…",

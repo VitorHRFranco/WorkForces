@@ -33,7 +33,8 @@ export const STROKE_FLUSH_MS = 100;
 export type BoardNotice =
   | { kind: "full" }
   | { kind: "changed" }
-  | { kind: "held"; name: string };
+  | { kind: "held"; name: string }
+  | { kind: "cleared"; name: string };
 
 export interface EditingDraft {
   noteId: number;
@@ -245,6 +246,7 @@ export class BoardState {
       this.secret = message.secret;
       this.canClear = message.canClear;
       this.loaded = true;
+      if (message.clearedBy && message.clearedBy.id !== this.deps.me().id) this.deps.onNotice?.({ kind: "cleared", name: message.clearedBy.name });
 
       if (!sameBoard) {
         // Quadro novo (abertura, porta fechou/abriu, alguém limpou): substitui tudo e descarta edição do quadro anterior.

@@ -264,6 +264,17 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await expect(biaDialog.locator(".board-note-body")).not.toContainText("Assunto reservado");
   await expect.poll(() => drawnPixels(bia)).toBeGreaterThan(20);
 
+  // Ana limpa o quadro: ele esvazia nas duas telas, e só bia recebe o aviso de quem limpou.
+  if (!(await anaDialog.isVisible())) await button(ana, "Quadro").click();
+  await anaDialog.getByRole("button", { name: "Limpar quadro", exact: true }).click();
+  await anaDialog.getByRole("button", { name: "Limpar", exact: true }).click();
+  await expect(biaDialog.locator(".board-toast")).toHaveText("ana limpou o quadro");
+  for (const page of [ana, bia]) {
+    await expect(page.locator(".board-note")).toHaveCount(0);
+    await expect.poll(() => drawnPixels(page)).toBe(0);
+  }
+  await expect(anaDialog.locator(".board-toast")).toHaveCount(0);
+
   // Bia começa a andar para fora da sala (até caio) e abre o quadro no caminho: ao sair da sala, o quadro fecha sozinho.
   await bia.keyboard.press("Escape");
   await expect(biaDialog).toHaveCount(0);

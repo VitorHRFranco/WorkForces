@@ -455,4 +455,14 @@ describe("BoardState (#119)", () => {
     state.apply({ type: "boardStrokePart", id: 7, color: "preto", size: 1, points: [1, 1, 2, 2] });
     expect(state.strokes.map((stroke) => stroke.id)).toEqual([7, 8, 9]);
   });
+
+  it("avisa quem limpou o quadro, menos para a própria pessoa", () => {
+    const { state, notices, openBoard } = setup();
+    openBoard(1);
+    const cleared = { type: "board" as const, room: "reuniao", secret: false, canClear: true, notes: [], strokes: [] };
+    state.apply({ ...cleared, board: 2, clearedBy: { id: 1, name: "ana" } });
+    expect(notices).toEqual([]);
+    state.apply({ ...cleared, board: 3, clearedBy: { id: 2, name: "bia" } });
+    expect(notices).toEqual([{ kind: "cleared", name: "bia" }]);
+  });
 });

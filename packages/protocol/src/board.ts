@@ -169,6 +169,8 @@ export const BoardSnapshot = z.object({
   canClear: z.boolean(),
   notes: z.array(BoardNote).max(NOTES_MAX),
   strokes: z.array(BoardStroke).max(STROKES_MAX),
+  /** Só no envio que segue uma limpeza: quem limpou. */
+  clearedBy: BoardHolder.optional(),
 });
 export type BoardSnapshot = z.infer<typeof BoardSnapshot>;
 export const BoardNoteUpdated = z.object({ type: z.literal("boardNote"), note: BoardNote });
