@@ -167,14 +167,9 @@ describe("Board (#119)", () => {
     });
     expect(board.snapshot().strokes.find((s) => s.id === s2.id)).toBeUndefined();
 
-    // Pedaço atrasado depois de limpar é ignorado sem criar traço novo.
+    // Limpar encerra traços em andamento (e no servidor o número do quadro muda para barrar atrasados).
     board.stroke(ANA.id, { ref: 12, color: "verde", points: [1, 1], done: false });
-    board.clear();
-    expect(board.stroke(ANA.id, { ref: 12, color: "verde", points: [2, 2], done: false })).toEqual({
-      result: "changed",
-      events: [],
-      changed: false,
-    });
+    expect(board.clear()).toBe(true);
     expect(board.snapshot().strokes).toEqual([]);
 
     // Um só traço em andamento por pessoa: começar ref 21 encerra ref 20 e pedaço atrasado de ref 20 é ignorado.

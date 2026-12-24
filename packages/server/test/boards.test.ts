@@ -83,29 +83,26 @@ describe("Boards (#119)", () => {
     db.close();
   });
 
-  it("quadro reservado: nunca chega ao banco, devolve o da sala intacto ao encerrar e bloqueia pedaços atrasados entre os dois", () => {
+  it("quadro reservado: nunca chega ao banco, dá número novo ao carregar/começar/acabar/limpar e devolve o da sala intacto", () => {
     const db = openDb(":memory:");
     let now = 1000;
     const boards = new Boards(db, () => now, () => {});
 
-    // Quadro da sala tem um post-it preso e um traço em andamento.
+    // Quadro da sala carrega com número próprio.
     const roomBoard = boards.of("reuniao");
+    const firstId = roomBoard.id;
+    expect(firstId).toBeGreaterThanOrEqual(1);
     const n = roomBoard.add({ x: 10, y: 10, color: "amarelo", text: "da sala" });
     roomBoard.hold({ id: 1, name: "ana" }, n.id!, now);
     roomBoard.stroke(1, { ref: 5, color: "preto", points: [10, 10], done: false });
     boards.markDirty("reuniao");
-    boards.flush();
 
-    // Porta fecha: quadro reservado começa em branco e bloqueia pedaço atrasado do traço ref 5.
+    // Porta fecha antes dos 2 s: permanente é gravado, reservado começa em branco com número novo.
     boards.startSecret("reuniao");
+    const secretId = boards.of("reuniao").id;
     expect(boards.isSecret("reuniao")).toBe(true);
+    expect(secretId).toBeGreaterThan(firstId);
     expect(boards.of("reuniao").snapshot()).toEqual({ notes: [], strokes: [] });
-    expect(boards.of("reuniao").stroke(1, { ref: 5, color: "preto", points: [20, 20], done: true })).toEqual({
-      result: "changed",
-      events: [],
-      changed: false,
-    });
-    expect(boards.of("reuniao").snapshot().strokes).toEqual([]);
 
     // Escreve no reservado e tenta gravar: nada do reservado vai ao banco.
     boards.of("reuniao").add({ x: 50, y: 50, color: "rosa", text: "SEGREDO-CONFIDENCIAL" });
@@ -116,20 +113,21 @@ describe("Boards (#119)", () => {
     expect(rowDuring.data).not.toContain("SEGREDO-CONFIDENCIAL");
     expect(rowDuring.data).toContain("da sala");
 
-    // Porta abre / reunião acaba: volta o da sala intacto (com hold solto) e pedaço atrasado do reservado (ref 8) é ignorado!
+    // Porta abre / reunião acaba: volta o da sala intacto (com hold solto) e com um número NOVO (nem firstId nem secretId).
     expect(boards.endSecret("reuniao")).toBe(true);
     expect(boards.endSecret("reuniao")).toBe(false);
     expect(boards.isSecret("reuniao")).toBe(false);
+    const afterSecretId = boards.of("reuniao").id;
+    expect(afterSecretId).toBeGreaterThan(secretId);
     expect(boards.of("reuniao").snapshot()).toEqual({
       notes: [{ id: 1, rev: 1, x: 10, y: 10, color: "amarelo", text: "da sala", heldBy: null }],
       strokes: [{ id: 2, color: "preto", points: [10, 10] }],
     });
-    expect(boards.of("reuniao").stroke(2, { ref: 8, color: "vermelho", points: [60, 60], done: true })).toEqual({
-      result: "changed",
-      events: [],
-      changed: false,
-    });
-    expect(boards.of("reuniao").snapshot().strokes).toHaveLength(1);
+
+    // Limpar também gera um número novo.
+    expect(boards.clear("reuniao")).toBe(true);
+    expect(boards.of("reuniao").id).toBeGreaterThan(afterSecretId);
+    expect(boards.of("reuniao").snapshot()).toEqual({ notes: [], strokes: [] });
 
     db.close();
   });
@@ -158,23 +156,46 @@ describe("Boards (#119)", () => {
     expect(canClearBoard(1, 2, true)).toBe(true);
   });
 
-  it("mudança pendente no quadro da sala antes de fechar a porta não se perde, e o timer grava sozinho após o debounce", async () => {
+  it("falha ao gravar tenta de novo na próxima vez, mas só loga uma vez por sequência de falhas", () => {
     const db = openDb(":memory:");
-    const boards = new Boards(db, () => Date.now(), () => {}, { debounceMs: 30, maxWaitMs: 120 });
+    const logs: string[] = [];
+    let now = 10_000;
+    const boards = new Boards(db, () => now, (m) => logs.push(m));
 
-    boards.of("reuniao").add({ x: 10, y: 10, color: "amarelo", text: "antes-da-porta" });
+    // Cria trigger que força falha ao gravar na tabela boards.
+    db.exec("create trigger fail_boards before insert on boards begin select raise(abort, 'disco cheio'); end;");
+    boards.of("reuniao").add({ x: 10, y: 10, color: "amarelo", text: "tenta" });
     boards.markDirty("reuniao");
-    // Fecha a porta antes do debounce de 30ms: o permanente não pode se perder.
-    boards.startSecret("reuniao");
-    const row1 = db.prepare("select data from boards where room = 'reuniao'").get() as { data: string } | undefined;
-    expect(row1?.data).toContain("antes-da-porta");
 
-    boards.endSecret("reuniao");
-    boards.of("reuniao").add({ x: 20, y: 20, color: "azul", text: "gravado-pelo-timer" });
+    // Três tentativas seguidas falhando -> só 1 linha no log, e continua pendente.
+    now += BOARD_SAVE_DEBOUNCE_MS;
+    boards.flushDue(now);
+    now += 1000;
+    boards.flushDue(now);
+    now += 1000;
+    boards.flushDue(now);
+    expect(logs).toHaveLength(1);
+    expect(db.prepare("select data from boards where room = 'reuniao'").get()).toBeUndefined();
+
+    // Remove o bloqueio -> próxima chamada grava com sucesso.
+    db.exec("drop trigger fail_boards;");
+    now += 1000;
+    boards.flushDue(now);
+    expect((db.prepare("select data from boards where room = 'reuniao'").get() as { data: string }).data).toContain("tenta");
+
+    // Nova sequência de falhas depois do sucesso volta a logar uma única vez.
+    db.exec("create trigger fail_boards_update before update on boards begin select raise(abort, 'somente leitura'); end;");
+    boards.of("reuniao").add({ x: 20, y: 20, color: "azul", text: "segunda" });
     boards.markDirty("reuniao");
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    const row2 = db.prepare("select data from boards where room = 'reuniao'").get() as { data: string } | undefined;
-    expect(row2?.data).toContain("gravado-pelo-timer");
+    now += BOARD_SAVE_DEBOUNCE_MS;
+    boards.flushDue(now);
+    now += 1000;
+    boards.flushDue(now);
+    expect(logs).toHaveLength(2);
+
+    db.exec("drop trigger fail_boards_update;");
+    boards.flush();
+    expect((db.prepare("select data from boards where room = 'reuniao'").get() as { data: string }).data).toContain("segunda");
     db.close();
   });
 });

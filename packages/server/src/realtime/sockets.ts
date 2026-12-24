@@ -208,10 +208,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     if (boardRoomByUser.get(userId) !== room || world.roomOf(userId) !== room) return;
     const client = clients.get(userId);
     if (!client) return;
-    const { notes, strokes } = boards.of(room).snapshot();
+    const board = boards.of(room);
+    const { notes, strokes } = board.snapshot();
     sendChecked(client.link, {
       type: "board",
       room,
+      board: board.id,
       secret: boards.isSecret(room),
       canClear: canClearFor(userId, room),
       notes,
@@ -905,10 +907,14 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
           sendBoardSnapshot(user.id, message.room);
           return;
         }
-        // A regra de sala é conferida em TODA mensagem do quadro, não só em boardOpen.
+        // A regra de sala e o número do quadro são conferidos em TODA ação, não só em boardOpen.
         const room = boardRoomByUser.get(user.id);
         if (room === undefined || world.roomOf(user.id) !== room) return;
         const board = boards.of(room);
+        if (message.board !== board.id) {
+          if ("ref" in message) sendChecked(link, { type: "boardResult", ref: message.ref, result: "changed" });
+          return;
+        }
         if (message.type === "boardNoteAdd") {
           return applyBoardAction(room, link, message.ref, board.add({ x: message.x, y: message.y, color: message.color, text: message.text }));
         }
@@ -933,7 +939,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
           return applyBoardAction(room, link, message.ref, board.erase(message.id));
         }
         if (!canClearFor(user.id, room)) return;
-        if (board.clear()) boards.markDirty(room);
+        boards.clear(room);
         syncBoardRoom(room);
         return;
       }

@@ -56,11 +56,6 @@ export interface StrokePart {
   done: boolean;
 }
 
-export interface ActiveStrokeRef {
-  userId: number;
-  ref: number;
-}
-
 const PersistedNote = z.object({
   id: z.number().int().min(1),
   rev: z.number().int().min(1),
@@ -94,7 +89,7 @@ interface ActiveStroke {
   strokeId: number;
 }
 
-/** Limite de refs interrompidos lembrados por pessoa para barrar pedaços atrasados sem crescer indefinidamente. */
+/** Limite de refs interrompidos lembrados por pessoa no mesmo quadro (traço apagado ou substituído). */
 const DEAD_REFS_MAX = 64;
 
 /**
@@ -102,6 +97,8 @@ const DEAD_REFS_MAX = 64;
  * traços em andamento e gera os eventos a repassar a quem está com o quadro aberto.
  */
 export class Board {
+  /** Número único desta geração do quadro: muda ao carregar, começar/acabar reservado e limpar. */
+  id: number;
   private nextId = 1;
   private readonly notes = new Map<number, NoteEntry>();
   private readonly strokes = new Map<number, BoardStroke>();
@@ -110,11 +107,15 @@ export class Board {
   private readonly heldByUser = new Map<number, number>();
   /** O único traço em andamento permitido por pessoa. */
   private readonly activeStrokes = new Map<number, ActiveStroke>();
-  /** Refs de traços encerrados/interrompidos por pessoa: pedaço atrasado deles é ignorado sem criar traço novo. */
+  /** Refs de traços apagados ou interrompidos no mesmo quadro: pedaço atrasado deles é ignorado sem criar traço novo. */
   private readonly deadRefs = new Map<number, Set<number>>();
 
+  constructor(id = 1) {
+    this.id = id;
+  }
+
   /** Reconstrói um quadro a partir do JSON do banco; null se os dados estiverem corrompidos. */
-  static fromData(raw: unknown): Board | null {
+  static fromData(raw: unknown, id = 1): Board | null {
     const parsed = PersistedBoard.safeParse(raw);
     if (!parsed.success) return null;
     const { nextId, notes, strokes } = parsed.data;
@@ -130,7 +131,7 @@ export class Board {
       totalPoints += stroke.points.length / 2;
       if (totalPoints > BOARD_POINTS_MAX) return null;
     }
-    const board = new Board();
+    const board = new Board(id);
     board.nextId = nextId;
     for (const note of notes) {
       board.notes.set(note.id, { ...note, heldBy: null, heldAt: 0 });
@@ -272,7 +273,7 @@ export class Board {
 
   /**
    * Recebe um pedaço de traço (`ref` agrupa os pedaços do mesmo traço de uma pessoa).
-   * Pedaço atrasado de traço interrompido é ignorado com `"changed"`, sem criar traço novo.
+   * Pedaço atrasado de traço apagado ou interrompido no mesmo quadro é ignorado com `"changed"`.
    */
   stroke(userId: number, part: StrokePart): BoardActionResult {
     const dead = this.deadRefs.get(userId);
@@ -350,11 +351,12 @@ export class Board {
     return { result: "ok", id, events: [{ type: "boardStrokeGone", id }], changed: true };
   }
 
-  /** Limpa notas e traços sem reiniciar os ids; interrompe traços em andamento. Devolve true se havia conteúdo. */
-  clear(): boolean {
+  /** Limpa notas e traços sem reiniciar os ids; devolve true se havia conteúdo. */
+  clear(nextBoardId?: number): boolean {
     const hadContent = this.notes.size > 0 || this.strokes.size > 0;
-    for (const [userId, active] of this.activeStrokes) this.markDeadRef(userId, active.ref);
+    if (nextBoardId !== undefined) this.id = nextBoardId;
     this.activeStrokes.clear();
+    this.deadRefs.clear();
     this.notes.clear();
     this.heldByUser.clear();
     this.strokes.clear();
@@ -383,27 +385,15 @@ export class Board {
     return events;
   }
 
-  /** Solta todos os post-its e encerra todos os traços em andamento, devolvendo os refs interrompidos. */
-  releaseAll(): ActiveStrokeRef[] {
+  /** Solta todos os post-its e encerra todos os traços em andamento (ao trocar para o quadro reservado). */
+  releaseAll(): void {
     for (const note of this.notes.values()) {
       note.heldBy = null;
       note.heldAt = 0;
     }
     this.heldByUser.clear();
-    const refs = this.activeRefs();
-    for (const { userId, ref } of refs) this.markDeadRef(userId, ref);
     this.activeStrokes.clear();
-    return refs;
-  }
-
-  /** Lista os `(userId, ref)` de traços em andamento neste quadro (usado na troca para/de quadro reservado). */
-  activeRefs(): ActiveStrokeRef[] {
-    return [...this.activeStrokes.entries()].map(([userId, { ref }]) => ({ userId, ref }));
-  }
-
-  /** Bloqueia refs vindos de outro quadro da mesma sala para que pedaços atrasados não criem traço no quadro errado. */
-  blockRefs(refs: readonly ActiveStrokeRef[]): void {
-    for (const { userId, ref } of refs) this.markDeadRef(userId, ref);
+    this.deadRefs.clear();
   }
 
   /** Limpa refs bloqueados de uma pessoa quando ela abre ou reabre o quadro. */

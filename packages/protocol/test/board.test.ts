@@ -37,26 +37,33 @@ describe("protocolo do quadro branco (#119)", () => {
     expect(ClientToServer.safeParse({ type: "boardOpen", room: "" }).success).toBe(false);
     expect(ClientToServer.safeParse({ type: "boardOpen", room: "x".repeat(41) }).success).toBe(false);
     expect(ClientToServer.safeParse({ type: "boardClose" }).success).toBe(true);
-    expect(ClientToServer.safeParse({ type: "boardClear" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardClear", board: 1 }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardClear" }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardClear", board: 0 }).success).toBe(false);
 
-    expect(ClientToServer.safeParse({ type: "boardNoteHold", id: 1 }).success).toBe(true);
-    expect(ClientToServer.safeParse({ type: "boardNoteHold", id: 0 }).success).toBe(false);
-    expect(ClientToServer.safeParse({ type: "boardNoteDrop", id: 2 }).success).toBe(true);
-    expect(ClientToServer.safeParse({ type: "boardNoteDrop", id: -1 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteHold", board: 1, id: 1 }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardNoteHold", id: 1 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteHold", board: 1, id: 0 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteDrop", board: 1, id: 2 }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardNoteDrop", id: 2 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteDrop", board: 1, id: -1 }).success).toBe(false);
 
-    expect(ClientToServer.safeParse({ type: "boardNoteRemove", ref: 1, id: 2 }).success).toBe(true);
-    expect(ClientToServer.safeParse({ type: "boardNoteRemove", ref: 1, id: 2, rev: 3 }).success).toBe(true);
-    expect(ClientToServer.safeParse({ type: "boardNoteRemove", ref: 0, id: 2 }).success).toBe(false);
-    expect(ClientToServer.safeParse({ type: "boardNoteRemove", ref: 1, id: 2, rev: 0 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteRemove", board: 1, ref: 1, id: 2 }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardNoteRemove", board: 1, ref: 1, id: 2, rev: 3 }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardNoteRemove", ref: 1, id: 2 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteRemove", board: 1, ref: 0, id: 2 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteRemove", board: 1, ref: 1, id: 2, rev: 0 }).success).toBe(false);
 
-    expect(ClientToServer.safeParse({ type: "boardErase", ref: 5, id: 9 }).success).toBe(true);
-    expect(ClientToServer.safeParse({ type: "boardErase", ref: 5, id: 0 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardErase", board: 1, ref: 5, id: 9 }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardErase", ref: 5, id: 9 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardErase", board: 1, ref: 5, id: 0 }).success).toBe(false);
   });
 
   it("post-it: aceita texto vazio, quebra de linha e 200 letras (inclusive emoji); recusa controle, cor desconhecida e texto longo demais", () => {
     const add = (overrides: Record<string, unknown> = {}) =>
       ClientToServer.safeParse({
         type: "boardNoteAdd",
+        board: 1,
         ref: 1,
         x: 100,
         y: 200,
@@ -73,6 +80,10 @@ describe("protocolo do quadro branco (#119)", () => {
     expect(add({ text: "😀".repeat(NOTE_TEXT_MAX) })).toBe(true);
     // Posições fora da área são aceitas no protocolo para o servidor corrigir (clamp).
     expect(add({ x: -50, y: 2000 })).toBe(true);
+
+    // Sem board ou board inválido é recusado.
+    expect(add({ board: undefined })).toBe(false);
+    expect(add({ board: 0 })).toBe(false);
 
     // Cor desconhecida e não-finitos são recusados.
     expect(add({ color: "preto" })).toBe(false);
@@ -100,17 +111,19 @@ describe("protocolo do quadro branco (#119)", () => {
     }
 
     // boardNoteSet com campos opcionais e mesmas regras de cor/texto.
-    expect(ClientToServer.safeParse({ type: "boardNoteSet", ref: 2, id: 1, rev: 1, x: 50, y: 60 }).success).toBe(true);
-    expect(ClientToServer.safeParse({ type: "boardNoteSet", ref: 2, id: 1, color: "rosa", text: "linha 1\nlinha 2" }).success).toBe(true);
-    expect(ClientToServer.safeParse({ type: "boardNoteSet", ref: 2, id: 1, color: "cinza" }).success).toBe(false);
-    expect(ClientToServer.safeParse({ type: "boardNoteSet", ref: 2, id: 1, text: "x\x00y" }).success).toBe(false);
-    expect(ClientToServer.safeParse({ type: "boardNoteSet", ref: 2, id: 1, text: "a".repeat(NOTE_TEXT_MAX + 1) }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteSet", board: 1, ref: 2, id: 1, rev: 1, x: 50, y: 60 }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardNoteSet", board: 1, ref: 2, id: 1, color: "rosa", text: "linha 1\nlinha 2" }).success).toBe(true);
+    expect(ClientToServer.safeParse({ type: "boardNoteSet", ref: 2, id: 1, x: 50 }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteSet", board: 1, ref: 2, id: 1, color: "cinza" }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteSet", board: 1, ref: 2, id: 1, text: "x\x00y" }).success).toBe(false);
+    expect(ClientToServer.safeParse({ type: "boardNoteSet", board: 1, ref: 2, id: 1, text: "a".repeat(NOTE_TEXT_MAX + 1) }).success).toBe(false);
   });
 
   it("traço: aceita pontos inteiros em número par dentro do quadro e recusa ímpar, decimal, fora do quadro, cor desconhecida e excesso", () => {
     const stroke = (overrides: Record<string, unknown> = {}) =>
       ClientToServer.safeParse({
         type: "boardStroke",
+        board: 1,
         ref: 3,
         color: "preto",
         points: [0, 0, 1600, 900],
@@ -125,6 +138,7 @@ describe("protocolo do quadro branco (#119)", () => {
     // Máximo de pontos num único pedaço: STROKE_POINTS_MAX pares.
     expect(stroke({ points: Array.from({ length: STROKE_POINTS_MAX * 2 }, (_, i) => (i % 2 === 0 ? 10 : 20)) })).toBe(true);
 
+    expect(stroke({ board: undefined })).toBe(false);
     // Sem pontos novos só faz sentido ao terminar (done: true).
     expect(stroke({ points: [], done: false })).toBe(false);
     // Número ímpar de pontos.
@@ -161,12 +175,23 @@ describe("protocolo do quadro branco (#119)", () => {
       ServerToClient.safeParse({
         type: "board",
         room: "reuniao",
+        board: 1,
         secret: false,
         canClear: true,
         notes: [note, { ...note, id: 3, heldBy: null }],
         strokes: [stroke],
       }).success,
     ).toBe(true);
+    expect(
+      ServerToClient.safeParse({
+        type: "board",
+        room: "reuniao",
+        secret: false,
+        canClear: true,
+        notes: [],
+        strokes: [],
+      }).success,
+    ).toBe(false);
 
     expect(ServerToClient.safeParse({ type: "boardNote", note }).success).toBe(true);
     expect(ServerToClient.safeParse({ type: "boardNoteGone", id: 1 }).success).toBe(true);

@@ -25,6 +25,7 @@ const LONE_SURROGATE = /\p{Cs}/u;
 
 const room = z.string().min(1).max(40);
 const personId = z.number().int().min(1);
+const boardId = z.number().int().min(1);
 const itemId = z.number().int().min(1);
 const rev = z.number().int().min(1);
 const ref = z.number().int().min(1);
@@ -93,16 +94,18 @@ export const BoardOpen = z.object({ type: z.literal("boardOpen"), room });
 export const BoardClose = z.object({ type: z.literal("boardClose") });
 export const BoardNoteAdd = z.object({
   type: z.literal("boardNoteAdd"),
+  board: boardId,
   ref,
   x: z.number(),
   y: z.number(),
   color: NoteColor,
   text: BoardNoteText,
 });
-export const BoardNoteHold = z.object({ type: z.literal("boardNoteHold"), id: itemId });
-export const BoardNoteDrop = z.object({ type: z.literal("boardNoteDrop"), id: itemId });
+export const BoardNoteHold = z.object({ type: z.literal("boardNoteHold"), board: boardId, id: itemId });
+export const BoardNoteDrop = z.object({ type: z.literal("boardNoteDrop"), board: boardId, id: itemId });
 export const BoardNoteSet = z.object({
   type: z.literal("boardNoteSet"),
+  board: boardId,
   ref,
   id: itemId,
   rev: rev.optional(),
@@ -113,6 +116,7 @@ export const BoardNoteSet = z.object({
 });
 export const BoardNoteRemove = z.object({
   type: z.literal("boardNoteRemove"),
+  board: boardId,
   ref,
   id: itemId,
   rev: rev.optional(),
@@ -120,19 +124,21 @@ export const BoardNoteRemove = z.object({
 export const BoardStrokeSend = z
   .object({
     type: z.literal("boardStroke"),
+    board: boardId,
     ref,
     color: PenColor,
     points: BoardPoints,
     done: z.boolean(),
   })
   .refine((message) => message.done || message.points.length >= 2, "pedaço sem pontos precisa encerrar o traço");
-export const BoardErase = z.object({ type: z.literal("boardErase"), ref, id: itemId });
-export const BoardClear = z.object({ type: z.literal("boardClear") });
+export const BoardErase = z.object({ type: z.literal("boardErase"), board: boardId, ref, id: itemId });
+export const BoardClear = z.object({ type: z.literal("boardClear"), board: boardId });
 
 /** Servidor → app (#119); um app antigo nunca abre o quadro, então nunca recebe estas mensagens. */
 export const BoardSnapshot = z.object({
   type: z.literal("board"),
   room,
+  board: boardId,
   secret: z.boolean(),
   canClear: z.boolean(),
   notes: z.array(BoardNote).max(NOTES_MAX),
