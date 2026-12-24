@@ -72,7 +72,7 @@ describe("Meetings (#122)", () => {
 });
 
 const INSIDE = { x: 680, y: 560, dir: "down", moving: false } as const;
-const OUTSIDE = { x: 768, y: 440, dir: "down", moving: false } as const;
+const OUTSIDE = { x: 736, y: 440, dir: "down", moving: false } as const;
 const servers: LiveServer[] = [];
 afterEach(async () => {
   for (const server of servers.splice(0)) await server.app.close();
