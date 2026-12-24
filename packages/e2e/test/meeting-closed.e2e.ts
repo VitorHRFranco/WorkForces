@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { enterMeetingRoom, startOffice, walkToMeetingDoor, type Office } from "./support/office.js";
+import { enterMeetingRoom, startOffice, walkTo, walkToMeetingDoor, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -62,6 +62,7 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
 
   // Encerrada, a sala abre e Caio entra.
   await expect.poll(() => door(caio)).toMatchObject({ closed: false });
+  await walkTo(caio, { x: 992, y: 416 }, ["y"]);
   await enterMeetingRoom(caio);
   await expect(button(caio, "Iniciar reunião")).toBeVisible();
 });
