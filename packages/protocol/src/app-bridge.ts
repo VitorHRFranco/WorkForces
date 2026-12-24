@@ -174,6 +174,8 @@ export interface AppBridge {
     nudge(name: string): Promise<boolean>;
     /** Alguém convidou você para uma reunião (#122): como o `nudge`. */
     meeting(name: string): Promise<boolean>;
+    /** Alguém bateu na porta da sua reunião (#123): como o `nudge`. */
+    knock(name: string): Promise<boolean>;
   };
   /** A janela do app sumiu da tela (minimizada ou fechada na bandeja) ou voltou (#60). */
   windowState: {

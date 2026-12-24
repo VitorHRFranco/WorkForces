@@ -1,6 +1,6 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
+import { LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type KnockOutcome, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type Reaction, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -24,7 +24,9 @@ export class OfficeState {
   /** As reuniões em andamento (#122), pela sala; vazio num servidor sem elas. */
   readonly meetings = new Map<string, MeetingInfo>();
   /** O convite que espera a sua resposta (#122). */
-  invite: { room: string; name: string } | null = null;
+  invite: { room: string; name: string; letIn?: true } | null = null;
+  /** A sala em cuja porta você bateu e espera a resposta (#123). */
+  knocking: string | null = null;
   /** As conversas privadas (#76), pela outra pessoa; cada array é trocado a cada mensagem. */
   readonly privates = new Map<number, PrivateEntry[]>();
   /** O último nome conhecido de quem está numa conversa (para a aba de quem saiu do escritório). */
@@ -47,6 +49,8 @@ export class OfficeState {
   private readonly nudgeResultListeners = new Set<(toId: number, result: NudgeOutcome) => void>();
   private readonly meetingInvitedListeners = new Set<(name: string) => void>();
   private readonly inviteResultListeners = new Set<(toId: number, result: MeetingInviteOutcome) => void>();
+  private readonly knockedListeners = new Set<(name: string, mine: boolean) => void>();
+  private readonly knockResultListeners = new Set<(result: KnockOutcome, hostName: string) => void>();
   private readonly pushedBackListeners = new Set<(at: Point) => void>();
   private readonly doorListeners = new Set<(player: PlayerInfo) => void>();
   private readonly doorRule: DoorRule;
@@ -100,6 +104,18 @@ export class OfficeState {
   onInviteResult(listener: (toId: number, result: MeetingInviteOutcome) => void): () => void {
     this.inviteResultListeners.add(listener);
     return () => this.inviteResultListeners.delete(listener);
+  }
+
+  /** Bateram na porta da sala em que você está (#123). `mine`: a reunião é sua, e é você quem responde. */
+  onKnocked(listener: (name: string, mine: boolean) => void): () => void {
+    this.knockedListeners.add(listener);
+    return () => this.knockedListeners.delete(listener);
+  }
+
+  /** O que houve com a sua batida (#123). */
+  onKnockResult(listener: (result: KnockOutcome, hostName: string) => void): () => void {
+    this.knockResultListeners.add(listener);
+    return () => this.knockResultListeners.delete(listener);
   }
 
   /** A sala está fechada para você (#122)? */
@@ -186,6 +202,8 @@ export class OfficeState {
         this.meetings.clear();
         for (const meeting of message.meetings ?? []) this.meetings.set(meeting.room, meeting);
         if (this.invite && !this.meetings.get(this.invite.room)?.invited) this.invite = null;
+        // Sair do escritório desfaz a batida (#123).
+        this.knocking = null;
         this.features = message.features ?? [];
         this.choosing = message.choosing === true;
         this.typing.clear();
@@ -315,6 +333,7 @@ export class OfficeState {
         if (message.meeting) this.meetings.set(message.room, message.meeting);
         else this.meetings.delete(message.room);
         if (this.invite?.room === message.room && !message.meeting?.invited) this.invite = null;
+        if (this.knocking === message.room && !this.isShut(message.room)) this.knocking = null;
         break;
       case "meetingInvited":
         // Quem já está na sala ganha só o direito de voltar.
@@ -325,6 +344,17 @@ export class OfficeState {
       case "meetingInviteResult":
         for (const listener of this.inviteResultListeners) listener(message.toId, message.result);
         return;
+      case "knocked":
+        for (const listener of this.knockedListeners) listener(message.name, this.meetings.get(message.room)?.hostId === this.me?.id);
+        return;
+      case "knockResult": {
+        const name = this.hostName(message.room);
+        if (message.result === "sent") this.knocking = message.room;
+        else if (this.knocking === message.room) this.knocking = null;
+        if (message.result === "letIn" && this.room !== message.room) this.invite = { room: message.room, name, letIn: true };
+        for (const listener of this.knockResultListeners) listener(message.result, name);
+        break;
+      }
       case "nudged":
         for (const listener of this.nudgedListeners) listener(message.fromId, message.name);
         return;

@@ -18,7 +18,9 @@ import {
   FEATURE_STATUS,
   FEATURE_TYPING,
   FEATURE_VOICE,
+  FEATURE_KNOCK,
   FEATURE_MEETING,
+  atDoorOf,
   ClientToServer,
   LIMITS,
   PROTOCOL_VERSION,
@@ -182,6 +184,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   };
   /** Limpa o estado de sala quando a pessoa sai do escritório; se a sala esvaziou, apaga o histórico (#78). */
   const leaveRoom = (userId: number) => {
+    for (const room of meetings.cancelKnocks(userId)) sendMeeting(room);
     const previous = roomByUser.get(userId) ?? null;
     roomByUser.delete(userId);
     typingRoom.delete(userId);
@@ -448,7 +451,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK],
         meetings: meetings.rooms().map((room) => meetings.viewFor(user.id, room, personName)!),
         ...(choosing ? { choosing: true } : {}),
       });
@@ -631,6 +634,31 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         sendMeeting(room);
         return;
       }
+      if (message.type === "knock") {
+        // Bater na porta (#123): só de perto dela, e com a sala fechada para a pessoa.
+        if (!meetingRate.allow()) return;
+        const { room } = message;
+        const at = world.position(user.id);
+        const hostId = meetings.hostOf(room);
+        if (hostId === null || !at || !atDoorOf(world.map, room, at) || !meetings.canKnock(user.id, room)) return;
+        const result = world.isOnline(hostId) && world.statusOf(hostId) === "busy" ? "busy" : meetings.knock(user.id, room, ctx.now());
+        if (result === null) return;
+        if (result === "sent") {
+          sendMeeting(room);
+          const knocked: ServerToClient = { type: "knocked", room, fromId: user.id, name: world.nameOf(user) };
+          for (const id of new Set([...world.inRoom(room), hostId])) clients.get(id)?.link.send(knocked);
+        }
+        link.send({ type: "knockResult", room, result });
+        return;
+      }
+      if (message.type === "knockAnswer") {
+        if (!meetingRate.allow()) return;
+        const { room, fromId, letIn } = message;
+        if (!meetings.answer(user.id, room, fromId, letIn)) return;
+        sendMeeting(room);
+        clients.get(fromId)?.link.send({ type: "knockResult", room, result: letIn ? "letIn" : "notNow" });
+        return;
+      }
       if (message.type === "setVoice") {
         if (!voiceRate.allow()) return;
         if (world.setVoice(user.id, message.state)) hub.broadcast({ type: "playerVoice", playerId: user.id, state: message.state }, link);
@@ -700,6 +728,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   // Quem parou de digitar sem avisar (fechou o app, perdeu a rede): os pontinhos somem para quem os viu.
   const typingSweep = setInterval(() => {
     for (const room of meetings.tick(ctx.now())) sendMeeting(room);
+    for (const { room, userId } of meetings.expireKnocks(ctx.now())) {
+      sendMeeting(room);
+      clients.get(userId)?.link.send({ type: "knockResult", room, result: "noAnswer" });
+    }
     for (const playerId of typing.expired()) {
       const room = typingRoom.get(playerId) ?? null;
       typingRoom.delete(playerId);

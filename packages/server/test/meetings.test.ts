@@ -1,4 +1,4 @@
-import { FEATURE_MEETING, HOST_AWAY_MS } from "@workforces/protocol";
+import { FEATURE_KNOCK, FEATURE_MEETING, HOST_AWAY_MS, KNOCK_GAP_MS, KNOCK_WAIT_MS } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { Meetings } from "../src/realtime/meetings.js";
 import { clientSocket, startLiveServer, type LiveServer, type TestSocket } from "./helpers/live.js";
@@ -65,13 +65,72 @@ describe("Meetings (#122)", () => {
   it("a lista de convidados é só de quem conduz", () => {
     const meetings = started();
     meetings.invite(1, ROOM, 3);
-    expect(meetings.viewFor(1, ROOM, nameOf)).toEqual({ room: ROOM, hostId: 1, hostName: "p1", closed: false, invited: true, guests: [3] });
+    expect(meetings.viewFor(1, ROOM, nameOf)).toEqual({ room: ROOM, hostId: 1, hostName: "p1", closed: false, invited: true, guests: [3], knocks: [] });
     expect(meetings.viewFor(3, ROOM, nameOf)).toMatchObject({ invited: true, guests: [] });
     expect(meetings.viewFor(4, ROOM, nameOf)).toMatchObject({ invited: false, guests: [] });
   });
 });
 
+describe("bater na porta (#123)", () => {
+  /** 1 conduz, 2 está dentro, a sala está fechada; 3 e 4 estão fora. */
+  function closed() {
+    const meetings = new Meetings();
+    meetings.entered(1, ROOM);
+    meetings.entered(2, ROOM);
+    meetings.start(1, ROOM);
+    meetings.setClosed(1, ROOM, true);
+    return meetings;
+  }
+  const knocks = (meetings: Meetings, id = 1) => meetings.viewFor(id, ROOM, nameOf)?.knocks?.map((knock) => knock.id);
+
+  it("só com a sala fechada, sem convite e de fora", () => {
+    const meetings = closed();
+    meetings.invite(1, ROOM, 4);
+    expect([1, 2, 4].map((id) => meetings.knock(id, ROOM, 0))).toEqual([null, null, null]);
+    expect(meetings.knock(3, ROOM, 0)).toBe("sent");
+    expect(meetings.knock(3, ROOM, KNOCK_GAP_MS)).toBeNull();
+    expect(knocks(meetings)).toEqual([3]);
+    expect(knocks(meetings, 2)).toBeUndefined();
+    meetings.setClosed(1, ROOM, false);
+    expect(knocks(meetings)).toEqual([]);
+    expect(meetings.knock(5, ROOM, 0)).toBeNull();
+  });
+
+  it("só quem conduz responde; deixar entrar vale como convite; agora não, não", () => {
+    const meetings = closed();
+    meetings.knock(3, ROOM, 0);
+    meetings.knock(4, ROOM, 0);
+    expect(meetings.answer(2, ROOM, 3, true)).toBe(false);
+    expect([meetings.answer(1, ROOM, 3, true), meetings.answer(1, ROOM, 4, false)]).toEqual([true, true]);
+    expect([meetings.shuts(3, ROOM), meetings.shuts(4, ROOM)]).toEqual([false, true]);
+    expect(meetings.answer(1, ROOM, 4, true)).toBe(false);
+    expect(meetings.knock(4, ROOM, KNOCK_GAP_MS - 1)).toBe("tooSoon");
+    expect(meetings.knock(4, ROOM, KNOCK_GAP_MS)).toBe("sent");
+  });
+
+  it("vence sem resposta; sair do escritório ou ser convidado tira da lista", () => {
+    const meetings = closed();
+    for (const id of [3, 4, 5]) meetings.knock(id, ROOM, 0);
+    expect(meetings.cancelKnocks(4)).toEqual([ROOM]);
+    expect(meetings.cancelKnocks(4)).toEqual([]);
+    meetings.invite(1, ROOM, 5);
+    expect(meetings.expireKnocks(KNOCK_WAIT_MS - 1)).toEqual([]);
+    expect(meetings.expireKnocks(KNOCK_WAIT_MS)).toEqual([{ room: ROOM, userId: 3 }]);
+    expect(knocks(meetings)).toEqual([]);
+  });
+
+  it("a reunião passa para outra pessoa com as batidas junto", () => {
+    const meetings = closed();
+    meetings.knock(3, ROOM, 0);
+    meetings.left(1, ROOM, 0);
+    meetings.tick(HOST_AWAY_MS);
+    expect(knocks(meetings, 2)).toEqual([3]);
+    expect(meetings.answer(2, ROOM, 3, true)).toBe(true);
+  });
+});
+
 const INSIDE = { x: 900, y: 260, dir: "down", moving: false } as const;
+const FAR = { x: 992, y: 430, dir: "down", moving: false } as const;
 const OUTSIDE = { x: 992, y: 400, dir: "down", moving: false } as const;
 const servers: LiveServer[] = [];
 afterEach(async () => {
@@ -184,5 +243,48 @@ describe("reunião fechada pelo servidor (#122)", () => {
     clock.now += HOST_AWAY_MS;
     await biaBack.waitFor((m) => m.type === "meetingUpdated" && (m.meeting as { hostId: number } | null)?.hostId === bia.id, "a reunião passa para a bia");
     expect(await next(caioBack, "meetingUpdated", () => biaBack.ws.close())).toMatchObject({ meeting: null });
+  });
+
+  it("bater (#123): só de perto; quem está na sala ouve, só quem conduz vê e responde", async () => {
+    const { clock, ana, bia, caio } = await office();
+    for (const { socket } of [ana, caio]) await next(socket, "roomHistory", () => socket.send({ type: "move", ...INSIDE }));
+    await next(ana.socket, "meetingUpdated", () => ana.socket.send({ type: "meetingStart", room: ROOM }));
+    await next(ana.socket, "meetingUpdated", () => ana.socket.send({ type: "meetingClose", room: ROOM, closed: true }));
+    expect(ana.socket.messages[0]!.features).toContain(FEATURE_KNOCK);
+    const knock = () => next(bia.socket, "knockResult", () => bia.socket.send({ type: "knock", room: ROOM }));
+
+    bia.socket.send({ type: "move", ...FAR });
+    bia.socket.send({ type: "knock", room: ROOM });
+    await settle(bia.socket);
+    expect([of(bia.socket, "knockResult"), of(ana.socket, "knocked")]).toEqual([[], []]);
+
+    // Quem conduz está Ocupado: ninguém ouve, e quem bateu sabe.
+    bia.socket.send({ type: "move", ...OUTSIDE });
+    await next(bia.socket, "playerStatus", () => ana.socket.send({ type: "setStatus", status: "busy" }));
+    expect((await knock()).result).toBe("busy");
+    await next(bia.socket, "playerStatus", () => ana.socket.send({ type: "setStatus", status: "available" }));
+
+    expect((await knock()).result).toBe("sent");
+    for (const { socket } of [ana, caio]) await socket.waitFor((m) => m.type === "knocked", "a batida");
+    expect(of(caio.socket, "knocked")).toEqual([{ type: "knocked", room: ROOM, fromId: bia.id, name: "bia" }]);
+    expect(of(bia.socket, "knocked")).toEqual([]);
+    expect(of(ana.socket, "meetingUpdated").at(-1)).toMatchObject({ meeting: { knocks: [{ id: bia.id, name: "bia" }] } });
+    expect((of(caio.socket, "meetingUpdated").at(-1)!.meeting as object)).not.toHaveProperty("knocks");
+
+    // Quem não conduz não abre.
+    caio.socket.send({ type: "knockAnswer", room: ROOM, fromId: bia.id, letIn: true });
+    await settle(caio.socket);
+    expect(of(bia.socket, "knockResult")).toHaveLength(2);
+
+    const answered = (letIn: boolean) => next(bia.socket, "knockResult", () => ana.socket.send({ type: "knockAnswer", room: ROOM, fromId: bia.id, letIn }));
+    expect((await answered(false)).result).toBe("notNow");
+    expect((await knock()).result).toBe("tooSoon");
+    clock.now += KNOCK_GAP_MS;
+    expect((await knock()).result).toBe("sent");
+    clock.now += KNOCK_WAIT_MS;
+    await bia.socket.waitFor((m) => m.type === "knockResult" && m.result === "noAnswer", "ninguém abriu");
+    expect((await knock()).result).toBe("sent");
+    expect((await answered(true)).result).toBe("letIn");
+    await next(bia.socket, "roomHistory", () => bia.socket.send({ type: "move", ...INSIDE }));
   });
 });

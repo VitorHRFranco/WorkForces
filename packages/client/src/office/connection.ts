@@ -83,8 +83,8 @@ export class OfficeConnection {
   }
 
   /** Cutuca uma pessoa (#107). Só vai a um servidor que anunciou `FEATURE_NUDGE`: quem chama confere. */
-  /** O que se pede sobre uma reunião (#122); só a um servidor que anunciou `FEATURE_MEETING`. */
-  meeting(message: Extract<ClientToServer, { type: `meeting${string}` }>): boolean {
+  /** O que se pede sobre uma reunião (#122) ou na porta dela (#123); só a um servidor que anunciou `FEATURE_MEETING` ou `FEATURE_KNOCK`. */
+  meeting(message: Extract<ClientToServer, { type: `meeting${string}` | `knock${string}` }>): boolean {
     return this.send(message);
   }
 

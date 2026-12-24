@@ -39,7 +39,7 @@ import { OwnPanel } from "../office/own-panel";
 import { QuotaTip } from "../office/quota-text";
 import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
 import { usePushToTalk } from "../voice/push-to-talk";
-import { InvitePicker, MeetingBar, MeetingInvite } from "../office/meeting-bar";
+import { InvitePicker, KnockBar, KnockRequests, MeetingBar, MeetingInvite } from "../office/meeting-bar";
 import { VoiceBar } from "../office/voice-bar";
 import { PeopleVoicePanel } from "../office/people-voice-panel";
 import { PauseMenu } from "../office/pause-menu";
@@ -294,6 +294,8 @@ export function OfficePage() {
   const [zone, setZone] = useState<string | null>(null);
   /** A sala em que o seu avatar está, pela cena (#78); anda na frente do servidor. */
   const [myRoom, setMyRoom] = useState<string | null>(null);
+  /** A sala em cuja porta fechada você está (#123). */
+  const [knockable, setKnockable] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -452,6 +454,22 @@ export function OfficePage() {
         });
     });
     const offInviteResult = state.onInviteResult((toId, result) => showChatToast(t(result === "offline" ? "nudge.offline" : `meeting.${result}`, { name: state.privateName(toId) })));
+    // Bateram na porta (#123): todos na sala ouvem; só quem conduz recebe a notificação, fora de foco.
+    const offKnocked = state.onKnocked((name, mine) => {
+      if (busyRef.current) return;
+      if (!mine) return uiSound.play("knock");
+      void bridge.attention
+        .knock(name)
+        .catch(() => false)
+        .then((notified) => {
+          if (!notified && !busyRef.current) uiSound.play("knock");
+        });
+    });
+    const offKnockResult = state.onKnockResult((result, name) => {
+      if (result === "sent") uiSound.play("knock");
+      else if (result === "letIn") uiSound.play("bloop");
+      else showChatToast(t(result === "busy" ? "nudge.busy" : `knock.${result}`, { name }));
+    });
     const offNudgeResult = state.onNudgeResult((toId, result) => showChatToast(t(`nudge.${result}`, { name: state.privateName(toId) })));
     const offFailed = state.onPrivateFailed((toId) => {
       showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) }));
@@ -465,6 +483,8 @@ export function OfficePage() {
       offNudgeResult();
       offInvited();
       offInviteResult();
+      offKnocked();
+      offKnockResult();
       offFailed();
       if (mentionTimer.current) clearTimeout(mentionTimer.current);
     };
@@ -617,6 +637,12 @@ export function OfficePage() {
           setMyRoom(room);
           if (room !== null) setActiveTab("room");
         },
+        onKnockable: setKnockable,
+        onDoorClick: (doorId) => {
+          if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
+          setWalkTo((previous) => ({ target: { knockOn: doorId }, nonce: (previous?.nonce ?? 0) + 1 }));
+        },
+        onKnock: (room) => connection.current?.meeting({ type: "knock", room }),
         onShutRoom: (room) => showChatToast(t("meeting.shut", { name: state.hostName(room) })),
         // Cutucar no mapa (#110): os avisos são os mesmos do botão em "N online".
         onPersonClick: (playerId) => {
@@ -1007,6 +1033,7 @@ export function OfficePage() {
           {state.invite && !busy && !state.choosing && (
             <MeetingInvite
               name={state.invite.name}
+              letIn={state.invite.letIn}
               onGo={() => {
                 goTo({ room: state.invite!.room });
                 state.dismissInvite();
@@ -1016,6 +1043,12 @@ export function OfficePage() {
                 state.dismissInvite();
               }}
             />
+          )}
+          {knockable !== null && state.isShut(knockable) && !busy && !state.choosing && (
+            <KnockBar hostName={state.hostName(knockable)} waiting={state.knocking === knockable} onKnock={() => connection.current?.meeting({ type: "knock", room: knockable })} />
+          )}
+          {hosted?.knocks && !busy && !state.choosing && (
+            <KnockRequests people={hosted.knocks} onAnswer={(fromId, letIn) => connection.current?.meeting({ type: "knockAnswer", room: hosted.room, fromId, letIn })} />
           )}
           {hasMeetings && myRoom !== null && state.room === myRoom && !state.choosing && (
             <MeetingBar

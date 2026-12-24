@@ -1,4 +1,4 @@
-import { HOST_AWAY_MS, type MeetingInfo } from "@workforces/protocol";
+import { HOST_AWAY_MS, KNOCK_GAP_MS, KNOCK_WAIT_MS, type MeetingInfo } from "@workforces/protocol";
 
 interface Meeting {
   hostId: number;
@@ -6,6 +6,8 @@ interface Meeting {
   guests: Set<number>;
   /** Desde quando quem conduz está fora da sala; null com a pessoa dentro. */
   hostAwaySince: number | null;
+  /** Quem bateu na porta (#123) e quando, na ordem. */
+  knocks: Map<number, number>;
 }
 
 /** As reuniões do escritório (#122), uma por sala, só em memória. Uma reunião sem ninguém na sala não existe. */
@@ -13,11 +15,13 @@ export class Meetings {
   private readonly active = new Map<string, Meeting>();
   /** Quem está em cada sala, na ordem em que entrou: é a ordem de quem herda a reunião. */
   private readonly inside = new Map<string, Set<number>>();
+  /** A última batida de cada pessoa em cada sala. Vale mesmo depois de a reunião acabar. */
+  private readonly lastKnock = new Map<string, number>();
 
   /** Só de dentro da sala, e uma por sala. */
   start(userId: number, room: string): boolean {
     if (this.active.has(room) || !this.inside.get(room)?.has(userId)) return false;
-    this.active.set(room, { hostId: userId, closed: false, guests: new Set(), hostAwaySince: null });
+    this.active.set(room, { hostId: userId, closed: false, guests: new Set(), hostAwaySince: null, knocks: new Map() });
     return true;
   }
 
@@ -35,7 +39,9 @@ export class Meetings {
 
   invite(hostId: number, room: string, toId: number): boolean {
     if (!this.isHost(hostId, room) || hostId === toId) return false;
-    this.active.get(room)!.guests.add(toId);
+    const meeting = this.active.get(room)!;
+    meeting.guests.add(toId);
+    meeting.knocks.delete(toId);
     return true;
   }
 
@@ -48,7 +54,48 @@ export class Meetings {
     const meeting = this.active.get(room);
     if (!meeting || meeting.hostId !== hostId || meeting.closed === closed) return false;
     meeting.closed = closed;
+    if (!closed) meeting.knocks.clear();
     return true;
+  }
+
+  /** Bate na porta (#123). Null: não há o que pedir (a sala não está fechada para a pessoa, ou ela já espera a resposta). */
+  knock(userId: number, room: string, now: number): "sent" | "tooSoon" | null {
+    if (!this.canKnock(userId, room)) return null;
+    for (const [key, at] of this.lastKnock) if (now - at >= KNOCK_GAP_MS) this.lastKnock.delete(key);
+    const key = `${userId}:${room}`;
+    if (this.lastKnock.has(key)) return "tooSoon";
+    this.lastKnock.set(key, now);
+    this.active.get(room)!.knocks.set(userId, now);
+    return "sent";
+  }
+
+  canKnock(userId: number, room: string): boolean {
+    return this.shuts(userId, room) && !this.active.get(room)!.knocks.has(userId) && !this.inside.get(room)?.has(userId);
+  }
+
+  /** Quem conduz responde; deixar entrar vale como um convite. */
+  answer(hostId: number, room: string, fromId: number, letIn: boolean): boolean {
+    if (!this.isHost(hostId, room) || !this.active.get(room)!.knocks.delete(fromId)) return false;
+    if (letIn) this.active.get(room)!.guests.add(fromId);
+    return true;
+  }
+
+  /** Quem saiu do escritório não espera mais resposta; devolve as salas que mudaram. */
+  cancelKnocks(userId: number): string[] {
+    return [...this.active].filter(([, meeting]) => meeting.knocks.delete(userId)).map(([room]) => room);
+  }
+
+  /** As batidas que ficaram `KNOCK_WAIT_MS` sem resposta: saem da lista. */
+  expireKnocks(now: number): { room: string; userId: number }[] {
+    const expired: { room: string; userId: number }[] = [];
+    for (const [room, { knocks }] of this.active) {
+      for (const [userId, at] of knocks) {
+        if (now - at < KNOCK_WAIT_MS) continue;
+        knocks.delete(userId);
+        expired.push({ room, userId });
+      }
+    }
+    return expired;
   }
 
   /** Quem conduz encerra; o dono e os admins do escritório também. */
@@ -112,8 +159,8 @@ export class Meetings {
   viewFor(userId: number, room: string, nameOf: (userId: number) => string): MeetingInfo | null {
     const meeting = this.active.get(room);
     if (!meeting) return null;
-    const { hostId, closed, guests } = meeting;
+    const { hostId, closed, guests, knocks } = meeting;
     const host = hostId === userId;
-    return { room, hostId, hostName: nameOf(hostId), closed, invited: host || guests.has(userId), guests: host ? [...guests] : [] };
+    return { room, hostId, hostName: nameOf(hostId), closed, invited: host || guests.has(userId), guests: host ? [...guests] : [], ...(host ? { knocks: [...knocks.keys()].map((id) => ({ id, name: nameOf(id) })) } : {}) };
   }
 }

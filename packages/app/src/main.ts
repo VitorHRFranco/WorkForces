@@ -733,8 +733,8 @@ async function start(): Promise<void> {
   on("app:attentionRequest", () => {
     if (!personBusy && window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
   });
-  // Cutucaram a pessoa (#107) ou a convidaram para uma reunião (#122) com a janela fora de foco: pisca e notifica; clicar abre o app.
-  const notifyCall = (title: "nudge.received" | "meeting.received", from: unknown): boolean => {
+  // Cutucaram a pessoa (#107), a convidaram para uma reunião (#122) ou bateram na porta da dela (#123) com a janela fora de foco: pisca e notifica; clicar abre o app.
+  const notifyCall = (title: "nudge.received" | "meeting.received" | "knock.received", from: unknown): boolean => {
     if (personBusy || typeof from !== "string" || !window || window.isDestroyed()) return false;
     // Escondida ou minimizada, a janela pode ainda se dizer em foco.
     if (window.isVisible() && !window.isMinimized() && window.isFocused()) return false;
@@ -746,6 +746,7 @@ async function start(): Promise<void> {
   };
   handle("app:nudged", (from) => notifyCall("nudge.received", from));
   handle("app:meetingInvited", (from) => notifyCall("meeting.received", from));
+  handle("app:knocked", (from) => notifyCall("knock.received", from));
   on("app:attentionBusy", (busy) => {
     personBusy = busy === true;
   });

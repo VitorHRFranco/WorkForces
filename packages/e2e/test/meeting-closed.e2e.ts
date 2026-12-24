@@ -37,7 +37,7 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
   // Caio é o dono do escritório, mas sem convite também para na porta.
   await walkToMeetingDoor(caio);
   await caio.keyboard.down("ArrowUp");
-  await expect(caio.locator(".wf-aviso", { hasText: "A reunião de ana está fechada." })).toBeVisible();
+  await expect(caio.locator(".meeting-bar", { hasText: "A reunião de ana está fechada." })).toBeVisible();
   await caio.keyboard.up("ArrowUp");
   expect((await placeOf(caio, "caio")).y).toBeGreaterThan(ROOM_BOTTOM);
 

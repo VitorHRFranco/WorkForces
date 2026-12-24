@@ -56,6 +56,9 @@ export interface MapRoom {
 }
 
 /** Porta numa passagem de parede horizontal (#121): só desenho; quem barra a entrada é a regra da sala. */
+/** Do topo da `zone` de uma porta ao pé dela: o vão e a face da parede abaixo dele, onde ficam as folhas (#121). */
+export const DOOR_FOOT = 96;
+
 export interface MapDoor {
   id: string;
   /** O vão da passagem. */
