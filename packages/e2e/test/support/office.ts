@@ -29,8 +29,13 @@ const SERVER_CLI = join(ROOT, "packages", "server", "dist", "cli.js");
 const BRIDGE_CLI = join(ROOT, "packages", "bridge", "dist", "cli.js");
 /** O app do build: o `main` do package.json aponta para dist/main.js. */
 const APP_DIR = join(ROOT, "packages", "app");
+const SERVER_DIR = join(ROOT, "packages", "server");
 /** O executável do Electron: o pacote `electron` do app devolve o caminho dele. */
 const ELECTRON = createRequire(join(APP_DIR, "package.json"))("electron") as string;
+const SqliteDb = createRequire(join(SERVER_DIR, "package.json"))("better-sqlite3") as new (file: string) => {
+  prepare(sql: string): { run(...args: unknown[]): { changes: number } };
+  close(): void;
+};
 const FAKE_AGENT = fileURLToPath(new URL("./fake-agent.mjs", import.meta.url));
 export const PASSWORD = "senha-de-teste-e2e";
 /** O token que o agente de brinquedo imprime (fake-agent.mjs); nunca pode chegar ao app. */
@@ -473,6 +478,16 @@ export class Office {
   /** O programa de brinquedo para as variáveis de `AI_BIN`, para o app que chama o agente pelo menu (`fakeClaude`). */
   fakeClaude(name: string): string {
     return fakeClaude(this.dir, name);
+  }
+
+  /** Ajusta `starts_at` de uma reunião marcada direto no banco SQLite do servidor de teste (#124). */
+  shiftScheduledMeeting(title: string, startsAt: number): number {
+    const db = new SqliteDb(join(this.dir, "dados", "workforces.db"));
+    try {
+      return db.prepare("update scheduled_meetings set starts_at = ? where title = ?").run(startsAt, title).changes;
+    } finally {
+      db.close();
+    }
   }
 }
 
