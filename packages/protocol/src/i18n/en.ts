@@ -284,6 +284,8 @@ export const en = {
   "screen.share": "Share screen",
   "screen.onlyHere": "Only at your desk/Meeting room",
   "screen.stopSharing": "Stop sharing",
+  "screen.manage": "Change or stop your screen",
+  "screen.change": "Change",
   "screen.taken": "{name} is already sharing",
   "screen.title": "Share your screen",
   "screen.roomSees": "People in the room will see what you choose.",

@@ -25,7 +25,7 @@ export interface ScreenDeps {
   createSender?: typeof makeSender;
 }
 
-type SenderDeps = ConstructorParameters<typeof ScreenSender>[1] & { sendSound(seq: number, data: Uint8Array): void };
+type SenderDeps = ConstructorParameters<typeof ScreenSender>[1] & { sendSound(data: Uint8Array): void };
 
 /** A imagem, com o som do computador se ele foi marcado. */
 const makeSender = (source: FrameSource, deps: SenderDeps): Pick<ScreenSender, "setActive" | "tune" | "behind" | "stop"> => {
@@ -53,7 +53,11 @@ export class ScreenController {
   share: ScreenShare | null = null;
   /** Você escondeu a tela de agora: a imagem para de chegar. */
   hidden = false;
-  private mine: { id: number; place: ScreenPlace; sender: ReturnType<typeof makeSender> } | null = null;
+  private mine: { id: number; place: ScreenPlace; bitrate: number; sourceId: string | null; sound: boolean; sender: ReturnType<typeof makeSender> } | null = null;
+  /** A troca de tela em andamento. */
+  private changing: object | null = null;
+  /** Conta sem recomeçar na troca de tela: quem assiste descarta um número menor que o último. */
+  private soundSeq = 0;
   /** Muda a cada começo e a cada desistência: uma etapa atrasada de um começo velho não vale. */
   private attempt = 0;
   private starting = false;
@@ -112,6 +116,11 @@ export class ScreenController {
     return this.mine !== null || this.starting;
   }
 
+  /** O que você mostra agora; `sourceId` null: foi o sistema que perguntou. */
+  get showing(): { sourceId: string | null; sound: boolean } | null {
+    return this.mine;
+  }
+
   /** Há uma tela de outra pessoa para ver. A sua ainda aparece aqui por um instante depois de você parar. */
   get others(): ScreenShare | null {
     return this.share !== null && !this.deps.isMe(this.share.userId) ? this.share : null;
@@ -159,24 +168,46 @@ export class ScreenController {
     if ("reason" in answer) return fail(answer.reason);
     const { id } = answer;
     this.starting = false;
-    this.mine = {
-      id,
-      place,
-      sender: (this.deps.createSender ?? makeSender)(source, {
-        send: (key, timeMs, data) => {
-          this.counts.sent++;
-          this.link.send({ id, key, timeMs, data });
-        },
-        sendSound: (seq, data) => this.link.send({ id, key: false, sound: true, timeMs: seq, data }),
-        onEnd: () => {
-          if (this.mine?.id === id) this.stop();
-        },
-        now: this.deps.now ?? (() => performance.now()),
-      }),
-    };
+    this.mine = { id, place, bitrate: SCREEN.maxBitrate, sourceId, sound, sender: this.senderOf(id, source) };
     this.tellViewers();
     this.changed();
     return null;
+  }
+
+  /** Troca o que você mostra, ou o som, sem sair do ar. Se não der, o de antes continua. */
+  async change(sourceId: string | null, sound: boolean): Promise<StartFailure | null> {
+    const { mine } = this;
+    if (!mine || this.changing) return "cancelled";
+    const change = (this.changing = {});
+    let source: FrameSource | null = null;
+    try {
+      if (await this.deps.bridge.choose(sourceId, sound)) source = await (this.deps.capture ?? captureScreen)(sound);
+    } catch {
+      // Sem captura: tratado abaixo.
+    }
+    // Desistiu, ou o compartilhamento acabou no meio.
+    if (this.changing !== change) {
+      source?.stop();
+      source?.sound?.stop();
+      if (source && !this.live) this.deps.bridge.sharing(null);
+      return "cancelled";
+    }
+    this.changing = null;
+    if (!source) return sourceId === null ? "cancelled" : "capture";
+    mine.sender.stop();
+    mine.sender = this.senderOf(mine.id, source);
+    mine.sender.tune(mine.bitrate, false);
+    mine.sourceId = sourceId;
+    mine.sound = sound;
+    this.tellViewers();
+    this.changed();
+    return null;
+  }
+
+  /** Fechou a janela no meio de um começo, que para, ou de uma troca, que deixa no ar o que estava. */
+  cancel(): void {
+    if (this.mine) this.changing = null;
+    else this.stop();
   }
 
   /** Para o seu compartilhamento, também no meio de um começo. */
@@ -217,7 +248,9 @@ export class ScreenController {
       else if (this.mine?.id !== message.id) this.deps.send({ type: "screenStop", id: message.id });
     } else if (message.type === "screenRefused") this.answer?.({ reason: message.reason });
     else if (message.type === "screenTune") {
-      if (this.mine?.id === message.id) this.mine.sender.tune(message.bitrate, message.keyFrame);
+      if (this.mine?.id !== message.id) return;
+      this.mine.bitrate = message.bitrate;
+      this.mine.sender.tune(message.bitrate, message.keyFrame);
     } else if (message.type === "screenEnded") {
       if (this.mine?.id !== message.id) return;
       const { place } = this.mine;
@@ -258,12 +291,27 @@ export class ScreenController {
     this.attempt++;
     this.answer?.(null);
     this.starting = false;
+    this.changing = null;
     const mine = this.mine;
     this.mine = null;
     mine?.sender.stop();
     this.deps.bridge.sharing(null);
     this.sync();
     this.changed();
+  }
+
+  private senderOf(id: number, source: FrameSource): ReturnType<typeof makeSender> {
+    return (this.deps.createSender ?? makeSender)(source, {
+      send: (key, timeMs, data) => {
+        this.counts.sent++;
+        this.link.send({ id, key, timeMs, data });
+      },
+      sendSound: (data) => this.link.send({ id, key: false, sound: true, timeMs: this.soundSeq++, data }),
+      onEnd: () => {
+        if (this.mine?.id === id) this.stop();
+      },
+      now: this.deps.now ?? (() => performance.now()),
+    });
   }
 
   private tellViewers(): void {

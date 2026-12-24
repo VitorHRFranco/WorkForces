@@ -53,8 +53,9 @@ export class ScreenCapture {
   /** Pode liberar a captura? Daqui em diante a página manda imagem, com a faixa aberta. False: o pedido já não vale. */
   started(turn: number): boolean {
     if (turn !== this.turn) return false;
+    // Trocando de tela, a faixa já está aberta.
+    if (!this.live) this.deps.strip.open();
     this.live = true;
-    this.deps.strip.open();
     return true;
   }
 

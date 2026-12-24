@@ -795,25 +795,30 @@ export const TOY_COLOR = [0, 200, 80] as const;
  * Abre a janela de brinquedo para compartilhar (#118) e deixa a lista de `page` só com ela: as janelas e a tela de quem roda
  * os testes não chegam nem às miniaturas. No CI, sem gerenciador de janelas, o que se compartilha é a tela virtual inteira.
  */
-export async function openToyWindow(office: Office, page: Page): Promise<{ choice: RegExp; wholeScreen: boolean; animate(): Promise<void>; close(): Promise<void> }> {
+export async function openToyWindow(office: Office, page: Page, options: { color?: string } = {}): Promise<{ choice: RegExp; wholeScreen: boolean; animate(): Promise<void>; only(): Promise<void>; close(): Promise<void> }> {
   const title = `brinquedo-${randomUUID().slice(0, 8)}`;
   const toy = await _electron.launch({ executablePath: ELECTRON, args: [TOY_WINDOW, title] });
   const toyPage = await toy.firstWindow();
+  if (options.color) await toyPage.evaluate((color) => (document.body.style.background = color), options.color);
   const wholeScreen = process.platform === "linux" && process.env.CI !== undefined;
-  await office.appFor(page).evaluate(
-    ({ desktopCapturer }, { only, screens }) => {
-      const all = desktopCapturer.getSources.bind(desktopCapturer);
-      desktopCapturer.getSources = async (options) => (await all(options)).filter(({ id, name }) => (screens ? id.startsWith("screen:") : name === only));
-    },
-    { only: title, screens: wholeScreen },
-  );
+  /** Daqui em diante, a lista do app só tem esta janela. */
+  const only = () =>
+    office.appFor(page).evaluate(
+      ({ desktopCapturer }, { only, screens }) => {
+        const kept = globalThis as unknown as { __allSources?: typeof desktopCapturer.getSources };
+        const all = (kept.__allSources ??= desktopCapturer.getSources.bind(desktopCapturer));
+        desktopCapturer.getSources = async (options) => (await all(options)).filter(({ id, name }) => (screens ? id.startsWith("screen:") : name === only));
+      },
+      { only: title, screens: wholeScreen },
+    );
+  await only();
   /** Um cantinho que pisca: daí em diante há sempre quadro novo para mandar. */
   const animate = () =>
     toyPage.evaluate(() => {
       const dot = document.querySelector<HTMLElement>("i")!;
       setInterval(() => (dot.style.background = dot.style.background === "black" ? "white" : "black"), 50);
     }).then(() => undefined);
-  return { choice: wholeScreen ? /^Monitor 1$/ : new RegExp(title), wholeScreen, animate, close: async () => void (await closeApp(toy)) };
+  return { choice: wholeScreen ? /^Monitor 1$/ : new RegExp(title), wholeScreen, animate, only, close: async () => void (await closeApp(toy)) };
 }
 
 /** Do salão ao corredor, na frente da porta da sala de reunião. */

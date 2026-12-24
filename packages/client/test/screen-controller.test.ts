@@ -273,6 +273,58 @@ describe("assistir (#118)", () => {
   });
 });
 
+describe("trocar de tela no ar (#118)", () => {
+  it("a imagem nova segue no mesmo compartilhamento, com a qualidade de agora", async () => {
+    const { controller, log, start } = setup();
+    await start();
+    controller.apply({ type: "screenState", share: { ...share(7, 2), userId: 1 } });
+    controller.apply({ type: "screenTune", id: 7, bitrate: 900_000, keyFrame: false });
+    log.sender.length = log.strip.length = log.sent.length = 0;
+    expect(controller.showing).toMatchObject({ sourceId: "window:1:0", sound: false });
+    expect(await controller.change("screen:0:0", true)).toBeNull();
+    expect(log.source).toBe(1);
+    expect(log.sender).toEqual(["900000", "anda"]);
+    expect(log.strip).toEqual([2]);
+    expect(log.sent).toEqual([]);
+    expect(controller.showing).toMatchObject({ sourceId: "screen:0:0", sound: true });
+  });
+
+  it("se a captura falha, o de antes continua no ar", async () => {
+    const { controller, log, world, start } = setup();
+    await start();
+    log.strip.length = 0;
+    world.captureFails = true;
+    expect(await controller.change("x", false)).toBe("capture");
+    expect(await controller.change(null, false)).toBe("cancelled");
+    world.chooses = false;
+    expect(await controller.change("x", false)).toBe("capture");
+    expect(controller).toMatchObject({ sharing: true, showing: { sourceId: "window:1:0" } });
+    expect(log).toMatchObject({ source: 0, strip: [] });
+  });
+
+  it("desistir da troca solta só a captura nova; parar no meio solta as duas", async () => {
+    const wait = async (act: (controller: ScreenController) => void) => {
+      const { controller, log, world, start } = setup();
+      await start();
+      let pick = () => {};
+      world.capture = new Promise((resolve) => (pick = resolve));
+      const result = controller.change(null, false);
+      await settle();
+      act(controller);
+      pick();
+      expect(await result).toBe("cancelled");
+      return { controller, log };
+    };
+    const gaveUp = await wait((controller) => controller.cancel());
+    expect(gaveUp.log.source).toBe(1);
+    expect(gaveUp.controller.sharing).toBe(true);
+    const stopped = await wait((controller) => controller.stop());
+    expect(stopped.log.source).toBe(2);
+    expect(stopped.controller.live).toBe(false);
+    expect(stopped.log.strip.at(-1)).toBeNull();
+  });
+});
+
 describe("o som do computador (#118)", () => {
   it("só vai se a pessoa marcou", async () => {
     const { controller, log } = setup();

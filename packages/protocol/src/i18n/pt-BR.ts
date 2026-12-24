@@ -286,6 +286,8 @@ export const ptBR: Record<keyof typeof en, string> = {
   "screen.share": "Compartilhar tela",
   "screen.onlyHere": "Apenas na sua mesa/Sala de reunião",
   "screen.stopSharing": "Parar de compartilhar",
+  "screen.manage": "Trocar ou parar a tela",
+  "screen.change": "Trocar",
   "screen.taken": "{name} já está compartilhando",
   "screen.title": "Compartilhar a tela",
   "screen.roomSees": "Quem está na sala vai ver o que você escolher.",

@@ -88,6 +88,18 @@ describe("a tela no ar (#118)", () => {
     expect(calls.at(-1)).toBe("avisa: caiu");
   });
 
+  it("trocar de tela não abre outra faixa, e uma troca que falha não derruba a de antes", () => {
+    const { calls, grant, capture, go } = setup();
+    go();
+    calls.length = 0;
+    go();
+    // Escolheu, mas a captura foi negada: o `begin` aconteceu, e o `started` não.
+    grant.arm(EDITOR);
+    capture.begin();
+    capture.send(1, packet);
+    expect(calls).toEqual(["manda 1"]);
+  });
+
   it("a página que para sozinha fecha a faixa e continua podendo assistir", () => {
     const { calls, capture, go } = setup();
     go();

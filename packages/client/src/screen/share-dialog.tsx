@@ -11,6 +11,9 @@ const TABS = ["screen", "window"] as const;
 type Tab = (typeof TABS)[number];
 const LABEL = { screen: "screen.tabScreens", window: "screen.tabWindows" } as const;
 
+/** "window:1234:0" e "window:1234:1" são a mesma janela. */
+const sameSource = (a: string, b: string): boolean => a.split(":", 2).join() === b.split(":", 2).join();
+
 /** O ícone ao lado do título: o texto aparece com o mouse em cima, ou com o foco nele. */
 function Warning() {
   const id = useId();
@@ -26,14 +29,14 @@ function Warning() {
   );
 }
 
-/** Escolher o que mostrar (#118): um monitor inteiro, ou a janela de um aplicativo. */
+/** Escolher o que mostrar (#118): um monitor inteiro, ou a janela de um aplicativo. Com a sua tela no ar, troca ou para. */
 export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { bridge: AppBridge["screen"]; screen: ScreenController; place: ScreenPlace; deskOpen: boolean; onClose: () => void }) {
   const [listing, setListing] = useState<Listing>("loading");
   // Começa nos aplicativos: mostrar só uma janela é o mais seguro.
   const [tab, setTab] = useState<Tab>("window");
   const [chosen, setChosen] = useState<string | null>(null);
   // Desmarcado a cada vez: o som pode ter uma ligação ou um vídeo de outra janela.
-  const [sound, setSound] = useState(false);
+  const [sound, setSound] = useState(screen.showing?.sound ?? false);
   const [hasSound, setHasSound] = useState<boolean | null>(null);
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
@@ -47,8 +50,15 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
       .picker()
       .then((picker): Listing | Promise<Listing> => (picker === "system" ? picker : bridge.sources()))
       .catch((): Listing => []);
-    if (open.current) setListing(next);
-  }, [bridge]);
+    if (!open.current) return;
+    setListing(next);
+    // Trocando: começa do que está no ar.
+    const now = screen.showing?.sourceId;
+    const current = now && Array.isArray(next) ? next.find(({ id }) => sameSource(id, now)) : undefined;
+    if (!current) return;
+    setTab(current.kind);
+    setChosen(current.id);
+  }, [bridge, screen]);
   // O foco começa na aba escolhida, e não no ícone, que abriria o aviso sozinho.
   useLayoutEffect(() => tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(), []);
   useEffect(() => {
@@ -65,7 +75,8 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
   const share = async () => {
     setFailure(null);
     setStarting(true);
-    const result = await screen.start(place, listing === "system" ? null : chosen, sound);
+    const source = listing === "system" ? null : chosen;
+    const result = await (screen.sharing ? screen.change(source, sound) : screen.start(place, source, sound));
     if (!open.current) return;
     setStarting(false);
     if (result === null) return onClose();
@@ -74,7 +85,7 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
     if (listing !== "system") void load();
   };
   const close = () => {
-    if (starting) screen.stop();
+    if (starting) screen.cancel();
     onClose();
   };
   const system = listing === "system";
@@ -85,7 +96,10 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
     setTab(next);
     setChosen(null);
   };
-  const go = t(system ? "screen.choose" : "screen.go");
+  const { showing } = screen;
+  const go = t(system ? "screen.choose" : showing ? "screen.change" : "screen.go");
+  /** O que está escolhido já é o que está no ar. */
+  const same = showing !== null && showing.sound === sound && showing.sourceId !== null && chosen !== null && sameSource(chosen, showing.sourceId);
   return (
     <Modal title={t("screen.title")} class="share-dialog" badge={<Warning />} onClose={close}>
       <p class="share-who">
@@ -166,10 +180,26 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
           </span>
         </label>
         <div class="customize-actions">
-          <PostIt paper="escuro-2" size="grande" class="cz-acao" label={t("common.cancel")} hint={null} onClick={close}>
-            {t("common.cancel")}
-          </PostIt>
-          <PostIt paper="amarelo" size="grande" class="cz-acao" label={go} hint={null} disabled={starting || (!system && chosen === null)} onClick={() => void share()}>
+          {showing ? (
+            <PostIt
+              paper="vermelho"
+              size="grande"
+              class="cz-acao"
+              label={t("screen.stopSharing")}
+              hint={null}
+              onClick={() => {
+                screen.stop();
+                onClose();
+              }}
+            >
+              {t("app.sharing.stop")}
+            </PostIt>
+          ) : (
+            <PostIt paper="escuro-2" size="grande" class="cz-acao" label={t("common.cancel")} hint={null} onClick={close}>
+              {t("common.cancel")}
+            </PostIt>
+          )}
+          <PostIt paper="amarelo" size="grande" class="cz-acao" label={go} hint={null} disabled={starting || (!system && (chosen === null || same))} onClick={() => void share()}>
             {go}
           </PostIt>
         </div>

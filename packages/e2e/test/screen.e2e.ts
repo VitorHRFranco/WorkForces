@@ -24,6 +24,8 @@ const toyColor = (page: Page) =>
   }, TOY_COLOR);
 const seesToy = (page: Page) => expect.poll(() => toyColor(page), { timeout: 15_000 }).toBeGreaterThan(0.1);
 const button = (page: Page, name: string) => page.getByRole("group", { name: "Voz" }).getByRole("button", { name, exact: true });
+/** O botão verde, com a própria tela no ar. */
+const LIVE = "Trocar ou parar a tela";
 const panel = (page: Page) => page.getByRole("region", { name: "Tela de ana" });
 
 /** O getUserMedia antigo do Chromium também captura a tela, e sem abrir a faixa. */
@@ -77,7 +79,7 @@ async function share(page: Page, toy: Toy, { sound = false } = {}): Promise<void
   await dialog.getByRole("button", { name: toy.choice }).click();
   await dialog.getByRole("button", { name: "Compartilhar", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(button(page, "Parar de compartilhar")).toBeVisible();
+  await expect(button(page, LIVE)).toBeVisible();
 }
 
 /** A faixa por cima de tudo é outra janela do app de quem compartilha. */
@@ -196,9 +198,36 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
     await expect(await strip(anaPage).then((one) => one.locator("#texto"))).toHaveText("Você está compartilhando: ninguém vendo");
     const { sent } = await counts(anaPage);
     await stays(async () => (await counts(anaPage)).sent, sent);
-    await expect(button(anaPage, "Parar de compartilhar")).toBeVisible();
+    await expect(button(anaPage, LIVE)).toBeVisible();
 
-    await button(anaPage, "Parar de compartilhar").click();
+    // Trocar o que mostra sem sair do ar: o botão verde abre a janela, já no que está no ar.
+    await button(anaPage, LIVE).click();
+    const dialog = anaPage.getByRole("dialog", { name: "Compartilhar a tela" });
+    await expect(dialog.getByRole("button", { name: toy.choice })).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.getByRole("button", { name: "Trocar", exact: true })).toBeDisabled();
+    if (!toy.wholeScreen) {
+      const other = await openToyWindow(office, anaPage, { color: "rgb(200,0,80)" });
+      try {
+        await walkTo(biaPage, inside);
+        await seesToy(biaPage);
+        await anaPage.keyboard.press("Escape");
+        await button(anaPage, LIVE).click();
+        await dialog.getByRole("button", { name: other.choice }).click();
+        await dialog.getByRole("button", { name: "Trocar", exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await expect.poll(() => toyColor(biaPage)).toBeLessThan(0.01);
+        await expect(panel(biaPage)).toBeVisible();
+        await expect.poll(() => office.appFor(anaPage).windows().length).toBe(2);
+        await expect(await strip(anaPage).then((one) => one.locator("#texto"))).toHaveText("Você está compartilhando: 1 pessoa vendo");
+        await button(anaPage, LIVE).click();
+      } finally {
+        // Parar também fica nesta janela.
+        await dialog.getByRole("button", { name: "Parar de compartilhar" }).click();
+        await other.close();
+        await toy.only();
+      }
+      await walkTo(biaPage, { x: inside.x, y: zone.y + zone.height + 30 }, ["y"]);
+    } else await dialog.getByRole("button", { name: "Parar de compartilhar" }).click();
     await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
 
     // Ocupado, a janela fechada e a página recarregada também acabam com ele, e a faixa some junto.

@@ -13,7 +13,7 @@ export interface SoundSource {
 }
 
 export interface SoundDeps {
-  send(seq: number, data: Uint8Array): void;
+  send(data: Uint8Array): void;
   createEncoder?(init: AudioEncoderInit): AudioEncoder;
 }
 
@@ -24,7 +24,6 @@ export class SoundSender {
   private stopped = false;
   private quietMs = Number.POSITIVE_INFINITY;
   private timestamp = 0;
-  private seq = 0;
 
   constructor(
     private readonly source: SoundSource,
@@ -84,7 +83,7 @@ export class SoundSender {
         if (this.stopped || !this.active) return;
         const data = new Uint8Array(chunk.byteLength);
         chunk.copyTo(data);
-        this.deps.send(this.seq++, data);
+        this.deps.send(data);
       },
       error: () => this.stop(),
     };

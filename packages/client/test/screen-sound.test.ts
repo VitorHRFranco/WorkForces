@@ -10,12 +10,12 @@ afterEach(() => void vi.unstubAllGlobals());
 
 function setup() {
   const waiting: ((data: AudioData | null) => void)[] = [];
-  const log = { encoded: [] as AudioDataInit[], sent: [] as number[], stopped: 0, closed: 0 };
+  const log = { encoded: [] as AudioDataInit[], sent: 0, stopped: 0, closed: 0 };
   let init: AudioEncoderInit;
   const encoder = { state: "configured", configure: () => {}, encode: (data: FakeAudio) => void log.encoded.push(data.init), close: () => {} };
   const sender = new SoundSender(
     { next: () => new Promise((resolve) => waiting.push(resolve)), stop: () => void log.stopped++ },
-    { send: (seq) => void log.sent.push(seq), createEncoder: (given) => ((init = given), encoder as unknown as AudioEncoder) },
+    { send: () => void log.sent++, createEncoder: (given) => ((init = given), encoder as unknown as AudioEncoder) },
   );
   /** 10 ms com esta altura, de tantos canais. */
   const hear = async (level: number, channels = 2) => {
@@ -40,7 +40,7 @@ describe("SoundSender (#118)", () => {
     sender.setActive(false);
     packet();
     expect(log.encoded).toHaveLength(1);
-    expect(log.sent).toEqual([0, 1]);
+    expect(log.sent).toBe(2);
     expect(log.closed).toBe(2);
   });
 

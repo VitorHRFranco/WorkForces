@@ -1408,8 +1408,7 @@ export function OfficePage() {
                 {hasScreen && (
                   <ScreenButton
                     state={shareButtonState({ live: screen.sharing, canShare, others: watchedScreen })}
-                    onStop={() => screen.stop()}
-                    onShare={() => {
+                    onOpen={() => {
                       uiSound.play("open");
                       setMenu(null);
                       setPeopleOpen(false);
