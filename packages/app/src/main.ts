@@ -58,7 +58,7 @@ import { SCREEN_LINK, SideSocket, VOICE_LINK } from "./net/side-socket.js";
 import { ScreenCapture } from "./screen/capture.js";
 import { CaptureGrant } from "./screen/grant.js";
 import { SharingWindow } from "./screen/sharing-window.js";
-import { asksSystem, listSources, THUMBNAIL } from "./screen/sources.js";
+import { asksSystem, hasSound, listSources, THUMBNAIL } from "./screen/sources.js";
 import { allowPermission } from "./page/permissions.js";
 import { fetchAnchor, officeFetch, trustOnFirstUse } from "./net/pinned.js";
 import { parseOfficeAddress } from "./links.js";
@@ -372,9 +372,10 @@ async function start(): Promise<void> {
   });
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
     const deny = (): void => callback(null as unknown as Electron.Streams);
-    const asked = request.frame === null || !request.frame.url.startsWith(PAGE_PREFIX) || request.audioRequested ? null : screenCapture.begin();
-    if (asked === null) return deny();
-    const go = (video: { id: string; name: string }): void => (screenCapture.started(asked.turn) ? callback({ video }) : deny());
+    const asked = request.frame === null || !request.frame.url.startsWith(PAGE_PREFIX) ? null : screenCapture.begin();
+    // O som só vai se a pessoa marcou.
+    if (asked === null || (request.audioRequested && !asked.sound)) return deny();
+    const go = (video: { id: string; name: string }): void => (screenCapture.started(asked.turn) ? callback({ video, ...(request.audioRequested ? { audio: "loopback" } : {}) }) : deny());
     if (asked.choice !== "system") return go(asked.choice);
     // No Wayland, é este pedido que abre a escolha do sistema, e ele só devolve o que a pessoa escolheu lá.
     desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 0, height: 0 } }).then(
@@ -856,10 +857,13 @@ async function start(): Promise<void> {
     offered = new Map(sources.map(({ id, name }) => [id, name]));
     return sources;
   });
-  handle("screen:choose", (id) => {
-    if (id === null && systemPicks) captureGrant.arm("system");
+  const soundReady = hasSound(process.platform, release());
+  handle("screen:hasSound", () => soundReady);
+  handle("screen:choose", (id, sound) => {
+    if (sound !== false && !(sound === true && soundReady)) return false;
+    if (id === null && systemPicks) captureGrant.arm("system", sound);
     else if (typeof id === "string" && offered.has(id)) {
-      captureGrant.arm({ id, name: offered.get(id)! });
+      captureGrant.arm({ id, name: offered.get(id)! }, sound);
       // A lista vale para uma escolha: a próxima passa de novo pela nossa janela.
       offered = new Map();
     } else return false;

@@ -10,7 +10,7 @@ test.afterEach(async () => {
   await office?.stop();
 });
 
-type Hook = { __wfScreen: { sent: number; received: number; drawn: number }; __workforces: { myDeskId(): string | null } };
+type Hook = { __wfScreen: { sent: number; received: number; drawn: number; heard: number }; __wfVoice: { peak(): number }; __workforces: { myDeskId(): string | null } };
 const counts = (page: Page) => page.evaluate(() => ({ ...(window as unknown as Hook).__wfScreen }));
 /** Quanto da imagem à vista tem a cor da janela de brinquedo, de 0 a 1. */
 const toyColor = (page: Page) =>
@@ -31,17 +31,50 @@ const captureAround = (page: Page) =>
   page.evaluate(async () => {
     const { screen } = (window as unknown as { workforces: AppBridge }).workforces;
     const [source] = await screen.sources();
-    await screen.choose(source!.id);
+    await screen.choose(source!.id, false);
     const old = { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: source!.id } } as unknown as MediaTrackConstraints;
     return navigator.mediaDevices.getUserMedia({ video: old }).then(() => "capturou", () => "negado");
   });
 
-async function share(page: Page, choice: RegExp): Promise<void> {
+/** A captura de verdade, com um apito no lugar do som do computador: ele não toca em ana, só vai para quem assiste. */
+const addTone = (page: Page) =>
+  page.evaluate(() => {
+    const { mediaDevices } = navigator;
+    const real = mediaDevices.getDisplayMedia.bind(mediaDevices);
+    mediaDevices.getDisplayMedia = async (options) => {
+      const stream = await real(options);
+      const context = new AudioContext({ sampleRate: 48_000 });
+      const tone = context.createOscillator();
+      const out = context.createMediaStreamDestination();
+      tone.connect(out);
+      tone.start();
+      stream.addTrack(out.stream.getAudioTracks()[0]!);
+      return stream;
+    };
+  });
+const peak = (page: Page) => page.evaluate(() => (window as unknown as Hook).__wfVoice.peak());
+
+type Toy = Awaited<ReturnType<typeof openToyWindow>>;
+
+async function share(page: Page, toy: Toy, { sound = false } = {}): Promise<void> {
   await button(page, "Compartilhar tela").click();
   const dialog = page.getByRole("dialog", { name: "Compartilhar a tela" });
-  await expect(dialog).toContainText("Senhas e tokens que aparecerem na tela não são escondidos. Prefira uma janela à tela inteira.");
+  const warning = dialog.getByText("Senhas e tokens que aparecerem na tela não são escondidos. Prefira uma janela à tela inteira.");
+  await expect(warning).toBeHidden();
+  await dialog.getByRole("button", { name: "Aviso" }).hover();
+  await expect(warning).toBeVisible();
+  // Cada aba só mostra o que é dela.
+  await expect(dialog.getByRole("tab", { name: "Aplicativos" })).toHaveAttribute("aria-selected", "true");
+  await dialog.getByRole("tab", { name: toy.wholeScreen ? "Aplicativos" : "Tela inteira" }).click();
+  await expect(dialog.getByRole("button", { name: toy.choice })).toHaveCount(0);
+  await dialog.getByRole("tab", { name: toy.wholeScreen ? "Tela inteira" : "Aplicativos" }).click();
+  const box = dialog.getByRole("checkbox", { name: "Transmitir o som do computador" });
+  await expect(box).not.toBeChecked();
+  // Só o Windows tem o som sem o do próprio app.
+  if (process.platform !== "win32") await expect(box).toBeDisabled();
+  else if (sound) await box.check();
   await expect(dialog.getByRole("button", { name: "Compartilhar", exact: true })).toBeDisabled();
-  await dialog.getByRole("button", { name: choice }).click();
+  await dialog.getByRole("button", { name: toy.choice }).click();
   await dialog.getByRole("button", { name: "Compartilhar", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(button(page, "Parar de compartilhar")).toBeVisible();
@@ -66,19 +99,23 @@ test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some 
     await expect(barred.locator(".screen-tip")).toBeVisible();
     await expect(anaPage.getByRole("dialog")).toHaveCount(0);
 
+    await addTone(anaPage);
     await enterMeetingRoom(anaPage);
-    await share(anaPage, toy.choice);
+    await share(anaPage, toy);
     const anaStrip = await strip(anaPage);
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
     // Fora da sala, bia nem fica sabendo; e sem ninguém vendo, nada é mandado.
     await stays(() => panel(biaPage).count(), 0);
-    expect(await counts(biaPage)).toEqual({ sent: 0, received: 0, drawn: 0 });
+    expect(await counts(biaPage)).toEqual({ sent: 0, received: 0, drawn: 0, heard: 0 });
     expect((await counts(anaPage)).sent).toBe(0);
 
     await enterMeetingRoom(biaPage, 850);
     await expect(panel(biaPage)).toBeVisible();
     await seesToy(biaPage);
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: 1 pessoa vendo");
+    // O som vem junto, e toca em bia.
+    await expect.poll(async () => (await counts(biaPage)).heard).toBeGreaterThan(50);
+    await expect.poll(() => peak(biaPage)).toBeGreaterThan(0.1);
     await expect(button(biaPage, "ana já está compartilhando")).toHaveAttribute("aria-disabled", "true");
     await biaPage.screenshot({ path: "test-results/tela-pequena.png" });
 
@@ -102,7 +139,8 @@ test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some 
     await panel(biaPage).getByRole("button", { name: "Esconder" }).click();
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
     // A imagem de antes continua pintada: o que prova a volta são quadros novos.
-    const { drawn } = await counts(biaPage);
+    const { drawn, heard } = await counts(biaPage);
+    await stays(async () => (await counts(biaPage)).heard, heard);
     await biaPage.getByRole("button", { name: "Ver a tela de ana" }).click();
     await expect.poll(async () => (await counts(biaPage)).drawn).toBeGreaterThan(drawn);
     await seesToy(biaPage);
@@ -112,8 +150,8 @@ test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some 
     await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
     await expect.poll(() => office.appFor(anaPage).windows().length).toBe(1);
 
-    // De novo, e desta vez ana sai pela porta.
-    await share(anaPage, toy.choice);
+    // De novo, com o som de verdade onde dá, e desta vez ana sai pela porta.
+    await share(anaPage, toy, { sound: true });
     await seesToy(biaPage);
     await walkTo(anaPage, { x: 992, y: 262 }, ["x"]);
     await walkTo(anaPage, { x: 992, y: 416 }, ["y"]);
@@ -141,7 +179,7 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
     await button(anaPage, "Compartilhar tela").click();
     await expect(anaPage.getByText("A mesa está aberta: quem entrar nela vai ver a tela.")).toBeVisible();
     await anaPage.getByRole("button", { name: "Cancelar" }).click();
-    await share(anaPage, toy.choice);
+    await share(anaPage, toy);
     await expect(panel(biaPage)).toHaveCount(0);
 
     await toy.animate();
@@ -165,20 +203,20 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
 
     // Ocupado, a janela fechada e a página recarregada também acabam com ele, e a faixa some junto.
     const alone = () => expect.poll(() => office.appFor(anaPage).windows().length).toBe(1);
-    await share(anaPage, toy.choice);
+    await share(anaPage, toy);
     await anaPage.getByRole("button", { name: "Escritório", exact: true }).click();
     await anaPage.getByRole("button", { name: "Disponível", exact: true }).click();
     await alone();
     await anaPage.getByRole("button", { name: "Voltar para Disponível" }).click();
     await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
     if (!toy.wholeScreen) {
-      await share(anaPage, toy.choice);
+      await share(anaPage, toy);
       await strip(anaPage);
       await toy.close();
       await alone();
       await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
     } else {
-      await share(anaPage, toy.choice);
+      await share(anaPage, toy);
       await strip(anaPage);
       await anaPage.reload();
       await alone();

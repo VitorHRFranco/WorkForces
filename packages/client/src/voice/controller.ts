@@ -8,10 +8,13 @@ export const SPEAKING_MS = 250;
 /** Microfone que cai duas vezes neste tempo não reabre sozinho: um aparelho com defeito ficaria abrindo e fechando. */
 const LOST_AGAIN_MS = 5_000;
 
+/** O som da tela compartilhada (#118) toca como mais uma pessoa: nenhuma tem o número 0. */
+const SCREEN_SPEAKER = 0;
+
 export interface VoiceDeps {
   mic: { readonly isOpen: boolean; open(micId: string | null, noiseReduction: boolean): Promise<void>; close(): void; setSending(sending: boolean, gated: boolean): void };
   playback: {
-    play(playerId: number, seq: number, opus: Uint8Array, gain: number): void;
+    play(playerId: number, seq: number, opus: Uint8Array, gain: number, channels?: 1 | 2): void;
     remove(playerId: number): void;
     stop(): void;
     setVolume(volume: number): void;
@@ -179,6 +182,15 @@ export class VoiceController {
     if (gain <= 0) return;
     this.heardAt.set(playerId, this.deps.now());
     this.checkSpeaking();
+  }
+
+  /** O som da tela a que você assiste (#118): segue o headset, o volume e a saída da voz. */
+  playScreen(seq: number, opus: Uint8Array): void {
+    if (this.available && this.hearing) this.deps.playback.play(SCREEN_SPEAKER, seq, opus, 1, 2);
+  }
+
+  stopScreen(): void {
+    this.deps.playback.remove(SCREEN_SPEAKER);
   }
 
   /** A pessoa saiu do escritório. */

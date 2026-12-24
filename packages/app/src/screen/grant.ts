@@ -6,12 +6,13 @@ export type CaptureChoice = { id: string; name: string } | "system";
 
 /** A licença de captura: nasce da escolha, vale uma vez e por pouco tempo. Sem ela, a página não captura nada. */
 export class CaptureGrant {
-  private choice: { what: CaptureChoice; until: number; permitted: boolean } | null = null;
+  private choice: { what: CaptureChoice; sound: boolean; until: number; permitted: boolean } | null = null;
 
   constructor(private readonly now: () => number) {}
 
-  arm(what: CaptureChoice): void {
-    this.choice = { what, until: this.now() + GRANT_MS, permitted: false };
+  /** `sound`: a pessoa marcou o som do computador. */
+  arm(what: CaptureChoice, sound = false): void {
+    this.choice = { what, sound, until: this.now() + GRANT_MS, permitted: false };
   }
 
   armed(): boolean {
@@ -29,9 +30,9 @@ export class CaptureGrant {
     this.choice = null;
   }
 
-  take(): CaptureChoice | null {
-    const what = this.armed() ? this.choice!.what : null;
+  take(): { what: CaptureChoice; sound: boolean } | null {
+    const taken = this.armed() ? { what: this.choice!.what, sound: this.choice!.sound } : null;
     this.choice = null;
-    return what;
+    return taken;
   }
 }

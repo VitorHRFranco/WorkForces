@@ -1,4 +1,4 @@
-import { canShareAt, CLOSE_CODES, parseScreen, samePlace, SCREEN, screenBitrate, type ScreenEndReason, type ScreenPlace, type ScreenRefusal, type ScreenShare, type ServerToClient } from "@workforces/protocol";
+import { canShareAt, CLOSE_CODES, parseScreen, samePlace, SCREEN, screenBitrate, type ScreenEndReason, type ScreenPacket, type ScreenPlace, type ScreenRefusal, type ScreenShare, type ServerToClient } from "@workforces/protocol";
 import type { WebSocket } from "ws";
 import { ByteBudget, MessageRate } from "./rate.js";
 import type { World } from "./world.js";
@@ -14,6 +14,8 @@ const BUDGET_WINDOW_MS = 2_000;
 const KEY_GAP_MS = 1_000;
 /** Uma tela tem 15 quadros por segundo; a folga é para os que chegam juntos depois de uma travada. */
 const PACKETS_PER_SECOND = 60;
+/** O som são 50 pacotes por segundo, contados à parte: ele não tira a vez da imagem. */
+const SOUNDS_PER_SECOND = 100;
 /** Recomeços com pressa por pessoa: além disso, ela espera como quem ficou para trás. */
 const HURRIES = 3;
 const HURRY_WINDOW_MS = 10_000;
@@ -64,10 +66,14 @@ export class ScreenRelay {
     this.unlink(userId);
     this.links.set(userId, ws);
     const rate = new MessageRate(PACKETS_PER_SECOND, 1000, this.now);
+    const soundRate = new MessageRate(SOUNDS_PER_SECOND, 1000, this.now);
     ws.on("message", (data, isBinary) => {
       if (!isBinary) return ws.close(CLOSE_CODES.invalidMessage, "binary only");
       if (this.links.get(userId) !== ws) return;
-      if (rate.allow()) this.relay(userId, data as Buffer);
+      const packet = parseScreen(data as Buffer);
+      if (packet?.sound) {
+        if (soundRate.allow()) this.relaySound(userId, packet.id, data as Buffer);
+      } else if (rate.allow()) this.relay(userId, packet, data as Buffer);
       else this.lose(userId);
     });
     ws.on("close", () => {
@@ -185,8 +191,18 @@ export class ScreenRelay {
     this.retune();
   }
 
-  private relay(userId: number, bytes: Buffer): void {
-    const packet = parseScreen(bytes);
+  /** Um pedaço de som perdido não estraga os seguintes: quem está para trás só fica sem ele. */
+  private relaySound(userId: number, id: number, bytes: Buffer): void {
+    const share = this.shares.get(id);
+    if (share?.userId !== userId || !share.budget.allow(bytes.length)) return;
+    for (const viewerId of share.viewers.keys()) {
+      const ws = this.links.get(viewerId);
+      if (ws?.readyState !== 1 || !samePlace(this.world.screenPlaceOf(viewerId), share.place) || ws.bufferedAmount > SLOW_VIEWER_BYTES) continue;
+      ws.send(bytes);
+    }
+  }
+
+  private relay(userId: number, packet: ScreenPacket | null, bytes: Buffer): void {
     const share = packet ? this.shares.get(packet.id) : undefined;
     if (!packet || share?.userId !== userId) return;
     const fits = share.budget.allow(bytes.length);

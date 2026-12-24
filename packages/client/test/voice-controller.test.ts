@@ -38,6 +38,20 @@ function setup(prefs: Partial<VoicePrefs> = {}) {
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const failure = (name: string) => Object.assign(new Error(name), { name });
 
+describe("o som da tela compartilhada (#118)", () => {
+  it("segue o headset e o Ocupado", () => {
+    const { controller, log } = setup();
+    controller.playScreen(1, OPUS);
+    expect(log.played).toEqual([0]);
+    controller.toggleHearing();
+    controller.playScreen(2, OPUS);
+    controller.toggleHearing();
+    controller.setBusy(true);
+    controller.playScreen(3, OPUS);
+    expect(log.played).toEqual([0]);
+  });
+});
+
 describe("modo Ocupado (#106)", () => {
   it("cala os dois sentidos sem gravar nada, e a volta devolve o que havia", async () => {
     const { controller, mic, log } = setup();

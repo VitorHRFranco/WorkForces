@@ -373,6 +373,7 @@ export function OfficePage() {
           return connection.current?.screen(message) ?? false;
         },
         isMe: (userId) => userId === state.me?.id,
+        sound: { play: (seq, opus) => voice.controller.playScreen(seq, opus), stop: () => voice.controller.stopScreen() },
         onEnded: (reason, place, by) =>
           showChatToast(
             reason === "byHost" ? t("screen.stoppedBy", { name: by ?? "?" }) : t(reason === "connection" ? "screen.dropped" : place.kind === "room" ? "screen.leftRoom" : "screen.leftDesk"),

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { allowPermission } from "../src/page/permissions.js";
 import { ScreenCapture } from "../src/screen/capture.js";
 import { CaptureGrant, GRANT_MS } from "../src/screen/grant.js";
-import { asksSystem, listSources } from "../src/screen/sources.js";
+import { asksSystem, hasSound, listSources } from "../src/screen/sources.js";
 
 const EDITOR = { id: "window:10:0", name: "editor" };
 
@@ -34,6 +34,18 @@ describe("licença de captura (#118)", () => {
     grant.arm(EDITOR);
     expect(capture.begin()?.choice).toEqual(EDITOR);
     expect(capture.begin()).toBeNull();
+  });
+
+  it("o som só acompanha a escolha em que foi marcado", () => {
+    const { grant, capture } = setup();
+    grant.arm(EDITOR, true);
+    expect(capture.begin()?.sound).toBe(true);
+    grant.arm(EDITOR);
+    expect(capture.begin()?.sound).toBe(false);
+  });
+
+  it("só o Windows, do 10 2004 em diante, manda o som sem o do próprio app", () => {
+    expect([hasSound("win32", "10.0.26300"), hasSound("win32", "10.0.19041"), hasSound("win32", "10.0.17763"), hasSound("linux", "6.6.87")]).toEqual([true, true, false, false]);
   });
 
   it("vence em 10 segundos", () => {

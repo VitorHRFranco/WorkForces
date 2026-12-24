@@ -1,4 +1,5 @@
 import { SCREEN } from "@workforces/protocol";
+import type { SoundSource } from "./sound";
 
 /** Com mais que isto na fila, o computador não dá conta: pula o quadro em vez de atrasar a imagem. */
 const MAX_QUEUE = 2;
@@ -20,6 +21,8 @@ export interface FrameSource {
   /** null: a captura acabou (a janela fechou). */
   next(): Promise<VideoFrame | null>;
   stop(): void;
+  /** O som do computador, se a pessoa o marcou. */
+  sound?: SoundSource;
 }
 
 export interface SenderDeps {
@@ -167,13 +170,13 @@ export class ScreenSender {
 }
 
 /** O Chromium tem; os tipos do DOM ainda não. */
-declare class MediaStreamTrackProcessor {
+declare class MediaStreamTrackProcessor<T> {
   constructor(init: { track: MediaStreamTrack; maxBufferSize?: number });
-  readonly readable: ReadableStream<VideoFrame>;
+  readonly readable: ReadableStream<T>;
 }
 
-export function trackSource(track: MediaStreamTrack): FrameSource {
-  const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
+function trackSource<T>(track: MediaStreamTrack, maxBufferSize: number): { next(): Promise<T | null>; stop(): void } {
+  const reader = new MediaStreamTrackProcessor<T>({ track, maxBufferSize }).readable.getReader();
   return {
     next: async () => (await reader.read()).value ?? null,
     stop: () => {
@@ -183,8 +186,14 @@ export function trackSource(track: MediaStreamTrack): FrameSource {
   };
 }
 
+/** Sem o som do próprio app: quem assiste ouviria a própria voz de volta. */
+const COMPUTER_SOUND = { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 } as MediaTrackConstraints;
+/** Pedaços de 10 ms: a folga cobre uma travada curta da página. */
+const SOUND_BUFFERS = 20;
+
 /** Pede a captura do que a pessoa acabou de escolher (`bridge.screen.choose`). */
-export async function captureScreen(): Promise<FrameSource> {
-  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: SCREEN.fps }, width: { max: SCREEN.maxWidth }, height: { max: SCREEN.maxHeight } }, audio: false });
-  return trackSource(stream.getVideoTracks()[0]!);
+export async function captureScreen(sound: boolean): Promise<FrameSource> {
+  const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: SCREEN.fps }, width: { max: SCREEN.maxWidth }, height: { max: SCREEN.maxHeight } }, audio: sound && COMPUTER_SOUND });
+  const [heard] = stream.getAudioTracks();
+  return { ...trackSource<VideoFrame>(stream.getVideoTracks()[0]!, 1), ...(heard ? { sound: trackSource<AudioData>(heard, SOUND_BUFFERS) } : {}) };
 }

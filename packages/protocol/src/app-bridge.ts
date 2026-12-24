@@ -170,8 +170,10 @@ export interface AppBridge {
     /** "system": o sistema é quem pergunta o que mostrar (Wayland), e não há lista. */
     picker(): Promise<"list" | "system">;
     sources(): Promise<ScreenSource[]>;
-    /** Libera uma captura, uma vez, por alguns segundos; null: o sistema pergunta. False: a fonte não existe mais. */
-    choose(id: string | null): Promise<boolean>;
+    /** Este computador sabe capturar o próprio som, sem o do app? Só o Windows. */
+    hasSound(): Promise<boolean>;
+    /** Libera uma captura, uma vez, por alguns segundos, com ou sem o som do computador; `id` null: o sistema pergunta. False: a fonte não existe mais. */
+    choose(id: string | null, sound: boolean): Promise<boolean>;
     /** Quantas pessoas veem, para a faixa; null: a captura acabou. */
     sharing(viewers: number | null): void;
     /** O envio já foi cortado, e a página solta a captura. `byPerson`: foi o "Parar" da faixa, e não o escritório que fechou. */

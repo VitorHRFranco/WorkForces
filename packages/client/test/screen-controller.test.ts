@@ -10,7 +10,7 @@ const ROOM: ScreenPlace = { kind: "room", id: "sala" };
 const share = (id: number, viewers = 0, name = "bia"): ScreenShare => ({ id, place: ROOM, userId: 2, name, viewers });
 
 function setup() {
-  const log = { sent: [] as ClientToServer[], strip: [] as (number | null)[], opened: [] as number[], closed: [] as number[], packets: 0, ended: [] as string[], sender: [] as string[], source: 0 };
+  const log = { sent: [] as ClientToServer[], strip: [] as (number | null)[], opened: [] as number[], closed: [] as number[], packets: 0, ended: [] as string[], sender: [] as string[], source: 0, sounds: [] as string[] };
   const world = { chooses: true, autoOpen: true, sends: true, capture: null as Promise<void> | null, captureFails: false };
   let onEvent: (id: number, event: SideSocketEvent) => void = () => {};
   let onStop: (byPerson: boolean) => void = () => {};
@@ -19,7 +19,8 @@ function setup() {
   const bridge: AppBridge["screen"] = {
     picker: async () => "list",
     sources: async () => [],
-    choose: async () => world.chooses,
+    hasSound: async () => true,
+    choose: async (_id, sound) => (log.sounds.push(`escolha ${sound}`), world.chooses),
     sharing: (viewers) => void log.strip.push(viewers),
     onStop: (listener) => {
       onStop = listener;
@@ -39,6 +40,7 @@ function setup() {
   const controller = new ScreenController({
     bridge,
     canvas: {} as HTMLCanvasElement,
+    sound: { play: (seq, opus) => void log.sounds.push(`toca ${seq} ${opus[0]}`), stop: () => void log.sounds.push("cala") },
     isMe: (userId) => userId === 1,
     send: (message) => world.sends && log.sent.push(message) > 0,
     onEnded: (reason, _place, by) => void log.ended.push(by ? `${reason} ${by}` : reason),
@@ -268,6 +270,34 @@ describe("assistir (#118)", () => {
     expect(log.opened).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(log.opened).toHaveLength(3);
+  });
+});
+
+describe("o som do computador (#118)", () => {
+  it("só vai se a pessoa marcou", async () => {
+    const { controller, log } = setup();
+    void controller.start(ROOM, "window:1:0", true);
+    await settle();
+    controller.stop();
+    void controller.start(ROOM, "window:1:0");
+    await settle();
+    expect(log.sounds.filter((one) => one.startsWith("escolha"))).toEqual(["escolha true", "escolha false"]);
+  });
+
+  it("toca só o da tela a que você assiste, e cala quando ela some ou é escondida", async () => {
+    const { controller, log, event } = setup();
+    const sound = (id: number, seq: number) => event({ type: "packet", data: encodeScreen({ id, key: false, sound: true, timeMs: seq, data: new Uint8Array([5]) }) });
+    controller.apply({ type: "screenState", share: share(3) });
+    await settle();
+    log.sounds.length = 0;
+    sound(3, 0x1_0002);
+    sound(4, 9);
+    expect(log.sounds).toEqual(["toca 2 5"]);
+    expect(controller.counts).toMatchObject({ heard: 1, received: 0 });
+    controller.setHidden(true);
+    expect(log.sounds.at(-1)).toBe("cala");
+    sound(3, 0x1_0003);
+    expect(log.sounds.at(-1)).toBe("cala");
   });
 });
 

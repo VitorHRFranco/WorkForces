@@ -309,4 +309,33 @@ describe("ScreenRelay (#118)", () => {
       relay.watch(2, id, false);
     }
   });
+
+  it("o som vai só a quem assiste, dali mesmo, e só de quem compartilha", () => {
+    const { relay, share, sockets, seen, places } = setup([1, 2, 3, 4]);
+    const id = share();
+    const sound = (mark: number, from = 1) => sockets.get(from)!.receive(encodeScreen({ id, key: false, sound: true, timeMs: 0, data: new Uint8Array([mark]) }));
+    relay.watch(2, id, true);
+    relay.watch(4, id, true);
+    // Antes do primeiro quadro inteiro o som já toca.
+    sound(1);
+    sound(9, 3);
+    expect([seen(2), seen(3), seen(4)]).toEqual([[1], [], [1]]);
+    places.set(4, null);
+    sockets.get(2)!.bufferedAmount = 600 * 1024;
+    sound(2);
+    sockets.get(2)!.bufferedAmount = 0;
+    sound(3);
+    expect([seen(2), seen(4)]).toEqual([[1, 3], [1]]);
+  });
+
+  it("o som tem o próprio limite, e passar dele não derruba a imagem", () => {
+    const { relay, share, sockets, seen, frame } = setup();
+    const id = share();
+    relay.watch(2, id, true);
+    frame(id, 1, true);
+    for (let i = 0; i < 150; i++) sockets.get(1)!.receive(encodeScreen({ id, key: false, sound: true, timeMs: i, data: new Uint8Array([7]) }));
+    frame(id, 2);
+    expect(seen(2).filter((mark) => mark === 7)).toHaveLength(100);
+    expect(seen(2).at(-1)).toBe(2);
+  });
 });

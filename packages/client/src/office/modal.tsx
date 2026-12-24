@@ -30,6 +30,7 @@ export function Modal({
   onBack,
   quietFocus = false,
   class: extra,
+  badge,
   actions,
 }: {
   title: string;
@@ -47,6 +48,8 @@ export function Modal({
   /** Sem o anel de foco, até a pessoa usar o teclado para andar (o menu do Esc, #82). */
   quietFocus?: boolean;
   class?: string;
+  /** Logo depois do título. */
+  badge?: ComponentChildren;
   /** Os botões do cabeçalho, no lugar do "Fechar". */
   actions?: ComponentChildren;
 }) {
@@ -119,6 +122,7 @@ export function Modal({
             </PostIt>
           )}
           <h2 id={titleId} class="wf-titulo">{title}</h2>
+          {badge}
           {actions}
           {look === undefined && actions === undefined && (
             <PostIt paper="escuro-2" size="pequeno" class="modal-close" label={t("modal.close")} disabled={locked} onClick={onClose}>

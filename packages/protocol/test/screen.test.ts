@@ -60,6 +60,14 @@ describe("pacotes da tela (#118)", () => {
     expect(parseScreen(encodeScreen({ ...packet, id: 0 }))).toBeNull();
     expect(parseScreen(encodeScreen({ ...packet, data: new Uint8Array(SCREEN.maxPacketBytes) }))).not.toBeNull();
     expect(parseScreen(new Uint8Array(SCREEN_MAX_MESSAGE + 1).fill(1))).toBeNull();
-    expect(parseScreen(new Uint8Array(20).fill(2))).toBeNull();
+    expect(parseScreen(new Uint8Array(20).fill(3))).toBeNull();
+  });
+
+  it("o som vai marcado, e com um teto bem menor", () => {
+    const sound = { ...packet, key: false, sound: true as const };
+    expect(parseScreen(encodeScreen(sound))).toEqual(sound);
+    expect(parseScreen(encodeScreen(packet))).not.toHaveProperty("sound");
+    expect(parseScreen(encodeScreen({ ...sound, data: new Uint8Array(SCREEN.soundMaxBytes) }))).not.toBeNull();
+    expect(parseScreen(encodeScreen({ ...sound, data: new Uint8Array(SCREEN.soundMaxBytes + 1) }))).toBeNull();
   });
 });

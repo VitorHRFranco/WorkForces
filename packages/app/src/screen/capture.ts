@@ -42,12 +42,12 @@ export class ScreenCapture {
   }
 
   /** A página pediu para capturar: só o que a pessoa acabou de escolher. */
-  begin(): { choice: CaptureChoice; turn: number } | null {
-    const choice = this.deps.grant.take();
-    if (choice === null) return null;
+  begin(): { choice: CaptureChoice; sound: boolean; turn: number } | null {
+    const taken = this.deps.grant.take();
+    if (taken === null) return null;
     clearTimeout(this.unclaimed);
     this.unclaimed = undefined;
-    return { choice, turn: ++this.turn };
+    return { choice: taken.what, sound: taken.sound, turn: ++this.turn };
   }
 
   /** Pode liberar a captura? Daqui em diante a página manda imagem, com a faixa aberta. False: o pedido já não vale. */

@@ -45,10 +45,11 @@ const bridge: AppBridge = {
   screen: {
     picker: () => ipcRenderer.invoke("screen:picker"),
     sources: () => ipcRenderer.invoke("screen:sources"),
+    hasSound: () => ipcRenderer.invoke("screen:hasSound"),
     // Só por um clique (ou tecla) de verdade na página, como o seletor de pastas.
-    choose: (id) =>
+    choose: (id, sound) =>
       (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive
-        ? ipcRenderer.invoke("screen:choose", id)
+        ? ipcRenderer.invoke("screen:choose", id, sound)
         : Promise.reject(new Error("argumento inválido")),
     sharing: (viewers) => ipcRenderer.send("screen:sharing", viewers),
     onStop: (listener) => subscribe<[boolean]>("screen:stop", listener),

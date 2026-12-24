@@ -14,6 +14,9 @@ export const SCREEN = {
   /** O que cada pessoa que assiste recebe, no máximo e no mínimo, em bits por segundo. */
   maxBitrate: 2_000_000,
   minBitrate: 300_000,
+  /** O som do computador, quando a pessoa o liga: sai da conta da imagem. */
+  soundBitrate: 96_000,
+  soundMaxBytes: 1500,
   /** O alvo de envio de quem hospeda, somando todas as telas do escritório. */
   officeBitrate: 12_000_000,
   /** Um quadro inteiro medido tem de 70 a 180 KB. */
@@ -74,7 +77,7 @@ export function screenBitrate(viewers: number): number {
   return Math.round(Math.min(SCREEN.maxBitrate, Math.max(SCREEN.minBitrate, SCREEN.officeBitrate / Math.max(1, viewers))));
 }
 
-/** O número da tela (u32), se o quadro é inteiro (u8) e o tempo em ms (u32). */
+/** O número da tela (u32), o que vai dentro (u8: 0 quadro, 1 quadro inteiro, 2 som) e o tempo em ms (u32; no som, a contagem dos pacotes). */
 const HEADER_BYTES = 9;
 export const SCREEN_MAX_MESSAGE = HEADER_BYTES + SCREEN.maxPacketBytes;
 
@@ -84,14 +87,16 @@ export interface ScreenPacket {
   key: boolean;
   timeMs: number;
   data: Uint8Array;
+  /** 20 ms do som do computador, em Opus. */
+  sound?: true;
 }
 
 /** O pacote é o mesmo nos dois sentidos: o servidor repassa os bytes como chegaram. */
-export function encodeScreen({ id, key, timeMs, data }: ScreenPacket): Uint8Array<ArrayBuffer> {
+export function encodeScreen({ id, key, timeMs, data, sound }: ScreenPacket): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(HEADER_BYTES + data.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, id);
-  view.setUint8(4, key ? 1 : 0);
+  view.setUint8(4, sound ? 2 : key ? 1 : 0);
   view.setUint32(5, timeMs);
   out.set(data, HEADER_BYTES);
   return out;
@@ -103,6 +108,6 @@ export function parseScreen(packet: Uint8Array): ScreenPacket | null {
   const view = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
   const id = view.getUint32(0);
   const flag = view.getUint8(4);
-  if (id === 0 || flag > 1) return null;
-  return { id, key: flag === 1, timeMs: view.getUint32(5), data: packet.subarray(HEADER_BYTES) };
+  if (id === 0 || flag > 2 || (flag === 2 && packet.length > HEADER_BYTES + SCREEN.soundMaxBytes)) return null;
+  return { id, key: flag === 1, timeMs: view.getUint32(5), data: packet.subarray(HEADER_BYTES), ...(flag === 2 ? { sound: true as const } : {}) };
 }

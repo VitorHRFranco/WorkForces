@@ -25,6 +25,14 @@ export function listSources(raw: readonly RawSource[], own: readonly string[]): 
   return [...sources.filter((source) => source.kind === "window"), ...sources.filter((source) => source.kind === "screen")];
 }
 
+/** O Windows 10 2004 foi o primeiro a separar o som de um programa do resto. */
+const SOUND_BUILD = 19041;
+
+/** Dá para mandar o som do computador sem o do próprio app? Com o do app, quem assiste ouviria a própria voz de volta. */
+export function hasSound(platform: string, release: string): boolean {
+  return platform === "win32" && Number(release.split(".")[2]) >= SOUND_BUILD;
+}
+
 /** No Wayland o app não pode listar as janelas: quem pergunta é o sistema. */
 export function asksSystem(platform: string, env: Readonly<Record<string, string | undefined>>): boolean {
   if (platform !== "linux") return false;

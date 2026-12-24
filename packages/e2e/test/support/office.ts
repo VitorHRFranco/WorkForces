@@ -813,7 +813,7 @@ export async function openToyWindow(office: Office, page: Page): Promise<{ choic
       const dot = document.querySelector<HTMLElement>("i")!;
       setInterval(() => (dot.style.background = dot.style.background === "black" ? "white" : "black"), 50);
     }).then(() => undefined);
-  return { choice: wholeScreen ? /^Tela 1 inteira$/ : new RegExp(title), wholeScreen, animate, close: async () => void (await closeApp(toy)) };
+  return { choice: wholeScreen ? /^Monitor 1$/ : new RegExp(title), wholeScreen, animate, close: async () => void (await closeApp(toy)) };
 }
 
 /** Do salão ao corredor, na frente da porta da sala de reunião. */

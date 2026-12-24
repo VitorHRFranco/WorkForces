@@ -1,7 +1,8 @@
-import type { AppBridge, ClientToServer, ScreenEndReason, ScreenPlace, ScreenRefusal, ScreenShare, ServerToClient } from "@workforces/protocol";
+import { SCREEN, type AppBridge, type ClientToServer, type ScreenEndReason, type ScreenPlace, type ScreenRefusal, type ScreenShare, type ServerToClient } from "@workforces/protocol";
 import { ScreenLink } from "./link";
 import { ScreenReceiver } from "./receiver";
 import { captureScreen, ScreenSender, type FrameSource } from "./sender";
+import { SoundSender } from "./sound";
 
 const ANSWER_MS = 5_000;
 const WATCH_RETRY_MS = 1_000;
@@ -17,12 +18,34 @@ export interface ScreenDeps {
   onEnded(reason: Exclude<ScreenEndReason, "stopped">, place: ScreenPlace, by: string | undefined): void;
   /** Onde a imagem é pintada: um só, que anda entre o painel pequeno e o ampliado sem perder o quadro de uma tela parada. */
   canvas: HTMLCanvasElement;
+  /** Toca o som da tela a que você assiste. */
+  sound: { play(seq: number, opus: Uint8Array): void; stop(): void };
   now?(): number;
-  capture?(): Promise<FrameSource>;
+  capture?(sound: boolean): Promise<FrameSource>;
   createSender?: typeof makeSender;
 }
 
-const makeSender = (source: FrameSource, deps: ConstructorParameters<typeof ScreenSender>[1]): Pick<ScreenSender, "setActive" | "tune" | "behind" | "stop"> => new ScreenSender(source, deps);
+type SenderDeps = ConstructorParameters<typeof ScreenSender>[1] & { sendSound(seq: number, data: Uint8Array): void };
+
+/** A imagem, com o som do computador se ele foi marcado. */
+const makeSender = (source: FrameSource, deps: SenderDeps): Pick<ScreenSender, "setActive" | "tune" | "behind" | "stop"> => {
+  const picture = new ScreenSender(source, deps);
+  if (!source.sound) return picture;
+  const sound = new SoundSender(source.sound, { send: deps.sendSound });
+  return {
+    setActive: (active) => {
+      picture.setActive(active);
+      sound.setActive(active);
+    },
+    // Os dois juntos cabem no que cada pessoa recebe.
+    tune: (bitrate, keyFrame) => picture.tune(bitrate - SCREEN.soundBitrate, keyFrame),
+    behind: () => picture.behind(),
+    stop: () => {
+      picture.stop();
+      sound.stop();
+    },
+  };
+};
 
 /** A tela compartilhada no lugar onde você está (#118): a sua, ou a que você assiste. */
 export class ScreenController {
@@ -47,13 +70,17 @@ export class ScreenController {
   private readonly receiver: ScreenReceiver;
   private readonly offStop: () => void;
   readonly canvas: HTMLCanvasElement;
-  readonly counts = { sent: 0, received: 0, drawn: 0 };
+  readonly counts = { sent: 0, received: 0, drawn: 0, heard: 0 };
 
   constructor(private readonly deps: ScreenDeps) {
     this.canvas = deps.canvas;
     this.link = new ScreenLink(deps.bridge, {
-      onPacket: ({ id, key, timeMs, data }) => {
+      onPacket: ({ id, key, timeMs, data, sound }) => {
         if (id !== this.watching) return;
+        if (sound) {
+          this.counts.heard++;
+          return deps.sound.play(timeMs & 0xffff, data);
+        }
         this.counts.received++;
         this.receiver.push(key, timeMs, data);
       },
@@ -91,7 +118,7 @@ export class ScreenController {
   }
 
   /** `sourceId` null: o sistema pergunta o que mostrar. Devolve null quando começou. */
-  async start(place: ScreenPlace, sourceId: string | null): Promise<StartFailure | null> {
+  async start(place: ScreenPlace, sourceId: string | null, sound = false): Promise<StartFailure | null> {
     if (this.live) return "cancelled";
     const attempt = ++this.attempt;
     this.starting = true;
@@ -99,6 +126,7 @@ export class ScreenController {
     let source: FrameSource | null = null;
     const fail = (why: StartFailure): StartFailure => {
       source?.stop();
+      source?.sound?.stop();
       if (attempt !== this.attempt) {
         // Desistiu quando a captura já estava liberada: a faixa pode ter aberto depois do "Cancelar".
         if (source && !this.live) this.deps.bridge.sharing(null);
@@ -111,8 +139,8 @@ export class ScreenController {
       return why;
     };
     try {
-      if (!(await this.deps.bridge.choose(sourceId))) return fail("capture");
-      source = await (this.deps.capture ?? captureScreen)();
+      if (!(await this.deps.bridge.choose(sourceId, sound))) return fail("capture");
+      source = await (this.deps.capture ?? captureScreen)(sound);
     } catch {
       return fail(sourceId === null ? "cancelled" : "capture");
     }
@@ -139,6 +167,7 @@ export class ScreenController {
           this.counts.sent++;
           this.link.send({ id, key, timeMs, data });
         },
+        sendSound: (seq, data) => this.link.send({ id, key: false, sound: true, timeMs: seq, data }),
         onEnd: () => {
           if (this.mine?.id === id) this.stop();
         },
@@ -251,6 +280,7 @@ export class ScreenController {
       if (this.watching !== null && this.share?.id === this.watching) this.deps.send({ type: "screenWatch", id: this.watching, active: false });
       this.watching = wanted;
       this.receiver.reset();
+      this.deps.sound.stop();
       if (wanted !== null) {
         // A imagem da tela de antes não aparece com o nome da nova.
         if (wanted !== this.shown) this.canvas.width = 0;
