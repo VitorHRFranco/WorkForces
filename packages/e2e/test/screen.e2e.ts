@@ -106,6 +106,15 @@ test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some 
     await share(anaPage, toy);
     const anaStrip = await strip(anaPage);
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
+    // Embaixo e no meio do monitor principal, e não no centro, onde uma janela nasce.
+    const spot = await office.appFor(anaPage).evaluate(({ BrowserWindow, screen }) => {
+      const { x, y, width, height } = BrowserWindow.getAllWindows().find((one) => one.webContents.getURL().includes("sharing.html"))!.getBounds();
+      const area = screen.getPrimaryDisplay().workArea;
+      return { off: Math.abs(x + width / 2 - (area.x + area.width / 2)), below: area.y + area.height - (y + height) };
+    });
+    expect(spot.off).toBeLessThan(3);
+    expect(spot.below).toBeGreaterThanOrEqual(0);
+    expect(spot.below).toBeLessThan(30);
     // Fora da sala, bia nem fica sabendo; e sem ninguém vendo, nada é mandado.
     await stays(() => panel(biaPage).count(), 0);
     expect(await counts(biaPage)).toEqual({ sent: 0, received: 0, drawn: 0, heard: 0 });

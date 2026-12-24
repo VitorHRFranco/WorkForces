@@ -7,6 +7,8 @@ export const THUMBNAIL = { width: 320, height: 180 };
 export interface RawSource {
   id: string;
   name: string;
+  /** Só nos monitores, e nem todo sistema diz. */
+  display_id?: string;
   thumbnail: { isEmpty(): boolean; toDataURL(): string };
 }
 

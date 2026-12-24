@@ -1,10 +1,12 @@
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent } from "electron";
 import { tr } from "../i18n.js";
+import { stripSpot, type Box } from "./strip-spot.js";
 
 const HEIGHT = 60;
 const START_WIDTH = 420;
 const MAX_WIDTH = 900;
-const TOP_GAP = 10;
+/** Mais longe que isto de onde o app a pôs: a pessoa a arrastou. */
+const DRAGGED = 24;
 
 const viewersText = (count: number): string => (count === 0 ? tr("app.sharing.none") : count === 1 ? tr("app.sharing.one") : tr("app.sharing.many", { n: count }));
 
@@ -12,10 +14,17 @@ const viewersText = (count: number): string => (count === 0 ? tr("app.sharing.no
 export class SharingWindow {
   private win: BrowserWindow | null = null;
   private count = 0;
+  /** O monitor mostrado; null: uma janela, e a faixa fica no principal. */
+  private display: string | null = null;
+  /** Onde o app a pôs; null depois que a pessoa a arrastou. */
+  private placed: { x: number; y: number } | null = null;
+  private width = START_WIDTH;
 
   constructor(
     private readonly page: { url: string; preload: string },
     private readonly onStop: (byPerson: boolean) => void,
+    /** A janela do app, se estiver à vista. */
+    private readonly appBox: () => Box | null,
   ) {
     const mine = (event: IpcMainEvent): boolean => this.win !== null && !this.win.isDestroyed() && event.sender === this.win.webContents;
     ipcMain.on("sharing:stop", (event) => {
@@ -25,7 +34,7 @@ export class SharingWindow {
       if (mine(event)) this.tell();
     });
     ipcMain.on("sharing:width", (event, width: unknown) => {
-      if (mine(event) && typeof width === "number" && width > 0) this.place(Math.min(MAX_WIDTH, Math.ceil(width)));
+      if (mine(event) && typeof width === "number" && width > 0) this.settle(Math.min(MAX_WIDTH, Math.ceil(width)));
     });
   }
 
@@ -34,10 +43,19 @@ export class SharingWindow {
     return this.win && !this.win.isDestroyed() ? this.win.getMediaSourceId() : null;
   }
 
-  open(): void {
+  /** Já aberta (a pessoa trocou o que mostra), só vai para o outro monitor. */
+  open(display: string | null): void {
+    const moved = display !== this.display;
+    this.display = display;
+    if (this.win && !this.win.isDestroyed()) {
+      if (moved) this.put();
+      return;
+    }
     this.count = 0;
-    if (this.win && !this.win.isDestroyed()) return this.tell();
+    this.width = START_WIDTH;
+    this.placed = this.spot();
     const win = new BrowserWindow({
+      ...this.placed,
       width: START_WIDTH,
       height: HEIGHT,
       show: false,
@@ -85,14 +103,24 @@ export class SharingWindow {
     if (this.win && !this.win.isDestroyed()) this.win.webContents.send("sharing:state", { text: viewersText(this.count), stop: tr("app.sharing.stop") });
   }
 
-  /** No alto e no meio da tela principal; a pessoa pode arrastar, e a largura nova cresce para os dois lados. */
-  private place(width: number): void {
+  /** O texto mudou de tamanho, ou a janela do app mudou de lugar. Arrastada pela pessoa, a faixa fica onde está e cresce para os dois lados. */
+  settle(width = this.width): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
+    this.width = width;
     const old = win.getBounds();
-    const area = screen.getPrimaryDisplay().workArea;
-    const shown = win.isVisible();
-    const middle = shown ? old.x + old.width / 2 : area.x + area.width / 2;
-    win.setBounds({ x: Math.round(middle - width / 2), y: shown ? old.y : area.y + TOP_GAP, width, height: HEIGHT });
+    if (this.placed && Math.abs(old.x - this.placed.x) <= DRAGGED && Math.abs(old.y - this.placed.y) <= DRAGGED) return this.put();
+    this.placed = null;
+    win.setBounds({ x: Math.round(old.x + (old.width - width) / 2), y: old.y, width, height: HEIGHT });
+  }
+
+  private put(): void {
+    this.placed = this.spot();
+    this.win?.setBounds({ ...this.placed, width: this.width, height: HEIGHT });
+  }
+
+  private spot(): { x: number; y: number } {
+    const display = screen.getAllDisplays().find(({ id }) => String(id) === this.display) ?? screen.getPrimaryDisplay();
+    return stripSpot(display.workArea, { width: this.width, height: HEIGHT }, this.appBox());
   }
 }

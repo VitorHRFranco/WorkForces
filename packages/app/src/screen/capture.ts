@@ -5,7 +5,7 @@ export interface CaptureDeps {
   grant: CaptureGrant;
   socket: { open(id: number, target: ForwardTarget | null): void; send(id: number, packet: Uint8Array): void; close(id: number): void; closeAll(): void };
   /** A faixa por cima de tudo, enquanto a tela está no ar. */
-  strip: { open(): void; viewers(count: number): void; close(): void };
+  strip: { open(display: string | null): void; viewers(count: number): void; close(): void };
   /** Uma captura passou por fora da escolha: só recarregar a página a derruba. */
   reloadPage(): void;
   /** A página tem de soltar a captura. */
@@ -51,11 +51,10 @@ export class ScreenCapture {
   }
 
   /** Pode liberar a captura? Daqui em diante a página manda imagem, com a faixa aberta. False: o pedido já não vale. */
-  started(turn: number): boolean {
+  started(turn: number, display: string | null): boolean {
     if (turn !== this.turn) return false;
-    // Trocando de tela, a faixa já está aberta.
-    if (!this.live) this.deps.strip.open();
     this.live = true;
+    this.deps.strip.open(display);
     return true;
   }
 

@@ -359,7 +359,9 @@ async function start(): Promise<void> {
   const { clientDir, preload, sharingPreload } = pageFiles(app.isPackaged, import.meta.url);
 
   const voiceSocket = new SideSocket(VOICE_LINK, (id, event) => sendToPage("voice:event", id, event));
-  const sharingWindow = new SharingWindow({ url: `${PAGE_PREFIX}sharing.html`, preload: sharingPreload }, (byPerson) => screenCapture.stop(byPerson));
+  const sharingWindow = new SharingWindow({ url: `${PAGE_PREFIX}sharing.html`, preload: sharingPreload }, (byPerson) => screenCapture.stop(byPerson), () =>
+    window && !window.isDestroyed() && window.isVisible() && !window.isMinimized() ? window.getContentBounds() : null,
+  );
   const screenCapture: ScreenCapture = new ScreenCapture({
     grant: captureGrant,
     socket: new SideSocket(SCREEN_LINK, (id, event) => sendToPage("screen:event", id, event)),
@@ -375,11 +377,14 @@ async function start(): Promise<void> {
     const asked = request.frame === null || !request.frame.url.startsWith(PAGE_PREFIX) ? null : screenCapture.begin();
     // O som só vai se a pessoa marcou.
     if (asked === null || (request.audioRequested && !asked.sound)) return deny();
-    const go = (video: { id: string; name: string }): void => (screenCapture.started(asked.turn) ? callback({ video, ...(request.audioRequested ? { audio: "loopback" } : {}) }) : deny());
-    if (asked.choice !== "system") return go(asked.choice);
+    const go = ({ id, name }: { id: string; name: string }, display: string | null): void => {
+      if (!screenCapture.started(asked.turn, display)) return deny();
+      callback({ video: { id, name }, ...(request.audioRequested ? { audio: "loopback" } : {}) });
+    };
+    if (asked.choice !== "system") return go(asked.choice, asked.choice.display);
     // No Wayland, é este pedido que abre a escolha do sistema, e ele só devolve o que a pessoa escolheu lá.
     desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 0, height: 0 } }).then(
-      ([source]) => (source ? go(source) : deny()),
+      ([source]) => (source ? go(source, source.display_id || null) : deny()),
       () => deny(),
     );
   });
@@ -847,14 +852,15 @@ async function start(): Promise<void> {
 
   // A tela compartilhada (#118): a lista e as miniaturas não saem deste computador, nem vão para o log.
   const systemPicks = asksSystem(process.platform, process.env);
-  let offered = new Map<string, string>();
+  let offered = new Map<string, { name: string; display: string | null }>();
   handle("screen:picker", () => (systemPicks ? "system" : "list"));
   handle("screen:sources", async () => {
     if (systemPicks) return [];
     const raw = await desktopCapturer.getSources({ types: ["window", "screen"], thumbnailSize: THUMBNAIL });
     const own = [window && !window.isDestroyed() ? window.getMediaSourceId() : null, sharingWindow.sourceId()];
     const sources = listSources(raw, own.filter((id) => id !== null));
-    offered = new Map(sources.map(({ id, name }) => [id, name]));
+    const displays = new Map(raw.map((source) => [source.id, source.display_id || null]));
+    offered = new Map(sources.map(({ id, name, kind }) => [id, { name, display: kind === "screen" ? (displays.get(id) ?? null) : null }]));
     return sources;
   });
   const soundReady = hasSound(process.platform, release());
@@ -863,7 +869,7 @@ async function start(): Promise<void> {
     if (sound !== false && !(sound === true && soundReady)) return false;
     if (id === null && systemPicks) captureGrant.arm("system", sound);
     else if (typeof id === "string" && offered.has(id)) {
-      captureGrant.arm({ id, name: offered.get(id)! }, sound);
+      captureGrant.arm({ id, ...offered.get(id)! }, sound);
       // A lista vale para uma escolha: a próxima passa de novo pela nossa janela.
       offered = new Map();
     } else return false;
@@ -991,6 +997,8 @@ async function start(): Promise<void> {
   win.on("hide", windowHidden);
   win.on("restore", windowHidden);
   win.on("show", windowHidden);
+  // A faixa de quem compartilha não cobre a barrinha do app.
+  for (const event of ["move", "resize", "minimize", "hide", "restore", "show"] as const) win.on(event as "move", () => sharingWindow.settle());
   win.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();

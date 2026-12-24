@@ -4,7 +4,7 @@ import { ScreenCapture } from "../src/screen/capture.js";
 import { CaptureGrant, GRANT_MS } from "../src/screen/grant.js";
 import { asksSystem, hasSound, listSources } from "../src/screen/sources.js";
 
-const EDITOR = { id: "window:10:0", name: "editor" };
+const EDITOR = { id: "window:10:0", name: "editor", display: null };
 
 function setup() {
   const clock = { now: 1_000 };
@@ -21,7 +21,7 @@ function setup() {
   /** A pessoa escolheu, e a captura foi liberada. */
   const go = () => {
     grant.arm(EDITOR);
-    return capture.started(capture.begin()!.turn);
+    return capture.started(capture.begin()!.turn, null);
   };
   return { clock, calls, grant, capture, go };
 }
@@ -88,11 +88,10 @@ describe("a tela no ar (#118)", () => {
     expect(calls.at(-1)).toBe("avisa: caiu");
   });
 
-  it("trocar de tela não abre outra faixa, e uma troca que falha não derruba a de antes", () => {
+  it("uma troca de tela que falha não derruba a de antes", () => {
     const { calls, grant, capture, go } = setup();
     go();
     calls.length = 0;
-    go();
     // Escolheu, mas a captura foi negada: o `begin` aconteceu, e o `started` não.
     grant.arm(EDITOR);
     capture.begin();
