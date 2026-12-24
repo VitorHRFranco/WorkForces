@@ -622,15 +622,16 @@ def build_robot_accessory(name):
 
 # ---------------------------------------------------------------- mapa (assets/map/office.tmj), só com --map
 
-GW, GH = 26, 24
-CORRIDOR = (10, 11, 12, 13)  # as linhas do corredor entre o lounge e a sala de reunião, aberto para o salão na coluna 17
-DOORS_Y9 = (22, 23)  # a porta do lounge, na parede y=9
-DOORS_Y14 = (22, 23)  # a da sala de reunião, na parede y=14
+# O salão à esquerda; à direita, o lounge e a sala de reunião lado a lado, com as portas para o corredor que passa embaixo deles.
+GW, GH = 34, 15
+LOUNGE, MEETING = 17, 25  # a coluna da parede esquerda de cada sala
+ROOMS_BOTTOM = 9  # a linha da parede de baixo das salas, onde ficam as portas
+DOORS = (22, 23, 30, 31)  # as colunas da porta do lounge e da porta da sala de reunião
 
 
 def desk_units():
     """Canto de cada mesa (ux, uy), na ordem dos ids mesa-1..mesa-8."""
-    return [(40 + 120 * i, uy) for uy in (128, 432) for i in range(4)]
+    return [(40 + 120 * i, uy) for uy in (128, 304) for i in range(4)]
 
 
 def build_map(tileset_size):
@@ -638,39 +639,35 @@ def build_map(tileset_size):
     floor = [[0] * GW for _ in range(GH)]
     walls = [[0] * GW for _ in range(GH)]
     cells = {(x, y) for x in range(GW) for y in (0, GH - 1)} | {(x, y) for y in range(GH) for x in (0, GW - 1)}
-    cells |= {(17, y) for y in range(GH) if y not in CORRIDOR}
-    cells |= {(x, 9) for x in range(17, GW) if x not in DOORS_Y9}
-    cells |= {(x, 14) for x in range(17, GW) if x not in DOORS_Y14}
+    cells |= {(x, y) for x in (LOUNGE, MEETING) for y in range(ROOMS_BOTTOM + 1)}
+    cells |= {(x, ROOMS_BOTTOM) for x in range(LOUNGE, GW) if x not in DOORS}
 
     for y in range(1, GH - 1):
         for x in range(1, GW - 1):
             if (x, y) in cells:
                 continue
-            if x < 17 or (x == 17 and y in CORRIDOR):
+            if x < LOUNGE or y > ROOMS_BOTTOM:
                 floor[y][x] = gid[f"wood-{y % 3}"]
-            elif 9 < y < 14:
-                floor[y][x] = gid[f"wood-{y % 3}"]
-            elif y < 10:
-                floor[y][x] = gid["carpet"]
             else:
-                floor[y][x] = gid["tile"]
+                floor[y][x] = gid["carpet" if x < MEETING else "tile"]
 
     def face(x0, x1, y):
         for x in range(x0, x1):
             walls[y][x] = gid[f"face-top-{x % 3}"]
             walls[y + 1][x] = gid[f"face-bottom-{x % 3}"]
 
-    face(1, 17, 1)
-    face(18, 25, 1)
-    face(17, 22, 10)
-    face(24, 25, 10)
-    face(18, 22, 15)
-    face(24, 25, 15)
+    face(1, LOUNGE, 1)
+    face(LOUNGE + 1, MEETING, 1)
+    face(MEETING + 1, GW - 1, 1)
+    face(LOUNGE, 22, ROOMS_BOTTOM + 1)
+    face(24, 30, ROOMS_BOTTOM + 1)
+    face(32, GW - 1, ROOMS_BOTTOM + 1)
 
     for (x, y) in cells:
         n, s, e, w = (x, y - 1) in cells, (x, y + 1) in cells, (x + 1, y) in cells, (x - 1, y) in cells
-        e = e or (y == 9 and x + 1 in DOORS_Y9) or (y == 14 and x + 1 in DOORS_Y14)  # o topo da parede segue por cima da porta, sem emenda
-        w = w or (y == 9 and x - 1 in DOORS_Y9) or (y == 14 and x - 1 in DOORS_Y14)
+        # O topo da parede segue por cima das portas, sem emenda.
+        e = e or (y == ROOMS_BOTTOM and x + 1 in DOORS)
+        w = w or (y == ROOMS_BOTTOM and x - 1 in DOORS)
         if (e or w) and not (n or s):
             name = "top-h-mid" if (e and w) else ("top-h-left" if e else "top-h-right")
         elif (n or s) and not (e or w):
@@ -689,7 +686,7 @@ def build_map(tileset_size):
             item["properties"] = [{"name": key, "type": "string", "value": value} for key, value in properties.items()]
         objects.append(item)
 
-    add("spawn", 288, 352, "entrada")
+    add("spawn", 288, 268, "entrada")
     units = desk_units()
     for index, (ux, uy) in enumerate(units):
         add("desk", ux - 4, uy + 16, f"mesa-{index + 1}", 120, 88)
@@ -697,8 +694,8 @@ def build_map(tileset_size):
         for dx, dy in ((78, 58), (102, 72), (78, 88)):
             add("robot", ux + dx, uy + dy, desk=f"mesa-{index + 1}")
     seats = [(ux + 32, uy + 70, "up") for ux, uy in units]
-    seats += [(630 + 36 * i, 606, "down") for i in range(4)]
-    seats += [(630 + 36 * i, 676, "up") for i in range(4)]
+    seats += [(886 + 36 * i, 158, "down") for i in range(4)]
+    seats += [(886 + 36 * i, 228, "up") for i in range(4)]
     seats += [(626, 150, "down"), (670, 150, "down"), (618, 234, "up"), (678, 234, "up")]
     for x, y, direction in seats:
         add("seat", x, y, dir=direction)
@@ -710,19 +707,20 @@ def build_map(tileset_size):
     props += [
         ("painting-a", 133, 77), ("poster-a", 368, 74), ("poster-b", 429, 76), ("painting-b", 627, 73),
         ("copier", 232, 106), ("water-cooler", 292, 104),
-        ("plant-tree", 48, 126), ("plant-fern", 46, 732), ("plant-fern", 526, 732),
+        ("plant-tree", 48, 126), ("plant-fern", 46, 276), ("plant-fern", 526, 126),
         ("bookcase", 752, 108), ("sofa", 648, 142), ("coffee-table", 648, 186), ("armchair-back", 618, 238),
         ("armchair-back", 678, 238), ("floor-lamp", 590, 136), ("plant-tree", 782, 282), ("vending", 778, 202),
-        ("tv", 656, 529), ("meeting-table", 688, 638), ("plant-fern", 590, 732), ("plant-fern", 784, 732), ("painting-b", 610, 361), ("poster-a", 668, 362),
+        ("tv", 940, 81), ("meeting-table", 944, 190), ("plant-fern", 846, 284), ("plant-fern", 1040, 284),
+        ("painting-b", 610, 361), ("poster-a", 668, 362), ("painting-a", 866, 361), ("poster-b", 926, 364),
     ]
-    props += [("chair-front", 630 + 36 * i, 602) for i in range(4)]
-    props += [("chair-back", 630 + 36 * i, 678) for i in range(4)]
+    props += [("chair-front", 886 + 36 * i, 154) for i in range(4)]
+    props += [("chair-back", 886 + 36 * i, 230) for i in range(4)]
     for sprite, x, y in props:
         add("prop", x, y, sprite=sprite)
-    # A sala começa na face de fora das paredes: quem não pode entrar para antes da porta, e não em cima dela.
-    add("room", 544, 448, "reuniao", 256, 288, label="Sala de reunião")
+    # A sala vai até o pé da porta: quem não pode entrar para no corredor, na frente dela.
+    add("room", 800, 0, "reuniao", 256, 384, label="Sala de reunião")
     add("door", 704, 288, "porta-lounge", 64, 32)
-    add("door", 704, 448, "porta-reuniao", 64, 32, room="reuniao")
+    add("door", 960, 288, "porta-reuniao", 64, 32, room="reuniao")
 
     layer = lambda layer_id, name, data, **extra: {
         "id": layer_id, "name": name, "type": "tilelayer", "x": 0, "y": 0, "width": GW, "height": GH,

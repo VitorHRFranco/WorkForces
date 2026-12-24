@@ -69,12 +69,13 @@ test("voz por proximidade: perto ouve, longe não, e a parede da sala de reuniã
   // 4. Dentro da sala, ana do lado de fora, pertinho da parede: nada. Com as duas dentro, ouve.
   await enterMeetingRoom(biaPage);
   await anaPage.keyboard.up("v");
-  await walkTo(anaPage, { x: 600, y: 425 }, ["y", "x"]);
+  await walkTo(anaPage, { x: 530, y: 416 }, ["x", "y"]);
+  await walkTo(anaPage, { x: 860, y: 416 }, ["x"]);
   await anaPage.keyboard.down("v");
   await expect.poll(async () => (await voice(anaPage)).sent).toBeGreaterThan(0);
   await hearsNothing(biaPage);
   await anaPage.keyboard.up("v");
-  await enterMeetingRoom(anaPage, 590);
+  await enterMeetingRoom(anaPage, 850);
   await anaPage.keyboard.down("v");
   await hears(biaPage);
 

@@ -6,7 +6,7 @@ import { clientSocket, startLiveServer, type LiveServer, type TestSocket } from 
 import { createUser } from "./helpers/setup.js";
 import { waitUntil } from "./helpers/wait.js";
 
-const INSIDE = { x: 680, y: 480, dir: "down", moving: false } as const;
+const INSIDE = { x: 900, y: 260, dir: "down", moving: false } as const;
 const OUTSIDE = { x: 288, y: 304, dir: "down", moving: false } as const;
 
 const servers: LiveServer[] = [];
