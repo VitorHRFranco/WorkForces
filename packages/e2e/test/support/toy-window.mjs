@@ -3,8 +3,8 @@ import { app, BrowserWindow, screen } from "electron";
 
 app.whenReady().then(() => {
   const { workArea } = screen.getAllDisplays().at(-1);
-  // Sem gerenciador de janelas (o CI), ela fica por cima das outras.
-  const toy = new BrowserWindow({ x: workArea.x + 40, y: workArea.y + 700, width: 640, height: 480, show: false, focusable: false, alwaysOnTop: process.platform === "linux", title: process.argv.at(-1) });
+  // No Linux, sem o foco ela sairia da lista de janelas; e sem gerenciador de janelas (o CI), ela fica por cima das outras.
+  const toy = new BrowserWindow({ x: workArea.x + 40, y: workArea.y + Math.max(0, Math.min(700, workArea.height - 480)), width: 640, height: 480, show: false, focusable: process.platform === "linux", alwaysOnTop: process.platform === "linux", title: process.argv.at(-1) });
   toy.on("page-title-updated", (event) => event.preventDefault());
   void toy.loadURL("data:text/html,<body style='background:rgb(0,200,80)'>").then(() => toy.showInactive());
 });
