@@ -14,8 +14,8 @@ const placeOf = (page: Page, name: string) => page.evaluate((who) => (window as 
 const door = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.doors().find((one) => one.id === "porta-reuniao"));
 const bar = (page: Page) => page.getByRole("group", { name: "Reunião", exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-/** A sala começa no topo da parede do corredor. */
-const ROOM_TOP = 448;
+/** A sala vai até o pé da parede do corredor, na soleira da porta. */
+const ROOM_BOTTOM = 384;
 
 test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#122)", async () => {
   const ana = await office.login(await office.account("ana"));
@@ -36,10 +36,10 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
 
   // Caio é o dono do escritório, mas sem convite também para na porta.
   await walkToMeetingDoor(caio);
-  await caio.keyboard.down("ArrowDown");
+  await caio.keyboard.down("ArrowUp");
   await expect(caio.locator(".wf-aviso", { hasText: "A reunião de ana está fechada." })).toBeVisible();
-  await caio.keyboard.up("ArrowDown");
-  expect((await placeOf(caio, "caio")).y).toBeLessThan(ROOM_TOP);
+  await caio.keyboard.up("ArrowUp");
+  expect((await placeOf(caio, "caio")).y).toBeGreaterThan(ROOM_BOTTOM);
 
   // Bia vai pelo convite, passa pela porta e vê de quem é a reunião.
   const invite = bia.locator(".meeting-invite");

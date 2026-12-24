@@ -39,7 +39,7 @@ describe("shutRooms (#122)", () => {
   const zone = map.rooms[0]!.zone;
   it("a sala fechada para mim é parede, a não ser que eu já esteja nela", () => {
     expect(shutRooms(map, () => true, { x: 288, y: 304 })).toEqual([zone]);
-    expect(shutRooms(map, () => true, { x: 680, y: 560 })).toEqual([]);
+    expect(shutRooms(map, () => true, { x: 900, y: 260 })).toEqual([]);
     expect(shutRooms(map, () => false, { x: 288, y: 304 })).toEqual([]);
   });
 });
