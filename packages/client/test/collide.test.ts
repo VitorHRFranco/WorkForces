@@ -13,17 +13,18 @@ const tiles = raw.layers.find((layer) => layer.name === "walls")!;
 const walls: Rect[] = tiles.data.flatMap((tile, i) => (tile === 0 ? [] : [{ x: (i % tiles.width) * size, y: Math.floor(i / tiles.width) * size, width: size, height: size }]));
 const solids = [...walls, ...map.props.flatMap((prop) => solidRect(prop) ?? []), ...mapBorders(map.widthPx, map.heightPx)];
 
-/** Quanto os pés entram no bloqueio mais invadido, em px. */
-function depth(at: Point): number {
+/** A folga entre os pés e um bloqueio, no eixo em que é maior; negativa quando os pés estão dentro dele. */
+function gap(at: Point, s: Rect): number {
   const box = feetBox(at);
-  return Math.max(...solids.map((s) => Math.min(box.x + box.width - s.x, s.x + s.width - box.x, box.y + box.height - s.y, s.y + s.height - box.y)));
+  return Math.max(s.x - box.x - box.width, box.x - s.x - s.width, s.y - box.y - box.height, box.y - s.y - s.height);
 }
+const DIRECTIONS = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [dx, dy] as const)).filter(([dx, dy]) => dx !== 0 || dy !== 0);
 const STEP = WALK_SPEED / 60;
 const DIAGONAL = STEP * Math.SQRT1_2;
 function hold(at: Point, by: Point, frames: number): Point {
   for (let i = 0; i < frames; i++) {
     at = slide(at, by, solids);
-    expect(depth(at), `em ${at.x},${at.y}`).toBeLessThanOrEqual(0.02);
+    expect(Math.min(...solids.map((solid) => gap(at, solid))), `em ${at.x},${at.y}`).toBeGreaterThanOrEqual(-0.02);
   }
   return at;
 }
@@ -50,25 +51,37 @@ describe("no mapa do app", () => {
     expect(hold(corner, { x: -DIAGONAL, y: DIAGONAL }, 60)).toEqual(corner);
   });
 
-  it("andando à toa para qualquer lado, a passos de qualquer tamanho, ninguém entra em parede nem móvel", () => {
-    let seed = 1;
-    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    const starts = [map.spawn, { x: 648, y: 262 }, { x: 900, y: 262 }, { x: 992, y: 400 }];
-    let worst = 0;
-    for (const start of starts) {
-      expect(depth(start), `partida ${start.x},${start.y}`).toBeLessThanOrEqual(0);
-      let at: Point = start;
-      for (let leg = 0; leg < 1500; leg++) {
-        const step = STEP * (random() < 0.2 ? 12 * random() : 0.5 + random());
-        const dx = Math.floor(random() * 3) - 1;
-        const dy = Math.floor(random() * 3) - 1;
-        const length = Math.hypot(dx, dy) || 1;
-        for (let i = Math.floor(random() * 25); i >= 0; i--) {
-          at = slide(at, { x: (dx / length) * step, y: (dy / length) * step }, solids);
-          worst = Math.max(worst, depth(at));
+  // Da entrada, segue cada ponto a que dá para chegar, nas oito direções: todos os cantos, vasos, móveis, mesas e portas.
+  it.each([STEP, 8, 24])("o mapa inteiro, a passos de %d px: ninguém entra em parede nem móvel, e só se chega ao que é chão", (step) => {
+    const CELL = 2;
+    const cols = map.widthPx / CELL;
+    const key = (at: Point) => Math.floor(at.y / CELL) * cols + Math.floor(at.x / CELL);
+    const seen = new Set([key(map.spawn)]);
+    const queue: Point[] = [map.spawn];
+    const touched = new Set<number>();
+    const wrong: string[] = [];
+    while (queue.length > 0) {
+      const from = queue.pop()!;
+      const near = solids.map((_, i) => i).filter((i) => gap(from, solids[i]!) <= step);
+      for (const [dx, dy] of DIRECTIONS) {
+        const length = step / Math.hypot(dx, dy);
+        const to = slide(from, { x: dx * length, y: dy * length }, near.map((i) => solids[i]!));
+        const box = feetBox(to);
+        for (const i of near) {
+          const inside = -gap(to, solids[i]!);
+          if (inside > 0.02) wrong.push(`de ${from.x},${from.y} para ${to.x},${to.y}`);
+          if (Math.abs(inside) <= 0.02) touched.add(i);
         }
+        expect(box.x >= -0.02 && box.y >= -0.02 && box.x + box.width <= map.widthPx + 0.02 && box.y + box.height <= map.heightPx + 0.02).toBe(true);
+        if (seen.has(key(to))) continue;
+        seen.add(key(to));
+        queue.push(to);
       }
     }
-    expect(worst).toBeLessThanOrEqual(0.02);
+    expect(wrong.slice(0, 5)).toEqual([]);
+    // Encostou em todos os móveis do mapa, e entrou nas duas salas.
+    const furniture = map.props.flatMap((prop) => (solidRect(prop) ? [prop.sprite] : []));
+    expect(furniture.filter((_, i) => !touched.has(walls.length + i))).toEqual([]);
+    for (const room of [{ x: 648, y: 262 }, { x: 900, y: 262 }]) expect([...seen].some((id) => Math.hypot((id % cols) * CELL - room.x, Math.floor(id / cols) * CELL - room.y) < 24)).toBe(true);
   });
 });
