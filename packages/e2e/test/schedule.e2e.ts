@@ -113,6 +113,8 @@ test("reunião marcada: marcar, avisos soon e now, ir para a sala, entrada autom
 
   // Encerra a reunião e limpa a sala; quando a reunião marcada acaba, ela some com a janela aberta.
   await button(ana, "Encerrar").click();
+  await expect(bar(ana)).toContainText("O quadro desta reunião será apagado.");
+  await bar(ana).getByRole("button", { name: "Encerrar", exact: true }).click();
   await expect.poll(() => door(caio)).toMatchObject({ closed: false });
   await leaveMeetingRoom(ana);
   await leaveMeetingRoom(bia);

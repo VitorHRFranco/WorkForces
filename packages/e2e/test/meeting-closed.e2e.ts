@@ -59,6 +59,8 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
   await button(ana, "Fechar a sala").click();
   await expect.poll(() => door(caio)).toMatchObject({ closed: true });
   await button(ana, "Encerrar").click();
+  await expect(bar(ana)).toContainText("O quadro desta reunião será apagado.");
+  await bar(ana).getByRole("button", { name: "Encerrar", exact: true }).click();
 
   // Encerrada, a sala abre e Caio entra.
   await expect.poll(() => door(caio)).toMatchObject({ closed: false });
