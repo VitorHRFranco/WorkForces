@@ -64,6 +64,7 @@ import { initialProfileName } from "./profile-name.js";
 import { wantsQuit } from "./quit-arg.js";
 import { restartToUpdate, startUpdates, takeResumeMark, updateFeed, writeResumeMark, type Updater } from "./update.js";
 import { appLanguage, setAppLanguage, tr } from "./i18n.js";
+import { cleanNotificationText, formatScheduleNotification } from "./schedule-notify.js";
 
 const PAGE_PREFIX = `app://${PAGE_HOST}/`;
 const MAX_TEXT = 2048;
@@ -739,14 +740,24 @@ async function start(): Promise<void> {
     // Escondida ou minimizada, a janela pode ainda se dizer em foco.
     if (window.isVisible() && !window.isMinimized() && window.isFocused()) return false;
     // O nome é de outra pessoa: uma linha curta de texto.
-    const name = Array.from(from.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, "")).slice(0, 40).join("");
+    const name = cleanNotificationText(from, 40);
     window.flashFrame(true);
     showNotification({ title: tr(title, { name }), body: tr("nudge.body") }, showWindow);
+    return true;
+  };
+  const notifySchedule = (payload: unknown): boolean => {
+    if (personBusy || !window || window.isDestroyed()) return false;
+    if (window.isVisible() && !window.isMinimized() && window.isFocused()) return false;
+    const title = formatScheduleNotification(payload);
+    if (title === null) return false;
+    window.flashFrame(true);
+    showNotification({ title, body: tr("nudge.body") }, showWindow);
     return true;
   };
   handle("app:nudged", (from) => notifyCall("nudge.received", from));
   handle("app:meetingInvited", (from) => notifyCall("meeting.received", from));
   handle("app:knocked", (from) => notifyCall("knock.received", from));
+  handle("app:scheduleAlert", (payload) => notifySchedule(payload));
   on("app:attentionBusy", (busy) => {
     personBusy = busy === true;
   });
