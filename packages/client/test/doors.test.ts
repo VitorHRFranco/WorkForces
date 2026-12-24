@@ -6,20 +6,34 @@ import { DOOR_STEP_MS, doorImage, doorSignAt, doorViews, nextDoorStep } from "..
 const map = parseOfficeMap(JSON.parse(readFileSync(new URL("../../../assets/map/office.tmj", import.meta.url), "utf8")));
 const NONE: ReadonlySet<string> = new Set();
 const CLOSED: ReadonlySet<string> = new Set(["reuniao"]);
-const OUTSIDE = { x: 535, y: 480 };
-const OUTSIDE_NEAR = { x: 543, y: 480 };
-const INSIDE = { x: 582, y: 480 };
-const open = (people: { point: { x: number; y: number }; me: boolean }[], closed = NONE, may = false) =>
-  doorViews(map, people, closed, () => may).filter((door) => door.open).map((door) => door.id);
+const HALL = { x: 288, y: 352 };
+const OUTSIDE = { x: 768, y: 430 };
+const OUTSIDE_NEAR = { x: 768, y: 447 };
+const INSIDE = { x: 768, y: 550 };
+const LOUNGE = { x: 736, y: 270 };
+type Person = { point: { x: number; y: number }; me: boolean };
+const views = (people: Person[], closed = NONE, may = false) => doorViews(map, people, closed, () => may);
+const open = (people: Person[], closed = NONE, may = false) => views(people, closed, may).filter((door) => door.open).map((door) => door.id);
+const way = (id: string, ...points: { x: number; y: number }[]) => views(points.map((point) => ({ point, me: false }))).find((door) => door.id === id)!.way;
 
 describe("as portas (#121)", () => {
   it("encostam sem ninguém perto e abrem para qualquer um que chega", () => {
     expect(open([])).toEqual([]);
-    expect(open([{ point: { x: 288, y: 304 }, me: true }])).toEqual([]);
+    expect(open([{ point: HALL, me: true }])).toEqual([]);
     expect(open([{ point: OUTSIDE, me: true }])).toEqual(["porta-reuniao"]);
     expect(open([{ point: OUTSIDE, me: false }])).toEqual(["porta-reuniao"]);
-    expect(open([{ point: { x: 768, y: 280 }, me: false }])).toEqual(["porta-lounge-reuniao"]);
-    expect(open([{ point: { x: 768, y: 410 }, me: false }])).toEqual(["porta-lounge-reuniao"]);
+    expect(open([{ point: INSIDE, me: false }])).toEqual(["porta-reuniao"]);
+    expect(open([{ point: LOUNGE, me: false }])).toEqual(["porta-lounge"]);
+  });
+
+  it("abrem para longe de quem chega: para baixo com quem vem de cima, para cima com quem vem de baixo", () => {
+    expect(way("porta-reuniao", OUTSIDE)).toBe("down");
+    expect(way("porta-reuniao", INSIDE)).toBe("up");
+    expect(way("porta-lounge", LOUNGE)).toBe("down");
+    expect(way("porta-lounge", { x: 736, y: 400 })).toBe("up");
+    // Com gente dos dois lados, vale quem está mais perto.
+    expect(way("porta-reuniao", OUTSIDE_NEAR, INSIDE)).toBe("down");
+    expect(way("porta-reuniao", OUTSIDE, { x: 768, y: 545 })).toBe("up");
   });
 
   it("com a sala fechada, só abrem para quem está dentro ou pode entrar", () => {
@@ -27,21 +41,21 @@ describe("as portas (#121)", () => {
     expect(open([{ point: OUTSIDE, me: false }], CLOSED, true)).toEqual([]);
     expect(open([{ point: OUTSIDE_NEAR, me: false }], CLOSED)).toEqual([]);
     expect(open([{ point: OUTSIDE_NEAR, me: true }], CLOSED, true)).toEqual(["porta-reuniao"]);
-    expect(open([{ point: { x: 600, y: 480 }, me: true }], CLOSED, true)).toEqual([]);
+    expect(open([{ point: { x: 768, y: 570 }, me: true }], CLOSED, true)).toEqual([]);
     expect(open([{ point: INSIDE, me: false }], CLOSED)).toEqual(["porta-reuniao"]);
   });
 
-  it("só as portas da sala fechada ficam vermelhas; a do lounge continua abrindo", () => {
-    expect(doorViews(map, [], CLOSED, () => false).map((door) => door.closed)).toEqual([false, true, true]);
-    expect(open([{ point: { x: 535, y: 224 }, me: false }], CLOSED)).toEqual(["porta-lounge"]);
+  it("só a porta da sala fechada fica vermelha; a do lounge continua abrindo", () => {
+    expect(doorViews(map, [], CLOSED, () => false).map((door) => door.closed)).toEqual([false, true]);
+    expect(open([{ point: LOUNGE, me: false }], CLOSED)).toEqual(["porta-lounge"]);
   });
 
-  it("a de frente cobre quem passa atrás do batente; a de lado fica por baixo dele", () => {
-    const [lounge, , front] = map.doors;
-    expect(doorImage(front!, 0, false)).toEqual({ x: 736, y: 288, frame: 0, base: 384 });
-    expect(doorImage(front!, 3, true)).toMatchObject({ frame: 11 });
-    expect(doorImage(lounge!, 0, false)).toEqual({ x: 544, y: 192, frame: 4, base: 192 });
-    expect(doorSignAt(front!)).toEqual({ x: 768, y: 350 });
+  it("cobre quem passa atrás do batente, com o quadro do lado e da cor certos", () => {
+    const [lounge] = map.doors;
+    expect(doorImage(lounge!, 0, "up", false)).toEqual({ x: 704, y: 288, frame: 0, base: 384 });
+    expect(doorImage(lounge!, 3, "down", false)).toMatchObject({ frame: 7 });
+    expect(doorImage(lounge!, 3, "up", true)).toMatchObject({ frame: 11 });
+    expect(doorSignAt(lounge!)).toEqual({ x: 736, y: 350 });
   });
 
   it("gira aos poucos e para nas pontas; sem animação, troca na hora", () => {

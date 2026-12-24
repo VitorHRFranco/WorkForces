@@ -11,14 +11,21 @@ export const DOOR_CLOSED_NEAR_PX = 12;
 /** Quantos quadros tem cada porta, da encostada à aberta. */
 const DOOR_STEPS = 4;
 const LAST_STEP = DOOR_STEPS - 1;
-/** Os quadros de sprites/doors.png (tools/art/build_art.py): por linha, os da porta de frente e os da de lado. */
-export const DOOR_FRAME = { width: 96, height: 96, columns: 2 * DOOR_STEPS };
+/** Os quadros de sprites/doors.png (tools/art/build_art.py): por linha, os de quando ela abre para cima e os de quando abre para baixo. */
+export const DOOR_FRAME = { width: 64, height: 128, columns: 2 * DOOR_STEPS };
+/** Do topo da parede ao pé da porta: o vão e a face da parede abaixo dele, onde ficam as folhas. */
+const DOOR_FOOT = 96;
+
+/** Para onde as folhas abrem no mapa. */
+export type DoorWay = "up" | "down";
 
 export interface DoorView {
   id: string;
   open: boolean;
   /** A sala desta porta está fechada para reunião. */
   closed: boolean;
+  /** Ela se afasta de quem a abre: para cima com quem vem de baixo, e para baixo com quem vem de cima. */
+  way: DoorWay;
 }
 
 /**
@@ -31,14 +38,18 @@ export function doorViews(
   closedRooms: ReadonlySet<string>,
   mayEnter: (room: string) => boolean,
 ): DoorView[] {
-  return map.doors.map(({ id, zone, room, side }) => {
-    // A porta de frente fica na face da parede, abaixo do vão: quem vem de baixo chega nela antes.
-    const passage = side ? zone : { ...zone, height: DOOR_FRAME.height };
+  return map.doors.map(({ id, zone, room }) => {
+    const passage = { ...zone, height: DOOR_FOOT };
     const closed = room !== null && closedRooms.has(room);
-    const open = people.some(
-      ({ point, me }) => zoneDistance(passage, point) <= (closed ? DOOR_CLOSED_NEAR_PX : DOOR_NEAR_PX) && (!closed || roomAt(map, point) === room || (me && mayEnter(room!))),
-    );
-    return { id, open, closed };
+    let opener: Point | null = null;
+    let nearest = closed ? DOOR_CLOSED_NEAR_PX : DOOR_NEAR_PX;
+    for (const { point, me } of people) {
+      const distance = zoneDistance(passage, point);
+      if (distance > nearest || (closed && roomAt(map, point) !== room && !(me && mayEnter(room!)))) continue;
+      opener = point;
+      nearest = distance;
+    }
+    return { id, open: opener !== null, closed, way: opener && opener.y < zone.y + DOOR_FOOT / 2 ? "down" : "up" };
   });
 }
 
@@ -51,15 +62,15 @@ export interface DoorImage {
 }
 
 /**
- * A porta no passo `step` (0 encostada, `LAST_STEP` aberta). Numa parede horizontal ela cobre o topo da parede e a face abaixo dele:
- * quem passa fica atrás do batente e aparece pelo vão. Numa vertical, vista de cima, a folha abre para a direita, por baixo de quem passa.
+ * A porta no passo `step` (0 encostada, `LAST_STEP` aberta). Ela cobre o topo da parede e a face abaixo dele: quem passa fica atrás
+ * do batente e aparece pelo vão.
  */
-export function doorImage({ zone, side }: Pick<MapDoor, "zone" | "side">, step: number, closed: boolean): DoorImage {
-  const frame = step + (side ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
-  return { x: zone.x, y: zone.y, frame, base: side ? zone.y : zone.y + DOOR_FRAME.height };
+export function doorImage({ zone }: Pick<MapDoor, "zone">, step: number, way: DoorWay, closed: boolean): DoorImage {
+  const frame = step + (way === "down" ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
+  return { x: zone.x, y: zone.y, frame, base: zone.y + DOOR_FOOT };
 }
 
-/** Onde fica a placa "fechada" numa porta de frente. */
+/** Onde fica a placa "fechada". */
 export function doorSignAt({ zone }: Pick<MapDoor, "zone">): Point {
   return { x: zone.x + zone.width / 2, y: zone.y + 62 };
 }

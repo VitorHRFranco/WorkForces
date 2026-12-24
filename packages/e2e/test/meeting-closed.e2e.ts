@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { startOffice, walkTo, type Office } from "./support/office.js";
+import { enterMeetingRoom, startOffice, walkToMeetingDoor, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -14,8 +14,8 @@ const placeOf = (page: Page, name: string) => page.evaluate((who) => (window as 
 const door = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.doors().find((one) => one.id === "porta-reuniao"));
 const bar = (page: Page) => page.getByRole("group", { name: "Reunião", exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-/** A sala começa na face de fora da parede. */
-const ROOM_LEFT = 544;
+/** A sala começa no topo da parede do corredor. */
+const ROOM_TOP = 448;
 
 test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#122)", async () => {
   const ana = await office.login(await office.account("ana"));
@@ -23,8 +23,7 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
   const caio = await office.login(await office.account("caio"));
 
   await expect(button(ana, "Iniciar reunião")).toHaveCount(0);
-  await walkTo(ana, { x: 528, y: 470 }, ["x", "y"]);
-  await walkTo(ana, { x: 600, y: 470 });
+  await enterMeetingRoom(ana);
   await button(ana, "Iniciar reunião").click();
   await expect(bar(ana)).toContainText("Sua reunião");
 
@@ -36,11 +35,11 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
   await expect.poll(() => door(caio)).toMatchObject({ closed: true });
 
   // Caio é o dono do escritório, mas sem convite também para na porta.
-  await walkTo(caio, { x: 528, y: 490 }, ["x", "y"]);
-  await caio.keyboard.down("ArrowRight");
+  await walkToMeetingDoor(caio);
+  await caio.keyboard.down("ArrowDown");
   await expect(caio.locator(".wf-aviso", { hasText: "A reunião de ana está fechada." })).toBeVisible();
-  await caio.keyboard.up("ArrowRight");
-  expect((await placeOf(caio, "caio")).x).toBeLessThan(ROOM_LEFT);
+  await caio.keyboard.up("ArrowDown");
+  expect((await placeOf(caio, "caio")).y).toBeLessThan(ROOM_TOP);
 
   // Bia vai pelo convite, passa pela porta e vê de quem é a reunião.
   const invite = bia.locator(".meeting-invite");
@@ -63,6 +62,6 @@ test("reunião fechada: quem foi convidado entra, quem não foi para na porta (#
 
   // Encerrada, a sala abre e Caio entra.
   await expect.poll(() => door(caio)).toMatchObject({ closed: false });
-  await walkTo(caio, { x: 600, y: 490 });
+  await enterMeetingRoom(caio);
   await expect(button(caio, "Iniciar reunião")).toBeVisible();
 });
