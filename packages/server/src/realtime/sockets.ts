@@ -103,6 +103,8 @@ const MEETING_REQUESTS_PER_SECOND = 5;
 const SCHEDULE_REQUESTS_PER_SECOND = MEETING_REQUESTS_PER_SECOND;
 /** Pedidos do quadro branco por segundo (#119), dentro das 50 gerais; o excesso é descartado sem derrubar. */
 const BOARD_MESSAGES_PER_SECOND = 30;
+/** O app manda no máximo 10/s; fora da cota do quadro, para o ponteiro nunca tomar a vez de um traço. */
+const BOARD_CURSORS_PER_SECOND = 12;
 /** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
 const VOICE_STATES_PER_SECOND = 10;
 const CONNECTIONS_PER_MINUTE = 20;
@@ -170,7 +172,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
   const nudges = new NudgeGate();
   /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
   const invites = new NudgeGate();
@@ -209,6 +211,14 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (client) sendChecked(client.link, message);
     }
   };
+  /** O ponteiro de uma pessoa, para os outros com o quadro aberto. Quem está atrasado fica sem este: o próximo já traz a posição nova. */
+  const sendCursor = (room: string, person: { id: number; name: string }, at: { x: number; y: number } | null) => {
+    for (const [userId, openRoom] of boardRoomByUser) {
+      if (userId === person.id || openRoom !== room || world.roomOf(userId) !== room) continue;
+      const link = clients.get(userId)?.link;
+      if (link && (at === null || link.bufferedAmount() < SLOW_CLIENT_BYTES / 4)) link.send({ type: "boardCursor", person, at });
+    }
+  };
   /** Envia o quadro inteiro (com `secret` e `canClear` certos para esta pessoa). */
   const sendBoardSnapshot = (userId: number, room: string) => {
     if (boardRoomByUser.get(userId) !== room || world.roomOf(userId) !== room) return;
@@ -241,6 +251,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     const room = boardRoomByUser.get(userId);
     if (room === undefined) return;
     boardRoomByUser.delete(userId);
+    sendCursor(room, { id: userId, name: "" }, null);
     for (const event of boards.release(room, userId)) sendToBoard(room, event);
     if (notifyLeft) {
       const target = link ?? clients.get(userId)?.link;
@@ -412,6 +423,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         meeting: new MessageRate(MEETING_REQUESTS_PER_SECOND, 1000, ctx.now),
         schedule: new MessageRate(SCHEDULE_REQUESTS_PER_SECOND, 1000, ctx.now),
         board: new MessageRate(BOARD_MESSAGES_PER_SECOND, 1000, ctx.now),
+        cursor: new MessageRate(BOARD_CURSORS_PER_SECOND, 1000, ctx.now),
         voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
         voiceConnect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
@@ -678,7 +690,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, voice: voiceRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, cursor: cursorRate, voice: voiceRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -895,6 +907,13 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (!schedule.decline(user.id, message.id, now)) return;
         const meeting = schedule.get(message.id, now);
         if (meeting) broadcastScheduleList([meeting.host.id, ...meeting.guests.map((g) => g.id)]);
+        return;
+      }
+      if (message.type === "boardCursorMove") {
+        if (!cursorRate.allow()) return;
+        const room = boardRoomByUser.get(user.id);
+        if (room === undefined || world.roomOf(user.id) !== room || message.board !== boards.of(room).id) return;
+        sendCursor(room, { id: user.id, name: world.nameOf(user) }, message.at);
         return;
       }
       if (message.type === "boardClose") {

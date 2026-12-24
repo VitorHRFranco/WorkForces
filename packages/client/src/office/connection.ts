@@ -148,9 +148,11 @@ export class OfficeConnection {
           ? "chat"
           : message.type === "agentInput"
             ? "input"
-            : message.type.startsWith("board")
-              ? "board"
-              : "watch";
+            : message.type === "boardCursorMove"
+              ? "cursor"
+              : message.type.startsWith("board")
+                ? "board"
+                : "watch";
     if (!this.budget.allow(kind, Date.now())) return false;
     this.socket.send(JSON.stringify(message));
     return true;

@@ -169,6 +169,17 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await expect.poll(() => drawnPixels(ana)).toBeGreaterThan(20);
   await expect.poll(() => drawnPixels(bia)).toBeGreaterThan(20);
 
+  // Bia vê o ponteiro de ana, com o nome, no mesmo ponto do quadro; ele some quando ana tira o mouse. Ana não vê o próprio.
+  const surface = (await ana.locator(".board-surface").boundingBox())!;
+  await ana.mouse.move(surface.x + surface.width * 0.25, surface.y + surface.height * 0.5, { steps: 5 });
+  await expect(biaDialog.locator(".board-cursor")).toHaveText("ana");
+  const cursorAt = () => bia.locator(".board-cursor").evaluate((el) => [(el as HTMLElement).style.left, (el as HTMLElement).style.top].map(Number.parseFloat));
+  await expect.poll(async () => Math.abs((await cursorAt())[0]! - 25)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs((await cursorAt())[1]! - 50)).toBeLessThan(1);
+  await expect(anaDialog.locator(".board-cursor").filter({ hasText: "ana" })).toHaveCount(0);
+  await ana.mouse.move(5, 5);
+  await expect(biaDialog.locator(".board-cursor")).toHaveCount(0);
+
   // Borracha: tira só o pedaço por onde passa, nas duas telas, e Ctrl+Z traz de volta.
   const midOfLine: [number, number] = [0.7, 0.44];
   const nearStart: [number, number] = [0.57, 0.232];

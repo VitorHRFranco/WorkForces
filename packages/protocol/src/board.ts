@@ -149,6 +149,9 @@ export const BoardStrokeSend = z
   })
   .refine((message) => message.done || message.points.length >= 2, "pedaço sem pontos precisa encerrar o traço");
 export const BoardErase = z.object({ type: z.literal("boardErase"), board: boardId, ref, id: itemId });
+const cursorPoint = z.object({ x: z.number().int().min(0).max(BOARD_SIZE.width), y: z.number().int().min(0).max(BOARD_SIZE.height) });
+/** Onde está o ponteiro no quadro; null ao tirá-lo de lá. Não fica guardado. */
+export const BoardCursorMove = z.object({ type: z.literal("boardCursorMove"), board: boardId, at: cursorPoint.nullable() });
 export const BoardClear = z.object({ type: z.literal("boardClear"), board: boardId });
 
 /** Servidor → app (#119); um app antigo nunca abre o quadro, então nunca recebe estas mensagens. */
@@ -179,6 +182,8 @@ export const BoardResult = z.object({
   id: itemId.optional(),
   rev: rev.optional(),
 });
+/** O ponteiro de outra pessoa com o quadro aberto; null: some da tela, e o nome não importa. */
+export const BoardCursorAt = z.object({ type: z.literal("boardCursor"), person: BoardHolder, at: cursorPoint.nullable() });
 export const BoardClosed = z.object({ type: z.literal("boardClosed") });
 
 /** Garante que a posição do post-it seja inteira e caiba inteira dentro do quadro (#119). */

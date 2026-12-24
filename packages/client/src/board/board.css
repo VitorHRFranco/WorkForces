@@ -431,6 +431,57 @@
   height: 19px;
 }
 
+/* Os ponteiros das outras pessoas: a posição chega 10 vezes por segundo, e a transição liga uma à outra. */
+.board-cursors {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.board-cursor {
+  position: absolute;
+  transition:
+    left 0.11s linear,
+    top 0.11s linear;
+}
+
+.board-cursor svg {
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+
+.board-cursor span {
+  position: absolute;
+  left: 13px;
+  top: 17px;
+  padding: 1px 8px 2px;
+  border-radius: 9px;
+  color: #fff;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.board-cursor.is-left span {
+  left: auto;
+  right: 2px;
+}
+
+.board-cursor.is-up span {
+  top: auto;
+  bottom: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-cursor {
+    transition: none;
+  }
+}
+
 /* O tamanho da borracha no ponteiro; escondido até o ponteiro entrar no quadro. */
 .board-eraser-ring {
   position: absolute;

@@ -503,4 +503,36 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     expect(((await bia.enter()).messages[0]!.meetings as object[])[0]).not.toHaveProperty("boardUsed");
     expect(of(bia.socket, "meetingUpdated")).toHaveLength(biaBefore);
   });
+
+  it("o ponteiro vai só aos outros com o quadro aberto, com o nome; some ao fechar, e o excesso é descartado sem derrubar", async () => {
+    const { clock, enterUser } = await office();
+    const ana = await enterUser("ana");
+    const bia = await enterUser("bia");
+    const davi = await enterUser("davi"); // na sala, sem abrir o quadro
+    const caio = await enterUser("caio"); // fora da sala
+    for (const p of [ana, bia, davi]) await next(p.socket, "roomHistory", () => p.socket.send({ type: "move", ...INSIDE }));
+    for (const p of [ana, bia]) await next(p.socket, "board", () => p.socket.send({ type: "boardOpen", room: ROOM }));
+    const board = boardIdOf(ana.socket);
+
+    const at = { x: 10, y: 20 };
+    const seen = await next(bia.socket, "boardCursor", () => ana.socket.send({ type: "boardCursorMove", board, at }));
+    expect(seen).toEqual({ type: "boardCursor", person: { id: ana.id, name: "ana" }, at });
+    // Número de outro quadro (o reservado que já acabou) não passa.
+    ana.socket.send({ type: "boardCursorMove", board: board + 1, at });
+    caio.socket.send({ type: "boardCursorMove", board, at });
+    await settle(ana.socket);
+    await settle(caio.socket);
+    await settle(bia.socket);
+    expect(of(bia.socket, "boardCursor")).toHaveLength(1);
+
+    clock.now += 1_000;
+    for (let i = 0; i < 30; i++) ana.socket.send({ type: "boardCursorMove", board, at });
+    await settle(ana.socket);
+    await settle(bia.socket);
+    expect(of(bia.socket, "boardCursor")).toHaveLength(13);
+
+    const gone = await next(bia.socket, "boardCursor", () => ana.socket.send({ type: "boardClose" }));
+    expect(gone).toMatchObject({ person: { id: ana.id }, at: null });
+    for (const p of [ana, davi, caio]) expect(of(p.socket, "boardCursor")).toEqual([]);
+  });
 });

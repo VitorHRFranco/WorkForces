@@ -15,6 +15,7 @@ import {
   type StrokeSize,
   type ServerToClient,
 } from "@workforces/protocol";
+import { BoardCursors } from "./board-cursors";
 import { BoardUndo, type NoteValues, type UndoEntry } from "./board-undo";
 import { simplifyPoints } from "./strokes";
 
@@ -109,6 +110,7 @@ export class BoardState {
   /** Rascunho do post-it sendo escrito agora, usado para restaurar na reconexão do mesmo quadro. */
   editing: EditingDraft | null = null;
   readonly undo = new BoardUndo();
+  readonly cursors = new BoardCursors((at) => this.boardId !== null && this.deps.send({ type: "boardCursorMove", board: this.boardId, at }));
   private readonly listeners = new Set<() => void>();
 
   private nextRef = 1;
@@ -157,6 +159,7 @@ export class BoardState {
 
   /** Abre o quadro de uma sala e pede o estado atual ao servidor. */
   open(room: string): void {
+    this.cursors.reset();
     this.room = room;
     this.loaded = false;
     this.boardId = null;
@@ -178,6 +181,7 @@ export class BoardState {
   close(): void {
     if (this.room === null) return;
     this.flushOnClose();
+    this.cursors.reset();
     this.room = null;
     this.loaded = false;
     this.boardId = null;
@@ -213,6 +217,7 @@ export class BoardState {
     if (this.room === null) return;
 
     if (message.type === "boardClosed") {
+      this.cursors.reset();
       this.room = null;
       this.loaded = false;
       this.boardId = null;
@@ -235,6 +240,7 @@ export class BoardState {
       this.awaitingReconnect = false;
 
       const prevEditing = this.editing;
+      if (!sameBoard || reconnected) this.cursors.reset();
       this.boardId = message.board;
       this.secret = message.secret;
       this.canClear = message.canClear;
@@ -294,6 +300,11 @@ export class BoardState {
     }
 
     if (!this.loaded) return;
+
+    if (message.type === "boardCursor") {
+      this.cursors.apply(message.person, message.at);
+      return;
+    }
 
     if (message.type === "boardResult") {
       this.handleResult(message.ref, message.result, message.id, message.rev);

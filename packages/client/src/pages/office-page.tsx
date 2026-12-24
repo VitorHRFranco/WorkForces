@@ -614,6 +614,7 @@ export function OfficePage() {
           message.type === "boardStrokePart" ||
           message.type === "boardStrokeGone" ||
           message.type === "boardResult" ||
+          message.type === "boardCursor" ||
           message.type === "boardClosed"
         ) {
           boardState.apply(message);

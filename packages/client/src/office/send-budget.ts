@@ -1,14 +1,15 @@
-export type SendKind = "move" | "chat" | "watch" | "input" | "board";
+export type SendKind = "move" | "chat" | "watch" | "input" | "board" | "cursor";
 
 /**
  * Mensagens por segundo do lado do navegador, abaixo dos limites do servidor (move 20, chat 5, watch 20, board 30).
- * `input` (#73) já chega juntado pela `RemoteInput` e `board` (#119) pela fila de 20/s do `BoardState`.
+ * `input` (#73) já chega juntado pela `RemoteInput` e `board` (#119) pela fila de 20/s do `BoardState`; `cursor`, o ponteiro no quadro,
+ * sai no máximo 10 vezes por segundo pela `BoardCursors`.
  */
-export const SEND_LIMITS: Record<SendKind, number> = { move: 12, chat: 4, watch: 10, input: 25, board: 25 };
+export const SEND_LIMITS: Record<SendKind, number> = { move: 12, chat: 4, watch: 10, input: 25, board: 25, cursor: 11 };
 
 /** Janela deslizante de 1 s por tipo: o que passar do limite é descartado aqui, antes de o servidor fechar com 4008. */
 export class SendBudget {
-  private readonly sent: Record<SendKind, number[]> = { move: [], chat: [], watch: [], input: [], board: [] };
+  private readonly sent: Record<SendKind, number[]> = { move: [], chat: [], watch: [], input: [], board: [], cursor: [] };
 
   allow(kind: SendKind, now: number): boolean {
     const recent = this.sent[kind].filter((time) => now - time < 1_000);

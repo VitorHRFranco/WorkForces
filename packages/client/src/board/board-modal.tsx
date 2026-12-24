@@ -9,6 +9,7 @@ import { nextFocusIndex } from "../office/focus-trap";
 import { boardImage, loadNoteFont } from "./board-image";
 import { STROKE_FLUSH_MS, type BoardNotice, type BoardState } from "./board-state";
 import type { NoteValues } from "./board-undo";
+import { CursorLayer } from "./cursor-layer";
 import { BoardNoteView } from "./note";
 import { PEN_HEX, drawStroke } from "./strokes";
 import "./board.css";
@@ -451,11 +452,14 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
             ref={surfaceRef}
             class={`board-surface tool-${tool}`}
             style={{ width: `${surfaceSize.width}px`, height: `${surfaceSize.height}px` }}
+            // Na descida do evento: vale também por cima de um post-it, que segura o próprio ponteiro.
+            onPointerMoveCapture={(event) => board.cursors.move(toBoardCoords(event.clientX, event.clientY))}
             onPointerDown={handleSurfacePointerDown}
             onPointerMove={handleSurfacePointerMove}
             onPointerUp={handleSurfacePointerEnd}
             onPointerCancel={handleSurfacePointerEnd}
             onPointerLeave={() => {
+              board.cursors.move(null);
               if (eraserRing.current) eraserRing.current.style.visibility = "hidden";
             }}
           >
@@ -522,6 +526,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
                 );
               })}
             </div>
+            <CursorLayer cursors={board.cursors} />
           </div>
         </div>
 
