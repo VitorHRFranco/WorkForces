@@ -19,7 +19,7 @@ import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
-import { DOOR_FRAME, DOOR_TOP, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextDoorStep, type DoorView, type DoorWay } from "./doors";
+import { DOOR_CAP_FRAME, DOOR_FRAME, DOOR_TOP, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
@@ -220,7 +220,7 @@ export class OfficeScene extends Phaser.Scene {
   private zone: string | null = null;
   private room: string | null = null;
   /** As portas do mapa (#121): a imagem, em que passo cada uma está e a placa de sala fechada (#122). */
-  private doors: { image: Phaser.GameObjects.Image; step: number; way: DoorWay; sign: { lang: string; parts: Phaser.GameObjects.GameObject[] } | null }[] = [];
+  private doors: { image: Phaser.GameObjects.Image; cap: Phaser.GameObjects.Image; step: number; way: DoorWay; sign: { lang: string; parts: Phaser.GameObjects.GameObject[] } | null }[] = [];
   /** A sala fechada em que você está batendo agora (#122), para avisar uma vez só. */
   private bumped: string | null = null;
   private doorsShown: DoorView[] = [];
@@ -664,7 +664,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private createDoors(): void {
-    this.doors = this.deps.map.doors.map(() => ({ step: 0, way: "up" as const, sign: null, image: this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0) }));
+    this.doors = this.deps.map.doors.map(() => ({ step: 0, way: "up" as const, sign: null, image: this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0), cap: this.add.image(0, 0, DOORS_KEY, DOOR_CAP_FRAME).setOrigin(0, 0) }));
     this.updateDoors(0);
   }
 
@@ -677,7 +677,7 @@ export class OfficeScene extends Phaser.Scene {
     this.doorsShown = doorViews(map, people, new Set([...state.meetings.values()].filter((meeting) => meeting.closed).map((meeting) => meeting.room)), (room) => !state.isShut(room));
     const animated = !document.documentElement.classList.contains("sem-animacao");
     for (const [index, door] of this.doors.entries()) {
-      const { open, closed, way } = this.doorsShown[index]!;
+      const { open, closed, covers, way } = this.doorsShown[index]!;
       // O lado se escolhe com a porta encostada: quem atravessa não a faz virar no meio do caminho.
       if (door.step === 0) door.way = way;
       door.step = nextDoorStep(door.step, open, delta, animated);
@@ -689,6 +689,7 @@ export class OfficeScene extends Phaser.Scene {
       }
       const { x, y, frame, base } = doorImage(map.doors[index]!, Math.round(door.step), door.way, closed);
       door.image.setPosition(x, y).setFrame(frame).setDepth(SPRITE_DEPTH + base);
+      door.cap.setPosition(x, y).setDepth(SPRITE_DEPTH + base).setAlpha(nextCapAlpha(door.cap.alpha, covers, delta, animated));
     }
   }
 

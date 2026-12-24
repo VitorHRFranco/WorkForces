@@ -12,11 +12,20 @@ const LAST_STEP = DOOR_STEPS - 1;
 export const DOOR_FRAME = { width: 128, height: 128, columns: 2 * DOOR_STEPS };
 /** O que o quadro tem a mais de cada lado do vão, para as folhas abertas em leque. */
 const DOOR_MARGIN = 32;
-/** Daqui até o pé é a soleira. Quem vem de cima passa antes entre as pontas da parede e por trás do batente. */
+/** Daqui até o pé é a soleira. Quem vem de cima passa antes por baixo do topo da parede e por trás do batente. */
 const DOOR_HEAD = 64;
 
 /** Onde o batente começa, abaixo do topo da parede. */
 export const DOOR_TOP = 30;
+
+/** O quadro do topo da parede que passa por cima do vão, e a altura dele. */
+export const DOOR_CAP_FRAME = 2 * DOOR_FRAME.columns;
+const DOOR_CAP = 32;
+/** Quanto do topo da parede se vê com alguém embaixo dele, e quanto dura a troca. */
+const DOOR_CAP_SEEN = 0.35;
+export const DOOR_CAP_MS = 150;
+/** Da cabeça aos pés, em px do mapa. */
+const PERSON_HEIGHT = 48;
 
 /** Largura do batente que barra os pés, de cada lado do vão. */
 const DOOR_JAMB = 8;
@@ -29,6 +38,8 @@ export interface DoorView {
   open: boolean;
   /** A sala desta porta está fechada para reunião. */
   closed: boolean;
+  /** Há alguém embaixo do topo da parede, por cima do vão. */
+  covers: boolean;
   /** Ela se afasta de quem a abre: para cima com quem vem de baixo, e para baixo com quem vem de cima. */
   way: DoorWay;
 }
@@ -54,7 +65,9 @@ export function doorViews(
       opener = point;
       nearest = distance;
     }
-    return { id, open: opener !== null, closed, way: opener && opener.y < passage.y + passage.height / 2 ? "down" : "up" };
+    const cap = { ...zone, y: zone.y + 1, height: DOOR_CAP + PERSON_HEIGHT - 2 };
+    const covers = people.some(({ point }) => inZone(cap, point));
+    return { id, open: opener !== null, closed, covers, way: opener && opener.y < passage.y + passage.height / 2 ? "down" : "up" };
   });
 }
 
@@ -68,7 +81,7 @@ export interface DoorImage {
 
 /**
  * A porta no passo `step` (0 encostada, `LAST_STEP` aberta). Ela fica na face da parede: quem passa fica atrás do batente e aparece
- * por cima dele, na passagem, e pelo vão.
+ * pelo vão. O topo da parede por cima é outra imagem, no mesmo lugar (`DOOR_CAP_FRAME`).
  */
 export function doorImage({ zone }: Pick<MapDoor, "zone">, step: number, way: DoorWay, closed: boolean): DoorImage {
   const frame = step + (way === "down" ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
@@ -101,6 +114,14 @@ export function knockSpots(map: Pick<OfficeMap, "doors" | "rooms">, door: MapDoo
   const middle = x + width / 2;
   const gap = KNOCK_NEAR_PX / 2;
   return [{ x: middle, y: y + height + gap }, { x: middle, y: y - gap }].filter((spot) => atDoorOf(map, door.room, spot));
+}
+
+/** A opacidade seguinte do topo da parede: translúcido com alguém embaixo (`covers`), como nos jogos antigos, e inteiro sem ninguém. */
+export function nextCapAlpha(alpha: number, covers: boolean, deltaMs: number, animated: boolean): number {
+  const target = covers ? DOOR_CAP_SEEN : 1;
+  if (!animated) return target;
+  const change = ((1 - DOOR_CAP_SEEN) * deltaMs) / DOOR_CAP_MS;
+  return covers ? Math.max(target, alpha - change) : Math.min(target, alpha + change);
 }
 
 /** O passo seguinte, rumo a aberta ou encostada; sem animação, vai direto. */
