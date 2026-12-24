@@ -28,13 +28,14 @@ test("as portas abrem para quem chega e encostam depois, também na tela dos out
   await expect.poll(() => openDoors(bia)).toEqual([]);
 
   // De dentro, abre para fora.
-  await walkTo(ana, { x: 768, y: 560 }, ["x"]);
+  await walkTo(ana, { x: 736, y: 552 }, ["x", "y"]);
   await expect.poll(() => openDoors(bia)).toEqual(["porta-reuniao"]);
   expect(await wayOf(bia, "porta-reuniao")).toBe("up");
 
   // E do corredor ao lounge.
-  await walkTo(ana, { x: 768, y: 425 }, ["y"]);
-  await walkTo(ana, { x: 735, y: 400 }, ["x", "y"]);
+  await walkTo(ana, { x: 736, y: 416 }, ["y"]);
+  await expect.poll(() => openDoors(bia)).toEqual([]);
+  await walkTo(ana, { x: 736, y: 394 }, ["y"]);
   await expect.poll(() => openDoors(bia)).toEqual(["porta-lounge"]);
   expect(await wayOf(bia, "porta-lounge")).toBe("up");
   await walkTo(ana, { x: 735, y: 230 }, ["y"]);
