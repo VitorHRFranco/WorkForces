@@ -295,9 +295,11 @@
 .board-toast {
   position: absolute;
   left: 50%;
-  top: 10px;
+  bottom: 18px;
   transform: translateX(-50%);
   z-index: 12;
+  /* Dura o que o aviso dura (TOAST_MS) e some aos poucos no fim. */
+  animation: board-toast linear forwards;
   padding: 6px 14px;
   border-radius: 9px;
   background: rgba(31, 35, 36, 0.94);
@@ -308,6 +310,21 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   pointer-events: none;
   white-space: nowrap;
+}
+
+@keyframes board-toast {
+  0% {
+    opacity: 0;
+  }
+
+  5%,
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
 .board-toolbar {

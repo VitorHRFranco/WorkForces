@@ -54,7 +54,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
   const [saving, setSaving] = useState(false);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => void loadNoteFont().then(() => setFontReady(true)), []);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -74,7 +74,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
 
   const showToast = useCallback((text: string) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(text);
+    setToast((current) => ({ text, key: (current?.key ?? 0) + 1 }));
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
 
@@ -476,11 +476,6 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
         </div>
 
         <div class="board-stage-wrap" ref={wrapRef}>
-          {toast && (
-            <div class="board-toast" role="alert">
-              {toast}
-            </div>
-          )}
           <div
             ref={surfaceRef}
             class={`board-surface tool-${carrying ? "note" : tool}`}
@@ -562,6 +557,12 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
             </div>
             <CursorLayer cursors={board.cursors} />
             {carrying && <CarriedNote color={carrying} at={null} innerRef={carriedNote} />}
+            {toast && (
+              // Chave nova a cada aviso: a animação recomeça.
+              <div key={toast.key} class="board-toast" role="alert" style={{ animationDuration: `${TOAST_MS}ms` }}>
+                {toast.text}
+              </div>
+            )}
           </div>
         </div>
 
