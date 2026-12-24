@@ -631,7 +631,7 @@ DOORS = (22, 23, 30, 31)  # as colunas da porta do lounge e da porta da sala de 
 
 def desk_units():
     """Canto de cada mesa (ux, uy), na ordem dos ids mesa-1..mesa-8."""
-    return [(40 + 120 * i, uy) for uy in (128, 304) for i in range(4)]
+    return [(40 + 120 * i, uy) for uy in (128, 320) for i in range(4)]
 
 
 def build_map(tileset_size):
@@ -686,7 +686,7 @@ def build_map(tileset_size):
             item["properties"] = [{"name": key, "type": "string", "value": value} for key, value in properties.items()]
         objects.append(item)
 
-    add("spawn", 288, 268, "entrada")
+    add("spawn", 288, 284, "entrada")
     units = desk_units()
     for index, (ux, uy) in enumerate(units):
         add("desk", ux - 4, uy + 16, f"mesa-{index + 1}", 120, 88)

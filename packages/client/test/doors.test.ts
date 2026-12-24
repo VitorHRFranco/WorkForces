@@ -6,7 +6,7 @@ import { DOOR_STEP_MS, doorImage, doorSignAt, doorViews, nextDoorStep } from "..
 const map = parseOfficeMap(JSON.parse(readFileSync(new URL("../../../assets/map/office.tmj", import.meta.url), "utf8")));
 const NONE: ReadonlySet<string> = new Set();
 const CLOSED: ReadonlySet<string> = new Set(["reuniao"]);
-const HALL = { x: 288, y: 268 };
+const HALL = { x: 288, y: 284 };
 /** No corredor, na frente da porta da reunião; já na soleira dela; e chegando à soleira por dentro. */
 const OUTSIDE = { x: 992, y: 392 };
 const ENTERING = { x: 992, y: 388 };
