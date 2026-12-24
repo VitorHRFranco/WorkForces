@@ -10,6 +10,7 @@ export * from "./parse.js";
 export * from "./map.js";
 export * from "./desk-bubble.js";
 export * from "./meeting.js";
+export * from "./schedule.js";
 export * from "./folders.js";
 export * from "./pin.js";
 export * from "./app-bridge.js";

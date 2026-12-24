@@ -18,10 +18,12 @@ export class Meetings {
   /** A última batida de cada pessoa em cada sala. Vale mesmo depois de a reunião acabar. */
   private readonly lastKnock = new Map<string, number>();
 
-  /** Só de dentro da sala, e uma por sala. */
-  start(userId: number, room: string): boolean {
+  /** Só de dentro da sala, e uma por sala. `guests`: quem já vem convidado (reunião marcada, #124). */
+  start(userId: number, room: string, guests: readonly number[] = []): boolean {
     if (this.active.has(room) || !this.inside.get(room)?.has(userId)) return false;
-    this.active.set(room, { hostId: userId, closed: false, guests: new Set(), hostAwaySince: null, knocks: new Map() });
+    const invited = new Set(guests);
+    invited.delete(userId);
+    this.active.set(room, { hostId: userId, closed: false, guests: invited, hostAwaySince: null, knocks: new Map() });
     return true;
   }
 

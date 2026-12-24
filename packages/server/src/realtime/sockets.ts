@@ -20,6 +20,7 @@ import {
   FEATURE_VOICE,
   FEATURE_KNOCK,
   FEATURE_MEETING,
+  FEATURE_SCHEDULE,
   atDoorOf,
   ClientToServer,
   LIMITS,
@@ -30,6 +31,8 @@ import {
   type NudgeOutcome,
   type PlayerRole,
   type PrivateEntry,
+  type ScheduleAlertKind,
+  type ScheduledMeeting,
   type ServerToClient,
 } from "@workforces/protocol";
 import { roleOf } from "../accounts/users.js";
@@ -45,6 +48,7 @@ import { NudgeGate } from "./nudge.js";
 import { PrivateLog } from "./private-log.js";
 import { ByteBudget, MessageRate } from "./rate.js";
 import { RoomLog } from "./room-log.js";
+import type { Schedule } from "./schedule.js";
 import { TypingTracker } from "./typing.js";
 import { VoiceRelay } from "./voice.js";
 import type { Person, World } from "./world.js";
@@ -54,6 +58,7 @@ export interface SocketDeps {
   accounts: AccountServices;
   hub: Hub;
   world: World;
+  schedule: Schedule;
 }
 
 export interface SocketOptions {
@@ -89,6 +94,8 @@ const NOTES_PER_SECOND = STATUS_PER_SECOND;
 const NUDGES_PER_SECOND = 2;
 /** Pedidos da reunião por segundo (#122), somados; o excesso é descartado sem derrubar. */
 const MEETING_REQUESTS_PER_SECOND = 5;
+/** Pedidos da reunião marcada por segundo (#124), somados; o excesso é descartado sem derrubar. */
+const SCHEDULE_REQUESTS_PER_SECOND = MEETING_REQUESTS_PER_SECOND;
 /** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
 const VOICE_STATES_PER_SECOND = 10;
 const CONNECTIONS_PER_MINUTE = 20;
@@ -125,7 +132,7 @@ interface ClientConnection {
 }
 
 export function registerSockets(app: FastifyInstance, deps: SocketDeps, options: SocketOptions = {}): SocketControl {
-  const { ctx, accounts, hub, world } = deps;
+  const { ctx, accounts, hub, world, schedule } = deps;
   const origin = ctx.config.publicUrl.origin;
   const helloTimeoutMs = options.helloTimeoutMs ?? 10_000;
   const bridgeServer = new WebSocketServer({ noServer: true, maxPayload: BRIDGE_MAX_PAYLOAD });
@@ -156,7 +163,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; schedule: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
   const nudges = new NudgeGate();
   /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
   const invites = new NudgeGate();
@@ -166,6 +173,68 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   /** Conta a todos como está a reunião da sala, cada um com o que pode saber (#122). */
   const sendMeeting = (room: string) => {
     for (const [userId, { link }] of clients) link.send({ type: "meetingUpdated", room, meeting: meetings.viewFor(userId, room, personName) });
+  };
+  const isAdminUser = (userId: number) => {
+    const account = accounts.users.byId(userId);
+    return account !== null && roleOf(account) !== null;
+  };
+  /** Envia a lista de reuniões marcadas a uma pessoa; `people` só vem em resposta a `scheduleOpen` (#124). */
+  const sendScheduleList = (userId: number, withPeople = false) => {
+    const client = clients.get(userId);
+    if (!client || !world.isOnline(userId)) return;
+    const { mine, busy } = schedule.viewFor(userId, ctx.now(), isAdminUser(userId));
+    client.link.send(withPeople ? { type: "scheduleList", mine, busy, people: accounts.users.active() } : { type: "scheduleList", mine, busy });
+  };
+  /** Atualiza a lista sem `people` para os conectados afetados (ou todos online, quando `userIds` é omitido). */
+  const broadcastScheduleList = (userIds?: Iterable<number>) => {
+    const targets = userIds ?? clients.keys();
+    for (const userId of new Set(targets)) sendScheduleList(userId, false);
+  };
+  /** Manda aviso de reunião marcada a quem marcou e aos convidados ativos que não recusaram (exceto `excludeUserId`). */
+  const sendScheduleAlert = (kind: ScheduleAlertKind, meeting: ScheduledMeeting, excludeUserId?: number) => {
+    const recipients = new Set<number>([meeting.host.id, ...meeting.guests.filter((g) => !g.declined).map((g) => g.id)]);
+    if (excludeUserId !== undefined) recipients.delete(excludeUserId);
+    for (const id of recipients) {
+      if (!world.isOnline(id)) continue;
+      clients.get(id)?.link.send({ type: "scheduleAlert", kind, meeting });
+    }
+  };
+  /** Dispara avisos vencidos (`soon`, `now` e `cancelled` de contas desativadas); devolve os ids que receberam `now`. */
+  const flushScheduleDue = (): Set<number> => {
+    const events = schedule.due(ctx.now());
+    const alertedNow = new Set<number>();
+    let cancelledAny = false;
+    for (const event of events) {
+      if (event.kind === "cancelled") {
+        cancelledAny = true;
+        sendScheduleAlert("cancelled", event.meeting, event.meeting.host.id);
+      } else {
+        if (event.kind === "now") alertedNow.add(event.meeting.id);
+        sendScheduleAlert(event.kind, event.meeting);
+        // Quem marcou já esperava dentro da sala: começa na hora, sem precisar sair e entrar.
+        const { host, room } = event.meeting;
+        if (event.kind === "now" && roomByUser.get(host.id) === room && tryAutoStartScheduled(host.id, room)) sendMeeting(room);
+      }
+    }
+    if (cancelledAny) broadcastScheduleList();
+    return alertedNow;
+  };
+  const scheduledGuestsFor = (meeting: ScheduledMeeting): number[] => [
+    meeting.host.id,
+    ...meeting.guests.filter((g) => !g.declined).map((g) => g.id),
+  ];
+  /** Quem marcou entra na sala na hora (de 5 min antes até o fim): inicia a reunião com os convidados que não recusaram (#124). */
+  const tryAutoStartScheduled = (userId: number, room: string): boolean => {
+    const scheduled = schedule.current(room, ctx.now());
+    if (!scheduled || scheduled.host.id !== userId) return false;
+    return meetings.start(userId, room, scheduledGuestsFor(scheduled));
+  };
+  /** Convidados herdados ao clicar em Iniciar reunião na hora marcada (só para quem marcou ou foi convidado sem recusar). */
+  const startScheduledGuests = (userId: number, room: string): number[] => {
+    const scheduled = schedule.current(room, ctx.now());
+    if (!scheduled) return [];
+    const participant = scheduled.host.id === userId || scheduled.guests.some((g) => g.id === userId && !g.declined);
+    return participant ? scheduledGuestsFor(scheduled) : [];
   };
   const typing = new TypingTracker(ctx.now);
   /** Onde a pessoa estava digitando (#78): id da sala, ou null para o chat geral. */
@@ -210,8 +279,11 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (world.inRoom(previous).length === 0) roomLog.clear(previous);
       if (meetings.left(userId, previous, ctx.now())) sendMeeting(previous);
     }
-    if (current !== null) meetings.entered(userId, current);
-    if (current !== null) link.send({ type: "roomHistory", room: current, chat: roomLog.history(current) });
+    if (current !== null) {
+      meetings.entered(userId, current);
+      if (tryAutoStartScheduled(userId, current)) sendMeeting(current);
+      link.send({ type: "roomHistory", room: current, chat: roomLog.history(current) });
+    }
   };
   /** O fim do "digitando" de quem estava em `scope` (sala ou null = geral), para quem via. */
   const sendTypingStop = (userId: number, scope: string | null, link?: ClientLink) => {
@@ -234,6 +306,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         note: new MessageRate(NOTES_PER_SECOND, 1000, ctx.now),
         nudge: new MessageRate(NUDGES_PER_SECOND, 1000, ctx.now),
         meeting: new MessageRate(MEETING_REQUESTS_PER_SECOND, 1000, ctx.now),
+        schedule: new MessageRate(SCHEDULE_REQUESTS_PER_SECOND, 1000, ctx.now),
         voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
         voiceConnect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
@@ -451,7 +524,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE],
         meetings: meetings.rooms().map((room) => meetings.viewFor(user.id, room, personName)!),
         ...(choosing ? { choosing: true } : {}),
       });
@@ -461,13 +534,22 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       // O papel lido agora, e não o da conexão: pode ter mudado enquanto a pessoa escolhia a mesa (#71).
       const player = world.join(user, accounts.appearances.get(user.id), roleOf(accounts.users.byId(user.id) ?? user));
       const room = world.roomOf(user.id);
+      let autoStartedRoom: string | null = null;
       if (room !== null) {
         roomByUser.set(user.id, room);
         meetings.entered(user.id, room);
+        if (tryAutoStartScheduled(user.id, room)) autoStartedRoom = room;
       } else roomByUser.delete(user.id);
       return () => {
         if (room !== null) link.send({ type: "roomHistory", room, chat: roomLog.history(room) });
         if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
+        if (autoStartedRoom !== null) sendMeeting(autoStartedRoom);
+        // Lista inicial sem `people` e aviso `now` só para quem entra durante a reunião (#124).
+        sendScheduleList(user.id, false);
+        const justAlerted = flushScheduleDue();
+        for (const meeting of schedule.ongoingFor(user.id, ctx.now())) {
+          if (!justAlerted.has(meeting.id)) link.send({ type: "scheduleAlert", kind: "now", meeting });
+        }
       };
     };
     /** A escolha terminou (a mesa escolhida, ou uma que a ponte da pessoa ganhou): entra de fato. */
@@ -487,7 +569,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, voice: voiceRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, schedule: scheduleRate, voice: voiceRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -628,7 +710,11 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         const secret = meetings.isClosed(room);
         const isAdmin = () => roleOf(accounts.users.byId(user.id) ?? user) !== null;
         const changed =
-          message.type === "meetingStart" ? meetings.start(user.id, room) : message.type === "meetingClose" ? meetings.setClosed(user.id, room, message.closed) : meetings.end(user.id, room, isAdmin());
+          message.type === "meetingStart"
+            ? meetings.start(user.id, room, startScheduledGuests(user.id, room))
+            : message.type === "meetingClose"
+              ? meetings.setClosed(user.id, room, message.closed)
+              : meetings.end(user.id, room, isAdmin());
         if (!changed) return;
         if (secret) roomLog.clear(room);
         sendMeeting(room);
@@ -657,6 +743,39 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (!meetings.answer(user.id, room, fromId, letIn)) return;
         sendMeeting(room);
         clients.get(fromId)?.link.send({ type: "knockResult", room, result: letIn ? "letIn" : "notNow" });
+        return;
+      }
+      if (message.type === "scheduleOpen" || message.type === "scheduleCreate" || message.type === "scheduleCancel" || message.type === "scheduleDecline") {
+        // Reunião marcada (#124): cota de 5/s como nas reuniões; excesso é descartado sem derrubar.
+        if (!scheduleRate.allow()) return;
+        if (!accounts.users.isActive(user.id)) return;
+        if (message.type === "scheduleOpen") {
+          sendScheduleList(user.id, true);
+          return;
+        }
+        if (message.type === "scheduleCreate") {
+          // A sala tem de existir no mapa atual.
+          if (!world.map.rooms.some((r) => r.id === message.room)) return;
+          const outcome = schedule.create(
+            user.id,
+            { room: message.room, title: message.title, startsAt: message.startsAt, minutes: message.minutes, guests: message.guests },
+            ctx.now(),
+          );
+          link.send({ type: "scheduleResult", result: outcome.result, ...(outcome.result === "clash" ? { clash: outcome.clash } : {}) });
+          if (outcome.result === "created") broadcastScheduleList();
+          return;
+        }
+        if (message.type === "scheduleCancel") {
+          const cancelled = schedule.cancel(user.id, message.id, isAdminUser(user.id), ctx.now());
+          if (!cancelled) return;
+          sendScheduleAlert("cancelled", cancelled, user.id);
+          broadcastScheduleList();
+          return;
+        }
+        const now = ctx.now();
+        if (!schedule.decline(user.id, message.id, now)) return;
+        const meeting = schedule.get(message.id, now);
+        if (meeting) broadcastScheduleList([meeting.host.id, ...meeting.guests.map((g) => g.id)]);
         return;
       }
       if (message.type === "setVoice") {
@@ -711,7 +830,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     for (const client of clients.values()) {
       // Só confere: renovar aqui manteria viva para sempre a sessão de uma aba esquecida aberta.
       if (!accounts.sessions.lookup(client.sessionId, { renew: false })) {
-        if (!accounts.users.isActive(client.link.userId)) privateLog.forget(client.link.userId);
+        if (!accounts.users.isActive(client.link.userId)) {
+          privateLog.forget(client.link.userId);
+          broadcastScheduleList(schedule.affectedByGuest(client.link.userId, ctx.now()));
+        }
         voice.drop(client.link.userId);
         client.ws.close(CLOSE_CODES.unauthorized, "session ended");
       }
@@ -720,6 +842,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     for (const desk of world.desks()) {
       if (desk.ownerId === null || accounts.users.isActive(desk.ownerId)) continue;
       privateLog.forget(desk.ownerId);
+      broadcastScheduleList(schedule.affectedByGuest(desk.ownerId, ctx.now()));
       for (const changed of world.setDesk({ id: desk.ownerId, name: desk.ownerName ?? "" }, null)) hub.broadcast({ type: "deskUpdated", desk: changed });
     }
   }, options.sweepMs ?? 30_000);
@@ -732,6 +855,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       sendMeeting(room);
       clients.get(userId)?.link.send({ type: "knockResult", room, result: "noAnswer" });
     }
+    flushScheduleDue();
     for (const playerId of typing.expired()) {
       const room = typingRoom.get(playerId) ?? null;
       typingRoom.delete(playerId);
@@ -782,6 +906,16 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         client.ws.close(code, code === CLOSE_CODES.banned ? "banned" : "kicked");
         setTimeout(() => client.ws.terminate(), REMOVE_TERMINATE_MS).unref();
       }
+      if (code === CLOSE_CODES.banned) {
+        const now = ctx.now();
+        const cancelled = schedule.purgeDisabledHosts(now);
+        for (const meeting of cancelled) sendScheduleAlert("cancelled", meeting, meeting.host.id);
+        if (cancelled.length > 0) broadcastScheduleList();
+        else {
+          const affected = schedule.affectedByGuest(userId, now);
+          if (affected.length > 0) broadcastScheduleList(affected);
+        }
+      }
       for (const bridge of [...bridges]) {
         if (bridge.userId !== userId) continue;
         hub.endBridgesForToken(bridge.tokenId);
@@ -797,6 +931,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       world.setRole(userId, role);
       // Vai a todos mesmo se a pessoa ainda escolhe a mesa: é por aqui que o app dela sabe que virou (ou deixou de ser) admin.
       hub.broadcast({ type: "playerRole", playerId: userId, role });
+      // Dono/admin recebe ou perde o `id` opcional nos BusySlots (#124).
+      sendScheduleList(userId, false);
     },
   };
 }

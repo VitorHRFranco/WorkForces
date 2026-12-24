@@ -69,6 +69,15 @@ describe("Meetings (#122)", () => {
     expect(meetings.viewFor(3, ROOM, nameOf)).toMatchObject({ invited: true, guests: [] });
     expect(meetings.viewFor(4, ROOM, nameOf)).toMatchObject({ invited: false, guests: [] });
   });
+
+  it("start já pode começar com os convidados da reunião marcada, sem incluir quem conduz (#124)", () => {
+    const meetings = new Meetings();
+    meetings.entered(1, ROOM);
+    expect(meetings.start(1, ROOM, [1, 2, 3, 2])).toBe(true);
+    expect(meetings.viewFor(1, ROOM, nameOf)?.guests).toEqual([2, 3]);
+    expect(meetings.hasInvite(2, ROOM)).toBe(true);
+    expect(meetings.hasInvite(1, ROOM)).toBe(false);
+  });
 });
 
 describe("bater na porta (#123)", () => {

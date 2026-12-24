@@ -14,6 +14,7 @@ import { registerAdminRoutes } from "./http/admin-routes.js";
 import { createAdminActions, type AdminActions } from "./admin/actions.js";
 import { loadMap, type LoadedMap } from "./map/load-map.js";
 import { Hub } from "./realtime/hub.js";
+import { Schedule } from "./realtime/schedule.js";
 import { World } from "./realtime/world.js";
 import { loadOrCreateCertificate } from "./tls/certificate.js";
 import { filePin, fixedPin, type PinSource } from "./tls/pin.js";
@@ -106,7 +107,8 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
   for (const key of ctx.office.admins) {
     if (!accounts.users.byNameIncludingDisabled(key)) ctx.log(`owner "${key}" has no account yet: whoever creates it first becomes the owner`);
   }
-  const sockets = registerSockets(app, { ctx, accounts, hub, world }, options.sockets);
+  const schedule = new Schedule(db);
+  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule }, options.sockets);
   const admin = createAdminActions(accounts, sockets);
   registerAdminRoutes(app, { ctx, accounts, admin });
   registerMapRoutes(app, office);
