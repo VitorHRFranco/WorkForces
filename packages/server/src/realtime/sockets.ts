@@ -21,6 +21,7 @@ import {
   FEATURE_KNOCK,
   FEATURE_MEETING,
   FEATURE_SCHEDULE,
+  FEATURE_BOARD,
   atDoorOf,
   ClientToServer,
   LIMITS,
@@ -42,7 +43,9 @@ import type { AccountServices } from "../accounts/index.js";
 import type { AppContext } from "../context.js";
 import { bearerToken, originAllowed, sessionIdOf } from "../http/cookies.js";
 import { toMe } from "../http/routes.js";
-import type { BridgeLink, ClientLink, Hub, WatchResult } from "./hub.js";
+import type { BoardActionResult } from "./board.js";
+import { canClearBoard, type Boards } from "./boards.js";
+import { SLOW_CLIENT_BYTES, type BridgeLink, type ClientLink, type Hub, type WatchResult } from "./hub.js";
 import { Meetings } from "./meetings.js";
 import { NudgeGate } from "./nudge.js";
 import { PrivateLog } from "./private-log.js";
@@ -59,6 +62,7 @@ export interface SocketDeps {
   hub: Hub;
   world: World;
   schedule: Schedule;
+  boards: Boards;
 }
 
 export interface SocketOptions {
@@ -96,6 +100,8 @@ const NUDGES_PER_SECOND = 2;
 const MEETING_REQUESTS_PER_SECOND = 5;
 /** Pedidos da reunião marcada por segundo (#124), somados; o excesso é descartado sem derrubar. */
 const SCHEDULE_REQUESTS_PER_SECOND = MEETING_REQUESTS_PER_SECOND;
+/** Pedidos do quadro branco por segundo (#119), dentro das 50 gerais; o excesso é descartado sem derrubar. */
+const BOARD_MESSAGES_PER_SECOND = 30;
 /** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
 const VOICE_STATES_PER_SECOND = 10;
 const CONNECTIONS_PER_MINUTE = 20;
@@ -132,7 +138,7 @@ interface ClientConnection {
 }
 
 export function registerSockets(app: FastifyInstance, deps: SocketDeps, options: SocketOptions = {}): SocketControl {
-  const { ctx, accounts, hub, world, schedule } = deps;
+  const { ctx, accounts, hub, world, schedule, boards } = deps;
   const origin = ctx.config.publicUrl.origin;
   const helloTimeoutMs = options.helloTimeoutMs ?? 10_000;
   const bridgeServer = new WebSocketServer({ noServer: true, maxPayload: BRIDGE_MAX_PAYLOAD });
@@ -163,7 +169,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; schedule: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
   const nudges = new NudgeGate();
   /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
   const invites = new NudgeGate();
@@ -177,6 +183,73 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   const isAdminUser = (userId: number) => {
     const account = accounts.users.byId(userId);
     return account !== null && roleOf(account) !== null;
+  };
+  /** Em qual sala cada pessoa está com o quadro branco aberto (#119). */
+  const boardRoomByUser = new Map<number, string>();
+  const canClearFor = (userId: number, room: string) => canClearBoard(meetings.hostOf(room), userId, isAdminUser(userId));
+  /** Segue a mesma regra do Hub para quem está atrasado (`SLOW_CLIENT_BYTES`). */
+  const sendChecked = (link: ClientLink, message: ServerToClient) => {
+    if (link.bufferedAmount() > SLOW_CLIENT_BYTES) {
+      link.close(CLOSE_CODES.rateLimited, "connection too slow");
+      return;
+    }
+    link.send(message);
+  };
+  /** Envia uma atualização do quadro só a quem está com ele aberto e dentro da sala agora (#119). */
+  const sendToBoard = (room: string, message: ServerToClient) => {
+    for (const [userId, openRoom] of [...boardRoomByUser]) {
+      if (openRoom !== room || world.roomOf(userId) !== room) continue;
+      const client = clients.get(userId);
+      if (client) sendChecked(client.link, message);
+    }
+  };
+  /** Envia o quadro inteiro (com `secret` e `canClear` certos para esta pessoa). */
+  const sendBoardSnapshot = (userId: number, room: string) => {
+    if (boardRoomByUser.get(userId) !== room || world.roomOf(userId) !== room) return;
+    const client = clients.get(userId);
+    if (!client) return;
+    const { notes, strokes } = boards.of(room).snapshot();
+    sendChecked(client.link, {
+      type: "board",
+      room,
+      secret: boards.isSecret(room),
+      canClear: canClearFor(userId, room),
+      notes,
+      strokes,
+    });
+  };
+  /** Reenvia o quadro para todos com ele aberto na sala (porta abriu/fechou, reunião mudou, limpeza). */
+  const syncBoardRoom = (room: string) => {
+    for (const [userId, openRoom] of [...boardRoomByUser]) {
+      if (openRoom === room) sendBoardSnapshot(userId, room);
+    }
+  };
+  /** Caminho único para encerrar o quadro reservado quando a porta abre ou a reunião acaba (#119). */
+  const endSecretBoard = (room: string, alwaysSync = false) => {
+    if (boards.endSecret(room) || alwaysSync) syncBoardRoom(room);
+  };
+  /** Tira a pessoa da lista do quadro, solta o que segurava e, se saiu da sala, avisa `boardClosed`. */
+  const closeBoardFor = (userId: number, notifyLeft: boolean, link?: ClientLink) => {
+    const room = boardRoomByUser.get(userId);
+    if (room === undefined) return;
+    boardRoomByUser.delete(userId);
+    for (const event of boards.release(room, userId)) sendToBoard(room, event);
+    if (notifyLeft) {
+      const target = link ?? clients.get(userId)?.link;
+      if (target) sendChecked(target, { type: "boardClosed" });
+    }
+  };
+  /** Aplica o resultado de uma ação com `ref`: responde `boardResult` antes do repasse para o app ligar `ref` ao `id`. */
+  const applyBoardAction = (room: string, link: ClientLink, ref: number, outcome: BoardActionResult) => {
+    if (outcome.changed) boards.markDirty(room);
+    sendChecked(link, {
+      type: "boardResult",
+      ref,
+      result: outcome.result,
+      ...(outcome.id !== undefined ? { id: outcome.id } : {}),
+      ...(outcome.rev !== undefined ? { rev: outcome.rev } : {}),
+    });
+    for (const event of outcome.events) sendToBoard(room, event);
   };
   /** Envia a lista de reuniões marcadas a uma pessoa; `people` só vem em resposta a `scheduleOpen` (#124). */
   const sendScheduleList = (userId: number, withPeople = false) => {
@@ -213,7 +286,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         sendScheduleAlert(event.kind, event.meeting);
         // Quem marcou já esperava dentro da sala: começa na hora, sem precisar sair e entrar.
         const { host, room } = event.meeting;
-        if (event.kind === "now" && roomByUser.get(host.id) === room && tryAutoStartScheduled(host.id, room)) sendMeeting(room);
+        if (event.kind === "now" && roomByUser.get(host.id) === room && tryAutoStartScheduled(host.id, room)) {
+          sendMeeting(room);
+          syncBoardRoom(room);
+        }
       }
     }
     if (cancelledAny) broadcastScheduleList();
@@ -253,13 +329,17 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   };
   /** Limpa o estado de sala quando a pessoa sai do escritório; se a sala esvaziou, apaga o histórico (#78). */
   const leaveRoom = (userId: number) => {
+    closeBoardFor(userId, false);
     for (const room of meetings.cancelKnocks(userId)) sendMeeting(room);
     const previous = roomByUser.get(userId) ?? null;
     roomByUser.delete(userId);
     typingRoom.delete(userId);
     if (previous === null) return;
     if (world.inRoom(previous).length === 0) roomLog.clear(previous);
-    if (meetings.left(userId, previous, ctx.now())) sendMeeting(previous);
+    if (meetings.left(userId, previous, ctx.now())) {
+      endSecretBoard(previous);
+      sendMeeting(previous);
+    }
   };
   /** Detecta troca de sala no movimento: encerra o "digitando" antigo, limpa sala vazia e envia histórico da nova (#78). */
   const onRoomChange = (userId: number, link: ClientLink) => {
@@ -271,17 +351,24 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     if (typing.stop(userId)) sendTypingStop(userId, typingRoom.get(userId) ?? null, link);
     typingRoom.delete(userId);
     if (previous !== null) {
+      closeBoardFor(userId, true, link);
       // Os pontinhos de quem segue digitando lá dentro não chegariam mais a quem saiu: apaga agora.
       for (const [playerId, scope] of typingRoom) {
         if (scope === previous && playerId !== userId) link.send({ type: "playerTyping", playerId, active: false });
       }
       link.send({ type: "roomLeft", room: previous });
       if (world.inRoom(previous).length === 0) roomLog.clear(previous);
-      if (meetings.left(userId, previous, ctx.now())) sendMeeting(previous);
+      if (meetings.left(userId, previous, ctx.now())) {
+        endSecretBoard(previous);
+        sendMeeting(previous);
+      }
     }
     if (current !== null) {
       meetings.entered(userId, current);
-      if (tryAutoStartScheduled(userId, current)) sendMeeting(current);
+      if (tryAutoStartScheduled(userId, current)) {
+        sendMeeting(current);
+        syncBoardRoom(current);
+      }
       link.send({ type: "roomHistory", room: current, chat: roomLog.history(current) });
     }
   };
@@ -307,6 +394,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         nudge: new MessageRate(NUDGES_PER_SECOND, 1000, ctx.now),
         meeting: new MessageRate(MEETING_REQUESTS_PER_SECOND, 1000, ctx.now),
         schedule: new MessageRate(SCHEDULE_REQUESTS_PER_SECOND, 1000, ctx.now),
+        board: new MessageRate(BOARD_MESSAGES_PER_SECOND, 1000, ctx.now),
         voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
         voiceConnect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
@@ -507,6 +595,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     // A aba antiga sai do Hub já, sem esperar o fechamento terminar (rede caída leva dezenas de segundos): ela para de
     // assistir e a permissão de digitar (#73) não passa para a aba nova. O `close` dela depois não muda nada.
     if (previous) {
+      closeBoardFor(user.id, false);
       hub.removeClient(previous.link);
       voice.drop(user.id);
       // O app que entra no lugar conta a própria voz; um antigo, sem ela, não conta nada, e de fato não ouve.
@@ -524,7 +613,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD],
         meetings: meetings.rooms().map((room) => meetings.viewFor(user.id, room, personName)!),
         ...(choosing ? { choosing: true } : {}),
       });
@@ -543,7 +632,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       return () => {
         if (room !== null) link.send({ type: "roomHistory", room, chat: roomLog.history(room) });
         if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
-        if (autoStartedRoom !== null) sendMeeting(autoStartedRoom);
+        if (autoStartedRoom !== null) {
+          sendMeeting(autoStartedRoom);
+          syncBoardRoom(autoStartedRoom);
+        }
         // Lista inicial sem `people` e aviso `now` só para quem entra durante a reunião (#124).
         sendScheduleList(user.id, false);
         const justAlerted = flushScheduleDue();
@@ -569,7 +661,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, schedule: scheduleRate, voice: voiceRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, voice: voiceRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -718,6 +810,16 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (!changed) return;
         if (secret) roomLog.clear(room);
         sendMeeting(room);
+        if (message.type === "meetingClose" && message.closed) {
+          boards.startSecret(room);
+          syncBoardRoom(room);
+        } else if (message.type === "meetingClose") {
+          endSecretBoard(room);
+        } else if (message.type === "meetingEnd") {
+          endSecretBoard(room, true);
+        } else {
+          syncBoardRoom(room);
+        }
         return;
       }
       if (message.type === "knock") {
@@ -776,6 +878,63 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (!schedule.decline(user.id, message.id, now)) return;
         const meeting = schedule.get(message.id, now);
         if (meeting) broadcastScheduleList([meeting.host.id, ...meeting.guests.map((g) => g.id)]);
+        return;
+      }
+      if (message.type === "boardClose") {
+        closeBoardFor(user.id, false);
+        return;
+      }
+      if (
+        message.type === "boardOpen" ||
+        message.type === "boardNoteAdd" ||
+        message.type === "boardNoteHold" ||
+        message.type === "boardNoteDrop" ||
+        message.type === "boardNoteSet" ||
+        message.type === "boardNoteRemove" ||
+        message.type === "boardStroke" ||
+        message.type === "boardErase" ||
+        message.type === "boardClear"
+      ) {
+        // Quadro branco (#119): cota própria de 30/s dentro das 50 gerais; excesso descartado sem derrubar.
+        if (!boardRate.allow()) return;
+        if (message.type === "boardOpen") {
+          if (!world.map.rooms.some((r) => r.id === message.room) || world.roomOf(user.id) !== message.room) return;
+          if (boardRoomByUser.get(user.id) !== message.room) closeBoardFor(user.id, false);
+          boardRoomByUser.set(user.id, message.room);
+          boards.of(message.room).clearDeadRefs(user.id);
+          sendBoardSnapshot(user.id, message.room);
+          return;
+        }
+        // A regra de sala é conferida em TODA mensagem do quadro, não só em boardOpen.
+        const room = boardRoomByUser.get(user.id);
+        if (room === undefined || world.roomOf(user.id) !== room) return;
+        const board = boards.of(room);
+        if (message.type === "boardNoteAdd") {
+          return applyBoardAction(room, link, message.ref, board.add({ x: message.x, y: message.y, color: message.color, text: message.text }));
+        }
+        if (message.type === "boardNoteHold") {
+          for (const event of board.hold({ id: user.id, name: world.nameOf(user) }, message.id, ctx.now())) sendToBoard(room, event);
+          return;
+        }
+        if (message.type === "boardNoteDrop") {
+          for (const event of board.drop(user.id, message.id)) sendToBoard(room, event);
+          return;
+        }
+        if (message.type === "boardNoteSet") {
+          return applyBoardAction(room, link, message.ref, board.set(user.id, message, ctx.now()));
+        }
+        if (message.type === "boardNoteRemove") {
+          return applyBoardAction(room, link, message.ref, board.remove(user.id, message.id, message.rev));
+        }
+        if (message.type === "boardStroke") {
+          return applyBoardAction(room, link, message.ref, board.stroke(user.id, message));
+        }
+        if (message.type === "boardErase") {
+          return applyBoardAction(room, link, message.ref, board.erase(message.id));
+        }
+        if (!canClearFor(user.id, room)) return;
+        if (board.clear()) boards.markDirty(room);
+        syncBoardRoom(room);
         return;
       }
       if (message.type === "setVoice") {
@@ -850,11 +1009,20 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
 
   // Quem parou de digitar sem avisar (fechou o app, perdeu a rede): os pontinhos somem para quem os viu.
   const typingSweep = setInterval(() => {
-    for (const room of meetings.tick(ctx.now())) sendMeeting(room);
-    for (const { room, userId } of meetings.expireKnocks(ctx.now())) {
+    const now = ctx.now();
+    for (const room of meetings.tick(now)) {
+      sendMeeting(room);
+      // Condução passou para outra pessoa: o quadro reservado continua; só atualiza canClear.
+      syncBoardRoom(room);
+    }
+    for (const { room, userId } of meetings.expireKnocks(now)) {
       sendMeeting(room);
       clients.get(userId)?.link.send({ type: "knockResult", room, result: "noAnswer" });
     }
+    for (const { room, events } of boards.expire(now)) {
+      for (const event of events) sendToBoard(room, event);
+    }
+    boards.flushDue(now);
     flushScheduleDue();
     for (const playerId of typing.expired()) {
       const room = typingRoom.get(playerId) ?? null;
@@ -883,6 +1051,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     clearInterval(sweep);
     clearInterval(heartbeat);
     clearInterval(typingSweep);
+    boards.flush();
     for (const ws of [...bridgeServer.clients, ...clientServer.clients, ...voiceServer.clients]) ws.terminate();
     bridgeServer.close();
     clientServer.close();
@@ -933,6 +1102,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       hub.broadcast({ type: "playerRole", playerId: userId, role });
       // Dono/admin recebe ou perde o `id` opcional nos BusySlots (#124).
       sendScheduleList(userId, false);
+      // Quem virou ou deixou de ser admin pode ganhar ou perder permissão de limpar o quadro (#119).
+      const openRoom = boardRoomByUser.get(userId);
+      if (openRoom !== undefined) sendBoardSnapshot(userId, openRoom);
     },
   };
 }
