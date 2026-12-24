@@ -1,6 +1,7 @@
 import { inDeskArea, inZone, parseOfficeMap, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
+import { doorJambs } from "../src/game/doors";
 import { solidRect } from "../src/game/props";
 import { ARRIVE_PX } from "../src/game/route";
 import { SIT_RADIUS } from "../src/game/seating";
@@ -18,7 +19,7 @@ function officeBlocks(): { widthPx: number; heightPx: number; blocks: Rect[]; ma
     }[];
   };
   const map = parseOfficeMap(raw);
-  const blocks: Rect[] = map.props.flatMap((prop) => solidRect(prop) ?? []);
+  const blocks: Rect[] = [...map.doors.flatMap(doorJambs), ...map.props.flatMap((prop) => solidRect(prop) ?? [])];
   const size = map.tileSize;
   for (const layer of raw.layers) {
     if (layer.type !== "tilelayer" || !layer.data || !layer.width) continue;

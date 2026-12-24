@@ -199,11 +199,9 @@ def turned_leaf(leaf, angle, way):
     return image
 
 
-def front_door(colors, angle, way, wall_top):
-    """O vão de uma parede horizontal: o topo da parede por cima e, na face dela, o batente com as folhas."""
+def front_door(colors, angle, way):
+    """O vão de uma parede horizontal: na face dela, o batente com as folhas. Por cima fica à vista o piso da passagem."""
     image = Image.new("RGBA", (64, DOOR_FRAME[1]))
-    for x in (0, 32):
-        image.paste(wall_top, (x, 0))
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 32, 63, 95), fill="#c4b59f")
     draw.line((0, 32, 63, 32), fill="#4b4b60")
@@ -226,15 +224,12 @@ def front_door(colors, angle, way, wall_top):
     return frame
 
 
-def build_doors(tileset):
+def build_doors():
     """sprites/doors.png: uma linha por cor (madeira; vermelha, a da sala fechada), com os passos de cada lado para onde ela abre."""
     width, height = DOOR_FRAME
-    index = TILE_NAMES.index("top-h-mid")
-    x, y = index % TILE_COLUMNS * T, index // TILE_COLUMNS * T
-    wall_top = tileset.crop((x, y, x + T, y + T))
     sheet = Image.new("RGBA", (sum(map(len, DOOR_ANGLES.values())) * width, len(DOOR_COLORS) * height))
     for row, colors in enumerate(DOOR_COLORS.values()):
-        frames = [front_door(colors, angle, way, wall_top) for way, angles in DOOR_ANGLES.items() for angle in angles]
+        frames = [front_door(colors, angle, way) for way, angles in DOOR_ANGLES.items() for angle in angles]
         for column, frame in enumerate(frames):
             sheet.paste(frame, (column * width, row * height))
     return sheet
@@ -665,9 +660,6 @@ def build_map(tileset_size):
 
     for (x, y) in cells:
         n, s, e, w = (x, y - 1) in cells, (x, y + 1) in cells, (x + 1, y) in cells, (x - 1, y) in cells
-        # O topo da parede segue por cima das portas, sem emenda.
-        e = e or (y == ROOMS_BOTTOM and x + 1 in DOORS)
-        w = w or (y == ROOMS_BOTTOM and x - 1 in DOORS)
         if (e or w) and not (n or s):
             name = "top-h-mid" if (e and w) else ("top-h-left" if e else "top-h-right")
         elif (n or s) and not (e or w):
@@ -775,7 +767,7 @@ def generate(root, write_map=False):
     save_image(atlas, os.path.join(SPRITES, "props.png"))
     lines = [f'  "{name}": {json.dumps({"x": x, "y": y, "w": w, "h": h, "solid": props[name][1]})}' for name, (x, y, w, h) in sorted(places.items())]
     save_text("{\n" + ",\n".join(lines) + "\n}\n", os.path.join(GAME, "props.json"))
-    save_image(build_doors(build_tileset()), os.path.join(SPRITES, "doors.png"))
+    save_image(build_doors(), os.path.join(SPRITES, "doors.png"))
     save_image(build_robot(), os.path.join(SPRITES, "robot.png"))
     for color in ROBOT_PALETTES:
         save_image(build_robot(color), os.path.join(SPRITES, f"robot-{color}.png"))

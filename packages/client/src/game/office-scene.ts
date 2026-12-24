@@ -19,7 +19,7 @@ import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
-import { DOOR_FRAME, DOOR_TOP, doorImage, doorSignAt, doorViews, knockDoorAt, knockSpots, nextDoorStep, type DoorView, type DoorWay } from "./doors";
+import { DOOR_FRAME, DOOR_TOP, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextDoorStep, type DoorView, type DoorWay } from "./doors";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
@@ -309,8 +309,9 @@ export class OfficeScene extends Phaser.Scene {
     this.createProps();
     this.createDoors();
     const furniture = office.props.flatMap((prop) => solidRect(prop) ?? []);
-    this.grid = new WalkGrid(office.widthPx, office.heightPx, [...walls, ...furniture]);
-    this.solids = [...walls, ...furniture, ...mapBorders(office.widthPx, office.heightPx)];
+    const jambs = office.doors.flatMap(doorJambs);
+    this.grid = new WalkGrid(office.widthPx, office.heightPx, [...walls, ...jambs, ...furniture]);
+    this.solids = [...walls, ...jambs, ...furniture, ...mapBorders(office.widthPx, office.heightPx)];
 
     const me = state.me!;
     const saved = state.players.get(me.id) ?? office.spawn;

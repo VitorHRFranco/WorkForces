@@ -2,6 +2,7 @@ import { parseOfficeMap, type Point, type Rect } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
 import { mapBorders, slide } from "../src/game/collide";
+import { doorJambs } from "../src/game/doors";
 import { feetBox } from "../src/game/people";
 import { solidRect } from "../src/game/props";
 import { WALK_SPEED } from "../src/game/track";
@@ -11,7 +12,8 @@ const map = parseOfficeMap(raw);
 const size = map.tileSize;
 const tiles = raw.layers.find((layer) => layer.name === "walls")!;
 const walls: Rect[] = tiles.data.flatMap((tile, i) => (tile === 0 ? [] : [{ x: (i % tiles.width) * size, y: Math.floor(i / tiles.width) * size, width: size, height: size }]));
-const solids = [...walls, ...map.props.flatMap((prop) => solidRect(prop) ?? []), ...mapBorders(map.widthPx, map.heightPx)];
+const jambs = map.doors.flatMap(doorJambs);
+const solids = [...walls, ...jambs, ...map.props.flatMap((prop) => solidRect(prop) ?? []), ...mapBorders(map.widthPx, map.heightPx)];
 
 /** A folga entre os pés e um bloqueio, no eixo em que é maior; negativa quando os pés estão dentro dele. */
 function gap(at: Point, s: Rect): number {
@@ -51,6 +53,24 @@ describe("no mapa do app", () => {
     expect(hold(corner, { x: -DIAGONAL, y: DIAGONAL }, 60)).toEqual(corner);
   });
 
+  it("no vão da porta, os pés param antes de o corpo passar por cima da parede ao lado", () => {
+    for (const { zone } of map.doors) {
+      const middle = { x: zone.x + zone.width / 2, y: 340 };
+      // O corpo tem até 14 px de cada lado dos pés.
+      expect(hold(middle, { x: -STEP, y: 0 }, 60).x - 14).toBeGreaterThanOrEqual(zone.x);
+      expect(hold(middle, { x: STEP, y: 0 }, 60).x + 14).toBeLessThanOrEqual(zone.x + zone.width);
+    }
+  });
+
+  it("de dentro das salas, a parede de baixo só deixa passar pelas portas", () => {
+    for (let x = 584; x <= 1048; x += 4) {
+      if (solids.some((solid) => gap({ x, y: 262 }, solid) < 0)) continue; // a parede entre as salas e os vasos
+      const end = hold({ x, y: 262 }, { x: 0, y: STEP }, 90);
+      if (map.doors.some(({ zone }) => x >= zone.x + 16 && x <= zone.x + zone.width - 16)) expect(end.y, `x ${x}`).toBeGreaterThan(384);
+      else expect(end.y, `x ${x}`).toBeLessThanOrEqual(288);
+    }
+  });
+
   // Da entrada, segue cada ponto a que dá para chegar, nas oito direções: todos os cantos, vasos, móveis, mesas e portas.
   it.each([STEP, 8, 24])("o mapa inteiro, a passos de %d px: ninguém entra em parede nem móvel, e só se chega ao que é chão", (step) => {
     const CELL = 2;
@@ -81,7 +101,7 @@ describe("no mapa do app", () => {
     expect(wrong.slice(0, 5)).toEqual([]);
     // Encostou em todos os móveis do mapa, e entrou nas duas salas.
     const furniture = map.props.flatMap((prop) => (solidRect(prop) ? [prop.sprite] : []));
-    expect(furniture.filter((_, i) => !touched.has(walls.length + i))).toEqual([]);
+    expect(furniture.filter((_, i) => !touched.has(walls.length + jambs.length + i))).toEqual([]);
     for (const room of [{ x: 648, y: 262 }, { x: 900, y: 262 }]) expect([...seen].some((id) => Math.hypot((id % cols) * CELL - room.x, Math.floor(id / cols) * CELL - room.y) < 24)).toBe(true);
   });
 });

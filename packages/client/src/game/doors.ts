@@ -1,4 +1,4 @@
-import { DOOR_FOOT, KNOCK_NEAR_PX, atDoorOf, doorRect, inZone, roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point } from "@workforces/protocol";
+import { DOOR_FOOT, KNOCK_NEAR_PX, atDoorOf, doorRect, inZone, roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point, type Rect } from "@workforces/protocol";
 
 /** A que distância da soleira os pés de alguém abrem a porta (#121), em pixels do mapa: quase dentro do vão. */
 export const DOOR_NEAR_PX = 6;
@@ -12,11 +12,14 @@ const LAST_STEP = DOOR_STEPS - 1;
 export const DOOR_FRAME = { width: 128, height: 128, columns: 2 * DOOR_STEPS };
 /** O que o quadro tem a mais de cada lado do vão, para as folhas abertas em leque. */
 const DOOR_MARGIN = 32;
-/** Daqui até o pé é a soleira. Quem vem de cima anda antes por trás da parede e do batente, e ainda não chegou à porta. */
+/** Daqui até o pé é a soleira. Quem vem de cima passa antes entre as pontas da parede e por trás do batente. */
 const DOOR_HEAD = 64;
 
 /** Onde o batente começa, abaixo do topo da parede. */
 export const DOOR_TOP = 30;
+
+/** Largura do batente que barra os pés, de cada lado do vão. */
+const DOOR_JAMB = 8;
 
 /** Para onde as folhas abrem no mapa. */
 export type DoorWay = "up" | "down";
@@ -64,12 +67,21 @@ export interface DoorImage {
 }
 
 /**
- * A porta no passo `step` (0 encostada, `LAST_STEP` aberta). Ela cobre o topo da parede e a face abaixo dele: quem passa fica atrás
- * do batente e aparece pelo vão.
+ * A porta no passo `step` (0 encostada, `LAST_STEP` aberta). Ela fica na face da parede: quem passa fica atrás do batente e aparece
+ * por cima dele, na passagem, e pelo vão.
  */
 export function doorImage({ zone }: Pick<MapDoor, "zone">, step: number, way: DoorWay, closed: boolean): DoorImage {
   const frame = step + (way === "down" ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
   return { x: zone.x - DOOR_MARGIN, y: zone.y, frame, base: zone.y + DOOR_FOOT };
+}
+
+/**
+ * O que barra a passagem dos dois lados do vão: os pés são mais estreitos que o corpo, e encostados na parede deixavam o braço por
+ * cima dela.
+ */
+export function doorJambs(door: Pick<MapDoor, "zone">): Rect[] {
+  const { x, y, width, height } = doorRect(door);
+  return [x, x + width - DOOR_JAMB].map((left) => ({ x: left, y, width: DOOR_JAMB, height }));
 }
 
 /** Onde fica a placa "fechada". */
