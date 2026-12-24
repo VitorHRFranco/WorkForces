@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseOfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { DOOR_STEP_MS, doorImage, doorSignAt, doorViews, nextDoorStep, knockDoorAt, knockSpots } from "../src/game/doors";
+import { DOOR_CAP_MS, DOOR_STEP_MS, doorImage, doorSignAt, doorViews, nextCapAlpha, nextDoorStep, knockDoorAt, knockSpots } from "../src/game/doors";
 
 const map = parseOfficeMap(JSON.parse(readFileSync(new URL("../../../assets/map/office.tmj", import.meta.url), "utf8")));
 const NONE: ReadonlySet<string> = new Set();
@@ -66,6 +66,22 @@ describe("as portas (#121)", () => {
     expect(nextDoorStep(2.5, true, DOOR_STEP_MS, true)).toBe(3);
     expect(nextDoorStep(0.5, false, DOOR_STEP_MS, true)).toBe(0);
     expect(nextDoorStep(0, true, 1, false)).toBe(3);
+  });
+});
+
+describe("o topo da parede por cima do vão", () => {
+  const covers = (point: { x: number; y: number }) => doorViews(map, [{ point, me: false }], NONE, () => true).filter((door) => door.covers).map((door) => door.id);
+  it("fica translúcido só com alguém embaixo dele, venha de onde vier", () => {
+    for (const y of [289, 304, 330, 352, 366]) expect(covers({ x: 992, y }), `y ${y}`).toEqual(["porta-reuniao"]);
+    expect(covers({ x: 736, y: 330 })).toEqual(["porta-lounge"]);
+    // Encostado na parede por dentro, já fora do topo dela, ou no corredor.
+    for (const point of [{ x: 992, y: 288 }, { x: 900, y: 288 }, { x: 992, y: 370 }, OUTSIDE]) expect(covers(point)).toEqual([]);
+  });
+  it("muda aos poucos e para nas pontas; sem animação, troca na hora", () => {
+    expect(nextCapAlpha(1, true, DOOR_CAP_MS / 2, true)).toBeCloseTo(0.675);
+    expect(nextCapAlpha(0.5, true, DOOR_CAP_MS, true)).toBe(0.35);
+    expect(nextCapAlpha(0.35, false, DOOR_CAP_MS * 2, true)).toBe(1);
+    expect(nextCapAlpha(1, true, 1, false)).toBe(0.35);
   });
 });
 

@@ -199,11 +199,9 @@ def turned_leaf(leaf, angle, way):
     return image
 
 
-def front_door(colors, angle, way, wall_top):
-    """O vão de uma parede horizontal: o topo da parede por cima e, na face dela, o batente com as folhas."""
+def front_door(colors, angle, way):
+    """O vão de uma parede horizontal: na face dela, o batente com as folhas. O topo da parede é outro quadro (`build_doors`)."""
     image = Image.new("RGBA", (64, DOOR_FRAME[1]))
-    for x in (0, 32):
-        image.paste(wall_top, (x, 0))
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 32, 63, 95), fill="#c4b59f")
     draw.line((0, 32, 63, 32), fill="#4b4b60")
@@ -227,16 +225,19 @@ def front_door(colors, angle, way, wall_top):
 
 
 def build_doors(tileset):
-    """sprites/doors.png: uma linha por cor (madeira; vermelha, a da sala fechada), com os passos de cada lado para onde ela abre."""
+    """sprites/doors.png: uma linha por cor (madeira; vermelha, a da sala fechada), com os passos de cada lado para onde ela abre.
+    Na última linha, o topo da parede que passa por cima do vão: separado, porque fica translúcido com alguém embaixo dele."""
     width, height = DOOR_FRAME
     index = TILE_NAMES.index("top-h-mid")
     x, y = index % TILE_COLUMNS * T, index // TILE_COLUMNS * T
     wall_top = tileset.crop((x, y, x + T, y + T))
-    sheet = Image.new("RGBA", (sum(map(len, DOOR_ANGLES.values())) * width, len(DOOR_COLORS) * height))
+    sheet = Image.new("RGBA", (sum(map(len, DOOR_ANGLES.values())) * width, (len(DOOR_COLORS) + 1) * height))
     for row, colors in enumerate(DOOR_COLORS.values()):
-        frames = [front_door(colors, angle, way, wall_top) for way, angles in DOOR_ANGLES.items() for angle in angles]
+        frames = [front_door(colors, angle, way) for way, angles in DOOR_ANGLES.items() for angle in angles]
         for column, frame in enumerate(frames):
             sheet.paste(frame, (column * width, row * height))
+    for left in (0, T):
+        sheet.paste(wall_top, (DOOR_MARGIN + left, len(DOOR_COLORS) * height))
     return sheet
 
 
