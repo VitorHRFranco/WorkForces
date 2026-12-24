@@ -3,17 +3,22 @@ import {
   BOARD_SIZE,
   BoardNoteText,
   BoardStroke,
+  ERASER,
   HOLD_IDLE_MS,
+  INK_POINTS_MAX,
+  INK_STROKES_MAX,
   NOTE_SIZE,
   NOTES_MAX,
   NoteColor,
   STROKE_POINTS_MAX,
   STROKES_MAX,
   clampNotePosition,
+  redundantStrokes,
   type BoardHolder,
   type BoardNote,
   type BoardOutcome,
-  type PenColor,
+  type StrokeColor,
+  type StrokeSize,
 } from "@workforces/protocol";
 import { z } from "zod";
 
@@ -21,7 +26,7 @@ import { z } from "zod";
 export type BoardEvent =
   | { type: "boardNote"; note: BoardNote }
   | { type: "boardNoteGone"; id: number }
-  | { type: "boardStrokePart"; id: number; color: PenColor; points: number[] }
+  | { type: "boardStrokePart"; id: number; color: StrokeColor; size: StrokeSize; points: number[] }
   | { type: "boardStrokeGone"; id: number };
 
 /** Resposta de uma ação com `ref` no quadro (#119). `changed`: se alterou dados que vão ao banco. */
@@ -51,7 +56,8 @@ export interface NoteChange {
 
 export interface StrokePart {
   ref: number;
-  color: PenColor;
+  color: StrokeColor;
+  size: StrokeSize;
   points: number[];
   done: boolean;
 }
@@ -102,7 +108,8 @@ export class Board {
   private nextId = 1;
   private readonly notes = new Map<number, NoteEntry>();
   private readonly strokes = new Map<number, BoardStroke>();
-  private totalPoints = 0;
+  /** Uma borracha terminou desde a última limpeza: pode haver traço todo apagado ocupando espaço. */
+  private erased = false;
   /** Qual post-it cada pessoa segura agora (no máximo um por pessoa). */
   private readonly heldByUser = new Map<number, number>();
   /** O único traço em andamento permitido por pessoa. */
@@ -120,7 +127,6 @@ export class Board {
     if (!parsed.success) return null;
     const { nextId, notes, strokes } = parsed.data;
     const seenIds = new Set<number>();
-    let totalPoints = 0;
     for (const note of notes) {
       if (note.id >= nextId || seenIds.has(note.id)) return null;
       seenIds.add(note.id);
@@ -128,18 +134,17 @@ export class Board {
     for (const stroke of strokes) {
       if (stroke.id >= nextId || seenIds.has(stroke.id)) return null;
       seenIds.add(stroke.id);
-      totalPoints += stroke.points.length / 2;
-      if (totalPoints > BOARD_POINTS_MAX) return null;
     }
+    if (strokes.reduce((total, stroke) => total + stroke.points.length / 2, 0) > BOARD_POINTS_MAX) return null;
     const board = new Board(id);
     board.nextId = nextId;
     for (const note of notes) {
       board.notes.set(note.id, { ...note, heldBy: null, heldAt: 0 });
     }
     for (const stroke of strokes) {
-      board.strokes.set(stroke.id, { id: stroke.id, color: stroke.color, points: [...stroke.points] });
+      board.strokes.set(stroke.id, { ...stroke, points: [...stroke.points] });
+      if (stroke.color === ERASER) board.erased = true;
     }
-    board.totalPoints = totalPoints;
     return board;
   }
 
@@ -148,8 +153,38 @@ export class Board {
     return {
       nextId: this.nextId,
       notes: [...this.notes.values()].map(({ id, rev, x, y, color, text }) => ({ id, rev, x, y, color, text })),
-      strokes: [...this.strokes.values()].map(({ id, color, points }) => ({ id, color, points: [...points] })),
+      strokes: this.copyStrokes(),
     };
+  }
+
+  private copyStrokes(): BoardStroke[] {
+    return [...this.strokes.values()].map((stroke) => ({ ...stroke, points: [...stroke.points] }));
+  }
+
+  /** Cabe mais `strokes` traços e `points` pontos? A caneta para antes, para sempre sobrar borracha. */
+  private fits(color: StrokeColor, strokes: number, points: number): boolean {
+    let ink = strokes;
+    let inkPoints = points;
+    let total = points;
+    for (const stroke of this.strokes.values()) {
+      total += stroke.points.length / 2;
+      if (stroke.color === ERASER) continue;
+      ink++;
+      inkPoints += stroke.points.length / 2;
+    }
+    if (this.strokes.size + strokes > STROKES_MAX || total > BOARD_POINTS_MAX) return false;
+    return color === ERASER || (ink <= INK_STROKES_MAX && inkPoints <= INK_POINTS_MAX);
+  }
+
+  /** Falta espaço: tira o que já está todo apagado, sem mudar o desenho. */
+  private dropErased(): BoardEvent[] {
+    if (!this.erased) return [];
+    this.erased = false;
+    const busy = new Set([...this.activeStrokes.values()].map((active) => active.strokeId));
+    return redundantStrokes([...this.strokes.values()], busy).map((id) => {
+      this.strokes.delete(id);
+      return { type: "boardStrokeGone", id };
+    });
   }
 
   get used(): boolean {
@@ -160,7 +195,7 @@ export class Board {
   snapshot(): { notes: BoardNote[]; strokes: BoardStroke[] } {
     return {
       notes: [...this.notes.values()].map((note) => this.toPublicNote(note)),
-      strokes: [...this.strokes.values()].map(({ id, color, points }) => ({ id, color, points: [...points] })),
+      strokes: this.copyStrokes(),
     };
   }
 
@@ -299,18 +334,18 @@ export class Board {
         if (part.done) this.activeStrokes.delete(userId);
         return { result: "ok", id: existing.id, events: [], changed: false };
       }
-      const existingPoints = existing.points.length / 2;
-      if (existingPoints + incomingPoints > STROKE_POINTS_MAX || this.totalPoints + incomingPoints > BOARD_POINTS_MAX) {
-        if (part.done) this.activeStrokes.delete(userId);
-        return { result: "full", id: existing.id, events: [], changed: false };
+      const tooLong = existing.points.length / 2 + incomingPoints > STROKE_POINTS_MAX;
+      const freed = tooLong || this.fits(existing.color, 0, incomingPoints) ? [] : this.dropErased();
+      if (part.done) this.activeStrokes.delete(userId);
+      if (tooLong || !this.fits(existing.color, 0, incomingPoints)) {
+        return { result: "full", id: existing.id, events: freed, changed: freed.length > 0 };
       }
       existing.points.push(...part.points);
-      this.totalPoints += incomingPoints;
-      if (part.done) this.activeStrokes.delete(userId);
+      if (existing.color === ERASER) this.erased = true;
       return {
         result: "ok",
         id: existing.id,
-        events: [{ type: "boardStrokePart", id: existing.id, color: existing.color, points: [...part.points] }],
+        events: [...freed, { type: "boardStrokePart", id: existing.id, color: existing.color, size: existing.size, points: [...part.points] }],
         changed: true,
       };
     }
@@ -324,19 +359,21 @@ export class Board {
     if (incomingPoints === 0) {
       return { result: "changed", events: [], changed: false };
     }
-    if (this.strokes.size >= STROKES_MAX || incomingPoints > STROKE_POINTS_MAX || this.totalPoints + incomingPoints > BOARD_POINTS_MAX) {
-      return { result: "full", events: [], changed: false };
+    const tooLong = incomingPoints > STROKE_POINTS_MAX;
+    const freed = tooLong || this.fits(part.color, 1, incomingPoints) ? [] : this.dropErased();
+    if (tooLong || !this.fits(part.color, 1, incomingPoints)) {
+      return { result: "full", events: freed, changed: freed.length > 0 };
     }
 
     const id = this.nextId++;
-    const stroke: BoardStroke = { id, color: part.color, points: [...part.points] };
+    const stroke: BoardStroke = { id, color: part.color, size: part.size, points: [...part.points] };
     this.strokes.set(id, stroke);
-    this.totalPoints += incomingPoints;
+    if (stroke.color === ERASER) this.erased = true;
     if (!part.done) this.activeStrokes.set(userId, { ref: part.ref, strokeId: id });
     return {
       result: "ok",
       id,
-      events: [{ type: "boardStrokePart", id, color: stroke.color, points: [...part.points] }],
+      events: [...freed, { type: "boardStrokePart", id, color: stroke.color, size: stroke.size, points: [...part.points] }],
       changed: true,
     };
   }
@@ -346,7 +383,6 @@ export class Board {
     const stroke = this.strokes.get(id);
     if (!stroke) return { result: "changed", events: [], changed: false };
     this.strokes.delete(id);
-    this.totalPoints -= stroke.points.length / 2;
     for (const [userId, active] of this.activeStrokes) {
       if (active.strokeId !== id) continue;
       this.markDeadRef(userId, active.ref);
@@ -364,7 +400,7 @@ export class Board {
     this.notes.clear();
     this.heldByUser.clear();
     this.strokes.clear();
-    this.totalPoints = 0;
+    this.erased = false;
     return hadContent;
   }
 

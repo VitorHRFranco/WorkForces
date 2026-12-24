@@ -45,6 +45,15 @@ async function drawnPixels(page: Page): Promise<number> {
   });
 }
 
+/** Há tinta neste ponto do quadro (coordenadas normalizadas 0..1), numa vizinhança de poucos pixels. */
+async function inkAt(page: Page, at: [number, number]): Promise<boolean> {
+  return page.evaluate(([x, y]) => {
+    const canvas = document.querySelector<HTMLCanvasElement>(".board-canvas-static")!;
+    const data = canvas.getContext("2d")!.getImageData(Math.round(canvas.width * x) - 4, Math.round(canvas.height * y) - 4, 9, 9).data;
+    return data.some((value, i) => i % 4 === 3 && value > 20);
+  }, at);
+}
+
 /** Desenha uma linha com o ponteiro sobre a superfície do quadro (coordenadas normalizadas 0..1). */
 async function drawLine(page: Page, from: [number, number], to: [number, number]): Promise<void> {
   const box = (await page.locator(".board-surface").boundingBox())!;
@@ -159,6 +168,28 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await drawLine(ana, [0.55, 0.2], [0.85, 0.68]);
   await expect.poll(() => drawnPixels(ana)).toBeGreaterThan(20);
   await expect.poll(() => drawnPixels(bia)).toBeGreaterThan(20);
+
+  // Borracha: tira só o pedaço por onde passa, nas duas telas, e Ctrl+Z traz de volta.
+  const midOfLine: [number, number] = [0.7, 0.44];
+  const nearStart: [number, number] = [0.57, 0.232];
+  for (const page of [ana, bia]) await expect.poll(() => inkAt(page, midOfLine)).toBe(true);
+  await anaDialog.getByRole("button", { name: "Borracha", exact: true }).click();
+  await anaDialog.getByRole("button", { name: "Tamanho (Grosso)", exact: true }).click();
+  await drawLine(ana, [0.7, 0.3], [0.7, 0.58]);
+  for (const page of [ana, bia]) {
+    await expect.poll(() => inkAt(page, midOfLine)).toBe(false);
+    expect(await inkAt(page, nearStart)).toBe(true);
+  }
+  await ana.keyboard.press("Control+z");
+  for (const page of [ana, bia]) await expect.poll(() => inkAt(page, midOfLine)).toBe(true);
+
+  // Caneta mais grossa pinta mais.
+  const thin = await drawnPixels(ana);
+  await anaDialog.getByRole("button", { name: "Caneta (vermelho)" }).click();
+  await anaDialog.getByRole("button", { name: "Tamanho (Muito grosso)", exact: true }).click();
+  await drawLine(ana, [0.55, 0.2], [0.85, 0.68]);
+  await expect.poll(() => drawnPixels(ana)).toBeGreaterThan(thin * 2);
+  await expect.poll(() => drawnPixels(bia)).toBeGreaterThan(thin * 2);
 
   // Ana salva o PNG pela ponte do app: arquivo válido de 3200×1800.
   await anaDialog.getByRole("button", { name: "Salvar imagem", exact: true }).click();

@@ -119,13 +119,13 @@ describe("BoardState (#119)", () => {
     expect(state.notes[0]).toMatchObject({ color: "verde", text: "outro" });
   });
 
-  it("passar a borracha por 50 traços nunca passa de 20 msg/s e apaga todos os 50 ao drenar a fila", () => {
+  it("50 mudanças de uma vez nunca passam de 20 msg/s e saem todas ao drenar a fila", () => {
     const { state, sent, advance, openBoard } = setup();
-    const strokes = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, color: "preto" as const, points: [i * 10, 10, i * 10, 50] }));
+    const strokes = Array.from({ length: 50 }, (_, i) => ({ id: i + 1, color: "preto" as const, size: 2 as const, points: [i * 10, 10, i * 10, 50] }));
     openBoard(1, { strokes });
     advance(1_000);
 
-    for (let i = 1; i <= 50; i++) state.eraseStroke(i);
+    for (let i = 1; i <= 50; i++) state.removeStroke(i);
     expect(state.strokes).toEqual([]);
     // Primeira rajada: no máximo 20 mensagens enviadas!
     expect(sent).toHaveLength(BOARD_CLIENT_RATE);
@@ -163,12 +163,12 @@ describe("BoardState (#119)", () => {
     expect(sMsg).toMatchObject({ type: "boardStroke", board: 1, color: "azul", done: false });
     const sRef = (sMsg as { ref: number }).ref;
     state.apply({ type: "boardResult", ref: sRef, result: "ok", id: 20 });
-    state.apply({ type: "boardStrokePart", id: 20, color: "azul", points: [10, 10, 40, 80] });
+    state.apply({ type: "boardStrokePart", id: 20, color: "azul", size: 2, points: [10, 10, 40, 80] });
     state.appendStrokePoint(80, 20);
     state.endStroke();
     state.apply({ type: "boardResult", ref: sRef, result: "ok", id: 20 });
-    state.apply({ type: "boardStrokePart", id: 20, color: "azul", points: [80, 20] });
-    expect(state.strokes).toEqual([{ id: 20, color: "azul", points: [10, 10, 40, 80, 80, 20] }]);
+    state.apply({ type: "boardStrokePart", id: 20, color: "azul", size: 2, points: [80, 20] });
+    expect(state.strokes).toEqual([{ id: 20, color: "azul", size: 2, points: [10, 10, 40, 80, 80, 20] }]);
 
     // Edita o post-it 7 e sofre reconexão no MESMO quadro (board = 1): texto em edição volta!
     state.startEditing(7);
@@ -184,7 +184,7 @@ describe("BoardState (#119)", () => {
       secret: false,
       canClear: true,
       notes: [{ id: 7, rev: 1, x: 50, y: 50, color: "amarelo", text: "original", heldBy: null }],
-      strokes: [{ id: 20, color: "azul", points: [10, 10, 40, 40, 80, 80] }],
+      strokes: [{ id: 20, color: "azul", size: 2, points: [10, 10, 40, 40, 80, 80] }],
     });
     expect(state.editing?.text).toBe("rascunho salvo");
     expect(sent.some((m) => m.type === "boardNoteSet" && m.text === "rascunho salvo")).toBe(true);
@@ -420,5 +420,39 @@ describe("BoardState (#119)", () => {
     state.close();
     expect(sent.at(-1)).toEqual({ type: "boardClose" });
     expect(sent.filter((message) => message.type === "boardNoteSet").at(-1)).toMatchObject({ x: 500 });
+  });
+
+  it("a borracha vai como traço com tamanho, desfazer a tira, e passar no vazio não deixa nada", () => {
+    const { state, sent, openBoard } = setup();
+    const line = { id: 5, color: "preto" as const, size: 2 as const, points: [100, 100, 300, 100] };
+    openBoard(1);
+    expect(state.beginStroke("borracha", 10, 10, 3)).toBe(false);
+
+    openBoard(1, { strokes: [line] });
+    state.beginStroke("borracha", 200, 50, 3);
+    state.appendStrokePoint(200, 150);
+    state.endStroke();
+    expect(sent[0]).toMatchObject({ type: "boardStroke", color: "borracha", size: 3, points: [200, 50, 200, 150], done: true });
+    state.apply({ type: "boardResult", ref: refOf(sent[0]), result: "ok", id: 6 });
+    expect(state.strokes.map((stroke) => stroke.id)).toEqual([5, 6]);
+    state.undoLast();
+    expect(state.strokes).toEqual([line]);
+    expect(sent.at(-1)).toMatchObject({ type: "boardErase", id: 6 });
+
+    state.beginStroke("borracha", 800, 800, 1);
+    state.endStroke();
+    expect(state.strokes).toEqual([line]);
+    expect(state.canUndo).toBe(false);
+  });
+
+  it("os traços ficam na ordem do servidor, mesmo se o de outra pessoa chega antes da resposta ao meu", () => {
+    const { state, sent, openBoard } = setup();
+    openBoard(1);
+    state.beginStroke("azul", 10, 10);
+    state.endStroke();
+    state.apply({ type: "boardStrokePart", id: 9, color: "verde", size: 1, points: [1, 1, 2, 2] });
+    state.apply({ type: "boardResult", ref: refOf(sent[0]), result: "ok", id: 8 });
+    state.apply({ type: "boardStrokePart", id: 7, color: "preto", size: 1, points: [1, 1, 2, 2] });
+    expect(state.strokes.map((stroke) => stroke.id)).toEqual([7, 8, 9]);
   });
 });

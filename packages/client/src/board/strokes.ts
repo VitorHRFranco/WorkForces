@@ -1,4 +1,4 @@
-import { BOARD_SIZE, type BoardStroke, type NoteColor, type PenColor } from "@workforces/protocol";
+import { BOARD_SIZE, ERASER, strokeWidth, type BoardStroke, type NoteColor, type PenColor } from "@workforces/protocol";
 
 /** Cores de tinta da caneta (#119), alinhadas à maquete. */
 export const PEN_HEX: Record<PenColor, string> = {
@@ -17,11 +17,6 @@ export const NOTE_HEX: Record<NoteColor, string> = {
   laranja: "#ffb36b",
   roxo: "#c39bff",
 };
-
-/** Largura do traço da caneta em unidades do quadro (1600×900). */
-export const STROKE_WIDTH = 5.5;
-/** Raio de acerto da borracha em unidades do quadro. */
-export const ERASER_RADIUS = 16;
 
 const clampX = (x: number) => Math.min(BOARD_SIZE.width, Math.max(0, Math.round(x)));
 const clampY = (y: number) => Math.min(BOARD_SIZE.height, Math.max(0, Math.round(y)));
@@ -42,38 +37,6 @@ function distSqPointToSegment(px: number, py: number, ax: number, ay: number, bx
   const ex = px - projX;
   const ey = py - projY;
   return ex * ex + ey * ey;
-}
-
-function orient(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
-  return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-}
-
-function onSegment(ax: number, ay: number, bx: number, by: number, px: number, py: number): boolean {
-  return px >= Math.min(ax, bx) && px <= Math.max(ax, bx) && py >= Math.min(ay, by) && py <= Math.max(ay, by);
-}
-
-function segmentsIntersect(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
-  const o1 = orient(ax, ay, bx, by, cx, cy);
-  const o2 = orient(ax, ay, bx, by, dx, dy);
-  const o3 = orient(cx, cy, dx, dy, ax, ay);
-  const o4 = orient(cx, cy, dx, dy, bx, by);
-  if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) return true;
-  if (o1 === 0 && onSegment(ax, ay, bx, by, cx, cy)) return true;
-  if (o2 === 0 && onSegment(ax, ay, bx, by, dx, dy)) return true;
-  if (o3 === 0 && onSegment(cx, cy, dx, dy, ax, ay)) return true;
-  if (o4 === 0 && onSegment(cx, cy, dx, dy, bx, by)) return true;
-  return false;
-}
-
-/** Distância ao quadrado entre dois segmentos `(ax, ay)-(bx, by)` e `(cx, cy)-(dx, dy)`. */
-function distSqSegments(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): number {
-  if (segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy)) return 0;
-  return Math.min(
-    distSqPointToSegment(ax, ay, cx, cy, dx, dy),
-    distSqPointToSegment(bx, by, cx, cy, dx, dy),
-    distSqPointToSegment(cx, cy, ax, ay, bx, by),
-    distSqPointToSegment(dx, dy, ax, ay, bx, by),
-  );
 }
 
 /**
@@ -133,81 +96,17 @@ export function simplifyPoints(raw: readonly number[], epsilon = 2): number[] {
   return out;
 }
 
-/** Menor distância ao quadrado do ponto `(x, y)` até um traço. */
-function strokeDistSqToPoint(stroke: Pick<BoardStroke, "points">, x: number, y: number): number {
-  const { points } = stroke;
-  if (points.length < 2) return Number.POSITIVE_INFINITY;
-  if (points.length === 2) {
-    const dx = x - points[0]!;
-    const dy = y - points[1]!;
-    return dx * dx + dy * dy;
-  }
-  let best = Number.POSITIVE_INFINITY;
-  for (let i = 0; i + 3 < points.length; i += 2) {
-    const d = distSqPointToSegment(x, y, points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!);
-    if (d < best) best = d;
-  }
-  return best;
-}
-
-/** Acha o traço mais próximo sob o ponto `(x, y)` dentro de `radius`; em empate, prefere o desenhado por último. */
-export function findStrokeAt<T extends Pick<BoardStroke, "points">>(
-  strokes: readonly T[],
-  x: number,
-  y: number,
-  radius = ERASER_RADIUS,
-): T | null {
-  const maxSq = radius * radius;
-  let best: T | null = null;
-  let bestDistSq = Number.POSITIVE_INFINITY;
-  for (let i = strokes.length - 1; i >= 0; i--) {
-    const candidate = strokes[i]!;
-    const dSq = strokeDistSqToPoint(candidate, x, y);
-    if (dSq <= maxSq && dSq < bestDistSq) {
-      bestDistSq = dSq;
-      best = candidate;
-    }
-  }
-  return best;
-}
-
-/** Acha todos os traços tocados pelo segmento `(x0, y0)-(x1, y1)` da borracha (não perde traços em movimentos rápidos). */
-export function findStrokesCrossing<T extends Pick<BoardStroke, "points">>(
-  strokes: readonly T[],
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  radius = ERASER_RADIUS,
-): T[] {
-  const maxSq = radius * radius;
-  const hit: T[] = [];
-  for (const stroke of strokes) {
-    const { points } = stroke;
-    if (points.length < 2) continue;
-    if (points.length === 2) {
-      if (distSqPointToSegment(points[0]!, points[1]!, x0, y0, x1, y1) <= maxSq) hit.push(stroke);
-      continue;
-    }
-    let touched = false;
-    for (let i = 0; i + 3 < points.length; i += 2) {
-      if (distSqSegments(x0, y0, x1, y1, points[i]!, points[i + 1]!, points[i + 2]!, points[i + 3]!) <= maxSq) {
-        touched = true;
-        break;
-      }
-    }
-    if (touched) hit.push(stroke);
-  }
-  return hit;
-}
-
-/** Desenha um traço no contexto 2D do canvas, escalando das unidades do quadro (1600×900) para `scale`. */
-export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Pick<BoardStroke, "color" | "points">, scale = 1): void {
-  const { points, color } = stroke;
+/**
+ * Desenha um traço no canvas, das unidades do quadro (1600×900) para `scale`. A borracha tira o que já está nesse
+ * canvas: ele precisa ter só os traços, sem o fundo.
+ */
+export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Pick<BoardStroke, "color" | "size" | "points">, scale = 1): void {
+  const { points, color, size } = stroke;
   if (points.length < 2) return;
-  const hex = PEN_HEX[color];
-  const width = STROKE_WIDTH * scale;
+  const hex = color === ERASER ? "#000" : PEN_HEX[color];
+  const width = strokeWidth(color, size) * scale;
   ctx.save();
+  if (color === ERASER) ctx.globalCompositeOperation = "destination-out";
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.lineWidth = width;

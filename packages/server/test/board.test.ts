@@ -1,11 +1,11 @@
 import {
-  BOARD_POINTS_MAX,
+  INK_POINTS_MAX,
   BOARD_SIZE,
   HOLD_IDLE_MS,
   NOTE_SIZE,
   NOTES_MAX,
   STROKE_POINTS_MAX,
-  STROKES_MAX,
+  INK_STROKES_MAX,
 } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { Board } from "../src/realtime/board.js";
@@ -32,7 +32,7 @@ describe("Board (#119)", () => {
     expect(b.id).toBe(2);
     expect(board.snapshot().notes[1]).toMatchObject({ x: BOARD_SIZE.width - NOTE_SIZE, y: 0 });
 
-    const s = board.stroke(ANA.id, { ref: 1, color: "preto", points: [10, 10, 20, 20], done: true });
+    const s = board.stroke(ANA.id, { ref: 1, color: "preto", size: 2, points: [10, 10, 20, 20], done: true });
     expect(s.id).toBe(3);
 
     expect(board.clear()).toBe(true);
@@ -42,7 +42,7 @@ describe("Board (#119)", () => {
     // Após limpar, os ids continuam subindo.
     const c = board.add({ x: 100, y: 100, color: "azul", text: "depois" });
     expect(c.id).toBe(4);
-    const s2 = board.stroke(ANA.id, { ref: 2, color: "vermelho", points: [0, 0], done: true });
+    const s2 = board.stroke(ANA.id, { ref: 2, color: "vermelho", size: 2, points: [0, 0], done: true });
     expect(s2.id).toBe(5);
   });
 
@@ -140,27 +140,27 @@ describe("Board (#119)", () => {
     const board = new Board();
 
     // Dois pedaços do mesmo ref formam um traço.
-    const p1 = board.stroke(ANA.id, { ref: 10, color: "azul", points: [10, 10, 20, 20], done: false });
+    const p1 = board.stroke(ANA.id, { ref: 10, color: "azul", size: 2, points: [10, 10, 20, 20], done: false });
     expect(p1.result).toBe("ok");
     expect(p1.id).toBe(1);
-    const p2 = board.stroke(ANA.id, { ref: 10, color: "vermelho", points: [30, 30], done: false });
+    const p2 = board.stroke(ANA.id, { ref: 10, color: "vermelho", size: 2, points: [30, 30], done: false });
     expect(p2.result).toBe("ok");
     expect(p2.id).toBe(1);
     // Mantém a cor original do traço.
-    expect(p2.events).toEqual([{ type: "boardStrokePart", id: 1, color: "azul", points: [30, 30] }]);
+    expect(p2.events).toEqual([{ type: "boardStrokePart", id: 1, color: "azul", size: 2, points: [30, 30] }]);
 
     // Ao cair (release), o traço fica com os pontos que já tinha e pedaço atrasado é ignorado sem criar traço novo.
     board.release(ANA.id);
-    expect(board.snapshot().strokes).toEqual([{ id: 1, color: "azul", points: [10, 10, 20, 20, 30, 30] }]);
-    const lateAfterRelease = board.stroke(ANA.id, { ref: 10, color: "azul", points: [40, 40], done: true });
+    expect(board.snapshot().strokes).toEqual([{ id: 1, color: "azul", size: 2, points: [10, 10, 20, 20, 30, 30] }]);
+    const lateAfterRelease = board.stroke(ANA.id, { ref: 10, color: "azul", size: 2, points: [40, 40], done: true });
     expect(lateAfterRelease).toEqual({ result: "changed", events: [], changed: false });
     expect(board.snapshot().strokes).toHaveLength(1);
 
     // Pedaço atrasado depois de apagar com a borracha é ignorado sem criar traço novo.
-    const s2 = board.stroke(ANA.id, { ref: 11, color: "preto", points: [5, 5], done: false });
+    const s2 = board.stroke(ANA.id, { ref: 11, color: "preto", size: 2, points: [5, 5], done: false });
     expect(board.erase(s2.id!).result).toBe("ok");
     expect(board.erase(s2.id!).result).toBe("changed");
-    expect(board.stroke(ANA.id, { ref: 11, color: "preto", points: [6, 6], done: true })).toEqual({
+    expect(board.stroke(ANA.id, { ref: 11, color: "preto", size: 2, points: [6, 6], done: true })).toEqual({
       result: "changed",
       events: [],
       changed: false,
@@ -168,22 +168,22 @@ describe("Board (#119)", () => {
     expect(board.snapshot().strokes.find((s) => s.id === s2.id)).toBeUndefined();
 
     // Limpar encerra traços em andamento (e no servidor o número do quadro muda para barrar atrasados).
-    board.stroke(ANA.id, { ref: 12, color: "verde", points: [1, 1], done: false });
+    board.stroke(ANA.id, { ref: 12, color: "verde", size: 2, points: [1, 1], done: false });
     expect(board.clear()).toBe(true);
     expect(board.snapshot().strokes).toEqual([]);
 
     // Um só traço em andamento por pessoa: começar ref 21 encerra ref 20 e pedaço atrasado de ref 20 é ignorado.
-    const t20 = board.stroke(BIA.id, { ref: 20, color: "preto", points: [10, 10], done: false });
-    const t21 = board.stroke(BIA.id, { ref: 21, color: "vermelho", points: [20, 20], done: false });
+    const t20 = board.stroke(BIA.id, { ref: 20, color: "preto", size: 2, points: [10, 10], done: false });
+    const t21 = board.stroke(BIA.id, { ref: 21, color: "vermelho", size: 2, points: [20, 20], done: false });
     expect(t21.id).not.toBe(t20.id);
-    expect(board.stroke(BIA.id, { ref: 20, color: "preto", points: [30, 30], done: true })).toEqual({
+    expect(board.stroke(BIA.id, { ref: 20, color: "preto", size: 2, points: [30, 30], done: true })).toEqual({
       result: "changed",
       events: [],
       changed: false,
     });
     expect(board.snapshot().strokes).toHaveLength(2);
     // Fechar traço em andamento com points vazio e done: true funciona.
-    expect(board.stroke(BIA.id, { ref: 21, color: "vermelho", points: [], done: true })).toEqual({
+    expect(board.stroke(BIA.id, { ref: 21, color: "vermelho", size: 2, points: [], done: true })).toEqual({
       result: "ok",
       id: t21.id,
       events: [],
@@ -207,57 +207,57 @@ describe("Board (#119)", () => {
 
     // 2) STROKE_POINTS_MAX (400) em um único traço em andamento
     const pts200 = Array.from({ length: 200 * 2 }, () => 10);
-    const started = board.stroke(ANA.id, { ref: 1, color: "preto", points: pts200, done: false });
+    const started = board.stroke(ANA.id, { ref: 1, color: "preto", size: 2, points: pts200, done: false });
     expect(started.result).toBe("ok");
-    expect(board.stroke(ANA.id, { ref: 1, color: "preto", points: pts200, done: false }).result).toBe("ok");
+    expect(board.stroke(ANA.id, { ref: 1, color: "preto", size: 2, points: pts200, done: false }).result).toBe("ok");
     // 401º ponto no mesmo traço dá full.
-    expect(board.stroke(ANA.id, { ref: 1, color: "preto", points: [10, 10], done: true }).result).toBe("full");
+    expect(board.stroke(ANA.id, { ref: 1, color: "preto", size: 2, points: [10, 10], done: true }).result).toBe("full");
 
-    // 3) STROKES_MAX (500), contando traço em andamento
+    // 3) INK_STROKES_MAX (500), contando traço em andamento
     board.clear();
     let firstStrokeId = 0;
-    for (let i = 0; i < STROKES_MAX - 1; i++) {
-      const res = board.stroke(ANA.id, { ref: i + 1, color: "preto", points: [1, 1], done: true });
+    for (let i = 0; i < INK_STROKES_MAX - 1; i++) {
+      const res = board.stroke(ANA.id, { ref: i + 1, color: "preto", size: 2, points: [1, 1], done: true });
       expect(res.result).toBe("ok");
       if (i === 0) firstStrokeId = res.id!;
     }
     // 500º traço ainda em andamento ocupa a última vaga.
-    const lastOpen = board.stroke(ANA.id, { ref: 999, color: "azul", points: [2, 2], done: false });
+    const lastOpen = board.stroke(ANA.id, { ref: 999, color: "azul", size: 2, points: [2, 2], done: false });
     expect(lastOpen.result).toBe("ok");
-    expect(board.stroke(BIA.id, { ref: 1, color: "preto", points: [3, 3], done: true })).toEqual({
+    expect(board.stroke(BIA.id, { ref: 1, color: "preto", size: 2, points: [3, 3], done: true })).toEqual({
       result: "full",
       events: [],
       changed: false,
     });
     expect(board.erase(firstStrokeId).result).toBe("ok");
-    expect(board.stroke(BIA.id, { ref: 2, color: "preto", points: [3, 3], done: true }).result).toBe("ok");
+    expect(board.stroke(BIA.id, { ref: 2, color: "preto", size: 2, points: [3, 3], done: true }).result).toBe("ok");
 
-    // 4) BOARD_POINTS_MAX (30_000), contando traço em andamento
+    // 4) INK_POINTS_MAX (30_000), contando traço em andamento
     board.clear();
     const chunk = Array.from({ length: STROKE_POINTS_MAX * 2 }, () => 5);
-    const fullStrokes = Math.floor(BOARD_POINTS_MAX / STROKE_POINTS_MAX); // 75 * 400 = 30_000
+    const fullStrokes = Math.floor(INK_POINTS_MAX / STROKE_POINTS_MAX); // 75 * 400 = 30_000
     let eraseId = 0;
     for (let i = 0; i < fullStrokes - 1; i++) {
-      const res = board.stroke(ANA.id, { ref: i + 1, color: "preto", points: chunk, done: true });
+      const res = board.stroke(ANA.id, { ref: i + 1, color: "preto", size: 2, points: chunk, done: true });
       expect(res.result).toBe("ok");
       if (i === 0) eraseId = res.id!;
     }
     // Último traço em andamento completa os 30_000 pontos.
-    expect(board.stroke(ANA.id, { ref: 5000, color: "preto", points: chunk, done: false }).result).toBe("ok");
-    expect(board.stroke(BIA.id, { ref: 1, color: "preto", points: [1, 1], done: true })).toEqual({
+    expect(board.stroke(ANA.id, { ref: 5000, color: "preto", size: 2, points: chunk, done: false }).result).toBe("ok");
+    expect(board.stroke(BIA.id, { ref: 1, color: "preto", size: 2, points: [1, 1], done: true })).toEqual({
       result: "full",
       events: [],
       changed: false,
     });
     expect(board.erase(eraseId).result).toBe("ok");
-    expect(board.stroke(BIA.id, { ref: 2, color: "preto", points: [1, 1], done: true }).result).toBe("ok");
+    expect(board.stroke(BIA.id, { ref: 2, color: "preto", size: 2, points: [1, 1], done: true }).result).toBe("ok");
   });
 
   it("serialize não grava heldBy nem estado de traço em andamento; fromData recusa dados corrompidos", () => {
     const board = new Board();
     const n = board.add({ x: 50, y: 60, color: "laranja", text: "oi" });
     board.hold(ANA, n.id!, 1000);
-    board.stroke(ANA.id, { ref: 1, color: "verde", points: [1, 2, 3, 4], done: false });
+    board.stroke(ANA.id, { ref: 1, color: "verde", size: 2, points: [1, 2, 3, 4], done: false });
 
     const data = board.serialize();
     expect(JSON.stringify(data)).not.toContain("heldBy");
@@ -265,7 +265,7 @@ describe("Board (#119)", () => {
     expect(restored).not.toBeNull();
     expect(restored!.snapshot()).toEqual({
       notes: [{ id: 1, rev: 1, x: 50, y: 60, color: "laranja", text: "oi", heldBy: null }],
-      strokes: [{ id: 2, color: "verde", points: [1, 2, 3, 4] }],
+      strokes: [{ id: 2, color: "verde", size: 2, points: [1, 2, 3, 4] }],
     });
     // Próximo id continua de onde parou.
     expect(restored!.add({ x: 0, y: 0, color: "amarelo", text: "" }).id).toBe(3);
@@ -288,8 +288,23 @@ describe("Board (#119)", () => {
       Board.fromData({
         nextId: 5,
         notes: [],
-        strokes: [{ id: 1, color: "preto", points: [10, 20, 30] }],
+        strokes: [{ id: 1, color: "preto", size: 2, points: [10, 20, 30] }],
       }),
     ).toBeNull();
+  });
+
+  it("cheio de caneta, a borracha ainda passa, e o que ela cobriu por inteiro dá lugar a traço novo", () => {
+    const board = new Board();
+    for (let i = 0; i < INK_STROKES_MAX; i++) board.stroke(ANA.id, { ref: i + 1, color: "preto", size: 2, points: [100, 100, 200, 100], done: true });
+    const late = { color: "azul" as const, size: 2 as const, points: [800, 800, 900, 800], done: true };
+    expect(board.stroke(BIA.id, { ref: 1, ...late }).result).toBe("full");
+
+    const eraser = board.stroke(ANA.id, { ref: 900, color: "borracha", size: 2, points: [90, 100, 210, 100], done: true });
+    expect(eraser.result).toBe("ok");
+    const next = board.stroke(BIA.id, { ref: 2, ...late });
+    expect(next).toMatchObject({ result: "ok", changed: true });
+    expect(next.events).toHaveLength(INK_STROKES_MAX + 2);
+    expect(next.events.at(-1)).toMatchObject({ type: "boardStrokePart", id: next.id, size: 2 });
+    expect(board.snapshot().strokes).toEqual([{ id: next.id, color: "azul", size: 2, points: late.points }]);
   });
 });

@@ -40,11 +40,9 @@ describe("BoardUndo (#119)", () => {
     undo.updateTopNoteRev(9, 2);
     expect(undo.pop()).toEqual({ kind: "addNote", noteId: 9, expectedRev: 2 });
 
-    // Traço apagado e restaurado com id novo.
-    undo.push({ kind: "addStroke", strokeId: 3 });
-    undo.push({ kind: "eraseStroke", oldId: 3, stroke: { color: "azul", points: [10, 10, 20, 20] } });
-    expect(undo.pop()?.kind).toBe("eraseStroke");
-    undo.remapStrokeId(3, 12);
+    // Traço confirmado: o id temporário vira o do servidor.
+    undo.push({ kind: "addStroke", strokeId: -3 });
+    undo.remapStrokeId(-3, 12);
     expect(undo.pop()).toEqual({ kind: "addStroke", strokeId: 12 });
   });
 });

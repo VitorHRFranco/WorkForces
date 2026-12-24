@@ -27,7 +27,7 @@ describe("Boards (#119)", () => {
     const room = boards1.of("reuniao");
     const n = room.add({ x: 120, y: 240, color: "rosa", text: "Lembrete\nimportante" });
     room.hold({ id: 1, name: "ana" }, n.id!, now);
-    room.stroke(1, { ref: 1, color: "azul", points: [10, 20, 30, 40], done: false });
+    room.stroke(1, { ref: 1, color: "azul", size: 2, points: [10, 20, 30, 40], done: false });
     boards1.markDirty("reuniao");
     boards1.flush();
     db1.close();
@@ -37,7 +37,7 @@ describe("Boards (#119)", () => {
     const restored = boards2.of("reuniao");
     expect(restored.snapshot()).toEqual({
       notes: [{ id: 1, rev: 1, x: 120, y: 240, color: "rosa", text: "Lembrete\nimportante", heldBy: null }],
-      strokes: [{ id: 2, color: "azul", points: [10, 20, 30, 40] }],
+      strokes: [{ id: 2, color: "azul", size: 2, points: [10, 20, 30, 40] }],
     });
     // Próximo id continua após o maior já usado.
     expect(restored.add({ x: 0, y: 0, color: "amarelo", text: "" }).id).toBe(3);
@@ -94,7 +94,7 @@ describe("Boards (#119)", () => {
     expect(firstId).toBeGreaterThanOrEqual(1);
     const n = roomBoard.add({ x: 10, y: 10, color: "amarelo", text: "da sala" });
     roomBoard.hold({ id: 1, name: "ana" }, n.id!, now);
-    roomBoard.stroke(1, { ref: 5, color: "preto", points: [10, 10], done: false });
+    roomBoard.stroke(1, { ref: 5, color: "preto", size: 2, points: [10, 10], done: false });
     boards.markDirty("reuniao");
 
     // Porta fecha antes dos 2 s: permanente é gravado, reservado começa em branco com número novo.
@@ -106,7 +106,7 @@ describe("Boards (#119)", () => {
 
     // Escreve no reservado e tenta gravar: nada do reservado vai ao banco.
     boards.of("reuniao").add({ x: 50, y: 50, color: "rosa", text: "SEGREDO-CONFIDENCIAL" });
-    boards.of("reuniao").stroke(2, { ref: 8, color: "vermelho", points: [50, 50], done: false });
+    boards.of("reuniao").stroke(2, { ref: 8, color: "vermelho", size: 2, points: [50, 50], done: false });
     boards.markDirty("reuniao");
     boards.flush();
     const rowDuring = db.prepare("select data from boards where room = 'reuniao'").get() as { data: string };
@@ -121,7 +121,7 @@ describe("Boards (#119)", () => {
     expect(afterSecretId).toBeGreaterThan(secretId);
     expect(boards.of("reuniao").snapshot()).toEqual({
       notes: [{ id: 1, rev: 1, x: 10, y: 10, color: "amarelo", text: "da sala", heldBy: null }],
-      strokes: [{ id: 2, color: "preto", points: [10, 10] }],
+      strokes: [{ id: 2, color: "preto", size: 2, points: [10, 10] }],
     });
 
     // Limpar também gera um número novo.

@@ -2,14 +2,17 @@ import {
   BOARD_SIZE,
   NOTE_SIZE,
   STROKE_POINTS_MAX,
+  ERASER,
   clampNotePosition,
+  erasesAny,
   type BoardHolder,
   type BoardNote,
   type BoardOutcome,
   type BoardStroke,
   type ClientToServer,
   type NoteColor,
-  type PenColor,
+  type StrokeColor,
+  type StrokeSize,
   type ServerToClient,
 } from "@workforces/protocol";
 import { BoardUndo, type NoteValues, type UndoEntry } from "./board-undo";
@@ -44,7 +47,8 @@ export interface LiveStroke {
   ref: number;
   tempId: number;
   serverId: number | null;
-  color: PenColor;
+  color: StrokeColor;
+  size: StrokeSize;
   /** Todos os pontos já desenhados deste traço (unidades do quadro). */
   points: number[];
   /** Pontos brutos acumulados desde o último pedaço enfileirado. */
@@ -63,7 +67,7 @@ type QueuedItem =
   | { kind: "noteDrop"; board: number; id: number }
   | { kind: "noteSet"; board: number; ref: number; id: number; rev?: number; x?: number; y?: number; color?: NoteColor; text?: string }
   | { kind: "noteRemove"; board: number; ref: number; id: number; rev?: number }
-  | { kind: "stroke"; board: number; ref: number; color: PenColor; points: number[]; done: boolean }
+  | { kind: "stroke"; board: number; ref: number; color: StrokeColor; size: StrokeSize; points: number[]; done: boolean }
   | { kind: "erase"; board: number; ref: number; id: number }
   | { kind: "clear"; board: number };
 
@@ -80,6 +84,12 @@ export interface BoardStateDeps {
   now?: () => number;
   onNotice?: (notice: BoardNotice) => void;
   onClosedByServer?: () => void;
+}
+
+/** A ordem do servidor (o `id`), para a borracha apagar o mesmo em todas as telas; o que espera resposta fica por cima. */
+function inOrder(strokes: BoardStroke[]): BoardStroke[] {
+  const place = (stroke: BoardStroke) => (stroke.id > 0 ? stroke.id : Number.MAX_SAFE_INTEGER / 2 - stroke.id);
+  return strokes.sort((a, b) => place(a) - place(b));
 }
 
 /**
@@ -373,7 +383,7 @@ export class BoardState {
           i === idx ? { ...current, points: [...current.points, ...message.points] } : s,
         );
       } else {
-        this.strokes = [...this.strokes, { id: message.id, color: message.color, points: [...message.points] }];
+        this.strokes = inOrder([...this.strokes, { id: message.id, color: message.color, size: message.size, points: [...message.points] }]);
       }
       this.emit();
       return;
@@ -382,9 +392,8 @@ export class BoardState {
     if (message.type === "boardStrokeGone") {
       this.ownStrokeIds.delete(message.id);
       if (this.liveStroke?.serverId === message.id) this.liveStroke = null;
-      const before = this.strokes.length;
       this.strokes = this.strokes.filter((s) => s.id !== message.id);
-      if (this.strokes.length !== before) this.emit();
+      this.emit();
     }
   }
 
@@ -653,8 +662,9 @@ export class BoardState {
   }
 
   /** Começa um novo traço à mão livre. */
-  beginStroke(color: PenColor, x: number, y: number): boolean {
+  beginStroke(color: StrokeColor, x: number, y: number, size: StrokeSize = 2): boolean {
     if (!this.loaded || this.boardId === null) return false;
+    if (color === ERASER && !this.strokes.some((stroke) => stroke.color !== ERASER)) return false;
     if (this.liveStroke) this.endStroke();
     const rx = Math.min(BOARD_SIZE.width, Math.max(0, Math.round(x)));
     const ry = Math.min(BOARD_SIZE.height, Math.max(0, Math.round(y)));
@@ -663,6 +673,7 @@ export class BoardState {
       tempId: --this.nextTempId,
       serverId: null,
       color,
+      size,
       points: [rx, ry],
       pendingRaw: [rx, ry],
       sentPoints: 0,
@@ -693,10 +704,10 @@ export class BoardState {
       if (live.sentPoints + simplified.length / 2 >= STROKE_POINTS_MAX) {
         const room = Math.max(0, STROKE_POINTS_MAX - live.sentPoints);
         const take = simplified.slice(0, room * 2);
-        const color = live.color;
+        const { color, size } = live;
         this.sendStrokeChunk(live, take, true);
         this.finalizeLiveToStatic(live);
-        this.beginStroke(color, rx, ry);
+        this.beginStroke(color, rx, ry, size);
         return;
       }
       // Ainda cabe depois da simplificação: recoloca o simplificado como pendente para não perder pontos.
@@ -732,24 +743,17 @@ export class BoardState {
     this.emit();
   }
 
-  /** Apaga um traço inteiro (pela borracha ou por desfazer). */
-  eraseStroke(id: number, options: { recordUndo?: boolean } = {}): boolean {
+  /** Tira um traço inteiro (ao desfazer). */
+  removeStroke(id: number): boolean {
     if (!this.loaded || this.boardId === null) return false;
     const realId = this.resolveId(id);
     const stroke = this.strokes.find((s) => s.id === realId);
     if (!stroke) return false;
-    const backup: BoardStroke = { id: stroke.id, color: stroke.color, points: [...stroke.points] };
+    const backup: BoardStroke = { ...stroke, points: [...stroke.points] };
     this.strokes = this.strokes.filter((s) => s.id !== realId);
     const ref = this.nextRef++;
     this.pending.set(ref, { ref, sentAt: null, kind: "erase", strokeId: realId, backup });
     this.enqueue({ kind: "erase", board: this.boardId, ref, id: realId });
-    if (options.recordUndo !== false) {
-      this.undo.push({
-        kind: "eraseStroke",
-        oldId: realId,
-        stroke: { color: stroke.color, points: [...stroke.points] },
-      });
-    }
     this.drainQueue();
     this.emit();
     return true;
@@ -820,39 +824,12 @@ export class BoardState {
       if (tempId !== null) this.undo.remapNoteId(entry.oldId, tempId, 1);
       return tempId !== null;
     }
-    if (entry.kind === "addStroke") {
-      const id = this.resolveId(entry.strokeId);
-      const stroke = this.strokes.find((s) => s.id === id);
-      if (!stroke) {
-        this.deps.onNotice?.({ kind: "changed" });
-        return false;
-      }
-      return this.eraseStroke(id, { recordUndo: false });
+    const id = this.resolveId(entry.strokeId);
+    if (!this.strokes.some((stroke) => stroke.id === id)) {
+      this.deps.onNotice?.({ kind: "changed" });
+      return false;
     }
-    // eraseStroke -> mandar o traço de novo como um traço completo (done: true).
-    const tempId = --this.nextTempId;
-    const ref = this.nextRef++;
-    const restored: BoardStroke = { id: tempId, color: entry.stroke.color, points: [...entry.stroke.points] };
-    this.strokes = [...this.strokes, restored];
-    this.undo.remapStrokeId(entry.oldId, tempId);
-    this.pending.set(ref, {
-      ref,
-      sentAt: null,
-      kind: "stroke",
-      tempId,
-      serverId: null,
-      done: true,
-    });
-    this.enqueue({
-      kind: "stroke",
-      board: this.boardId,
-      ref,
-      color: entry.stroke.color,
-      points: [...entry.stroke.points],
-      done: true,
-    });
-    this.drainQueue();
-    return true;
+    return this.removeStroke(id);
   }
 
   private extractChunk(live: LiveStroke, peekOnly: boolean): number[] {
@@ -894,7 +871,7 @@ export class BoardState {
         return;
       }
     }
-    this.enqueue({ kind: "stroke", board: this.boardId, ref: live.ref, color: live.color, points, done });
+    this.enqueue({ kind: "stroke", board: this.boardId, ref: live.ref, color: live.color, size: live.size, points, done });
     this.drainQueue();
   }
 
@@ -908,7 +885,12 @@ export class BoardState {
     if (idx >= 0) {
       this.strokes = this.strokes.map((s, i) => (i === idx ? { ...s, points: finalPoints } : s));
     } else {
-      this.strokes = [...this.strokes, { id, color: live.color, points: finalPoints }];
+      this.strokes = inOrder([...this.strokes, { id, color: live.color, size: live.size, points: finalPoints }]);
+    }
+    if (live.color === ERASER && !erasesAny({ ...live, points: finalPoints }, this.strokes)) {
+      // Passou só no vazio: não ocupa espaço no quadro nem um passo do desfazer.
+      this.removeStroke(id);
+      return;
     }
     this.undo.push({ kind: "addStroke", strokeId: id });
   }
@@ -978,7 +960,7 @@ export class BoardState {
       }
     } else if (action.kind === "erase") {
       if (result !== "changed" && !this.strokes.some((s) => s.id === action.backup.id)) {
-        this.strokes = [...this.strokes, action.backup];
+        this.strokes = inOrder([...this.strokes, action.backup]);
       }
     }
 
@@ -1018,7 +1000,7 @@ export class BoardState {
   private remapLocalStrokeId(tempId: number, realId: number): void {
     this.idMap.set(tempId, realId);
     if (this.liveStroke?.tempId === tempId) this.liveStroke.serverId = realId;
-    this.strokes = this.strokes.map((s) => (s.id === tempId ? { ...s, id: realId } : s));
+    this.strokes = inOrder(this.strokes.map((s) => (s.id === tempId ? { ...s, id: realId } : s)));
     this.undo.remapStrokeId(tempId, realId);
     for (const item of this.queue) {
       if (item.kind === "erase" && item.id === tempId) item.id = realId;
@@ -1162,7 +1144,7 @@ export class BoardState {
           ...(item.rev !== undefined ? { rev: item.rev } : {}),
         };
       case "stroke":
-        return { type: "boardStroke", board: item.board, ref: item.ref, color: item.color, points: item.points, done: item.done };
+        return { type: "boardStroke", board: item.board, ref: item.ref, color: item.color, size: item.size, points: item.points, done: item.done };
       case "erase":
         return { type: "boardErase", board: item.board, ref: item.ref, id: item.id };
       case "clear":

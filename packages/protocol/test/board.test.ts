@@ -5,6 +5,8 @@ import {
   ClientToServer,
   FEATURE_BOARD,
   HOLD_IDLE_MS,
+  INK_POINTS_MAX,
+  INK_STROKES_MAX,
   NOTE_COLORS,
   NOTE_SIZE,
   NOTE_TEXT_MAX,
@@ -26,9 +28,11 @@ describe("protocolo do quadro branco (#119)", () => {
     expect(PEN_COLORS).toEqual(["preto", "vermelho", "azul", "verde"]);
     expect(NOTES_MAX).toBe(100);
     expect(NOTE_TEXT_MAX).toBe(200);
-    expect(STROKES_MAX).toBe(500);
+    expect(INK_STROKES_MAX).toBe(500);
+    expect(STROKES_MAX).toBe(700);
     expect(STROKE_POINTS_MAX).toBe(400);
-    expect(BOARD_POINTS_MAX).toBe(30_000);
+    expect(INK_POINTS_MAX).toBe(30_000);
+    expect(BOARD_POINTS_MAX).toBe(36_000);
     expect(HOLD_IDLE_MS).toBe(60_000);
   });
 
@@ -126,12 +130,15 @@ describe("protocolo do quadro branco (#119)", () => {
         board: 1,
         ref: 3,
         color: "preto",
+        size: 2,
         points: [0, 0, 1600, 900],
         done: false,
         ...overrides,
       }).success;
 
-    for (const color of PEN_COLORS) expect(stroke({ color })).toBe(true);
+    for (const color of [...PEN_COLORS, "borracha"]) expect(stroke({ color })).toBe(true);
+    for (const size of [1, 2, 3, 4]) expect(stroke({ size })).toBe(true);
+    for (const size of [0, 5, 1.5, undefined]) expect(stroke({ size })).toBe(false);
     expect(stroke({ points: [10, 20], done: true })).toBe(true);
     // Fechar um traço já enviado sem novos pontos.
     expect(stroke({ points: [], done: true })).toBe(true);
@@ -169,7 +176,7 @@ describe("protocolo do quadro branco (#119)", () => {
       text: "Oi\nmundo",
       heldBy: { id: 1, name: "ana" },
     };
-    const stroke: BoardStroke = { id: 2, color: "azul", points: [10, 20, 30, 40] };
+    const stroke: BoardStroke = { id: 2, color: "azul", size: 2, points: [10, 20, 30, 40] };
 
     expect(
       ServerToClient.safeParse({
@@ -195,8 +202,8 @@ describe("protocolo do quadro branco (#119)", () => {
 
     expect(ServerToClient.safeParse({ type: "boardNote", note }).success).toBe(true);
     expect(ServerToClient.safeParse({ type: "boardNoteGone", id: 1 }).success).toBe(true);
-    expect(ServerToClient.safeParse({ type: "boardStrokePart", id: 2, color: "vermelho", points: [0, 0, 50, 50] }).success).toBe(true);
-    expect(ServerToClient.safeParse({ type: "boardStrokePart", id: 2, color: "vermelho", points: [0, 0, 50] }).success).toBe(false);
+    expect(ServerToClient.safeParse({ type: "boardStrokePart", id: 2, color: "vermelho", size: 2, points: [0, 0, 50, 50] }).success).toBe(true);
+    expect(ServerToClient.safeParse({ type: "boardStrokePart", id: 2, color: "vermelho", size: 2, points: [0, 0, 50] }).success).toBe(false);
     expect(ServerToClient.safeParse({ type: "boardStrokeGone", id: 2 }).success).toBe(true);
 
     for (const result of ["ok", "held", "changed", "full"]) {

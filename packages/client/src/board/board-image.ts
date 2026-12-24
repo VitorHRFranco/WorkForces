@@ -172,7 +172,14 @@ export async function boardImage(notes: readonly BoardNote[], strokes: readonly 
 
   ctx.fillStyle = BOARD_BG;
   ctx.fillRect(0, 0, EXPORT_WIDTH, EXPORT_HEIGHT);
-  for (const stroke of strokes) drawStroke(ctx, stroke, EXPORT_SCALE);
+  // Os traços num canvas só deles: a borracha não pode furar o fundo.
+  const ink = document.createElement("canvas");
+  ink.width = EXPORT_WIDTH;
+  ink.height = EXPORT_HEIGHT;
+  const inkCtx = ink.getContext("2d");
+  if (!inkCtx) throw new Error("canvas 2d indisponível");
+  for (const stroke of strokes) drawStroke(inkCtx, stroke, EXPORT_SCALE);
+  ctx.drawImage(ink, 0, 0);
   for (const note of notes) drawNote(ctx, note, EXPORT_SCALE);
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));

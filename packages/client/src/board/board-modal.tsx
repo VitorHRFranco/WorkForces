@@ -1,4 +1,4 @@
-import { BOARD_SIZE, NOTE_COLORS, NOTE_SIZE, PEN_COLORS, type NoteColor, type PenColor } from "@workforces/protocol";
+import { BOARD_SIZE, NOTE_COLORS, NOTE_SIZE, ERASER, PEN_COLORS, STROKE_SIZES, strokeWidth, type NoteColor, type PenColor, type StrokeSize } from "@workforces/protocol";
 import { createPortal } from "preact/compat";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
@@ -10,7 +10,7 @@ import { boardImage, loadNoteFont } from "./board-image";
 import { STROKE_FLUSH_MS, type BoardNotice, type BoardState } from "./board-state";
 import type { NoteValues } from "./board-undo";
 import { BoardNoteView } from "./note";
-import { ERASER_RADIUS, PEN_HEX, drawStroke, findStrokeAt, findStrokesCrossing } from "./strokes";
+import { PEN_HEX, drawStroke } from "./strokes";
 import "./board.css";
 
 type BoardTool = "move" | "pen" | "eraser";
@@ -45,6 +45,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
   }, [board]);
   const [tool, setTool] = useState<BoardTool>("pen");
   const [penColor, setPenColor] = useState<PenColor>("preto");
+  const [sizes, setSizes] = useState<{ pen: StrokeSize; eraser: StrokeSize }>({ pen: 2, eraser: 2 });
   const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -64,7 +65,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
 
   // Estado mutável de desenho/borracha/arrasto para evitar re-registros de listeners.
   const drawingPointer = useRef<number | null>(null);
-  const erasingPointer = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
+  const eraserRing = useRef<HTMLDivElement>(null);
   const dragInitial = useRef<Map<number, NoteValues>>(new Map());
   const addOffset = useRef(0);
 
@@ -165,6 +166,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     ctx.clearRect(0, 0, pxW, pxH);
     const scale = pxW / BOARD_SIZE.width;
     for (const stroke of strokesRef) drawStroke(ctx, stroke, scale);
+    if (board.liveStroke?.color === ERASER) drawStroke(ctx, board.liveStroke, scale);
   }, [strokesRef, surfaceSize]);
 
   // Redesenha apenas o traço vivo na camada superior.
@@ -186,7 +188,9 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     const live = board.liveStroke;
     if (!live) return;
     const scale = pxW / BOARD_SIZE.width;
-    drawStroke(ctx, { color: live.color, points: live.points }, scale);
+    // A borracha tira direto da camada dos traços prontos; a caneta fica na de cima até terminar.
+    const target = live.color === ERASER ? staticCanvasRef.current?.getContext("2d") : ctx;
+    if (target) drawStroke(target, live, scale);
   }, [board.liveStroke, board.liveStroke?.points.length, version, surfaceSize]);
 
   // Foco preso no modal (Tab/Shift+Tab) e atalhos de teclado (Ctrl+Z, Esc).
@@ -269,35 +273,27 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     if (!pt) return;
     setSelectedNoteId(null);
 
-    if (tool === "pen") {
-      if (!board.beginStroke(penColor, pt.x, pt.y)) return;
-      drawingPointer.current = event.pointerId;
-      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-      return;
-    }
+    if (!board.beginStroke(tool === "pen" ? penColor : ERASER, pt.x, pt.y, sizes[tool])) return;
+    drawingPointer.current = event.pointerId;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  };
 
-    if (tool === "eraser") {
-      erasingPointer.current = { pointerId: event.pointerId, lastX: pt.x, lastY: pt.y };
-      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-      const hit = findStrokeAt(board.strokes, pt.x, pt.y, ERASER_RADIUS);
-      if (hit) board.eraseStroke(hit.id);
-    }
+  /** O círculo do tamanho da borracha segue o ponteiro sem passar pelo estado. */
+  const moveRing = (event: PointerEvent) => {
+    const ring = eraserRing.current;
+    const el = surfaceRef.current;
+    if (!ring || !el) return;
+    const rect = el.getBoundingClientRect();
+    ring.style.left = `${event.clientX - rect.left - el.clientLeft}px`;
+    ring.style.top = `${event.clientY - rect.top - el.clientTop}px`;
+    ring.style.visibility = "visible";
   };
 
   const handleSurfacePointerMove = (event: PointerEvent) => {
+    moveRing(event);
     if (drawingPointer.current === event.pointerId) {
       const pt = toBoardCoords(event.clientX, event.clientY);
       if (pt) board.appendStrokePoint(pt.x, pt.y);
-      return;
-    }
-    const er = erasingPointer.current;
-    if (er && er.pointerId === event.pointerId) {
-      const pt = toBoardCoords(event.clientX, event.clientY);
-      if (!pt) return;
-      const hits = findStrokesCrossing(board.strokes, er.lastX, er.lastY, pt.x, pt.y, ERASER_RADIUS);
-      er.lastX = pt.x;
-      er.lastY = pt.y;
-      for (const stroke of hits) board.eraseStroke(stroke.id);
     }
   };
 
@@ -305,10 +301,6 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     if (drawingPointer.current === event.pointerId) {
       drawingPointer.current = null;
       board.endStroke();
-      return;
-    }
-    if (erasingPointer.current?.pointerId === event.pointerId) {
-      erasingPointer.current = null;
     }
   };
 
@@ -328,7 +320,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     setSaving(true);
     try {
       const strokesToDraw = board.liveStroke
-        ? [...board.strokes, { id: board.liveStroke.tempId, color: board.liveStroke.color, points: board.liveStroke.points }]
+        ? [...board.strokes, { id: board.liveStroke.tempId, color: board.liveStroke.color, size: board.liveStroke.size, points: board.liveStroke.points }]
         : board.strokes;
       const bytes = await boardImage(board.notes, strokesToDraw);
       if (bridge?.board?.saveImage) {
@@ -463,9 +455,19 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
             onPointerMove={handleSurfacePointerMove}
             onPointerUp={handleSurfacePointerEnd}
             onPointerCancel={handleSurfacePointerEnd}
+            onPointerLeave={() => {
+              if (eraserRing.current) eraserRing.current.style.visibility = "hidden";
+            }}
           >
             <canvas ref={staticCanvasRef} class="board-canvas board-canvas-static" />
             <canvas ref={liveCanvasRef} class="board-canvas board-canvas-live" />
+            {tool === "eraser" && (
+              <div
+                ref={eraserRing}
+                class="board-eraser-ring"
+                style={{ width: `${(strokeWidth(ERASER, sizes.eraser) / BOARD_SIZE.width) * 100}%` }}
+              />
+            )}
             <div class={tool === "move" ? "board-notes" : "board-notes is-passthrough"}>
               {board.notes.map((note) => {
                 const noteKey = board.noteKey(note.id);
@@ -584,6 +586,30 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
               }}
             />
           ))}
+
+          <span class="board-sep" aria-hidden="true" />
+
+          {STROKE_SIZES.map((size) => {
+            const target = tool === "eraser" ? "eraser" : "pen";
+            return (
+              <button
+                key={size}
+                type="button"
+                class={sizes[target] === size ? "board-size is-on" : "board-size"}
+                aria-label={t("board.size", { size: t(`board.size.${size}`) })}
+                aria-pressed={sizes[target] === size}
+                onClick={() => {
+                  setSizes({ ...sizes, [target]: size });
+                  if (tool !== "move") return;
+                  if (board.editing) board.finishEditing();
+                  setSelectedNoteId(null);
+                  setTool("pen");
+                }}
+              >
+                <span class={`board-size-dot is-${size}`} />
+              </button>
+            );
+          })}
 
           <span class="board-sep" aria-hidden="true" />
 

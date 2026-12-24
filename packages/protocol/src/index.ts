@@ -12,6 +12,7 @@ export * from "./desk-bubble.js";
 export * from "./meeting.js";
 export * from "./schedule.js";
 export * from "./board.js";
+export * from "./board-strokes.js";
 export * from "./folders.js";
 export * from "./pin.js";
 export * from "./app-bridge.js";

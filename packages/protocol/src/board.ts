@@ -10,12 +10,21 @@ export const NOTE_SIZE = 200;
 export const NOTE_COLORS = ["amarelo", "rosa", "azul", "verde", "laranja", "roxo"] as const;
 /** Cores disponíveis para a caneta (#119). */
 export const PEN_COLORS = ["preto", "vermelho", "azul", "verde"] as const;
-/** Limites por quadro (#119): 100 post-its de até 200 letras e 500 traços com até 30 mil pontos no total. */
+/** A borracha é um traço que apaga o que está por baixo, só por onde passa (#119). */
+export const ERASER = "borracha";
+/** Tamanhos da caneta e da borracha, do mais fino ao mais grosso (#119). */
+export const STROKE_SIZES = [1, 2, 3, 4] as const;
+/**
+ * Limites por quadro (#119): 100 post-its de até 200 letras e 500 traços de caneta com até 30 mil pontos.
+ * A borracha usa também a folga até o total, para dar para apagar com o quadro cheio.
+ */
 export const NOTES_MAX = 100;
 export const NOTE_TEXT_MAX = 200;
-export const STROKES_MAX = 500;
+export const INK_STROKES_MAX = 500;
+export const STROKES_MAX = 700;
 export const STROKE_POINTS_MAX = 400;
-export const BOARD_POINTS_MAX = 30_000;
+export const INK_POINTS_MAX = 30_000;
+export const BOARD_POINTS_MAX = 36_000;
 /** Quanto tempo sem mexer até o servidor soltar um post-it preso (#119). */
 export const HOLD_IDLE_MS = 60_000;
 
@@ -35,6 +44,12 @@ export type NoteColor = z.infer<typeof NoteColor>;
 
 export const PenColor = z.enum(PEN_COLORS);
 export type PenColor = z.infer<typeof PenColor>;
+
+export const StrokeColor = z.enum([...PEN_COLORS, ERASER]);
+export type StrokeColor = z.infer<typeof StrokeColor>;
+
+export const StrokeSize = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
+export type StrokeSize = z.infer<typeof StrokeSize>;
 
 /** Texto do post-it (#119): pode ficar vazio, aceita quebra de linha `\n`, recusa outros controles e limita por letras. */
 export const BoardNoteText = z
@@ -77,10 +92,11 @@ export const BoardNote = z.object({
 });
 export type BoardNote = z.infer<typeof BoardNote>;
 
-/** Um traço desenhado no quadro (#119): `[x0, y0, x1, y1, ...]`, inteiros. */
+/** Um traço de caneta ou borracha (#119): `[x0, y0, x1, y1, ...]`, inteiros. O `id` dá a ordem: o maior fica por cima. */
 export const BoardStroke = z.object({
   id: itemId,
-  color: PenColor,
+  color: StrokeColor,
+  size: StrokeSize,
   points: NonEmptyBoardPoints,
 });
 export type BoardStroke = z.infer<typeof BoardStroke>;
@@ -126,7 +142,8 @@ export const BoardStrokeSend = z
     type: z.literal("boardStroke"),
     board: boardId,
     ref,
-    color: PenColor,
+    color: StrokeColor,
+    size: StrokeSize,
     points: BoardPoints,
     done: z.boolean(),
   })
@@ -150,7 +167,8 @@ export const BoardNoteGone = z.object({ type: z.literal("boardNoteGone"), id: it
 export const BoardStrokePart = z.object({
   type: z.literal("boardStrokePart"),
   id: itemId,
-  color: PenColor,
+  color: StrokeColor,
+  size: StrokeSize,
   points: NonEmptyBoardPoints,
 });
 export const BoardStrokeGone = z.object({ type: z.literal("boardStrokeGone"), id: itemId });

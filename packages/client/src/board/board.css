@@ -112,7 +112,7 @@
 }
 
 .board-surface.tool-eraser {
-  cursor: cell;
+  cursor: none;
 }
 
 .board-canvas {
@@ -338,7 +338,7 @@
   height: 26px;
   padding: 0;
   border-radius: 50%;
-  border: 2px solid rgba(0, 0, 0, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.4);
   cursor: pointer;
   transition: transform 0.12s ease;
 }
@@ -377,11 +377,73 @@
   padding: 0;
 }
 
-.meeting-confirm {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.board-size {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.board-size:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.board-size.is-on {
+  background: var(--wf-amarelo);
+}
+
+.board-size:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+}
+
+.board-size-dot {
+  border-radius: 50%;
+  background: var(--wf-text);
+}
+
+.board-size.is-on .board-size-dot {
+  background: var(--wf-ink);
+}
+
+.board-size-dot.is-1 {
+  width: 4px;
+  height: 4px;
+}
+
+.board-size-dot.is-2 {
+  width: 8px;
+  height: 8px;
+}
+
+.board-size-dot.is-3 {
+  width: 13px;
+  height: 13px;
+}
+
+.board-size-dot.is-4 {
+  width: 19px;
+  height: 19px;
+}
+
+/* O tamanho da borracha no ponteiro; escondido até o ponteiro entrar no quadro. */
+.board-eraser-ring {
+  position: absolute;
+  z-index: 8;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 2px solid #1f2324;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 1px #fff;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  visibility: hidden;
 }
 
 @media (max-height: 660px), (max-width: 960px) {
@@ -424,5 +486,30 @@
   .board-pen-swatch {
     width: 22px;
     height: 22px;
+  }
+
+  .board-size {
+    width: 24px;
+    height: 24px;
+  }
+
+  .board-sep {
+    margin: 0;
+  }
+
+  /* As cores de papel já dizem o que são; o nome fica para quem usa leitor de tela. */
+  .board-new-label {
+    display: none;
+  }
+}
+
+/* A barra inteira numa linha só na janela pequena. */
+@media (max-width: 860px) {
+  .board-sep {
+    display: none;
+  }
+
+  .board-toolbar .wf-botao .wf-postit-face {
+    padding-inline: 7px;
   }
 }

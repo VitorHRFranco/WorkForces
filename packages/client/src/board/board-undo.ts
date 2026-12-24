@@ -1,4 +1,4 @@
-import type { NoteColor, PenColor } from "@workforces/protocol";
+import type { NoteColor } from "@workforces/protocol";
 
 /** Quantas ações próprias cabem na pilha de desfazer (#119). */
 export const UNDO_MAX = 20;
@@ -10,17 +10,12 @@ export interface NoteValues {
   text: string;
 }
 
-export interface StrokeValues {
-  color: PenColor;
-  points: number[];
-}
-
 export type UndoEntry =
   | { kind: "addNote"; noteId: number; expectedRev: number }
   | { kind: "editNote"; noteId: number; expectedRev: number; prev: NoteValues }
   | { kind: "removeNote"; oldId: number; note: NoteValues }
-  | { kind: "addStroke"; strokeId: number }
-  | { kind: "eraseStroke"; oldId: number; stroke: StrokeValues };
+  /** Caneta ou borracha: desfazer tira o traço, e o que a borracha escondia reaparece. */
+  | { kind: "addStroke"; strokeId: number };
 
 type NoteStep = Extract<UndoEntry, { kind: "addNote" | "editNote" }>;
 const isNoteStep = (entry: UndoEntry, noteId: number): entry is NoteStep =>
@@ -109,13 +104,11 @@ export class BoardUndo {
     return this.stack.findLast((entry): entry is NoteStep => isNoteStep(entry, noteId));
   }
 
-  /** Atualiza todas as referências de um traço para `newId` (após desfazer um apagar ou confirmar um id temporário). */
+  /** O servidor confirmou um traço: os passos trocam o id temporário pelo `newId`. */
   remapStrokeId(oldId: number, newId: number): void {
     for (const entry of this.stack) {
       if (entry.kind === "addStroke" && entry.strokeId === oldId) {
         entry.strokeId = newId;
-      } else if (entry.kind === "eraseStroke" && entry.oldId === oldId) {
-        entry.oldId = newId;
       }
     }
   }

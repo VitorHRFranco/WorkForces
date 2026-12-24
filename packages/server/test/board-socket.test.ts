@@ -119,13 +119,13 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
 
     // Ana desenha em dois pedaços e bia vê os pedaços ao vivo.
     const part1 = await next(bia.socket, "boardStrokePart", () =>
-      ana.socket.send({ type: "boardStroke", board: bId, ref: 11, color: "azul", points: [10, 10, 20, 20], done: false }),
+      ana.socket.send({ type: "boardStroke", board: bId, ref: 11, color: "azul", size: 2, points: [10, 10, 20, 20], done: false }),
     );
-    expect(part1).toEqual({ type: "boardStrokePart", id: 2, color: "azul", points: [10, 10, 20, 20] });
+    expect(part1).toEqual({ type: "boardStrokePart", id: 2, color: "azul", size: 2, points: [10, 10, 20, 20] });
     const part2 = await next(bia.socket, "boardStrokePart", () =>
-      ana.socket.send({ type: "boardStroke", board: bId, ref: 11, color: "azul", points: [30, 30], done: true }),
+      ana.socket.send({ type: "boardStroke", board: bId, ref: 11, color: "azul", size: 2, points: [30, 30], done: true }),
     );
-    expect(part2).toEqual({ type: "boardStrokePart", id: 2, color: "azul", points: [30, 30] });
+    expect(part2).toEqual({ type: "boardStrokePart", id: 2, color: "azul", size: 2, points: [30, 30] });
 
     // Apagar item inexistente responde boardResult "changed" ao ref.
     const gone = await next(bia.socket, "boardResult", () => bia.socket.send({ type: "boardErase", board: bId, ref: 99, id: 999 }));
@@ -182,7 +182,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     await next(ana.socket, "board", () => ana.socket.send({ type: "boardOpen", room: ROOM }));
     await next(bia.socket, "boardNote", () => ana.socket.send({ type: "boardNoteHold", board: bId, id: 1 }));
     await next(bia.socket, "boardStrokePart", () =>
-      ana.socket.send({ type: "boardStroke", board: bId, ref: 4, color: "vermelho", points: [10, 10, 20, 20], done: false }),
+      ana.socket.send({ type: "boardStroke", board: bId, ref: 4, color: "vermelho", size: 2, points: [10, 10, 20, 20], done: false }),
     );
     const dropOnClose = await next(bia.socket, "boardNote", () => ana.socket.send({ type: "boardClose" }));
     expect((dropOnClose.note as BoardNote).heldBy).toBeNull();
@@ -208,7 +208,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     await next(ana.socket, "board", () => ana.socket.send({ type: "boardOpen", room: ROOM }));
     await next(bia.socket, "boardNote", () => ana.socket.send({ type: "boardNoteHold", board: bId, id: 3 }));
     await next(bia.socket, "boardStrokePart", () =>
-      ana.socket.send({ type: "boardStroke", board: bId, ref: 8, color: "verde", points: [30, 30, 40, 40], done: false }),
+      ana.socket.send({ type: "boardStroke", board: bId, ref: 8, color: "verde", size: 2, points: [30, 30, 40, 40], done: false }),
     );
     const dropOnDisconnect = await next(bia.socket, "boardNote", () => ana.socket.ws.close());
     expect((dropOnDisconnect.note as BoardNote).heldBy).toBeNull();
@@ -216,8 +216,8 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     await ana2.waitFor((m) => m.type === "roomHistory", "ana volta à sala");
     const snap = await next(ana2, "board", () => ana2.send({ type: "boardOpen", room: ROOM }));
     expect(snap.strokes).toEqual([
-      { id: 2, color: "vermelho", points: [10, 10, 20, 20] },
-      { id: 4, color: "verde", points: [30, 30, 40, 40] },
+      { id: 2, color: "vermelho", size: 2, points: [10, 10, 20, 20] },
+      { id: 4, color: "verde", size: 2, points: [30, 30, 40, 40] },
     ]);
   });
 
@@ -242,7 +242,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
       ana.socket.send({ type: "boardNoteAdd", board: permId1, ref: 1, x: 100, y: 100, color: "amarelo", text: "publico" }),
     );
     await next(bia.socket, "boardStrokePart", () =>
-      ana.socket.send({ type: "boardStroke", board: permId1, ref: 2, color: "preto", points: [10, 10], done: false }),
+      ana.socket.send({ type: "boardStroke", board: permId1, ref: 2, color: "preto", size: 2, points: [10, 10], done: false }),
     );
 
     // Ana inicia reunião e fecha a porta: ana e bia recebem quadro reservado em branco com número novo.
@@ -259,7 +259,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
 
     // Pedaço atrasado com permId1 (começado antes de fechar a porta) é recusado com "changed" no reservado!
     const latePart = await next(ana.socket, "boardResult", () =>
-      ana.socket.send({ type: "boardStroke", board: permId1, ref: 2, color: "preto", points: [20, 20], done: true }),
+      ana.socket.send({ type: "boardStroke", board: permId1, ref: 2, color: "preto", size: 2, points: [20, 20], done: true }),
     );
     expect(latePart).toEqual({ type: "boardResult", ref: 2, result: "changed" });
 
@@ -301,7 +301,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
       { type: "boardNoteDrop", board: secretId, id: 1 },
       { type: "boardNoteSet", board: secretId, ref: 202, id: 1, rev: 1, text: "VAZAMENTO-SET" },
       { type: "boardNoteRemove", board: secretId, ref: 203, id: 1, rev: 1 },
-      { type: "boardStroke", board: secretId, ref: 204, color: "vermelho", points: [5, 5, 15, 15], done: true },
+      { type: "boardStroke", board: secretId, ref: 204, color: "vermelho", size: 2, points: [5, 5, 15, 15], done: true },
       { type: "boardErase", board: secretId, ref: 205, id: 2 },
       { type: "boardClear", board: secretId },
     ] as const;
@@ -319,7 +319,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
       secret: false,
       canClear: true,
       notes: [{ id: 1, rev: 1, x: 100, y: 100, color: "amarelo", text: "publico", heldBy: null }],
-      strokes: [{ id: 2, color: "preto", points: [10, 10] }],
+      strokes: [{ id: 2, color: "preto", size: 2, points: [10, 10] }],
     });
 
     // Fecha de novo, escreve segredo e encerra a reunião (meetingEnd): volta o da sala intacto.
@@ -403,7 +403,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     expect(ended.canClear).toBe(true);
 
     // Zod inválido fecha só o remetente com 4000 sem derrubar o servidor.
-    caio.socket.send({ type: "boardStroke", board: bId2, ref: 1, color: "preto", points: [10, 20, 30], done: true });
+    caio.socket.send({ type: "boardStroke", board: bId2, ref: 1, color: "preto", size: 2, points: [10, 20, 30], done: true });
     expect(await caio.socket.closed).toBe(CLOSE_CODES.invalidMessage);
     await settle(ana.socket);
 
@@ -441,7 +441,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     const anaNewTab = await ana.enter();
     await bia.socket.waitFor((m) => m.type === "boardNote" && (m.note as BoardNote).heldBy === null, "troca de aba solta hold");
     await next(bia.socket, "boardStrokePart", () =>
-      bia.socket.send({ type: "boardStroke", board: bId, ref: 2, color: "azul", points: [40, 50, 60, 70], done: true }),
+      bia.socket.send({ type: "boardStroke", board: bId, ref: 2, color: "azul", size: 2, points: [40, 50, 60, 70], done: true }),
     );
     await settle(anaNewTab);
     expect(boardMessages(anaNewTab)).toEqual([]);
@@ -462,7 +462,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
       secret: false,
       canClear: true,
       notes: [{ id: 1, rev: 1, x: 300, y: 150, color: "verde", text: "persiste", heldBy: null }],
-      strokes: [{ id: 2, color: "azul", points: [40, 50, 60, 70] }] satisfies BoardStroke[],
+      strokes: [{ id: 2, color: "azul", size: 2, points: [40, 50, 60, 70] }] satisfies BoardStroke[],
     });
 
     await second.server.app.close();
