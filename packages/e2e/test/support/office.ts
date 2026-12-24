@@ -761,19 +761,19 @@ export async function pickFirstFreeDesk(page: Page): Promise<void> {
 
 /** Do salão ao corredor, na frente da porta da sala de reunião. */
 export async function walkToMeetingDoor(page: Page): Promise<void> {
-  await walkTo(page, { x: 768, y: 425 }, ["y", "x"]);
+  await walkTo(page, { x: 736, y: 438 }, ["y", "x"]);
 }
 
 /** Entra na sala de reunião pela porta e para perto da parede de cima, em `x`. */
 export async function enterMeetingRoom(page: Page, x = 600): Promise<void> {
   await walkToMeetingDoor(page);
-  await walkTo(page, { x: 768, y: 560 }, ["y"]);
+  await walkTo(page, { x: 736, y: 560 }, ["y"]);
   await walkTo(page, { x, y: 560 }, ["x"]);
 }
 
 /** Sai da sala de reunião pela porta e volta ao salão. */
 export async function leaveMeetingRoom(page: Page): Promise<void> {
-  await walkTo(page, { x: 768, y: 560 }, ["x"]);
-  await walkTo(page, { x: 768, y: 425 }, ["y"]);
-  await walkTo(page, { x: 480, y: 425 }, ["x"]);
+  await walkTo(page, { x: 736, y: 560 }, ["x"]);
+  await walkTo(page, { x: 736, y: 438 }, ["y"]);
+  await walkTo(page, { x: 480, y: 438 }, ["x"]);
 }

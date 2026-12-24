@@ -159,9 +159,10 @@ def build_props():
 # vertical, vista de cima, uma porta não tem como parecer uma. As duas folhas giram para longe de quem olha ou para perto, como
 # as portas do LPC, e o cliente escolhe o lado pelo de quem chega.
 
-DOOR_FRAME = (64, 128)
-DOOR_ANGLES = (0, 28, 54, 74)  # o giro de cada quadro; no último ainda se vê um pouco da folha
-DOOR_WAYS = (-1, 1)  # para cima (longe de quem olha) e para baixo (perto)
+DOOR_FRAME = (128, 128)
+DOOR_MARGIN = 32  # o que sobra de cada lado do vão, para as folhas que abrem em leque
+# O giro de cada quadro, para cima (longe de quem olha) e para baixo (perto). Para baixo há espaço, e as folhas passam dos 90 graus.
+DOOR_ANGLES = {-1: (0, 28, 54, 74), 1: (0, 38, 78, 128)}
 DOOR_COLORS = {  # contorno, luz, folha, puxador
     "wood": ("#4a2a20", "#9a5b3a", "#74402b", "#e8c170"),
     "closed": ("#3a1210", "#a8392a", "#7a1f17", "#e8c170"),
@@ -185,20 +186,22 @@ def front_leaf(colors):
 
 
 def turned_leaf(leaf, angle, way):
-    """A folha girando: mais estreita e, longe da dobradiça, mais alta no quadro se vai para longe (-1) ou mais baixa se vem (1)."""
+    """A folha girando, com a dobradiça no x = largura da folha: longe da dobradiça ela fica mais alta no quadro se vai para longe (-1)
+    ou mais baixa se vem (1), e além dos 90 graus passa para o outro lado da dobradiça."""
     width, height = leaf.size
-    shown = max(1, round(width * math.cos(math.radians(angle))))
-    depth = round(width * math.sin(math.radians(angle)))
-    image = Image.new("RGBA", (width, height + depth))
+    reach = width * math.cos(math.radians(angle))
+    depth = width * math.sin(math.radians(angle))
+    shown = max(2, round(abs(reach)))
+    image = Image.new("RGBA", (2 * width, height + round(depth)))
     for x in range(shown):
-        far = x / (shown - 1)
-        image.paste(leaf.crop((x * width // shown, 0, x * width // shown + 1, height)), (x, way * round(depth * far)))
+        source = leaf.crop((x * width // shown, 0, x * width // shown + 1, height))
+        image.paste(source, (width + x if reach > 0 else width - 1 - x, way * round(depth * x / (shown - 1))))
     return image
 
 
 def front_door(colors, angle, way, wall_top):
     """O vão de uma parede horizontal: o topo da parede por cima e, na face dela, o batente com as folhas."""
-    image = Image.new("RGBA", DOOR_FRAME)
+    image = Image.new("RGBA", (64, DOOR_FRAME[1]))
     for x in (0, 32):
         image.paste(wall_top, (x, 0))
     draw = ImageDraw.Draw(image)
@@ -209,12 +212,18 @@ def front_door(colors, angle, way, wall_top):
         draw.line((x, 33 if edge == "#6f6464" else 35, x, 95), fill=edge)
     draw.rectangle((4, 38, 59, 95), fill="#3a3446")
     draw.rectangle((5, 39, 58, 95), fill=(0, 0, 0, 0))
-    leaf = turned_leaf(front_leaf(colors), angle, way)
-    image.alpha_composite(leaf, (5, 39))
-    image.alpha_composite(leaf.transpose(Image.FLIP_LEFT_RIGHT), (32, 39))
     if angle:
         draw.rectangle((5, 39, 58, 41), fill="#2a2433")  # a sombra do batente, no alto do vão
-    return image
+    frame = Image.new("RGBA", DOOR_FRAME)
+    frame.paste(image, (DOOR_MARGIN, 0))
+    leaves = Image.new("RGBA", DOOR_FRAME)
+    leaf = turned_leaf(front_leaf(colors), angle, way)
+    leaves.alpha_composite(leaf, (DOOR_MARGIN + 5 - 27, 39))
+    leaves.alpha_composite(leaves.transpose(Image.FLIP_LEFT_RIGHT))
+    if way < 0:
+        leaves.paste((0, 0, 0, 0), (0, 0, DOOR_FRAME[0], 42 if angle else 39))  # as que vão para longe somem atrás do batente
+    frame.alpha_composite(leaves)
+    return frame
 
 
 def build_doors(tileset):
@@ -223,9 +232,9 @@ def build_doors(tileset):
     index = TILE_NAMES.index("top-h-mid")
     x, y = index % TILE_COLUMNS * T, index // TILE_COLUMNS * T
     wall_top = tileset.crop((x, y, x + T, y + T))
-    sheet = Image.new("RGBA", (len(DOOR_WAYS) * len(DOOR_ANGLES) * width, len(DOOR_COLORS) * height))
+    sheet = Image.new("RGBA", (sum(map(len, DOOR_ANGLES.values())) * width, len(DOOR_COLORS) * height))
     for row, colors in enumerate(DOOR_COLORS.values()):
-        frames = [front_door(colors, angle, way, wall_top) for way in DOOR_WAYS for angle in DOOR_ANGLES]
+        frames = [front_door(colors, angle, way, wall_top) for way, angles in DOOR_ANGLES.items() for angle in angles]
         for column, frame in enumerate(frames):
             sheet.paste(frame, (column * width, row * height))
     return sheet
@@ -616,7 +625,7 @@ def build_robot_accessory(name):
 GW, GH = 26, 24
 CORRIDOR = (10, 11, 12, 13)  # as linhas do corredor entre o lounge e a sala de reunião, aberto para o salão na coluna 17
 DOORS_Y9 = (22, 23)  # a porta do lounge, na parede y=9
-DOORS_Y14 = (23, 24)  # a da sala de reunião, na parede y=14
+DOORS_Y14 = (22, 23)  # a da sala de reunião, na parede y=14
 
 
 def desk_units():
@@ -655,12 +664,13 @@ def build_map(tileset_size):
     face(18, 25, 1)
     face(17, 22, 10)
     face(24, 25, 10)
-    face(18, 23, 15)
+    face(18, 22, 15)
+    face(24, 25, 15)
 
     for (x, y) in cells:
         n, s, e, w = (x, y - 1) in cells, (x, y + 1) in cells, (x + 1, y) in cells, (x - 1, y) in cells
         e = e or (y == 9 and x + 1 in DOORS_Y9) or (y == 14 and x + 1 in DOORS_Y14)  # o topo da parede segue por cima da porta, sem emenda
-        w = w or (y == 9 and x - 1 in DOORS_Y9)
+        w = w or (y == 9 and x - 1 in DOORS_Y9) or (y == 14 and x - 1 in DOORS_Y14)
         if (e or w) and not (n or s):
             name = "top-h-mid" if (e and w) else ("top-h-left" if e else "top-h-right")
         elif (n or s) and not (e or w):
@@ -712,7 +722,7 @@ def build_map(tileset_size):
     # A sala começa na face de fora das paredes: quem não pode entrar para antes da porta, e não em cima dela.
     add("room", 544, 448, "reuniao", 256, 288, label="Sala de reunião")
     add("door", 704, 288, "porta-lounge", 64, 32)
-    add("door", 736, 448, "porta-reuniao", 64, 32, room="reuniao")
+    add("door", 704, 448, "porta-reuniao", 64, 32, room="reuniao")
 
     layer = lambda layer_id, name, data, **extra: {
         "id": layer_id, "name": name, "type": "tilelayer", "x": 0, "y": 0, "width": GW, "height": GH,

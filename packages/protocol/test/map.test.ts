@@ -108,7 +108,7 @@ describe("salas (#78)", () => {
     const map = parseOfficeMap(officeJson());
     expect(map.doors).toEqual([
       { id: "porta-lounge", zone: { x: 704, y: 288, width: 64, height: 32 }, room: null },
-      { id: "porta-reuniao", zone: { x: 736, y: 448, width: 64, height: 32 }, room: "reuniao" },
+      { id: "porta-reuniao", zone: { x: 704, y: 448, width: 64, height: 32 }, room: "reuniao" },
     ]);
     expect(map.doors.map(({ zone }) => roomAt(map, { x: zone.x + 32, y: zone.y - 1 }))).toEqual([null, null]);
   });

@@ -1,18 +1,20 @@
 import { roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point } from "@workforces/protocol";
 
 /** A que distância do vão alguém abre a porta (#121), em pixels do mapa. */
-export const DOOR_NEAR_PX = 40;
+export const DOOR_NEAR_PX = 14;
 /** Quanto dura cada quadro da porta girando. */
-export const DOOR_STEP_MS = 60;
+export const DOOR_STEP_MS = 45;
 
 /** Na sala fechada a porta só abre para quem está passando por ela. */
-export const DOOR_CLOSED_NEAR_PX = 12;
+export const DOOR_CLOSED_NEAR_PX = 8;
 
 /** Quantos quadros tem cada porta, da encostada à aberta. */
 const DOOR_STEPS = 4;
 const LAST_STEP = DOOR_STEPS - 1;
 /** Os quadros de sprites/doors.png (tools/art/build_art.py): por linha, os de quando ela abre para cima e os de quando abre para baixo. */
-export const DOOR_FRAME = { width: 64, height: 128, columns: 2 * DOOR_STEPS };
+export const DOOR_FRAME = { width: 128, height: 128, columns: 2 * DOOR_STEPS };
+/** O que o quadro tem a mais de cada lado do vão, para as folhas abertas em leque. */
+const DOOR_MARGIN = 32;
 /** Do topo da parede ao pé da porta: o vão e a face da parede abaixo dele, onde ficam as folhas. */
 const DOOR_FOOT = 96;
 
@@ -67,7 +69,7 @@ export interface DoorImage {
  */
 export function doorImage({ zone }: Pick<MapDoor, "zone">, step: number, way: DoorWay, closed: boolean): DoorImage {
   const frame = step + (way === "down" ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
-  return { x: zone.x, y: zone.y, frame, base: zone.y + DOOR_FOOT };
+  return { x: zone.x - DOOR_MARGIN, y: zone.y, frame, base: zone.y + DOOR_FOOT };
 }
 
 /** Onde fica a placa "fechada". */
