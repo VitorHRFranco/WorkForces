@@ -47,9 +47,10 @@ export interface Runtime {
 }
 
 /** As telas: empacotado, ao lado do `main.js`; em desenvolvimento, nos pacotes do repositório. */
-export function pageFiles(packaged: boolean, mainUrl: string): { clientDir: string; preload: string } {
+export function pageFiles(packaged: boolean, mainUrl: string): { clientDir: string; preload: string; sharingPreload: string } {
   return {
     clientDir: fileURLToPath(new URL(packaged ? "./client" : "../../client/dist", mainUrl)),
     preload: fileURLToPath(new URL("./preload.cjs", mainUrl)),
+    sharingPreload: fileURLToPath(new URL("./sharing-preload.cjs", mainUrl)),
   };
 }

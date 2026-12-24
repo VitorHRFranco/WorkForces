@@ -1,6 +1,6 @@
 import electron = require("electron");
 const { contextBridge, ipcRenderer } = electron;
-import type { AppBridge, AppRoute, HostStatus, LocalAgentEvent, SocketEvent, Lang, VoiceSocketEvent } from "@workforces/protocol";
+import type { AppBridge, AppRoute, HostStatus, LocalAgentEvent, SideSocketEvent, SocketEvent, Lang, VoiceSocketEvent } from "@workforces/protocol";
 
 // Preload com sandbox: só "electron" pode ser importado; os canais repetem os literais do main.ts.
 const subscribe = <T extends unknown[]>(channel: string, listener: (...args: T) => void) => {
@@ -41,6 +41,21 @@ const bridge: AppBridge = {
     close: (id) => ipcRenderer.send("voice:close", id),
     onEvent: (listener) => subscribe<[number, VoiceSocketEvent]>("voice:event", listener),
     ...(process.platform === "win32" ? { openMicSettings: () => ipcRenderer.send("voice:micSettings") } : {}),
+  },
+  screen: {
+    picker: () => ipcRenderer.invoke("screen:picker"),
+    sources: () => ipcRenderer.invoke("screen:sources"),
+    // Só por um clique (ou tecla) de verdade na página, como o seletor de pastas.
+    choose: (id) =>
+      (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive
+        ? ipcRenderer.invoke("screen:choose", id)
+        : Promise.reject(new Error("argumento inválido")),
+    sharing: (viewers) => ipcRenderer.send("screen:sharing", viewers),
+    onStop: (listener) => subscribe<[boolean]>("screen:stop", listener),
+    open: (id) => ipcRenderer.send("screen:open", id),
+    send: (id, packet) => ipcRenderer.send("screen:send", id, packet),
+    close: (id) => ipcRenderer.send("screen:close", id),
+    onEvent: (listener) => subscribe<[number, SideSocketEvent]>("screen:event", listener),
   },
   update: {
     current: () => ipcRenderer.invoke("app:updateCurrent"),

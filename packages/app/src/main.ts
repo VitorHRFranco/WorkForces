@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   app,
   BrowserWindow,
+  desktopCapturer,
   dialog,
   ipcMain,
   Menu,
@@ -53,7 +54,11 @@ import { hasProgram, installedAis } from "./agents/has-program.js";
 import { packagedSource, pageFiles, runtimeRootDir, userDataDir, type Runtime } from "./runtime/layout.js";
 import { checkReachable } from "./net/forward.js";
 import { SocketRelay } from "./net/office-socket.js";
-import { VoiceSocket } from "./net/voice-socket.js";
+import { SCREEN_LINK, SideSocket, VOICE_LINK } from "./net/side-socket.js";
+import { ScreenCapture } from "./screen/capture.js";
+import { CaptureGrant } from "./screen/grant.js";
+import { SharingWindow } from "./screen/sharing-window.js";
+import { asksSystem, listSources, THUMBNAIL } from "./screen/sources.js";
 import { allowPermission } from "./page/permissions.js";
 import { fetchAnchor, officeFetch, trustOnFirstUse } from "./net/pinned.js";
 import { parseOfficeAddress } from "./links.js";
@@ -262,12 +267,14 @@ async function start(): Promise<void> {
   trustSystemCertificates();
   Menu.setApplicationMenu(null);
 
-  // Só o microfone, para a voz (#89); o resto é negado.
+  /** O que a pessoa escolheu mostrar (#118); sem escolha, a página não captura nada. */
+  const captureGrant = new CaptureGrant(() => Date.now());
+  // Só o microfone, para a voz (#89), e a tela escolhida (#118); o resto é negado.
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
-    callback(allowPermission(permission, "mediaTypes" in details ? details.mediaTypes : undefined, details.requestingUrl.startsWith(PAGE_PREFIX))),
+    callback(allowPermission(permission, "mediaTypes" in details ? details.mediaTypes : undefined, details.requestingUrl.startsWith(PAGE_PREFIX), captureGrant.armed())),
   );
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin, details) =>
-    allowPermission(permission, details.mediaType ? [details.mediaType] : undefined, `${origin.replace(/\/$/, "")}/` === PAGE_PREFIX),
+    allowPermission(permission, details.mediaType ? [details.mediaType] : undefined, `${origin.replace(/\/$/, "")}/` === PAGE_PREFIX, captureGrant.armed()),
   );
 
   // Sem chaveiro no Linux o Chromium cai no texto puro; no Windows vale o DPAPI.
@@ -349,9 +356,31 @@ async function start(): Promise<void> {
   const appState = new AppState(officeStore, () => officeHost.hostedPin());
   state = appState;
 
-  const { clientDir, preload } = pageFiles(app.isPackaged, import.meta.url);
+  const { clientDir, preload, sharingPreload } = pageFiles(app.isPackaged, import.meta.url);
 
-  const voiceSocket = new VoiceSocket((id, event) => sendToPage("voice:event", id, event));
+  const voiceSocket = new SideSocket(VOICE_LINK, (id, event) => sendToPage("voice:event", id, event));
+  const sharingWindow = new SharingWindow({ url: `${PAGE_PREFIX}sharing.html`, preload: sharingPreload }, () => screenCapture.stop(true));
+  const screenCapture: ScreenCapture = new ScreenCapture({
+    grant: captureGrant,
+    socket: new SideSocket(SCREEN_LINK, (id, event) => sendToPage("screen:event", id, event)),
+    strip: sharingWindow,
+    stopPage: (byPerson) => sendToPage("screen:stop", byPerson),
+  });
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    const deny = (): void => callback(null as unknown as Electron.Streams);
+    const choice = request.frame === null || !request.frame.url.startsWith(PAGE_PREFIX) || request.audioRequested ? null : screenCapture.begin();
+    if (choice === null) return deny();
+    const go = (video: { id: string; name: string }): void => {
+      callback({ video });
+      screenCapture.started();
+    };
+    if (choice !== "system") return go(choice);
+    // No Wayland, é este pedido que abre a escolha do sistema, e ele só devolve o que a pessoa escolheu lá.
+    desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 0, height: 0 } }).then(
+      ([source]) => (source ? go(source) : deny()),
+      () => deny(),
+    );
+  });
   const socketRelay = new SocketRelay(
     (id, event) => sendToPage("socket:event", id, event),
     (expired) => {
@@ -362,7 +391,10 @@ async function start(): Promise<void> {
         logger.warn("app", withReason("não consegui apagar a sessão guardada", error));
       }
     },
-    () => voiceSocket.closeAll(),
+    () => {
+      voiceSocket.closeAll();
+      screenCapture.stop();
+    },
   );
   relay = socketRelay;
 
@@ -810,6 +842,38 @@ async function start(): Promise<void> {
   on("voice:close", (id) => {
     if (isSocketId(id)) voiceSocket.close(id);
   });
+
+  // A tela compartilhada (#118): a lista e as miniaturas não saem deste computador, nem vão para o log.
+  const systemPicks = asksSystem(process.platform, process.env);
+  let offered = new Map<string, string>();
+  handle("screen:picker", () => (systemPicks ? "system" : "list"));
+  handle("screen:sources", async () => {
+    if (systemPicks) return [];
+    const raw = await desktopCapturer.getSources({ types: ["window", "screen"], thumbnailSize: THUMBNAIL });
+    const own = [window && !window.isDestroyed() ? window.getMediaSourceId() : null, sharingWindow.sourceId()];
+    const sources = listSources(raw, own.filter((id) => id !== null));
+    offered = new Map(sources.map(({ id, name }) => [id, name]));
+    return sources;
+  });
+  handle("screen:choose", (id) => {
+    if (id === null && systemPicks) captureGrant.arm("system");
+    else if (typeof id === "string" && offered.has(id)) captureGrant.arm({ id, name: offered.get(id)! });
+    else return false;
+    return true;
+  });
+  on("screen:sharing", (viewers) => {
+    if (viewers === null) screenCapture.ended();
+    else if (typeof viewers === "number" && Number.isInteger(viewers) && viewers >= 0) screenCapture.viewers(viewers);
+  });
+  on("screen:open", (id) => {
+    if (isSocketId(id)) screenCapture.open(id, appState.target());
+  });
+  on("screen:send", (id, packet) => {
+    if (isSocketId(id) && packet instanceof Uint8Array) screenCapture.send(id, packet);
+  });
+  on("screen:close", (id) => {
+    if (isSocketId(id)) screenCapture.close(id);
+  });
   on("voice:micSettings", () => {
     if (process.platform === "win32") void shell.openExternal("ms-settings:privacy-microphone").catch(() => {});
   });
@@ -910,7 +974,9 @@ async function start(): Promise<void> {
   // A página recarregou: ela começa Disponível (#106).
   win.webContents.on("did-navigate", () => {
     personBusy = false;
+    screenCapture.stop();
   });
+  win.webContents.on("render-process-gone", () => screenCapture.stop());
   // A janela sumiu da tela (minimizada ou fechada na bandeja) ou voltou: a página fica ausente ou disponível (#60).
   const windowHidden = (): void => sendToPage("app:windowHidden", win.isMinimized() || !win.isVisible());
   win.on("minimize", windowHidden);

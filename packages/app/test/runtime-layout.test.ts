@@ -71,9 +71,9 @@ describe("pageFiles", () => {
   const base = resolve("/app");
   const mainUrl = pathToFileURL(join(base, "packages", "app", "dist", "main.js")).href;
   it("empacotado: client e preload ao lado do main.js", () => {
-    expect(pageFiles(true, mainUrl)).toEqual({ clientDir: join(base, "packages", "app", "dist", "client"), preload: join(base, "packages", "app", "dist", "preload.cjs") });
+    expect(pageFiles(true, mainUrl)).toEqual({ clientDir: join(base, "packages", "app", "dist", "client"), preload: join(base, "packages", "app", "dist", "preload.cjs"), sharingPreload: join(base, "packages", "app", "dist", "sharing-preload.cjs") });
   });
   it("desenvolvimento: client/dist dos pacotes", () => {
-    expect(pageFiles(false, mainUrl)).toEqual({ clientDir: join(base, "packages", "client", "dist"), preload: join(base, "packages", "app", "dist", "preload.cjs") });
+    expect(pageFiles(false, mainUrl)).toEqual({ clientDir: join(base, "packages", "client", "dist"), preload: join(base, "packages", "app", "dist", "preload.cjs"), sharingPreload: join(base, "packages", "app", "dist", "sharing-preload.cjs") });
   });
 });

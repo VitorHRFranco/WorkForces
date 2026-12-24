@@ -3,11 +3,11 @@ import type { IncomingMessage } from "node:http";
 import { createServer as createHttpsServer, type Server } from "node:https";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { VOICE, type VoiceSocketEvent } from "@workforces/protocol";
+import { encodeScreen, VOICE, type SideSocketEvent } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer, type WebSocket } from "ws";
 import { SocketRelay } from "../src/net/office-socket.js";
-import { VoiceSocket } from "../src/net/voice-socket.js";
+import { SCREEN_LINK, SideSocket, VOICE_LINK } from "../src/net/side-socket.js";
 
 const fixture = (name: string): string => readFileSync(fileURLToPath(new URL(`./fixtures/tls/${name}`, import.meta.url)), "utf8");
 const opened: Server[] = [];
@@ -34,17 +34,17 @@ async function office() {
   return { conns, target: { url, session: "s1", anchor: fixture("a.crt") } };
 }
 
-function voice() {
-  const events: [number, VoiceSocketEvent][] = [];
-  return { events, socket: new VoiceSocket((id, event) => events.push([id, event])) };
+function voice(kind = VOICE_LINK) {
+  const events: [number, SideSocketEvent][] = [];
+  return { events, socket: new SideSocket(kind, (id, event) => events.push([id, event])) };
 }
 const until = async (check: () => boolean) => {
   for (let i = 0; i < 300 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
   expect(check()).toBe(true);
 };
-const has = (events: [number, VoiceSocketEvent][], id: number, type: string) => events.some(([i, event]) => i === id && event.type === type);
+const has = (events: [number, SideSocketEvent][], id: number, type: string) => events.some(([i, event]) => i === id && event.type === type);
 
-describe("VoiceSocket (#89)", () => {
+describe("SideSocket (#89, #118)", () => {
   it("reabrir com o mesmo número (a página recarregou) não derruba a conexão nova com o fim da velha", async () => {
     const { conns, target } = await office();
     const { events, socket } = voice();
@@ -100,5 +100,32 @@ describe("VoiceSocket (#89)", () => {
       else relay.closeAll();
       await until(() => conns[1]!.closed);
     }
+  });
+});
+
+describe("a conexão da tela (#118)", () => {
+  const frame = (mark: number, key: boolean, size = 8) => encodeScreen({ id: 1, key, timeMs: 0, data: new Uint8Array(size).fill(mark) });
+  const marks = (got: Buffer[]) => got.map((data) => data.at(-1));
+
+  it("com a rede parada, descarta até um quadro inteiro e avisa a página quando a fila esvazia", async () => {
+    const { conns, target } = await office();
+    const { events, socket } = voice(SCREEN_LINK);
+    socket.open(1, target);
+    await until(() => has(events, 1, "open"));
+    expect(conns[0]!.req.url).toBe("/ws/screen");
+    conns[0]!.ws.pause();
+    // Enche os buffers do sistema e passa do teto da fila.
+    for (let i = 0; i < 60; i++) socket.send(1, frame(1, true, 1000 * 1024));
+    socket.send(1, frame(2, false));
+    expect(has(events, 1, "behind")).toBe(false);
+    conns[0]!.ws.resume();
+    await until(() => has(events, 1, "behind"));
+    socket.send(1, frame(3, false));
+    socket.send(1, frame(4, true));
+    socket.send(1, frame(5, false));
+    await until(() => marks(conns[0]!.got).includes(5));
+    expect(marks(conns[0]!.got).filter((mark) => mark !== 1)).toEqual([4, 5]);
+    expect(events.filter(([, event]) => event.type === "behind")).toHaveLength(1);
+    socket.closeAll();
   });
 });

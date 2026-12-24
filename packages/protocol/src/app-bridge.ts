@@ -109,6 +109,17 @@ export type SocketEvent = { type: "open" } | { type: "message"; data: string } |
 /** A conexão da voz (#89): os pacotes são binários (`encodeVoiceUp`, `parseVoiceDown`). */
 export type VoiceSocketEvent = { type: "open" } | { type: "packet"; data: Uint8Array } | { type: "close" };
 
+/** Uma conexão a mais com o escritório. "behind": houve descarte e a fila já esvaziou; a página recomeça (#118). */
+export type SideSocketEvent = VoiceSocketEvent | { type: "behind" };
+
+/** Algo que dá para mostrar aos outros (#118). `thumbnail`: um `data:`, ou vazio. */
+export interface ScreenSource {
+  id: string;
+  kind: "window" | "screen";
+  name: string;
+  thumbnail: string;
+}
+
 /** Preferências de som deste computador (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
 export interface SoundPrefs {
   on: boolean;
@@ -153,6 +164,22 @@ export interface AppBridge {
     onEvent(listener: (id: number, event: VoiceSocketEvent) => void): () => void;
     /** Abre a tela do sistema que libera o microfone; só existe no Windows. */
     openMicSettings?: () => void;
+  };
+  /** A tela compartilhada (#118). A captura só passa para o que a pessoa escolheu, e a faixa é do processo principal. */
+  screen: {
+    /** "system": o sistema é quem pergunta o que mostrar (Wayland), e não há lista. */
+    picker(): Promise<"list" | "system">;
+    sources(): Promise<ScreenSource[]>;
+    /** Libera uma captura, uma vez, por alguns segundos; null: o sistema pergunta. False: a fonte não existe mais. */
+    choose(id: string | null): Promise<boolean>;
+    /** Quantas pessoas veem, para a faixa; null: a captura acabou. */
+    sharing(viewers: number | null): void;
+    /** O envio já foi cortado, e a página solta a captura. `byPerson`: foi o "Parar" da faixa, e não o escritório que fechou. */
+    onStop(listener: (byPerson: boolean) => void): () => void;
+    open(id: number): void;
+    send(id: number, packet: Uint8Array): void;
+    close(id: number): void;
+    onEvent(listener: (id: number, event: SideSocketEvent) => void): () => void;
   };
   /** Atualização automática: a versão já baixada, que entra quando o app reiniciar. */
   update: {
