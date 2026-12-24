@@ -45,6 +45,13 @@ async function drawnPixels(page: Page): Promise<number> {
   });
 }
 
+/** Pega um post-it novo na barra e o coloca neste ponto do quadro (0..1). */
+async function placeNote(page: Page, color: string, at: [number, number]): Promise<void> {
+  await boardDialog(page).getByRole("button", { name: `Novo post-it (${color})` }).click();
+  const box = (await page.locator(".board-surface").boundingBox())!;
+  await page.mouse.click(box.x + box.width * at[0], box.y + box.height * at[1]);
+}
+
 /** Há tinta neste ponto do quadro (coordenadas normalizadas 0..1), numa vizinhança de poucos pixels. */
 async function inkAt(page: Page, at: [number, number]): Promise<boolean> {
   return page.evaluate(([x, y]) => {
@@ -108,7 +115,7 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   expect(Math.abs(layout.ratio - 16 / 9)).toBeLessThan(0.05);
 
   // Ana cria um post-it amarelo e escreve nele (fica segurando enquanto edita).
-  await anaDialog.getByRole("button", { name: "Novo post-it (amarelo)" }).click();
+  await placeNote(ana, "amarelo", [0.47, 0.45]);
   const anaEditor = anaDialog.locator("textarea.board-note-editor");
   await expect(anaEditor).toBeFocused();
   await anaEditor.fill("Pauta da sprint");
@@ -144,7 +151,25 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   expect(await positionOf(ana)).toEqual(anaPosBefore);
 
   // Um post-it apagado logo depois de escrito não volta.
-  await anaDialog.getByRole("button", { name: "Novo post-it (verde)" }).click();
+  // Antes de colocar, o post-it anda com o ponteiro, e bia vê onde ana está escolhendo; Esc desiste sem fechar o quadro.
+  const greenNote = anaDialog.getByRole("button", { name: "Novo post-it (verde)" });
+  await greenNote.click();
+  await expect(anaDialog).toContainText("Clique no quadro para colocar o post-it.");
+  const board = (await ana.locator(".board-surface").boundingBox())!;
+  await ana.mouse.move(board.x + board.width * 0.2, board.y + board.height * 0.7, { steps: 5 });
+  const carried = biaDialog.locator(".board-note-carried.wf-p-verde");
+  await expect(carried).toBeVisible();
+  await expect(biaDialog.locator(".board-cursor")).toHaveText("ana");
+  await expect.poll(() => carried.evaluate((el) => Math.abs(Number.parseFloat((el as HTMLElement).style.left) - 13.75))).toBeLessThan(1);
+  await ana.keyboard.press("Escape");
+  await expect(anaDialog).toBeVisible();
+  for (const page of [ana, bia]) {
+    await expect(page.locator(".board-note-carried")).toHaveCount(0);
+    await expect(page.locator(".board-note")).toHaveCount(1);
+  }
+  await placeNote(ana, "verde", [0.2, 0.7]);
+  await expect(biaDialog.locator(".board-note-carried")).toHaveCount(0);
+  await expect(biaDialog.locator(".board-note")).toHaveCount(2);
   await anaEditor.fill("rascunho");
   await ana.keyboard.press("Escape");
   await expect(anaEditor).toHaveCount(0);
@@ -221,7 +246,7 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await expect.poll(() => drawnPixels(bia)).toBe(0);
 
   // Bia escreve um post-it no quadro reservado.
-  await biaDialog.getByRole("button", { name: "Novo post-it (rosa)" }).click();
+  await placeNote(bia, "rosa", [0.5, 0.5]);
   const biaSecretEditor = biaDialog.locator("textarea.board-note-editor");
   await expect(biaSecretEditor).toBeFocused();
   await biaSecretEditor.fill("Assunto reservado");

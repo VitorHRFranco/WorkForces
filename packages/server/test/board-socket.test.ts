@@ -514,7 +514,7 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     for (const p of [ana, bia]) await next(p.socket, "board", () => p.socket.send({ type: "boardOpen", room: ROOM }));
     const board = boardIdOf(ana.socket);
 
-    const at = { x: 10, y: 20 };
+    const at = { x: 10, y: 20, note: "rosa" as const };
     const seen = await next(bia.socket, "boardCursor", () => ana.socket.send({ type: "boardCursorMove", board, at }));
     expect(seen).toEqual({ type: "boardCursor", person: { id: ana.id, name: "ana" }, at });
     // Número de outro quadro (o reservado que já acabou) não passa.

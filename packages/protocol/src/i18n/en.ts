@@ -375,6 +375,7 @@ export const en = {
   "board.size.3": "Thick",
   "board.size.4": "Extra thick",
   "board.newNote": "New sticky note",
+  "board.placeHint": "Click the board to place the sticky note. Esc cancels.",
   "board.newNoteColor": "New sticky note ({color})",
   "board.penColor": "Pen ({color})",
   "board.noteColor": "Sticky note color ({color})",

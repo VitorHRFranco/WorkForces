@@ -149,7 +149,13 @@ export const BoardStrokeSend = z
   })
   .refine((message) => message.done || message.points.length >= 2, "pedaço sem pontos precisa encerrar o traço");
 export const BoardErase = z.object({ type: z.literal("boardErase"), board: boardId, ref, id: itemId });
-const cursorPoint = z.object({ x: z.number().int().min(0).max(BOARD_SIZE.width), y: z.number().int().min(0).max(BOARD_SIZE.height) });
+/** `note`: a cor do post-it que a pessoa segura no ponteiro, ainda sem colocar. */
+const cursorPoint = z.object({
+  x: z.number().int().min(0).max(BOARD_SIZE.width),
+  y: z.number().int().min(0).max(BOARD_SIZE.height),
+  note: z.enum(NOTE_COLORS).optional(),
+});
+export type BoardCursorPoint = z.infer<typeof cursorPoint>;
 /** Onde está o ponteiro no quadro; null ao tirá-lo de lá. Não fica guardado. */
 export const BoardCursorMove = z.object({ type: z.literal("boardCursorMove"), board: boardId, at: cursorPoint.nullable() });
 export const BoardClear = z.object({ type: z.literal("boardClear"), board: boardId });

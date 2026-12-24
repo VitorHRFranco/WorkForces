@@ -377,6 +377,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "board.size.3": "Grosso",
   "board.size.4": "Muito grosso",
   "board.newNote": "Novo post-it",
+  "board.placeHint": "Clique no quadro para colocar o post-it. Esc cancela.",
   "board.newNoteColor": "Novo post-it ({color})",
   "board.penColor": "Caneta ({color})",
   "board.noteColor": "Cor do post-it ({color})",

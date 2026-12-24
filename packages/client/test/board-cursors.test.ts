@@ -40,6 +40,22 @@ describe("cursores do quadro (#119)", () => {
     expect(cursors.list).toEqual([]);
   });
 
+  it("o post-it levado no ponteiro vai junto com a posição e sai ao ser colocado, mesmo com o mouse parado", () => {
+    const sent: unknown[] = [];
+    const cursors = new BoardCursors((at) => sent.push(at) > 0);
+    cursors.carry("rosa");
+    expect(sent).toEqual([]);
+    cursors.move({ x: 5, y: 6 });
+    cursors.carry(null);
+    vi.advanceTimersByTime(CURSOR_SEND_MS);
+    expect(sent).toEqual([{ x: 5, y: 6, note: "rosa" }, { x: 5, y: 6 }]);
+
+    cursors.apply({ id: 2, name: "bia" }, { x: 1, y: 2, note: "azul" });
+    expect(cursors.list[0]!.note).toBe("azul");
+    cursors.apply({ id: 2, name: "bia" }, { x: 1, y: 2 });
+    expect(cursors.list[0]!.note).toBeUndefined();
+  });
+
   it("fechar o quadro cancela o envio que esperava", () => {
     const sent: unknown[] = [];
     const cursors = new BoardCursors((at) => sent.push(at) > 0);

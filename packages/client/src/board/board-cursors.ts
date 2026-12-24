@@ -1,4 +1,4 @@
-import { BOARD_SIZE } from "@workforces/protocol";
+import { BOARD_SIZE, type BoardCursorPoint, type NoteColor } from "@workforces/protocol";
 
 /** No máximo 10 posições por segundo, e só enquanto o ponteiro se mexe; a tela de quem vê suaviza o caminho. */
 export const CURSOR_SEND_MS = 100;
@@ -12,9 +12,9 @@ export interface BoardCursor {
   x: number;
   y: number;
   color: string;
+  /** O post-it que a pessoa ainda está escolhendo onde colocar. */
+  note?: NoteColor;
 }
-
-type Point = { x: number; y: number };
 
 /** Os cursores das outras pessoas no quadro e o envio do meu (#119). Fora do `BoardState`: mexer o mouse não redesenha o quadro. */
 export class BoardCursors {
@@ -22,11 +22,13 @@ export class BoardCursors {
   private readonly listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastSentAt = Number.NEGATIVE_INFINITY;
-  private waiting: Point | null | undefined;
-  private sent: Point | null = null;
+  private waiting: BoardCursorPoint | null | undefined;
+  private sent: BoardCursorPoint | null = null;
+  private mine: { x: number; y: number } | null = null;
+  private note: NoteColor | null = null;
 
   constructor(
-    private readonly send: (at: Point | null) => boolean,
+    private readonly send: (at: BoardCursorPoint | null) => boolean,
     private readonly now: () => number = () => Date.now(),
   ) {}
 
@@ -40,7 +42,7 @@ export class BoardCursors {
   }
 
   /** `at` null: a pessoa tirou o ponteiro do quadro ou saiu. */
-  apply(person: { id: number; name: string }, at: Point | null): void {
+  apply(person: { id: number; name: string }, at: BoardCursorPoint | null): void {
     if (at === null) {
       if (this.shown.delete(person.id)) this.emit();
       return;
@@ -51,13 +53,21 @@ export class BoardCursors {
   }
 
   /** Onde está o meu ponteiro, em unidades do quadro; null ao sair dele. */
-  move(at: Point | null): void {
-    const next = at && {
+  move(at: { x: number; y: number } | null): void {
+    this.mine = at;
+    this.waiting = at && {
       x: Math.min(BOARD_SIZE.width, Math.max(0, Math.round(at.x))),
       y: Math.min(BOARD_SIZE.height, Math.max(0, Math.round(at.y))),
+      ...(this.note && { note: this.note }),
     };
-    this.waiting = next;
     this.flush();
+  }
+
+  /** O post-it que levo no ponteiro até escolher o lugar; null ao colocar ou desistir. */
+  carry(note: NoteColor | null): void {
+    if (this.note === note) return;
+    this.note = note;
+    if (this.mine) this.move(this.mine);
   }
 
   /** O quadro fechou ou foi trocado por outro. */
@@ -66,6 +76,7 @@ export class BoardCursors {
     this.timer = null;
     this.waiting = undefined;
     this.sent = null;
+    this.mine = null;
     if (this.shown.size === 0) return;
     this.shown.clear();
     this.emit();
@@ -83,7 +94,7 @@ export class BoardCursors {
     }
     const at = this.waiting;
     this.waiting = undefined;
-    if (at?.x === this.sent?.x && at?.y === this.sent?.y) return;
+    if (at?.x === this.sent?.x && at?.y === this.sent?.y && at?.note === this.sent?.note) return;
     this.lastSentAt = this.now();
     if (this.send(at)) this.sent = at;
   }

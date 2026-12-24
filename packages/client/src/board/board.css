@@ -115,6 +115,10 @@
   cursor: none;
 }
 
+.board-surface.tool-note {
+  cursor: grabbing;
+}
+
 .board-canvas {
   position: absolute;
   inset: 0;
@@ -476,7 +480,25 @@
   bottom: 4px;
 }
 
+/* O post-it no ponteiro, antes de ser colocado: meio solto do quadro. */
+.board-note.board-note-carried {
+  position: absolute;
+  z-index: 9;
+  opacity: 0.82;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.board-cursors .board-note-carried {
+  z-index: auto;
+  visibility: visible;
+  transition:
+    left 0.11s linear,
+    top 0.11s linear;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .board-cursors .board-note-carried,
   .board-cursor {
     transition: none;
   }

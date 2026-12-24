@@ -9,7 +9,7 @@ import { nextFocusIndex } from "../office/focus-trap";
 import { boardImage, loadNoteFont } from "./board-image";
 import { STROKE_FLUSH_MS, type BoardNotice, type BoardState } from "./board-state";
 import type { NoteValues } from "./board-undo";
-import { CursorLayer } from "./cursor-layer";
+import { CarriedNote, CursorLayer, carriedNoteAt, moveCarriedNote } from "./cursor-layer";
 import { BoardNoteView } from "./note";
 import { PEN_HEX, drawStroke } from "./strokes";
 import "./board.css";
@@ -45,6 +45,8 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     return board.subscribe(changed);
   }, [board]);
   const [tool, setTool] = useState<BoardTool>("pen");
+  /** A cor do post-it no ponteiro, à espera do lugar. Vale por cima da ferramenta: desistir volta para ela. */
+  const [carrying, setCarrying] = useState<NoteColor | null>(null);
   const [penColor, setPenColor] = useState<PenColor>("preto");
   const [sizes, setSizes] = useState<{ pen: StrokeSize; eraser: StrokeSize }>({ pen: 2, eraser: 2 });
   const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null);
@@ -67,8 +69,8 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
   // Estado mutável de desenho/borracha/arrasto para evitar re-registros de listeners.
   const drawingPointer = useRef<number | null>(null);
   const eraserRing = useRef<HTMLDivElement>(null);
+  const carriedNote = useRef<HTMLDivElement>(null);
   const dragInitial = useRef<Map<number, NoteValues>>(new Map());
-  const addOffset = useRef(0);
 
   const showToast = useCallback((text: string) => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
@@ -83,6 +85,21 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
+
+  const carry = useCallback((color: NoteColor | null) => {
+    setCarrying(color);
+    board.cursors.carry(color);
+  }, [board]);
+  useEffect(() => () => board.cursors.carry(null), [board]);
+
+  const pickTool = (next: BoardTool) => {
+    carry(null);
+    if (next !== "move") {
+      if (board.editing) board.finishEditing();
+      setSelectedNoteId(null);
+    }
+    setTool(next);
+  };
 
   // Mantém a área do quadro exatamente em 16:9 cabendo na janela sem rolar.
   const measureSurface = useCallback(() => {
@@ -233,6 +250,10 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
           setConfirmClear(false);
           return;
         }
+        if (carrying) {
+          carry(null);
+          return;
+        }
         if (board.editing) {
           board.finishEditing();
           return;
@@ -242,7 +263,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [board, confirmClear, onClose]);
+  }, [board, confirmClear, carrying, carry, onClose]);
 
   const toBoardCoords = (clientX: number, clientY: number): { x: number; y: number } | null => {
     const el = surfaceRef.current;
@@ -265,7 +286,8 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     if (board.editing) board.finishEditing();
     setConfirmClear(false);
 
-    if (tool === "move") {
+    // O post-it no ponteiro só fica ao soltar o botão (handleSurfacePointerEnd).
+    if (carrying || tool === "move") {
       setSelectedNoteId(null);
       return;
     }
@@ -279,8 +301,9 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   };
 
-  /** O círculo do tamanho da borracha segue o ponteiro sem passar pelo estado. */
-  const moveRing = (event: PointerEvent) => {
+  /** O círculo da borracha e o post-it a colocar seguem o ponteiro sem passar pelo estado. */
+  const followPointer = (event: PointerEvent) => {
+    if (carriedNote.current) moveCarriedNote(carriedNote.current, toBoardCoords(event.clientX, event.clientY));
     const ring = eraserRing.current;
     const el = surfaceRef.current;
     if (!ring || !el) return;
@@ -291,7 +314,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
   };
 
   const handleSurfacePointerMove = (event: PointerEvent) => {
-    moveRing(event);
+    followPointer(event);
     if (drawingPointer.current === event.pointerId) {
       const pt = toBoardCoords(event.clientX, event.clientY);
       if (pt) board.appendStrokePoint(pt.x, pt.y);
@@ -299,21 +322,31 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
   };
 
   const handleSurfacePointerEnd = (event: PointerEvent) => {
+    if (carrying) {
+      const pt = toBoardCoords(event.clientX, event.clientY);
+      if (event.type === "pointerup" && event.button === 0 && pt) placeNote(carrying, carriedNoteAt(pt));
+      return;
+    }
     if (drawingPointer.current === event.pointerId) {
       drawingPointer.current = null;
       board.endStroke();
     }
   };
 
-  const handleCreateNote = (color: NoteColor) => {
+  /** Coloca o post-it e já abre para escrever. */
+  const placeNote = (color: NoteColor, at: { x: number; y: number }) => {
+    pickTool("move");
+    const id = board.addNote(at.x, at.y, color, "", { autoEdit: true });
+    if (id !== null) setSelectedNoteId(id);
+  };
+
+  const handleNewNote = (color: NoteColor, event: MouseEvent) => {
     if (!board.loaded) return;
     if (board.editing) board.finishEditing();
-    setTool("move");
-    const step = (addOffset.current++ % 5) * 24;
-    const x = Math.round((BOARD_SIZE.width - NOTE_SIZE) / 2) + step - 48;
-    const y = Math.round((BOARD_SIZE.height - NOTE_SIZE) / 2) + step - 48;
-    const id = board.addNote(x, y, color, "", { autoEdit: true });
-    if (id !== null) setSelectedNoteId(id);
+    // Pelo teclado não há ponteiro: vai para o centro, e as setas movem depois.
+    if (event.detail === 0) return placeNote(color, carriedNoteAt({ x: BOARD_SIZE.width / 2, y: BOARD_SIZE.height / 2 }));
+    setSelectedNoteId(null);
+    carry(carrying === color ? null : color);
   };
 
   const handleSaveImage = async () => {
@@ -366,8 +399,8 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
             <h2 id={titleId} class="wf-titulo">
               {t("board.title")}
             </h2>
-            <p class={board.secret ? "board-subtitle is-secret" : "board-subtitle"}>
-              {t(board.secret ? "board.secretSubtitle" : "board.subtitle")}
+            <p class={board.secret && !carrying ? "board-subtitle is-secret" : "board-subtitle"} role="status">
+              {t(carrying ? "board.placeHint" : board.secret ? "board.secretSubtitle" : "board.subtitle")}
             </p>
           </div>
           <div class="board-header-actions">
@@ -450,7 +483,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
           )}
           <div
             ref={surfaceRef}
-            class={`board-surface tool-${tool}`}
+            class={`board-surface tool-${carrying ? "note" : tool}`}
             style={{ width: `${surfaceSize.width}px`, height: `${surfaceSize.height}px` }}
             // Na descida do evento: vale também por cima de um post-it, que segura o próprio ponteiro.
             onPointerMoveCapture={(event) => board.cursors.move(toBoardCoords(event.clientX, event.clientY))}
@@ -461,18 +494,19 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
             onPointerLeave={() => {
               board.cursors.move(null);
               if (eraserRing.current) eraserRing.current.style.visibility = "hidden";
+              if (carriedNote.current) moveCarriedNote(carriedNote.current, null);
             }}
           >
             <canvas ref={staticCanvasRef} class="board-canvas board-canvas-static" />
             <canvas ref={liveCanvasRef} class="board-canvas board-canvas-live" />
-            {tool === "eraser" && (
+            {tool === "eraser" && !carrying && (
               <div
                 ref={eraserRing}
                 class="board-eraser-ring"
                 style={{ width: `${(strokeWidth(ERASER, sizes.eraser) / BOARD_SIZE.width) * 100}%` }}
               />
             )}
-            <div class={tool === "move" ? "board-notes" : "board-notes is-passthrough"}>
+            <div class={tool === "move" && !carrying ? "board-notes" : "board-notes is-passthrough"}>
               {board.notes.map((note) => {
                 const noteKey = board.noteKey(note.id);
                 return (
@@ -486,7 +520,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
                     surfaceWidth={surfaceSize.width - 12}
                     surfaceHeight={surfaceSize.height - 12}
                     fontReady={fontReady}
-                    interactive={tool === "move"}
+                    interactive={tool === "move" && !carrying}
                     onSelect={() => setSelectedNoteId(note.id)}
                     onStartEdit={() => {
                       if (board.editing && board.editing.noteId !== note.id) board.finishEditing();
@@ -527,48 +561,41 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
               })}
             </div>
             <CursorLayer cursors={board.cursors} />
+            {carrying && <CarriedNote color={carrying} at={null} innerRef={carriedNote} />}
           </div>
         </div>
 
         <div class="board-toolbar" role="toolbar" aria-label={t("board.title")}>
           <PostIt
-            paper={tool === "move" ? "amarelo" : "escuro-2"}
+            paper={tool === "move" && !carrying ? "amarelo" : "escuro-2"}
             size="pequeno"
-            chosen={tool === "move"}
+            chosen={tool === "move" && !carrying}
             class="wf-botao"
             label={t("board.tool.move")}
             hint={null}
-            onClick={() => setTool("move")}
+            onClick={() => pickTool("move")}
           >
             {t("board.tool.move")}
           </PostIt>
           <PostIt
-            paper={tool === "pen" ? "amarelo" : "escuro-2"}
+            paper={tool === "pen" && !carrying ? "amarelo" : "escuro-2"}
             size="pequeno"
-            chosen={tool === "pen"}
+            chosen={tool === "pen" && !carrying}
             class="wf-botao"
             label={t("board.tool.pen")}
             hint={null}
-            onClick={() => {
-              if (board.editing) board.finishEditing();
-              setSelectedNoteId(null);
-              setTool("pen");
-            }}
+            onClick={() => pickTool("pen")}
           >
             {t("board.tool.pen")}
           </PostIt>
           <PostIt
-            paper={tool === "eraser" ? "amarelo" : "escuro-2"}
+            paper={tool === "eraser" && !carrying ? "amarelo" : "escuro-2"}
             size="pequeno"
-            chosen={tool === "eraser"}
+            chosen={tool === "eraser" && !carrying}
             class="wf-botao"
             label={t("board.tool.eraser")}
             hint={null}
-            onClick={() => {
-              if (board.editing) board.finishEditing();
-              setSelectedNoteId(null);
-              setTool("eraser");
-            }}
+            onClick={() => pickTool("eraser")}
           >
             {t("board.tool.eraser")}
           </PostIt>
@@ -585,9 +612,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
               aria-pressed={penColor === color}
               onClick={() => {
                 setPenColor(color);
-                if (board.editing) board.finishEditing();
-                setSelectedNoteId(null);
-                setTool("pen");
+                pickTool("pen");
               }}
             />
           ))}
@@ -605,10 +630,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
                 aria-pressed={sizes[target] === size}
                 onClick={() => {
                   setSizes({ ...sizes, [target]: size });
-                  if (tool !== "move") return;
-                  if (board.editing) board.finishEditing();
-                  setSelectedNoteId(null);
-                  setTool("pen");
+                  pickTool(target);
                 }}
               >
                 <span class={`board-size-dot is-${size}`} />
@@ -624,9 +646,10 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
               key={color}
               paper={color}
               class="board-mini-note"
+              chosen={carrying === color}
               label={t("board.newNoteColor", { color: t(`board.color.${color}`) })}
               disabled={!board.loaded}
-              onClick={() => handleCreateNote(color)}
+              onClick={(event) => handleNewNote(color, event)}
             >
               {null}
             </PostIt>

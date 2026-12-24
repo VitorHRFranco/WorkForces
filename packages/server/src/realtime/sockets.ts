@@ -36,6 +36,7 @@ import {
   type ScheduledMeeting,
   type MeetingInfo,
   type ServerToClient,
+  type BoardCursorPoint,
 } from "@workforces/protocol";
 import { roleOf } from "../accounts/users.js";
 import type { FastifyInstance } from "fastify";
@@ -212,7 +213,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   };
   /** O ponteiro de uma pessoa, para os outros com o quadro aberto. Quem está atrasado fica sem este: o próximo já traz a posição nova. */
-  const sendCursor = (room: string, person: { id: number; name: string }, at: { x: number; y: number } | null) => {
+  const sendCursor = (room: string, person: { id: number; name: string }, at: BoardCursorPoint | null) => {
     for (const [userId, openRoom] of boardRoomByUser) {
       if (userId === person.id || openRoom !== room || world.roomOf(userId) !== room) continue;
       const link = clients.get(userId)?.link;
