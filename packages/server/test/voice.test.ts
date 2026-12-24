@@ -10,12 +10,12 @@ afterEach(async () => {
   for (const server of servers.splice(0)) await server.app.close();
 });
 
-/** Na parede de cima da sala de reunião (y = 320), dos dois lados, e bem longe. */
-const IN_ROOM = { x: 600, y: 330 };
-const BY_THE_WALL = { x: 600, y: 310 };
+/** Na parede de baixo da sala de reunião (y = 288 a 384), dos dois lados, e bem longe. */
+const IN_ROOM = { x: 860, y: 270 };
+const BY_THE_WALL = { x: 860, y: 390 };
 const DESK = { x: 72, y: 198 };
 const NEXT_DESK = { x: 192, y: 198 };
-const OTHER_ROW = { x: 72, y: 422 };
+const OTHER_ROW = { x: 72, y: 390 };
 
 class VoiceSocket {
   readonly heard: { from: number; mark: number }[] = [];
@@ -99,7 +99,7 @@ describe("voz por proximidade (#89)", () => {
   it("as paredes da sala isolam: dentro se ouve em qualquer ponto, e fora nada, mesmo encostado", async () => {
     const { enter } = await setup();
     const ana = await enter("ana", IN_ROOM);
-    const bia = await enter("bia", { x: 790, y: 570 });
+    const bia = await enter("bia", { x: 1045, y: 120 });
     const caio = await enter("caio", BY_THE_WALL);
     ana.voice.say(1);
     await until(bia.voice, 1);

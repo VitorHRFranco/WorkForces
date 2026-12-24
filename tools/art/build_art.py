@@ -11,11 +11,12 @@ não acessa a rede.
 """
 import argparse
 import json
+import math
 import os
 import sys
 import tempfile
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog  # noqa: E402
@@ -151,6 +152,92 @@ def build_props():
     for name, box in plants.items():
         props[f"deco-{name}"] = (trim(planter.crop(box)), None)  # no chão, sem bloquear a passagem
     return props
+
+
+# ---------------------------------------------------------------- portas (sprites/doors.png)
+# Desenho próprio, com as cores das bordas da parede. As portas ficam só em paredes horizontais, vistas de frente: numa parede
+# vertical, vista de cima, uma porta não tem como parecer uma. As duas folhas giram para longe de quem olha ou para perto, como
+# as portas do LPC, e o cliente escolhe o lado pelo de quem chega.
+
+DOOR_FRAME = (128, 128)
+DOOR_MARGIN = 32  # o que sobra de cada lado do vão, para as folhas que abrem em leque
+# O giro de cada quadro, para cima (longe de quem olha) e para baixo (perto). Para baixo há espaço, e as folhas passam dos 90 graus.
+DOOR_ANGLES = {-1: (0, 28, 54, 74), 1: (0, 38, 78, 128)}
+DOOR_COLORS = {  # contorno, luz, folha, puxador
+    "wood": ("#4a2a20", "#9a5b3a", "#74402b", "#e8c170"),
+    "closed": ("#3a1210", "#a8392a", "#7a1f17", "#e8c170"),
+}
+
+
+def front_leaf(colors):
+    """A folha da esquerda vista de frente; a da direita é o espelho."""
+    line, light, fill, metal = colors
+    leaf = Image.new("RGBA", (27, 57), line)
+    draw = ImageDraw.Draw(leaf)
+    draw.rectangle((1, 1, 25, 55), fill=light)
+    draw.rectangle((2, 2, 25, 55), fill=fill)
+    for top, bottom in ((5, 24), (29, 51)):
+        draw.rectangle((5, top, 21, bottom), fill=line)
+        draw.rectangle((6, top + 1, 21, bottom), fill=light)
+        draw.rectangle((6, top + 1, 20, bottom - 1), fill=fill)
+    draw.rectangle((23, 24, 24, 32), fill=line)
+    draw.line((23, 25, 23, 31), fill=metal)
+    return leaf
+
+
+def turned_leaf(leaf, angle, way):
+    """A folha girando, com a dobradiça no x = largura da folha: longe da dobradiça ela fica mais alta no quadro se vai para longe (-1)
+    ou mais baixa se vem (1), e além dos 90 graus passa para o outro lado da dobradiça."""
+    width, height = leaf.size
+    reach = width * math.cos(math.radians(angle))
+    depth = width * math.sin(math.radians(angle))
+    shown = max(2, round(abs(reach)))
+    image = Image.new("RGBA", (2 * width, height + round(depth)))
+    for x in range(shown):
+        source = leaf.crop((x * width // shown, 0, x * width // shown + 1, height))
+        image.paste(source, (width + x if reach > 0 else width - 1 - x, way * round(depth * x / (shown - 1))))
+    return image
+
+
+def front_door(colors, angle, way, wall_top):
+    """O vão de uma parede horizontal: o topo da parede por cima e, na face dela, o batente com as folhas."""
+    image = Image.new("RGBA", (64, DOOR_FRAME[1]))
+    for x in (0, 32):
+        image.paste(wall_top, (x, 0))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 32, 63, 95), fill="#c4b59f")
+    draw.line((0, 32, 63, 32), fill="#4b4b60")
+    draw.rectangle((0, 33, 63, 34), fill="#e3e7d3")
+    for x, edge in ((0, "#6f6464"), (1, "#e3e7d3"), (62, "#e3e7d3"), (63, "#6f6464")):
+        draw.line((x, 33 if edge == "#6f6464" else 35, x, 95), fill=edge)
+    draw.rectangle((4, 38, 59, 95), fill="#3a3446")
+    draw.rectangle((5, 39, 58, 95), fill=(0, 0, 0, 0))
+    if angle:
+        draw.rectangle((5, 39, 58, 41), fill="#2a2433")  # a sombra do batente, no alto do vão
+    frame = Image.new("RGBA", DOOR_FRAME)
+    frame.paste(image, (DOOR_MARGIN, 0))
+    leaves = Image.new("RGBA", DOOR_FRAME)
+    leaf = turned_leaf(front_leaf(colors), angle, way)
+    leaves.alpha_composite(leaf, (DOOR_MARGIN + 5 - 27, 39))
+    leaves.alpha_composite(leaves.transpose(Image.FLIP_LEFT_RIGHT))
+    if way < 0:
+        leaves.paste((0, 0, 0, 0), (0, 0, DOOR_FRAME[0], 42 if angle else 39))  # as que vão para longe somem atrás do batente
+    frame.alpha_composite(leaves)
+    return frame
+
+
+def build_doors(tileset):
+    """sprites/doors.png: uma linha por cor (madeira; vermelha, a da sala fechada), com os passos de cada lado para onde ela abre."""
+    width, height = DOOR_FRAME
+    index = TILE_NAMES.index("top-h-mid")
+    x, y = index % TILE_COLUMNS * T, index // TILE_COLUMNS * T
+    wall_top = tileset.crop((x, y, x + T, y + T))
+    sheet = Image.new("RGBA", (sum(map(len, DOOR_ANGLES.values())) * width, len(DOOR_COLORS) * height))
+    for row, colors in enumerate(DOOR_COLORS.values()):
+        frames = [front_door(colors, angle, way, wall_top) for way, angles in DOOR_ANGLES.items() for angle in angles]
+        for column, frame in enumerate(frames):
+            sheet.paste(frame, (column * width, row * height))
+    return sheet
 
 
 def pack(images, width=512, pad=2):
@@ -535,14 +622,16 @@ def build_robot_accessory(name):
 
 # ---------------------------------------------------------------- mapa (assets/map/office.tmj), só com --map
 
-GW, GH = 26, 19
-DOORS_X17 = (6, 7, 14, 15)  # passagens na parede vertical x=17
-DOORS_Y9 = (23, 24)  # passagens na parede horizontal y=9
+# O salão à esquerda; à direita, o lounge e a sala de reunião lado a lado, com as portas para o corredor que passa embaixo deles.
+GW, GH = 34, 15
+LOUNGE, MEETING = 17, 25  # a coluna da parede esquerda de cada sala
+ROOMS_BOTTOM = 9  # a linha da parede de baixo das salas, onde ficam as portas
+DOORS = (22, 23, 30, 31)  # as colunas da porta do lounge e da porta da sala de reunião
 
 
 def desk_units():
     """Canto de cada mesa (ux, uy), na ordem dos ids mesa-1..mesa-8."""
-    return [(40 + 120 * i, uy) for uy in (128, 352) for i in range(4)]
+    return [(40 + 120 * i, uy) for uy in (128, 320) for i in range(4)]
 
 
 def build_map(tileset_size):
@@ -550,31 +639,35 @@ def build_map(tileset_size):
     floor = [[0] * GW for _ in range(GH)]
     walls = [[0] * GW for _ in range(GH)]
     cells = {(x, y) for x in range(GW) for y in (0, GH - 1)} | {(x, y) for y in range(GH) for x in (0, GW - 1)}
-    cells |= {(17, y) for y in range(GH) if y not in DOORS_X17}
-    cells |= {(x, 9) for x in range(17, GW) if x not in DOORS_Y9}
+    cells |= {(x, y) for x in (LOUNGE, MEETING) for y in range(ROOMS_BOTTOM + 1)}
+    cells |= {(x, ROOMS_BOTTOM) for x in range(LOUNGE, GW) if x not in DOORS}
 
     for y in range(1, GH - 1):
         for x in range(1, GW - 1):
             if (x, y) in cells:
                 continue
-            if x < 17 or (x == 17 and y in DOORS_X17):
+            if x < LOUNGE or y > ROOMS_BOTTOM:
                 floor[y][x] = gid[f"wood-{y % 3}"]
-            elif y < 9:
-                floor[y][x] = gid["carpet"]
             else:
-                floor[y][x] = gid["tile"]
+                floor[y][x] = gid["carpet" if x < MEETING else "tile"]
 
     def face(x0, x1, y):
         for x in range(x0, x1):
             walls[y][x] = gid[f"face-top-{x % 3}"]
             walls[y + 1][x] = gid[f"face-bottom-{x % 3}"]
 
-    face(1, 17, 1)
-    face(18, 25, 1)
-    face(18, 23, 10)
+    face(1, LOUNGE, 1)
+    face(LOUNGE + 1, MEETING, 1)
+    face(MEETING + 1, GW - 1, 1)
+    face(LOUNGE, 22, ROOMS_BOTTOM + 1)
+    face(24, 30, ROOMS_BOTTOM + 1)
+    face(32, GW - 1, ROOMS_BOTTOM + 1)
 
     for (x, y) in cells:
         n, s, e, w = (x, y - 1) in cells, (x, y + 1) in cells, (x + 1, y) in cells, (x - 1, y) in cells
+        # O topo da parede segue por cima das portas, sem emenda.
+        e = e or (y == ROOMS_BOTTOM and x + 1 in DOORS)
+        w = w or (y == ROOMS_BOTTOM and x - 1 in DOORS)
         if (e or w) and not (n or s):
             name = "top-h-mid" if (e and w) else ("top-h-left" if e else "top-h-right")
         elif (n or s) and not (e or w):
@@ -593,7 +686,7 @@ def build_map(tileset_size):
             item["properties"] = [{"name": key, "type": "string", "value": value} for key, value in properties.items()]
         objects.append(item)
 
-    add("spawn", 288, 304, "entrada")
+    add("spawn", 288, 284, "entrada")
     units = desk_units()
     for index, (ux, uy) in enumerate(units):
         add("desk", ux - 4, uy + 16, f"mesa-{index + 1}", 120, 88)
@@ -601,8 +694,8 @@ def build_map(tileset_size):
         for dx, dy in ((78, 58), (102, 72), (78, 88)):
             add("robot", ux + dx, uy + dy, desk=f"mesa-{index + 1}")
     seats = [(ux + 32, uy + 70, "up") for ux, uy in units]
-    seats += [(630 + 36 * i, 446, "down") for i in range(4)]
-    seats += [(630 + 36 * i, 516, "up") for i in range(4)]
+    seats += [(886 + 36 * i, 158, "down") for i in range(4)]
+    seats += [(886 + 36 * i, 228, "up") for i in range(4)]
     seats += [(626, 150, "down"), (670, 150, "down"), (618, 234, "up"), (678, 234, "up")]
     for x, y, direction in seats:
         add("seat", x, y, dir=direction)
@@ -614,15 +707,20 @@ def build_map(tileset_size):
     props += [
         ("painting-a", 133, 77), ("poster-a", 368, 74), ("poster-b", 429, 76), ("painting-b", 627, 73),
         ("copier", 232, 106), ("water-cooler", 292, 104),
-        ("plant-tree", 48, 126), ("plant-fern", 46, 572), ("plant-fern", 526, 572),
+        ("plant-tree", 48, 126), ("plant-fern", 46, 276), ("plant-fern", 526, 126),
         ("bookcase", 752, 108), ("sofa", 648, 142), ("coffee-table", 648, 186), ("armchair-back", 618, 238),
         ("armchair-back", 678, 238), ("floor-lamp", 590, 136), ("plant-tree", 782, 282), ("vending", 778, 202),
-        ("tv", 656, 369), ("meeting-table", 688, 478), ("plant-fern", 590, 572), ("plant-fern", 784, 572),
+        ("tv", 940, 81), ("meeting-table", 944, 190), ("plant-fern", 846, 284), ("plant-fern", 1040, 284),
+        ("painting-b", 610, 361), ("poster-a", 668, 362), ("painting-a", 866, 361), ("poster-b", 926, 364),
     ]
-    props += [("chair-front", 630 + 36 * i, 442) for i in range(4)]
-    props += [("chair-back", 630 + 36 * i, 518) for i in range(4)]
+    props += [("chair-front", 886 + 36 * i, 154) for i in range(4)]
+    props += [("chair-back", 886 + 36 * i, 230) for i in range(4)]
     for sprite, x, y in props:
         add("prop", x, y, sprite=sprite)
+    # A sala vai até o pé da porta: quem não pode entrar para no corredor, na frente dela.
+    add("room", 800, 0, "reuniao", 256, 384, label="Sala de reunião")
+    add("door", 704, 288, "porta-lounge", 64, 32)
+    add("door", 960, 288, "porta-reuniao", 64, 32, room="reuniao")
 
     layer = lambda layer_id, name, data, **extra: {
         "id": layer_id, "name": name, "type": "tilelayer", "x": 0, "y": 0, "width": GW, "height": GH,
@@ -677,6 +775,7 @@ def generate(root, write_map=False):
     save_image(atlas, os.path.join(SPRITES, "props.png"))
     lines = [f'  "{name}": {json.dumps({"x": x, "y": y, "w": w, "h": h, "solid": props[name][1]})}' for name, (x, y, w, h) in sorted(places.items())]
     save_text("{\n" + ",\n".join(lines) + "\n}\n", os.path.join(GAME, "props.json"))
+    save_image(build_doors(build_tileset()), os.path.join(SPRITES, "doors.png"))
     save_image(build_robot(), os.path.join(SPRITES, "robot.png"))
     for color in ROBOT_PALETTES:
         save_image(build_robot(color), os.path.join(SPRITES, f"robot-{color}.png"))

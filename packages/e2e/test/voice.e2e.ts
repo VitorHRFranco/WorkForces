@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { startOffice, stays, waitArrived, walkTo, type Office } from "./support/office.js";
+import { enterMeetingRoom, startOffice, stays, waitArrived, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeEach(async () => {
@@ -67,15 +67,15 @@ test("voz por proximidade: perto ouve, longe não, e a parede da sala de reuniã
   await hearsNothing(biaPage);
 
   // 4. Dentro da sala, ana do lado de fora, pertinho da parede: nada. Com as duas dentro, ouve.
-  await walkTo(biaPage, { x: 528, y: 470 }, ["y"]);
-  await walkTo(biaPage, { x: 600, y: 470 });
+  await enterMeetingRoom(biaPage);
   await anaPage.keyboard.up("v");
-  await walkTo(anaPage, { x: 480, y: 470 }, ["x", "y"]);
+  await walkTo(anaPage, { x: 530, y: 416 }, ["x", "y"]);
+  await walkTo(anaPage, { x: 860, y: 416 }, ["x"]);
   await anaPage.keyboard.down("v");
   await expect.poll(async () => (await voice(anaPage)).sent).toBeGreaterThan(0);
   await hearsNothing(biaPage);
   await anaPage.keyboard.up("v");
-  await walkTo(anaPage, { x: 590, y: 470 });
+  await enterMeetingRoom(anaPage, 850);
   await anaPage.keyboard.down("v");
   await hears(biaPage);
 

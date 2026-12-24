@@ -266,7 +266,7 @@ describe("mesas fechadas na grade (#109)", () => {
     }
     let free = 0;
     for (let cy = 0; cy < grid.rows; cy++) for (let cx = 0; cx < grid.cols; cx++) if (grid.free({ cx, cy })) free++;
-    expect(free).toBeGreaterThan(3000);
+    expect(free).toBeGreaterThan(2500);
     expect(seen.size).toBe(free);
   });
 });

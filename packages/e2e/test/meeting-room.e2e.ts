@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { startOffice, stays, walkTo, type Office } from "./support/office.js";
+import { startOffice, stays, enterMeetingRoom, leaveMeetingRoom, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeEach(async () => {
@@ -13,13 +13,6 @@ type Hook = { __workforces: { bubbleOf(name: string): string | null } };
 const bubbleOf = (page: Page, name: string) =>
   page.evaluate((who) => (window as unknown as Hook).__workforces.bubbleOf(who), name);
 
-/** A porta da sala de reunião fica na parede da esquerda (coluna 17, linhas 14–15): pelo corredor até a frente dela, e entra. */
-async function enterRoom(page: Page, x = 600) {
-  await walkTo(page, { x: 528, y: 470 }, ["x", "y"]);
-  await walkTo(page, { x, y: 470 });
-}
-const leaveRoom = (page: Page) => walkTo(page, { x: 480, y: 470 });
-
 async function openChat(page: Page) {
   const chat = page.getByRole("region", { name: "Chat" });
   if (!(await chat.isVisible())) await page.getByRole("button", { name: "Chat", exact: true }).click();
@@ -32,8 +25,8 @@ test("sala de reunião: só quem está dentro lê o chat e vê a bolha; ao sair,
   const biaPage = await office.login(await office.account("bia"));
   const carlaPage = await office.login(await office.account("carla"));
 
-  await enterRoom(anaPage);
-  await enterRoom(biaPage, 590);
+  await enterMeetingRoom(anaPage);
+  await enterMeetingRoom(biaPage, 850);
 
   // 1. Dentro da sala, o chat abre na aba da sala, com o aviso.
   const anaChat = await openChat(anaPage);
@@ -68,7 +61,7 @@ test("sala de reunião: só quem está dentro lê o chat e vê a bolha; ao sair,
   // 5. Bia sai da sala: a aba da sala some e o chat fica no Escritório.
   // Com o foco no campo do chat as setas são do campo: fecha o chat para andar, e abre de novo lá fora.
   await biaChat.getByRole("combobox", { name: "Mensagem" }).press("Escape");
-  await leaveRoom(biaPage);
+  await leaveMeetingRoom(biaPage);
   await openChat(biaPage);
   await expect(biaChat.getByRole("button", { name: "Sala de reunião", exact: true })).toHaveCount(0);
   await expect(biaChat.locator(".chat-log")).toContainText("oi geral");

@@ -758,3 +758,23 @@ export async function pickFirstFreeDesk(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => (window as unknown as ChoosingHook).__workforces.myDeskId())).toBe(deskId);
   await expect.poll(() => page.evaluate(() => (window as unknown as ChoosingHook).__workforces.choosing())).toBe(false);
 }
+
+/** Do salão ao corredor, na frente da porta da sala de reunião. */
+export async function walkToMeetingDoor(page: Page): Promise<void> {
+  await walkTo(page, { x: 530, y: 416 }, ["x", "y"]);
+  await walkTo(page, { x: 992, y: 416 }, ["x"]);
+}
+
+/** Entra na sala de reunião pela porta e para embaixo da mesa, em `x`. */
+export async function enterMeetingRoom(page: Page, x = 860): Promise<void> {
+  await walkToMeetingDoor(page);
+  await walkTo(page, { x: 992, y: 262 }, ["y"]);
+  await walkTo(page, { x, y: 262 }, ["x"]);
+}
+
+/** Sai da sala de reunião pela porta e volta ao salão. */
+export async function leaveMeetingRoom(page: Page): Promise<void> {
+  await walkTo(page, { x: 992, y: 262 }, ["x"]);
+  await walkTo(page, { x: 992, y: 416 }, ["y"]);
+  await walkTo(page, { x: 530, y: 416 }, ["x"]);
+}
