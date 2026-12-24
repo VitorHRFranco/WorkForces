@@ -40,7 +40,7 @@ describe("parseOfficeMap", () => {
     expect(map.desks.every((desk) => desk.slots.length === 3)).toBe(true);
     expect(map.seats).toHaveLength(20);
     expect(map.seats[0]).toEqual({ x: 72, y: 198, dir: "up" });
-    expect(map.props).toHaveLength(49);
+    expect(map.props).toHaveLength(50);
     expect(map.props[0]).toEqual({ x: 72, y: 179, sprite: "desk-wood" });
   });
 

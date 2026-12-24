@@ -106,6 +106,37 @@ def composite(size, parts):
     return trim(canvas)
 
 
+def whiteboard():
+    """O quadro branco da sala de reunião (#119), desenho próprio: moldura de metal, bandeja com canetas, dois post-its e riscos."""
+    line, metal, light, dark = (52, 56, 66, 255), (150, 158, 166, 255), (196, 203, 208, 255), (108, 115, 124, 255)
+    ink, blue, red = (58, 62, 74, 255), (62, 122, 190, 255), (200, 74, 68, 255)
+    board = Image.new("RGBA", (64, 42))
+    draw = ImageDraw.Draw(board)
+    draw.rectangle((0, 0, 63, 37), fill=metal, outline=line)
+    draw.line((1, 1, 62, 1), fill=light)
+    draw.line((1, 1, 1, 36), fill=light)
+    draw.rectangle((3, 3, 60, 34), fill=(243, 243, 236, 255), outline=dark)
+    draw.line((4, 4, 59, 4), fill=(214, 217, 214, 255))  # a sombra da moldura
+    for x, y, paper, glue in ((8, 9, (250, 218, 84, 255), (222, 186, 58, 255)), (45, 15, (244, 146, 190, 255), (216, 114, 160, 255))):
+        draw.rectangle((x, y, x + 9, y + 9), fill=paper)
+        draw.line((x, y, x + 9, y), fill=glue)
+        draw.line((x + 2, y + 3, x + 7, y + 3), fill=ink)
+        draw.line((x + 2, y + 5, x + 5, y + 5), fill=ink)
+        draw.line((x + 1, y + 10, x + 10, y + 10), fill=(206, 208, 204, 255))
+    # A seta de um post-it ao outro e o título sublinhado.
+    draw.line([(21, 15), (26, 12), (32, 12), (38, 16), (41, 19)], fill=blue)
+    draw.line([(37, 20), (41, 20), (41, 16)], fill=blue)
+    draw.line((27, 7, 38, 7), fill=ink)
+    draw.line([(10, 27), (13, 30), (19, 24)], fill=red)
+    draw.line((23, 26, 36, 26), fill=ink)
+    draw.line((23, 29, 32, 29), fill=ink)
+    draw.rectangle((12, 37, 51, 40), fill=metal, outline=line)
+    draw.line((13, 38, 50, 38), fill=light)
+    for x, color in ((18, red), (25, blue), (40, ink)):
+        draw.line((x, 36, x + 4, 36), fill=color)
+    return trim(board)
+
+
 def build_props():
     furniture = "Objects/Furniture/"
     desk = lpc(furniture + "Desk, Office.png")
@@ -140,6 +171,7 @@ def build_props():
         "copier": (trim(lpc(furniture + "Copy Machine.png").crop((0, 0, 64, 64))), [-28, -18, 56, 18]),
         "vending": (trim(lpc(furniture + "Vending Machine.png").crop((16, 0, 56, 64))), [-20, -20, 40, 20]),
         "tv": (trim(lpc(furniture + "TV, Widescreen.png").crop((230, 0, 316, 64))), None),
+        "whiteboard": (whiteboard(), None),
         "painting-a": (trim(paint.crop((35, 3, 94, 46))), None),
         "painting-b": (trim(paint.crop((141, 1, 180, 32))), None),
         "poster-a": (trim(posters.crop((3, 39, 27, 75))), None),
@@ -711,7 +743,7 @@ def build_map(tileset_size):
         ("plant-tree", 48, 126), ("plant-fern", 46, 276), ("plant-fern", 526, 126),
         ("bookcase", 752, 108), ("sofa", 648, 142), ("coffee-table", 648, 186), ("armchair-back", 618, 238),
         ("armchair-back", 678, 238), ("floor-lamp", 590, 136), ("plant-tree", 782, 282), ("vending", 778, 202),
-        ("tv", 940, 81), ("meeting-table", 944, 190), ("plant-fern", 846, 284), ("plant-fern", 1040, 284),
+        ("tv", 940, 81), ("whiteboard", 1015, 82), ("meeting-table", 944, 190), ("plant-fern", 846, 284), ("plant-fern", 1040, 284),
         ("painting-b", 610, 361), ("poster-a", 668, 362), ("painting-a", 866, 361), ("poster-b", 926, 364),
     ]
     props += [("chair-front", 886 + 36 * i, 154) for i in range(4)]
@@ -722,6 +754,8 @@ def build_map(tileset_size):
     add("room", 800, 0, "reuniao", 256, 384, label="Sala de reunião")
     add("door", 704, 288, "porta-lounge", 64, 32)
     add("door", 960, 288, "porta-reuniao", 64, 32, room="reuniao")
+
+    add("board", 983, 40, "quadro-reuniao", 64, 42, room="reuniao")
 
     layer = lambda layer_id, name, data, **extra: {
         "id": layer_id, "name": name, "type": "tilelayer", "x": 0, "y": 0, "width": GW, "height": GH,
