@@ -7,5 +7,7 @@ export function allowPermission(permission: string, mediaTypes: readonly string[
   if (!fromPage) return false;
   if (permission === "speaker-selection") return true;
   if (permission === "display-capture") return captureArmed;
-  return permission === "media" && mediaTypes !== undefined && mediaTypes.length > 0 && mediaTypes.every((type) => type === "audio");
+  if (permission !== "media" || mediaTypes === undefined) return false;
+  // O Electron pede a captura de tela como mídia sem tipo nenhum.
+  return mediaTypes.length === 0 ? captureArmed : mediaTypes.every((type) => type === "audio");
 }

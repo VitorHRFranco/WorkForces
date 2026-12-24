@@ -1,0 +1,139 @@
+import { expect, test, type Page } from "@playwright/test";
+import { deskSpot, enterMeetingRoom, openToyWindow, startOffice, stays, TOY_COLOR, walkTo, type Office } from "./support/office.js";
+
+let office: Office;
+test.beforeEach(async () => {
+  office = await startOffice();
+});
+test.afterEach(async () => {
+  await office?.stop();
+});
+
+type Hook = { __wfScreen: { sent: number; received: number; drawn: number }; __workforces: { myDeskId(): string | null } };
+const counts = (page: Page) => page.evaluate(() => ({ ...(window as unknown as Hook).__wfScreen }));
+/** Quanto da imagem à vista tem a cor da janela de brinquedo, de 0 a 1. */
+const toyColor = (page: Page) =>
+  page.evaluate(([r, g, b]) => {
+    const canvas = document.querySelector<HTMLCanvasElement>("canvas.screen-image");
+    if (!canvas?.checkVisibility() || canvas.width === 0) return 0;
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let same = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]! - r) + Math.abs(data[i + 1]! - g) + Math.abs(data[i + 2]! - b) < 40) same++;
+    return same / (data.length / 4);
+  }, TOY_COLOR);
+const seesToy = (page: Page) => expect.poll(() => toyColor(page), { timeout: 15_000 }).toBeGreaterThan(0.1);
+const button = (page: Page, name: string) => page.getByRole("group", { name: "Voz" }).getByRole("button", { name, exact: true });
+const panel = (page: Page) => page.getByRole("region", { name: "Tela de ana" });
+
+async function share(page: Page, choice: RegExp): Promise<void> {
+  await button(page, "Compartilhar tela").click();
+  const dialog = page.getByRole("dialog", { name: "Compartilhar a tela" });
+  await expect(dialog).toContainText("Senhas e tokens que aparecerem na tela não são escondidos. Prefira uma janela à tela inteira.");
+  await expect(dialog.getByRole("button", { name: "Compartilhar", exact: true })).toBeDisabled();
+  await dialog.getByRole("button", { name: choice }).click();
+  await dialog.getByRole("button", { name: "Compartilhar", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(button(page, "Parar de compartilhar")).toBeVisible();
+}
+
+/** A faixa por cima de tudo é outra janela do app de quem compartilha. */
+async function strip(page: Page): Promise<Page> {
+  const find = () => office.appFor(page).windows().find((one) => one.url().includes("sharing.html"));
+  await expect.poll(() => find() !== undefined).toBe(true);
+  return find()!;
+}
+
+test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some quando ana para ou sai (#118)", async () => {
+  const anaPage = await office.login(await office.account("ana"));
+  const biaPage = await office.login(await office.account("bia"));
+  const toy = await openToyWindow(office, anaPage);
+  try {
+    // No corredor o botão diz por que não dá, também num clique.
+    const barred = button(anaPage, "Apenas na sua mesa/Sala de reunião");
+    await expect(barred).toHaveAttribute("aria-disabled", "true");
+    await barred.click({ force: true });
+    await expect(barred.locator(".screen-tip")).toBeVisible();
+    await expect(anaPage.getByRole("dialog")).toHaveCount(0);
+
+    await enterMeetingRoom(anaPage);
+    await share(anaPage, toy.choice);
+    const anaStrip = await strip(anaPage);
+    await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
+    // Fora da sala, bia nem fica sabendo; e sem ninguém vendo, nada é mandado.
+    await stays(() => panel(biaPage).count(), 0);
+    expect(await counts(biaPage)).toEqual({ sent: 0, received: 0, drawn: 0 });
+    expect((await counts(anaPage)).sent).toBe(0);
+
+    await enterMeetingRoom(biaPage, 850);
+    await expect(panel(biaPage)).toBeVisible();
+    await seesToy(biaPage);
+    await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: 1 pessoa vendo");
+    await expect(button(biaPage, "ana já está compartilhando")).toHaveAttribute("aria-disabled", "true");
+    await biaPage.screenshot({ path: "test-results/tela-pequena.png" });
+
+    await panel(biaPage).getByRole("button", { name: "Ampliar" }).click();
+    const large = biaPage.getByRole("dialog", { name: "Tela de ana" });
+    await expect(large).toBeVisible();
+    // A imagem parada continua lá, sem esperar outro quadro.
+    expect(await toyColor(biaPage)).toBeGreaterThan(0.1);
+    await biaPage.screenshot({ path: "test-results/tela-ampliada.png" });
+    await large.getByRole("button", { name: "Tamanho real" }).click();
+    await expect(large.getByRole("button", { name: "Caber na janela" })).toBeVisible();
+    await biaPage.keyboard.press("Escape");
+    await expect(large).toBeHidden();
+    await expect(panel(biaPage)).toBeVisible();
+
+    await panel(biaPage).getByRole("button", { name: "Esconder" }).click();
+    await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
+    await biaPage.getByRole("button", { name: "Ver a tela de ana" }).click();
+    await seesToy(biaPage);
+
+    await anaStrip.locator("#parar").click();
+    await expect(panel(biaPage)).toHaveCount(0);
+    await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
+    await expect.poll(() => office.appFor(anaPage).windows().length).toBe(1);
+
+    // De novo, e desta vez ana sai pela porta.
+    await share(anaPage, toy.choice);
+    await seesToy(biaPage);
+    await walkTo(anaPage, { x: 992, y: 262 }, ["x"]);
+    await walkTo(anaPage, { x: 992, y: 416 }, ["y"]);
+    await expect(anaPage.getByText("O compartilhamento parou: você saiu da sala.")).toBeVisible();
+    await expect(panel(biaPage)).toHaveCount(0);
+  } finally {
+    await toy.close();
+  }
+});
+
+test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", async () => {
+  const anaPage = await office.login(await office.account("ana"));
+  const biaPage = await office.login(await office.account("bia"));
+  const toy = await openToyWindow(office, anaPage);
+  try {
+    const deskId = (await anaPage.evaluate(() => (window as unknown as Hook).__workforces.myDeskId()))!;
+    const inside = deskSpot(office.map, deskId);
+    const { zone } = office.map.desks.find((desk) => desk.id === deskId)!;
+    await walkTo(anaPage, inside);
+    await button(anaPage, "Compartilhar tela").click();
+    await expect(anaPage.getByText("A mesa está aberta: quem entrar nela vai ver a tela.")).toBeVisible();
+    await anaPage.getByRole("button", { name: "Cancelar" }).click();
+    await share(anaPage, toy.choice);
+    await expect(panel(biaPage)).toHaveCount(0);
+
+    await walkTo(biaPage, inside);
+    await seesToy(biaPage);
+    await expect(button(biaPage, "Apenas na sua mesa/Sala de reunião")).toHaveAttribute("aria-disabled", "true");
+    await biaPage.screenshot({ path: "test-results/tela-na-mesa.png" });
+
+    await walkTo(biaPage, { x: inside.x, y: zone.y + zone.height + 30 }, ["y"]);
+    await expect(panel(biaPage)).toHaveCount(0);
+    const { received } = await counts(biaPage);
+    await stays(async () => (await counts(biaPage)).received, received);
+    await expect(button(anaPage, "Parar de compartilhar")).toBeVisible();
+
+    await button(anaPage, "Parar de compartilhar").click();
+    await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
+  } finally {
+    await toy.close();
+  }
+});
