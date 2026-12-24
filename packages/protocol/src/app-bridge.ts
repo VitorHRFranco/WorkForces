@@ -253,9 +253,16 @@ export interface AppBridge {
   };
   /** Junta os logs do app e da ponte num arquivo que o usuário escolhe onde salvar (cancelar não faz nada). */
   diagnostic: { export(): Promise<void> };
+  /** Salva a imagem PNG do quadro branco onde o usuário escolher (#119). */
+  board?: {
+    saveImage(bytes: Uint8Array): Promise<BoardSaveResult>;
+  };
   /** Os erros da página vão para o log do app (só de ida; o app limita quantos e de que tamanho). */
   log: { error(message: string): void };
 }
+
+/** Resultado de salvar a imagem do quadro branco (#119). */
+export type BoardSaveResult = { status: "saved" } | { status: "cancelled" } | { status: "error"; error: string };
 
 /** Um intervalo de atividade de um agente local num dia (#74). */
 export interface AgentHistoryInterval {
