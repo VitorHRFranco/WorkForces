@@ -6,9 +6,14 @@ export interface CaptureDeps {
   socket: { open(id: number, target: ForwardTarget | null): void; send(id: number, packet: Uint8Array): void; close(id: number): void; closeAll(): void };
   /** A faixa por cima de tudo, enquanto a tela está no ar. */
   strip: { open(): void; viewers(count: number): void; close(): void };
+  /** Uma captura passou por fora da escolha: só recarregar a página a derruba. */
+  reloadPage(): void;
   /** A página tem de soltar a captura. */
   stopPage(byPerson: boolean): void;
 }
+
+/** Entre a permissão e o pedido do que capturar passam milissegundos. */
+const CLAIM_MS = 3_000;
 
 /**
  * A tela no ar neste computador (#118). Quem decide é o processo principal: a faixa abre quando a captura é liberada, e
@@ -16,18 +21,41 @@ export interface CaptureDeps {
  */
 export class ScreenCapture {
   private live = false;
+  /** Muda a cada pedido e a cada fim: a escolha do sistema (Wayland) pode responder depois de tudo ter acabado. */
+  private turn = 0;
+  private unclaimed: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly deps: CaptureDeps) {}
 
-  /** A página pediu para capturar: só o que a pessoa acabou de escolher. */
-  begin(): CaptureChoice | null {
-    return this.deps.grant.take();
+  /**
+   * O Chromium pergunta se a página pode capturar. O `getUserMedia` antigo também captura a tela e pede a mesma permissão, mas
+   * nunca chega ao `begin`, que abre a faixa: por isso a permissão tem de ser usada logo.
+   */
+  permit(): boolean {
+    // Uma escolha nova não salva a captura de antes que passou por fora.
+    if (this.unclaimed !== undefined || !this.deps.grant.permit()) return false;
+    this.unclaimed = setTimeout(() => {
+      this.unclaimed = undefined;
+      this.deps.reloadPage();
+    }, CLAIM_MS);
+    return true;
   }
 
-  /** A captura foi liberada: daqui em diante a página pode mandar imagem. */
-  started(): void {
+  /** A página pediu para capturar: só o que a pessoa acabou de escolher. */
+  begin(): { choice: CaptureChoice; turn: number } | null {
+    const choice = this.deps.grant.take();
+    if (choice === null) return null;
+    clearTimeout(this.unclaimed);
+    this.unclaimed = undefined;
+    return { choice, turn: ++this.turn };
+  }
+
+  /** Pode liberar a captura? Daqui em diante a página manda imagem, com a faixa aberta. False: o pedido já não vale. */
+  started(turn: number): boolean {
+    if (turn !== this.turn) return false;
     this.live = true;
     this.deps.strip.open();
+    return true;
   }
 
   open(id: number, target: ForwardTarget | null): void {
@@ -48,16 +76,22 @@ export class ScreenCapture {
 
   /** A página já parou sozinha: a conexão continua, para assistir aos outros. */
   ended(): void {
-    this.live = false;
+    this.over();
     this.deps.strip.close();
   }
 
   /** "Parar" na faixa (`byPerson`), a página recarregou, o escritório fechou: tudo cai agora. */
   stop(byPerson = false): void {
     const wasLive = this.live;
-    this.live = false;
+    this.over();
     this.deps.strip.close();
     this.deps.socket.closeAll();
     if (wasLive) this.deps.stopPage(byPerson);
+  }
+
+  private over(): void {
+    this.live = false;
+    this.turn++;
+    this.deps.grant.revoke();
   }
 }

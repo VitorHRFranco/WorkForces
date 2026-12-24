@@ -41,6 +41,21 @@
 .modal.share-dialog {
   width: min(680px, calc(100vw - 32px));
   max-width: none;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+/* Só a lista encolhe e rola: o aviso e os botões ficam sempre à vista. */
+.share-dialog > * {
+  flex: none;
+}
+
+.share-who,
+.share-empty,
+.share-failure {
+  font-family: var(--wf-font-mao);
+  font-size: 18px;
 }
 
 .share-who {
@@ -59,11 +74,12 @@
   font-size: 15px;
 }
 
-.share-list {
+.share-dialog > .share-list {
+  flex: 0 1 auto;
+  min-height: 100px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 10px;
-  max-height: min(400px, calc(100vh - 330px));
   padding: 3px;
   overflow-y: auto;
 }
@@ -174,6 +190,10 @@
   font-size: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.screen-panel .is-crowded h2 {
+  flex-basis: 100%;
 }
 
 .screen-frame {

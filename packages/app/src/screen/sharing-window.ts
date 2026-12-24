@@ -15,11 +15,11 @@ export class SharingWindow {
 
   constructor(
     private readonly page: { url: string; preload: string },
-    onStop: () => void,
+    private readonly onStop: (byPerson: boolean) => void,
   ) {
     const mine = (event: IpcMainEvent): boolean => this.win !== null && !this.win.isDestroyed() && event.sender === this.win.webContents;
     ipcMain.on("sharing:stop", (event) => {
-      if (mine(event)) onStop();
+      if (mine(event)) this.onStop(true);
     });
     ipcMain.on("sharing:ready", (event) => {
       if (mine(event)) this.tell();
@@ -61,7 +61,13 @@ export class SharingWindow {
     win.once("ready-to-show", () => {
       if (!win.isDestroyed()) win.showInactive();
     });
-    void win.loadURL(this.page.url).catch(() => {});
+    // Sem a faixa não há compartilhamento: se ela não abrir, ou cair, ele acaba.
+    const lost = (): void => {
+      if (this.win === win) this.onStop(false);
+    };
+    win.on("closed", lost);
+    win.webContents.on("render-process-gone", lost);
+    win.loadURL(this.page.url).catch(lost);
   }
 
   viewers(count: number): void {

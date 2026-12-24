@@ -39,8 +39,8 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
     if (result === null) return onClose();
     if (result === "cancelled") return;
     setFailure(result);
-    // A janela escolhida pode ter fechado: a lista de antes já não vale.
-    if (result === "capture" && listing !== "system") void load();
+    // A lista vale para uma escolha só, e a janela pode ter fechado.
+    if (listing !== "system") void load();
   };
   const close = () => {
     if (starting) screen.stop();

@@ -1,6 +1,6 @@
 import { canShareAt, CLOSE_CODES, parseScreen, samePlace, SCREEN, screenBitrate, type ScreenEndReason, type ScreenPlace, type ScreenRefusal, type ScreenShare, type ServerToClient } from "@workforces/protocol";
 import type { WebSocket } from "ws";
-import { ByteBudget } from "./rate.js";
+import { ByteBudget, MessageRate } from "./rate.js";
 import type { World } from "./world.js";
 
 /** Com mais que isto na fila de quem assiste, ele espera o próximo quadro inteiro: a fila só cresceria, e a imagem atrasaria. */
@@ -12,6 +12,11 @@ const BUDGET_BYTES = SCREEN.maxPacketBytes;
 const BUDGET_WINDOW_MS = 2_000;
 /** Um quadro inteiro pesa para todos: no máximo um por segundo para quem chega, e a cada 5 s para quem ficou para trás. */
 const KEY_GAP_MS = 1_000;
+/** Uma tela tem 15 quadros por segundo; a folga é para os que chegam juntos depois de uma travada. */
+const PACKETS_PER_SECOND = 60;
+/** Recomeços com pressa por pessoa: além disso, ela espera como quem ficou para trás. */
+const HURRIES = 3;
+const HURRY_WINDOW_MS = 10_000;
 const SLOW_KEY_GAP_MS = 5_000;
 const LOWER_GAP_MS = 2_000;
 const RAISE_AFTER_MS = 10_000;
@@ -34,6 +39,7 @@ interface Share {
   /** Quem está no lugar e sabe da tela, com quem compartilha. */
   readonly present: Set<number>;
   readonly viewers: Map<number, Viewer>;
+  readonly hurries: Map<number, MessageRate>;
   readonly budget: ByteBudget;
   bitrate: number;
   cut: number;
@@ -57,16 +63,22 @@ export class ScreenRelay {
   attach(userId: number, ws: WebSocket): void {
     this.unlink(userId);
     this.links.set(userId, ws);
+    const rate = new MessageRate(PACKETS_PER_SECOND, 1000, this.now);
     ws.on("message", (data, isBinary) => {
       if (!isBinary) return ws.close(CLOSE_CODES.invalidMessage, "binary only");
-      if (this.links.get(userId) === ws) this.relay(userId, data as Buffer);
+      if (this.links.get(userId) !== ws) return;
+      if (rate.allow()) this.relay(userId, data as Buffer);
+      else this.lose(userId);
     });
     ws.on("close", () => {
       if (this.links.get(userId) === ws) this.unlink(userId);
     });
     for (const share of this.shares.values()) {
-      if (share.viewers.has(userId)) this.restart(share, userId);
+      if (!share.viewers.has(userId)) continue;
+      this.restart(share, userId);
+      this.tell(share);
     }
+    this.retune();
   }
 
   start(userId: number, place: ScreenPlace): number | ScreenRefusal {
@@ -76,7 +88,7 @@ export class ScreenRelay {
     const id = this.nextId++;
     const budget = new ByteBudget(BUDGET_BYTES, BUDGET_WINDOW_MS, this.now);
     const never = Number.NEGATIVE_INFINITY;
-    const share: Share = { id, place, userId, present: new Set(), viewers: new Map(), budget, bitrate: 0, cut: 1, cutAt: never, keyAskedAt: never };
+    const share: Share = { id, place, userId, present: new Set(), viewers: new Map(), hurries: new Map(), budget, bitrate: 0, cut: 1, cutAt: never, keyAskedAt: never };
     this.shares.set(id, share);
     for (const player of this.world.online()) {
       if (samePlace(this.world.screenPlaceOf(player.id), place)) share.present.add(player.id);
@@ -117,19 +129,24 @@ export class ScreenRelay {
   recheck(userId?: number): void {
     if (this.shares.size === 0) return;
     const ids = userId === undefined ? this.world.online().map((player) => player.id) : [userId];
+    // Primeiro as saídas de todas as telas: o app fica com o último aviso, e um "acabou" depois do da mesa vizinha a esconderia.
     for (const share of [...this.shares.values()]) {
       for (const id of ids) {
-        // Quem compartilhava saiu, e a tela acabou no meio da conferência.
-        if (!this.shares.has(share.id)) break;
         const here = samePlace(this.world.screenPlaceOf(id), share.place);
-        if (share.userId === id && (!here || !this.world.canShareScreen(id, share.place))) this.stop(share.id, "leftPlace");
-        else if (here && !share.present.has(id)) {
-          share.present.add(id);
-          this.notify(id, { type: "screenState", share: this.view(share) });
-        } else if (!here && share.present.has(id)) {
-          this.notify(id, { type: "screenState", share: null });
-          this.forget(share, id);
+        if (share.userId === id && (!here || !this.world.canShareScreen(id, share.place))) {
+          this.stop(share.id, "leftPlace");
+          break;
         }
+        if (here || !share.present.has(id)) continue;
+        this.notify(id, { type: "screenState", share: null });
+        this.forget(share, id);
+      }
+    }
+    for (const share of this.shares.values()) {
+      for (const id of ids) {
+        if (share.present.has(id) || !samePlace(this.world.screenPlaceOf(id), share.place)) continue;
+        share.present.add(id);
+        this.notify(id, { type: "screenState", share: this.view(share) });
       }
     }
   }
@@ -150,7 +167,7 @@ export class ScreenRelay {
     const now = this.now();
     for (const share of this.shares.values()) {
       this.askKey(share);
-      const viewers = [...share.viewers.values()];
+      const viewers = this.receiving(share);
       const lagging = viewers.filter((viewer) => viewer.lagged).length;
       for (const viewer of viewers) viewer.lagged = false;
       if (lagging * 2 > viewers.length && share.cut < MAX_CUT && now - share.cutAt >= LOWER_GAP_MS) {
@@ -189,8 +206,17 @@ export class ScreenRelay {
     }
   }
 
+  /** Passou do limite, e o pacote ficou de fora: sem ele, os seguintes só borrariam a imagem. */
+  private lose(userId: number): void {
+    for (const share of this.shares.values()) {
+      if (share.userId === userId) for (const viewer of share.viewers.values()) viewer.synced = false;
+    }
+  }
+
   private restart(share: Share, userId: number): void {
-    share.viewers.set(userId, { synced: false, fresh: true, lagged: false });
+    const hurry = share.hurries.get(userId) ?? new MessageRate(HURRIES, HURRY_WINDOW_MS, this.now);
+    share.hurries.set(userId, hurry);
+    share.viewers.set(userId, { synced: false, fresh: hurry.allow(), lagged: false });
     this.askKey(share);
   }
 
@@ -208,9 +234,14 @@ export class ScreenRelay {
     this.notify(share.userId, { type: "screenTune", id: share.id, bitrate: this.bitrateOf(share), keyFrame: true });
   }
 
+  /** Quem recebe de fato: com a conexão da tela de pé. */
+  private receiving(share: Share): Viewer[] {
+    return [...share.viewers].flatMap(([userId, viewer]) => (this.links.get(userId)?.readyState === 1 ? [viewer] : []));
+  }
+
   private bitrateOf(share: Share): number {
     let viewers = 0;
-    for (const { viewers: watching } of this.shares.values()) viewers += watching.size;
+    for (const one of this.shares.values()) viewers += this.receiving(one).length;
     return Math.max(SCREEN.minBitrate, Math.round(screenBitrate(viewers) / share.cut));
   }
 
@@ -238,7 +269,9 @@ export class ScreenRelay {
     ws.terminate();
     for (const share of [...this.shares.values()]) {
       if (share.userId === userId) this.stop(share.id, "connection");
+      else if (share.viewers.has(userId)) this.tell(share);
     }
+    this.retune();
   }
 
   private tell(share: Share): void {
@@ -248,6 +281,6 @@ export class ScreenRelay {
 
   private view(share: Share): ScreenShare {
     const name = this.world.online().find((player) => player.id === share.userId)?.name ?? "?";
-    return { id: share.id, place: share.place, userId: share.userId, name, viewers: share.viewers.size };
+    return { id: share.id, place: share.place, userId: share.userId, name, viewers: this.receiving(share).length };
   }
 }

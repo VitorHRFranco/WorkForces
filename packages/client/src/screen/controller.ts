@@ -37,6 +37,8 @@ export class ScreenController {
   private answer: ((message: { id: number } | { reason: ScreenRefusal } | null) => void) | null = null;
   /** Assistindo agora: o servidor sabe, e a conexão está de pé. */
   private watching: number | null = null;
+  /** De qual tela é a imagem pintada agora. */
+  private shown: number | null = null;
   private busy = false;
   private windowHidden = false;
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -59,9 +61,7 @@ export class ScreenController {
     });
     this.receiver = new ScreenReceiver({
       draw: (frame) => this.draw(frame),
-      onBroken: () => {
-        if (this.watching !== null) deps.send({ type: "screenWatch", id: this.watching, active: true });
-      },
+      onBroken: () => this.ask(),
     });
     this.offStop = deps.bridge.onStop((byPerson) => {
       const mine = this.mine;
@@ -100,8 +100,8 @@ export class ScreenController {
     const fail = (why: StartFailure): StartFailure => {
       source?.stop();
       if (attempt !== this.attempt) {
-        // Desistiu com a escolha do sistema aberta: a faixa abriu depois do "Cancelar".
-        if (!this.live) this.deps.bridge.sharing(null);
+        // Desistiu quando a captura já estava liberada: a faixa pode ter aberto depois do "Cancelar".
+        if (source && !this.live) this.deps.bridge.sharing(null);
         return "cancelled";
       }
       this.starting = false;
@@ -218,6 +218,7 @@ export class ScreenController {
     this.share = null;
     this.sync();
     this.offStop();
+    clearTimeout(this.retry);
     this.link.dispose();
     this.listeners.clear();
   }
@@ -243,23 +244,27 @@ export class ScreenController {
   /** Assiste ao que deve assistir, e só mantém a conexão com uso. */
   private sync(): void {
     const { others } = this;
-    clearTimeout(this.retry);
     const wanted = others && !this.hidden && !this.busy && !this.windowHidden ? others.id : null;
     if (wanted !== this.watching) {
       if (this.watching !== null && this.share?.id === this.watching) this.deps.send({ type: "screenWatch", id: this.watching, active: false });
       this.watching = wanted;
       this.receiver.reset();
       if (wanted !== null) {
+        // A imagem da tela de antes não aparece com o nome da nova.
+        if (wanted !== this.shown) this.canvas.width = 0;
+        this.shown = wanted;
         this.link.start();
-        // Passou do limite de mensagens por segundo: tenta de novo, ou o painel ficaria no preto.
-        if (!this.deps.send({ type: "screenWatch", id: wanted, active: true })) {
-          this.watching = null;
-          this.retry = setTimeout(() => this.sync(), WATCH_RETRY_MS);
-          return;
-        }
+        this.ask();
       }
     }
     if (wanted === null && !this.live) this.link.stop();
+  }
+
+  /** Pede a imagem, de um quadro inteiro. Se o limite de mensagens por segundo segurou, tenta de novo: ela não pode ficar parada. */
+  private ask(): void {
+    clearTimeout(this.retry);
+    if (this.watching === null || this.deps.send({ type: "screenWatch", id: this.watching, active: true })) return;
+    this.retry = setTimeout(() => this.ask(), WATCH_RETRY_MS);
   }
 
   private draw(frame: VideoFrame): void {

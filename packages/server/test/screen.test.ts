@@ -244,4 +244,55 @@ describe("ScreenRelay (#118)", () => {
     }
     expect(bitrate()).toBe(SCREEN.maxBitrate);
   });
+
+  it("de uma mesa com tela para a vizinha: o último aviso é o da tela nova", () => {
+    const { relay, places, of } = setup();
+    places.set(1, MESA);
+    expect(relay.start(1, MESA)).toBeTypeOf("number");
+    expect(relay.start(3, SALA)).toBeTypeOf("number");
+    // bia (2) estava na sala, e a da mesa nasceu antes.
+    places.set(2, MESA);
+    relay.recheck(2);
+    expect(of(2, "screenState").at(-1)!.share?.place).toEqual(MESA);
+    places.set(2, SALA);
+    relay.recheck(2);
+    expect(of(2, "screenState").at(-1)!.share?.place).toEqual(SALA);
+  });
+
+  it("uma enxurrada de pacotes miúdos não passa, e a imagem volta num quadro inteiro", () => {
+    const { relay, frame, seen, share, clock } = setup();
+    const id = share();
+    relay.watch(2, id, true);
+    for (let i = 0; i < 1_000; i++) frame(id, 1, true);
+    expect(seen(2).length).toBeLessThanOrEqual(60);
+    const before = seen(2).length;
+    clock.now += 1_000;
+    frame(id, 2);
+    expect(seen(2)).toHaveLength(before);
+    frame(id, 3, true);
+    expect(seen(2).at(-1)).toBe(3);
+  });
+
+  it("uma pessoa que recomeça sem parar não força quadros inteiros para todos", () => {
+    const { relay, share, clock, keysAsked } = setup();
+    const id = share();
+    for (let second = 0; second < 30; second++) {
+      relay.watch(2, id, false);
+      relay.watch(2, id, true);
+      clock.now += 1_000;
+      relay.tick();
+    }
+    expect(keysAsked()).toBeLessThanOrEqual(15);
+  });
+
+  it("só conta quem recebe: a conexão da tela que cai sai da conta, e volta com ela", () => {
+    const { relay, share, sockets, link, of } = setup();
+    const id = share();
+    relay.watch(2, id, true);
+    expect(of(1, "screenState").at(-1)!.share!.viewers).toBe(1);
+    sockets.get(2)!.terminate();
+    expect(of(1, "screenState").at(-1)!.share!.viewers).toBe(0);
+    link(2);
+    expect(of(1, "screenState").at(-1)!.share!.viewers).toBe(1);
+  });
 });

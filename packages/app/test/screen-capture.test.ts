@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { allowPermission } from "../src/page/permissions.js";
 import { ScreenCapture } from "../src/screen/capture.js";
 import { CaptureGrant, GRANT_MS } from "../src/screen/grant.js";
@@ -15,9 +15,15 @@ function setup() {
     grant,
     socket: { open: log("abre"), send: log("manda"), close: log("fecha"), closeAll: log("corta") },
     strip: { open: log("faixa"), viewers: log("vendo"), close: log("sem faixa") },
+    reloadPage: () => void calls.push("recarrega"),
     stopPage: (byPerson) => void calls.push(byPerson ? "avisa: a pessoa parou" : "avisa: caiu"),
   });
-  return { clock, calls, grant, capture };
+  /** A pessoa escolheu, e a captura foi liberada. */
+  const go = () => {
+    grant.arm(EDITOR);
+    return capture.started(capture.begin()!.turn);
+  };
+  return { clock, calls, grant, capture, go };
 }
 const packet = new Uint8Array([1]);
 
@@ -26,7 +32,7 @@ describe("licença de captura (#118)", () => {
     const { grant, capture } = setup();
     expect(capture.begin()).toBeNull();
     grant.arm(EDITOR);
-    expect(capture.begin()).toEqual(EDITOR);
+    expect(capture.begin()?.choice).toEqual(EDITOR);
     expect(capture.begin()).toBeNull();
   });
 
@@ -39,44 +45,96 @@ describe("licença de captura (#118)", () => {
   });
 
   it("a permissão da página depende dela, e só vale para a página do app", () => {
-    expect(allowPermission("display-capture", undefined, true, true)).toBe(true);
-    expect(allowPermission("display-capture", undefined, true, false)).toBe(false);
-    expect(allowPermission("display-capture", undefined, false, true)).toBe(false);
-    expect(allowPermission("media", ["video"], true, true)).toBe(false);
+    expect(allowPermission("display-capture", undefined, true, () => true)).toBe(true);
+    expect(allowPermission("display-capture", undefined, true, () => false)).toBe(false);
+    expect(allowPermission("display-capture", undefined, false, () => true)).toBe(false);
+    expect(allowPermission("media", ["video"], true, () => true)).toBe(false);
   });
 });
 
 describe("a tela no ar (#118)", () => {
   it("a página só manda imagem depois de liberada, e a faixa abre junto", () => {
-    const { calls, capture } = setup();
+    const { calls, capture, go } = setup();
     capture.send(1, packet);
     capture.viewers(2);
     expect(calls).toEqual([]);
-    capture.started();
+    go();
     capture.send(1, packet);
     capture.viewers(2);
     expect(calls).toEqual(["faixa", "manda 1", "vendo 2"]);
   });
 
   it("\"Parar\" corta o envio antes de avisar a página, e nada mais sai", () => {
-    const { calls, capture } = setup();
-    capture.started();
+    const { calls, capture, go } = setup();
+    go();
     calls.length = 0;
     capture.stop(true);
     capture.send(1, packet);
     expect(calls).toEqual(["sem faixa", "corta", "avisa: a pessoa parou"]);
-    capture.started();
+    go();
     capture.stop();
     expect(calls.at(-1)).toBe("avisa: caiu");
   });
 
   it("a página que para sozinha fecha a faixa e continua podendo assistir", () => {
-    const { calls, capture } = setup();
-    capture.started();
+    const { calls, capture, go } = setup();
+    go();
     calls.length = 0;
     capture.ended();
     capture.send(1, packet);
     expect(calls).toEqual(["sem faixa"]);
+  });
+});
+
+describe("a permissão do Chromium (#118)", () => {
+  it("uma por escolha; usada por fora da nossa captura, a página recarrega", () => {
+    vi.useFakeTimers();
+    try {
+      const { calls, grant, capture } = setup();
+      expect(capture.permit()).toBe(false);
+      grant.arm(EDITOR);
+      expect(capture.permit()).toBe(true);
+      expect(capture.begin()).not.toBeNull();
+      vi.advanceTimersByTime(10_000);
+      expect(calls).toEqual([]);
+
+      grant.arm(EDITOR);
+      expect([capture.permit(), capture.permit()]).toEqual([true, false]);
+      // Nem parar nem escolher de novo salva a captura que passou por fora.
+      capture.ended();
+      grant.arm(EDITOR);
+      expect(capture.permit()).toBe(false);
+      vi.advanceTimersByTime(3_000);
+      expect(calls.at(-1)).toBe("recarrega");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("a escolha do sistema que responde tarde (Wayland, #118)", () => {
+  it("depois de um fim, ou com outra captura pedida, ela não libera nada nem abre a faixa", () => {
+    for (const end of ["stop", "ended"] as const) {
+      const { calls, grant, capture } = setup();
+      grant.arm("system");
+      const old = capture.begin()!.turn;
+      capture[end]();
+      calls.length = 0;
+      expect(capture.started(old), end).toBe(false);
+      expect(calls, end).toEqual([]);
+    }
+    const { grant, capture, go } = setup();
+    grant.arm("system");
+    const old = capture.begin()!.turn;
+    expect(go()).toBe(true);
+    expect(capture.started(old)).toBe(false);
+  });
+
+  it("o fim também derruba uma escolha ainda não usada", () => {
+    const { grant, capture } = setup();
+    grant.arm(EDITOR);
+    capture.stop();
+    expect(capture.begin()).toBeNull();
   });
 });
 

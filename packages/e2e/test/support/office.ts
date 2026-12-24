@@ -795,7 +795,7 @@ export const TOY_COLOR = [0, 200, 80] as const;
  * Abre a janela de brinquedo para compartilhar (#118) e deixa a lista de `page` só com ela: as janelas e a tela de quem roda
  * os testes não chegam nem às miniaturas. No CI, sem gerenciador de janelas, o que se compartilha é a tela virtual inteira.
  */
-export async function openToyWindow(office: Office, page: Page): Promise<{ choice: RegExp; close(): Promise<void> }> {
+export async function openToyWindow(office: Office, page: Page): Promise<{ choice: RegExp; wholeScreen: boolean; close(): Promise<void> }> {
   const title = `brinquedo-${randomUUID().slice(0, 8)}`;
   const toy = await _electron.launch({ executablePath: ELECTRON, args: [TOY_WINDOW, title] });
   await toy.firstWindow();
@@ -807,7 +807,7 @@ export async function openToyWindow(office: Office, page: Page): Promise<{ choic
     },
     { only: title, screens: wholeScreen },
   );
-  return { choice: wholeScreen ? /^Tela 1 inteira$/ : new RegExp(title), close: async () => void (await closeApp(toy)) };
+  return { choice: wholeScreen ? /^Tela 1 inteira$/ : new RegExp(title), wholeScreen, close: async () => void (await closeApp(toy)) };
 }
 
 /** Do salão ao corredor, na frente da porta da sala de reunião. */

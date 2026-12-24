@@ -127,9 +127,12 @@ export class ScreenSender {
       // O tempo sempre anda, também quando o quadro é o mesmo de antes.
       this.lastTime = Math.max(this.lastTime + 1, Math.round(now));
       const frame = new VideoFrame(last, { timestamp: this.lastTime * 1000 });
-      this.encoder!.encode(frame, { keyFrame: this.keyWanted });
+      try {
+        this.encoder!.encode(frame, { keyFrame: this.keyWanted });
+      } finally {
+        frame.close();
+      }
       this.keyWanted = false;
-      frame.close();
     } catch {
       this.finish();
     }

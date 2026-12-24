@@ -271,10 +271,10 @@ async function start(): Promise<void> {
   const captureGrant = new CaptureGrant(() => Date.now());
   // Só o microfone, para a voz (#89), e a tela escolhida (#118); o resto é negado.
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
-    callback(allowPermission(permission, "mediaTypes" in details ? details.mediaTypes : undefined, details.requestingUrl.startsWith(PAGE_PREFIX), captureGrant.armed())),
+    callback(allowPermission(permission, "mediaTypes" in details ? details.mediaTypes : undefined, details.requestingUrl.startsWith(PAGE_PREFIX), () => screenCapture.permit())),
   );
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin, details) =>
-    allowPermission(permission, details.mediaType ? [details.mediaType] : undefined, `${origin.replace(/\/$/, "")}/` === PAGE_PREFIX, captureGrant.armed()),
+    allowPermission(permission, details.mediaType ? [details.mediaType] : undefined, `${origin.replace(/\/$/, "")}/` === PAGE_PREFIX, () => captureGrant.armed()),
   );
 
   // Sem chaveiro no Linux o Chromium cai no texto puro; no Windows vale o DPAPI.
@@ -359,22 +359,23 @@ async function start(): Promise<void> {
   const { clientDir, preload, sharingPreload } = pageFiles(app.isPackaged, import.meta.url);
 
   const voiceSocket = new SideSocket(VOICE_LINK, (id, event) => sendToPage("voice:event", id, event));
-  const sharingWindow = new SharingWindow({ url: `${PAGE_PREFIX}sharing.html`, preload: sharingPreload }, () => screenCapture.stop(true));
+  const sharingWindow = new SharingWindow({ url: `${PAGE_PREFIX}sharing.html`, preload: sharingPreload }, (byPerson) => screenCapture.stop(byPerson));
   const screenCapture: ScreenCapture = new ScreenCapture({
     grant: captureGrant,
     socket: new SideSocket(SCREEN_LINK, (id, event) => sendToPage("screen:event", id, event)),
     strip: sharingWindow,
+    reloadPage: () => {
+      logger.warn("app", "a página capturou a tela por fora da escolha da pessoa: recarregando");
+      window?.webContents.reload();
+    },
     stopPage: (byPerson) => sendToPage("screen:stop", byPerson),
   });
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
     const deny = (): void => callback(null as unknown as Electron.Streams);
-    const choice = request.frame === null || !request.frame.url.startsWith(PAGE_PREFIX) || request.audioRequested ? null : screenCapture.begin();
-    if (choice === null) return deny();
-    const go = (video: { id: string; name: string }): void => {
-      callback({ video });
-      screenCapture.started();
-    };
-    if (choice !== "system") return go(choice);
+    const asked = request.frame === null || !request.frame.url.startsWith(PAGE_PREFIX) || request.audioRequested ? null : screenCapture.begin();
+    if (asked === null) return deny();
+    const go = (video: { id: string; name: string }): void => (screenCapture.started(asked.turn) ? callback({ video }) : deny());
+    if (asked.choice !== "system") return go(asked.choice);
     // No Wayland, é este pedido que abre a escolha do sistema, e ele só devolve o que a pessoa escolheu lá.
     desktopCapturer.getSources({ types: ["screen", "window"], thumbnailSize: { width: 0, height: 0 } }).then(
       ([source]) => (source ? go(source) : deny()),
@@ -857,8 +858,11 @@ async function start(): Promise<void> {
   });
   handle("screen:choose", (id) => {
     if (id === null && systemPicks) captureGrant.arm("system");
-    else if (typeof id === "string" && offered.has(id)) captureGrant.arm({ id, name: offered.get(id)! });
-    else return false;
+    else if (typeof id === "string" && offered.has(id)) {
+      captureGrant.arm({ id, name: offered.get(id)! });
+      // A lista vale para uma escolha: a próxima passa de novo pela nossa janela.
+      offered = new Map();
+    } else return false;
     return true;
   });
   on("screen:sharing", (viewers) => {

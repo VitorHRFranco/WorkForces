@@ -130,6 +130,7 @@ describe("compartilhar (#118)", () => {
     pick();
     expect(await result).toBe("cancelled");
     expect(log.source).toBe(1);
+    // A captura chegou a ser liberada: a faixa dela fecha.
     expect(log.strip.length).toBeGreaterThan(before);
     expect(log.strip.at(-1)).toBeNull();
     expect(log.sent).toEqual([]);
@@ -222,6 +223,31 @@ describe("assistir (#118)", () => {
     world.sends = true;
     await vi.advanceTimersByTimeAsync(1_000);
     expect(log.sent).toEqual([{ type: "screenWatch", id: 3, active: true }]);
+  });
+
+  it("a tela nova não mostra a imagem da anterior; ampliar, esconder e voltar não apagam", () => {
+    const { controller } = setup();
+    controller.apply({ type: "screenState", share: share(3) });
+    controller.canvas.width = 640;
+    controller.apply({ type: "screenState", share: share(3, 1) });
+    controller.setHidden(true);
+    controller.setHidden(false);
+    expect(controller.canvas.width).toBe(640);
+    controller.apply({ type: "screenState", share: share(4) });
+    expect(controller.canvas.width).toBe(0);
+  });
+
+  it("a escolha do sistema negada depois de cancelar não mexe na faixa de outro começo", async () => {
+    const { controller, log, world } = setup();
+    let deny = () => {};
+    world.capture = new Promise((_, reject) => (deny = () => reject(new Error("negada"))));
+    const result = controller.start(ROOM, null);
+    await settle();
+    controller.stop();
+    const before = log.strip.length;
+    deny();
+    expect(await result).toBe("cancelled");
+    expect(log.strip).toHaveLength(before);
   });
 
   it("a conexão da tela caiu: religa sozinha, cada vez com mais espera", async () => {

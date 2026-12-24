@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { AppBridge } from "@workforces/protocol";
 import { deskSpot, enterMeetingRoom, openToyWindow, startOffice, stays, TOY_COLOR, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
@@ -24,6 +25,16 @@ const toyColor = (page: Page) =>
 const seesToy = (page: Page) => expect.poll(() => toyColor(page), { timeout: 15_000 }).toBeGreaterThan(0.1);
 const button = (page: Page, name: string) => page.getByRole("group", { name: "Voz" }).getByRole("button", { name, exact: true });
 const panel = (page: Page) => page.getByRole("region", { name: "Tela de ana" });
+
+/** O getUserMedia antigo do Chromium também captura a tela, e sem abrir a faixa. */
+const captureAround = (page: Page) =>
+  page.evaluate(async () => {
+    const { screen } = (window as unknown as { workforces: AppBridge }).workforces;
+    const [source] = await screen.sources();
+    await screen.choose(source!.id);
+    const old = { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: source!.id } } as unknown as MediaTrackConstraints;
+    return navigator.mediaDevices.getUserMedia({ video: old }).then(() => "capturou", () => "negado");
+  });
 
 async function share(page: Page, choice: RegExp): Promise<void> {
   await button(page, "Compartilhar tela").click();
@@ -100,6 +111,11 @@ test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some 
     await walkTo(anaPage, { x: 992, y: 416 }, ["y"]);
     await expect(anaPage.getByText("O compartilhamento parou: você saiu da sala.")).toBeVisible();
     await expect(panel(biaPage)).toHaveCount(0);
+
+    // Uma captura por fora da nossa janela não dura: a página recarrega.
+    await anaPage.evaluate(() => void Object.assign(window, { __antes: true }));
+    expect(await captureAround(anaPage)).toBe("capturou");
+    await anaPage.waitForFunction(() => !("__antes" in window));
   } finally {
     await toy.close();
   }
@@ -133,6 +149,27 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
 
     await button(anaPage, "Parar de compartilhar").click();
     await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
+
+    // Ocupado, a janela fechada e a página recarregada também acabam com ele, e a faixa some junto.
+    const alone = () => expect.poll(() => office.appFor(anaPage).windows().length).toBe(1);
+    await share(anaPage, toy.choice);
+    await anaPage.getByRole("button", { name: "Escritório", exact: true }).click();
+    await anaPage.getByRole("button", { name: "Disponível", exact: true }).click();
+    await alone();
+    await anaPage.getByRole("button", { name: "Voltar para Disponível" }).click();
+    await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
+    if (!toy.wholeScreen) {
+      await share(anaPage, toy.choice);
+      await strip(anaPage);
+      await toy.close();
+      await alone();
+      await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
+    } else {
+      await share(anaPage, toy.choice);
+      await strip(anaPage);
+      await anaPage.reload();
+      await alone();
+    }
   } finally {
     await toy.close();
   }

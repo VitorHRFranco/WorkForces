@@ -6,16 +6,27 @@ export type CaptureChoice = { id: string; name: string } | "system";
 
 /** A licença de captura: nasce da escolha, vale uma vez e por pouco tempo. Sem ela, a página não captura nada. */
 export class CaptureGrant {
-  private choice: { what: CaptureChoice; until: number } | null = null;
+  private choice: { what: CaptureChoice; until: number; permitted: boolean } | null = null;
 
   constructor(private readonly now: () => number) {}
 
   arm(what: CaptureChoice): void {
-    this.choice = { what, until: this.now() + GRANT_MS };
+    this.choice = { what, until: this.now() + GRANT_MS, permitted: false };
   }
 
   armed(): boolean {
     return this.choice !== null && this.now() < this.choice.until;
+  }
+
+  /** O Chromium pede a permissão antes de perguntar o que capturar: uma por escolha. */
+  permit(): boolean {
+    if (!this.armed() || this.choice!.permitted) return false;
+    this.choice!.permitted = true;
+    return true;
+  }
+
+  revoke(): void {
+    this.choice = null;
   }
 
   take(): CaptureChoice | null {

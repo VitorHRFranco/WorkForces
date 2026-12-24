@@ -30,7 +30,7 @@ export function ScreenPanel({ screen, share, width, right, canStop, onEnlarge }:
   const title = t("screen.of", { name: share.name });
   return (
     <section class={right === null ? "screen-panel" : "screen-panel is-beside"} aria-label={title} style={{ width: `${width}px`, ...(right === null ? {} : { right: `${right}px` }) }}>
-      <header>
+      <header class={canStop ? "is-crowded" : undefined}>
         <h2>{title}</h2>
         <Small label={t("screen.enlarge")} paper="azul" onClick={onEnlarge}>
           {t("screen.enlarge")}

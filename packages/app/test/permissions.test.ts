@@ -13,9 +13,9 @@ describe("permissões da página (#89)", () => {
   });
 
   it("a tela só depois de a pessoa escolher o que mostrar, e nunca a câmera junto (#118)", () => {
-    expect(allowPermission("media", [], true, true)).toBe(true);
-    expect(allowPermission("display-capture", undefined, true, true)).toBe(true);
-    expect(allowPermission("media", [], false, true)).toBe(false);
-    for (const types of [["video"], ["audio", "video"], undefined]) expect(allowPermission("media", types, true, true), String(types)).toBe(false);
+    expect(allowPermission("media", [], true, () => true)).toBe(true);
+    expect(allowPermission("display-capture", undefined, true, () => true)).toBe(true);
+    expect(allowPermission("media", [], false, () => true)).toBe(false);
+    for (const types of [["video"], ["audio", "video"], undefined]) expect(allowPermission("media", types, true, () => true), String(types)).toBe(false);
   });
 });

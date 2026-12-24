@@ -1017,8 +1017,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         const share = screens.find(message.id);
         if (!share) return;
         if (share.userId === user.id) return screens.stop(message.id, "stopped");
-        // A tela de outra pessoa (#118): quem conduz a reunião da sala, o dono e os admins do escritório.
-        const hosting = share.place.kind === "room" && meetings.isHost(user.id, share.place.id);
+        // A tela de outra pessoa (#118): quem conduz a reunião, de dentro da sala, o dono e os admins do escritório.
+        const hosting = share.place.kind === "room" && meetings.isHost(user.id, share.place.id) && world.screenPlaceOf(user.id)?.id === share.place.id;
         if (hosting || isAdminUser(user.id)) screens.stop(message.id, "byHost", world.nameOf(user));
         return;
       }
