@@ -83,6 +83,11 @@ export class OfficeConnection {
   }
 
   /** Cutuca uma pessoa (#107). Só vai a um servidor que anunciou `FEATURE_NUDGE`: quem chama confere. */
+  /** O que se pede sobre uma reunião (#122); só a um servidor que anunciou `FEATURE_MEETING`. */
+  meeting(message: Extract<ClientToServer, { type: `meeting${string}` }>): boolean {
+    return this.send(message);
+  }
+
   nudge(toId: number): boolean {
     return this.send({ type: "nudge", toId });
   }

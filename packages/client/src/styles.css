@@ -255,8 +255,10 @@ code {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  width: 280px;
-  max-width: calc(100vw - 24px);
+  /* Cresce com os botões de cada linha, para o nome não sumir (até sete, para um admin que conduz uma reunião). */
+  width: max-content;
+  min-width: 280px;
+  max-width: min(400px, calc(100vw - 24px));
   max-height: min(420px, calc(100vh - 140px - var(--wf-faixa, 0px)));
   overflow-y: auto;
   padding: 10px 8px;
@@ -701,6 +703,64 @@ button.person-row:focus-visible {
   color: var(--warn);
   font-family: var(--wf-font-titulo);
   font-weight: 600;
+}
+
+/* A reunião da sala (#122): o que está acontecendo e os botões de quem conduz. */
+.meeting-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  color: var(--wf-text);
+}
+
+.invite-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 2px 8px;
+}
+
+.invite-done {
+  color: var(--wf-verde);
+  font-size: 14px;
+}
+
+.meeting-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.meeting-closed {
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #7a1f0c;
+  color: #fff;
+  font-size: 13px;
+}
+
+.people-end-meeting {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 8%);
+  color: var(--wf-text);
+  text-align: left;
+  font-size: 13px;
+}
+
+.people-end-meeting:hover,
+.people-end-meeting:focus-visible {
+  background: rgb(255 255 255 / 14%);
+}
+
+.person-message.is-invited {
+  color: var(--wf-verde);
 }
 
 /* O menu do botão direito num agente (#83), ao lado dele. */

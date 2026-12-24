@@ -71,6 +71,11 @@ export function doorImage({ zone }: Pick<MapDoor, "zone">, step: number, way: Do
   return { x: zone.x - DOOR_MARGIN, y: zone.y, frame, base: zone.y + DOOR_FOOT };
 }
 
+/** Onde fica a placa "fechada". */
+export function doorSignAt({ zone }: Pick<MapDoor, "zone">): Point {
+  return { x: zone.x + zone.width / 2, y: zone.y + 62 };
+}
+
 /** O passo seguinte, rumo a aberta ou encostada; sem animação, vai direto. */
 export function nextDoorStep(step: number, open: boolean, deltaMs: number, animated: boolean): number {
   const target = open ? LAST_STEP : 0;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseOfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { DOOR_STEP_MS, doorImage, doorViews, nextDoorStep } from "../src/game/doors";
+import { DOOR_STEP_MS, doorImage, doorSignAt, doorViews, nextDoorStep } from "../src/game/doors";
 
 const map = parseOfficeMap(JSON.parse(readFileSync(new URL("../../../assets/map/office.tmj", import.meta.url), "utf8")));
 const NONE: ReadonlySet<string> = new Set();
@@ -58,6 +58,7 @@ describe("as portas (#121)", () => {
     expect(doorImage(lounge!, 0, "up", false)).toEqual({ x: 672, y: 288, frame: 0, base: 384 });
     expect(doorImage(lounge!, 3, "down", false)).toMatchObject({ frame: 7 });
     expect(doorImage(lounge!, 3, "up", true)).toMatchObject({ frame: 11 });
+    expect(doorSignAt(lounge!)).toEqual({ x: 736, y: 350 });
   });
 
   it("gira aos poucos e para nas pontas; sem animação, troca na hora", () => {

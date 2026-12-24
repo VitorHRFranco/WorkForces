@@ -1,7 +1,7 @@
 import type { AgentInfo, Point } from "@workforces/protocol";
 import Phaser from "phaser";
 import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
-import { OfficeScene, type OfficeSceneDeps } from "./office-scene";
+import { OfficeScene, type OfficeSceneDeps, type WalkRequest } from "./office-scene";
 
 /** Monta o jogo uma vez (as dependências são estáveis durante a vida da página). */
 export function GameView({
@@ -17,8 +17,8 @@ export function GameView({
   keyboardEnabled: boolean;
   panelOpen: boolean;
   sceneRef?: { current: OfficeScene | null };
-  /** Ir até a pessoa (#62): cada `nonce` novo é um pedido (clicar duas vezes no mesmo nome anda de novo). */
-  walkTo?: { personId: number; nonce: number } | null;
+  /** Ir até a pessoa (#62) ou a sala (#122): cada `nonce` novo é um pedido (clicar duas vezes no mesmo nome anda de novo). */
+  walkTo?: { target: WalkRequest; nonce: number } | null;
   /** O pedido de `walkTo` não achou caminho (ou a pessoa já saiu): o personagem não anda. */
   onWalkFailed?: () => void;
   /** O botão direito num robô (#83), com o ponto da página. */
@@ -72,7 +72,7 @@ export function GameView({
   useEffect(() => scene.current?.setPanelOpen(panelOpen), [panelOpen]);
   useEffect(() => {
     if (!walkTo) return;
-    scene.current?.walkToPerson(walkTo.personId, onWalkFailed);
+    scene.current?.walkOnRequest(walkTo.target, onWalkFailed);
   }, [walkTo?.nonce]);
 
   return <div class="game" ref={host} />;

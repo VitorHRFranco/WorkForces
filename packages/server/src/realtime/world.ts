@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inZone, roomAt, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inZone, roomAt, roomRefuses, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -35,6 +35,9 @@ export class World {
       return { ownerId: owner?.id ?? null, closed: owner !== undefined && this.closed.has(owner.id) };
     },
   };
+
+  /** A sala está fechada para esta pessoa (#122)? Quem sabe das reuniões responde. */
+  roomShut: (userId: number, room: string) => boolean = () => false;
 
   constructor(
     readonly map: OfficeMap,
@@ -130,13 +133,13 @@ export class World {
 
   /**
    * Entra no mapa: na última posição conhecida ou na entrada. Quem já está online continua onde está. Quem estava na mesa
-   * fechada de outra pessoa saiu dela ao cair: volta na entrada (#109).
+   * fechada de outra pessoa, ou sem convite numa sala fechada (#122), saiu dela ao cair: volta na entrada (#109).
    */
   join(person: Person, appearance: Appearance | null, role: PlayerRole | null = null): PlayerInfo {
     const current = this.players.get(person.id);
     if (current) return this.withStatus(current);
     const seen = this.lastSeen.get(person.id);
-    const last = seen && !deskRefuses(this.map, this.deskStates, person.id, null, seen) ? seen : undefined;
+    const last = seen && !this.refuses(person.id, null, seen) ? seen : undefined;
     // A aparência do join vale sempre (a gravada no banco é a verdade), inclusive para quem volta pelo lastSeen.
     const { role: _lastRole, ...base }: PlayerInfo = last
       ? { ...last, name: this.nameOf(person), moving: false, appearance }
@@ -241,16 +244,20 @@ export class World {
 
   /**
    * Nova posição, limitada aos limites do mapa (colisão com paredes é conferida só no navegador). `refused`: o passo entrava
-   * na mesa fechada de outra pessoa (#109), e ela continua onde estava, parada.
+   * na mesa fechada de outra pessoa (#109) ou numa sala fechada (#122), e ela continua onde estava, parada.
    */
   move(userId: number, x: number, y: number, dir: Direction, moving: boolean): { player: PlayerInfo; refused: boolean } | null {
     const player = this.players.get(userId);
     if (!player) return null;
     const to = { x: clamp(x, 0, this.map.widthPx), y: clamp(y, 0, this.map.heightPx) };
-    const refused = deskRefuses(this.map, this.deskStates, userId, player, to);
+    const refused = this.refuses(userId, player, to);
     const moved: PlayerInfo = refused ? { ...player, dir, moving: false } : { ...player, ...to, dir, moving };
     this.players.set(userId, moved);
     return { player: moved, refused };
+  }
+
+  private refuses(userId: number, from: Point | null, to: Point): boolean {
+    return deskRefuses(this.map, this.deskStates, userId, from, to) || roomRefuses(this.map, (room) => this.roomShut(userId, room), from, to);
   }
 
   /** Quem está online. O recado guardado de `viewerId` vem sempre para ele; o dos outros, só o visível (#105). */

@@ -172,6 +172,8 @@ export interface AppBridge {
      * com a janela em foco: a página mostra o aviso. Só o app decide, para um cutucão nunca se perder entre os dois.
      */
     nudge(name: string): Promise<boolean>;
+    /** Alguém convidou você para uma reunião (#122): como o `nudge`. */
+    meeting(name: string): Promise<boolean>;
   };
   /** A janela do app sumiu da tela (minimizada ou fechada na bandeja) ou voltou (#60). */
   windowState: {

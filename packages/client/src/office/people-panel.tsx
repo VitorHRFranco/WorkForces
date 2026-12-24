@@ -47,6 +47,9 @@ export function PeoplePanel({
   onMessage,
   canNudge,
   onNudge,
+  invites,
+  onEndMeeting,
+  endMeetingLabel,
   admin,
   voice,
 }: {
@@ -61,6 +64,11 @@ export function PeoplePanel({
   /** Quem dá para cutucar agora (#107), e o clique no botão. */
   canNudge?(row: PersonRow): boolean;
   onNudge?(row: PersonRow): void;
+  /** Você conduz uma reunião (#122): o convite em cada linha. */
+  invites?: { has(personId: number): boolean; onInvite(personId: number): void };
+  /** Admin do escritório: encerra a reunião dos outros (#122). */
+  onEndMeeting?(): void;
+  endMeetingLabel?: string;
   /** Só para admins (#71): os botões em cada linha e os banidos no rodapé. */
   admin?: PeopleAdmin;
   /** Quem fala e quem mutou, e o botão de silenciar alguém só para você (#89). */
@@ -70,6 +78,11 @@ export function PeoplePanel({
     <div class="people-panel" role="dialog" aria-label={t("people.title")}>
       <p class="people-title">{t("people.title")}</p>
       {meeting.length > 0 && <p class="people-meeting">{t("people.inMeeting", { names: meeting.join(", ") })}</p>}
+      {onEndMeeting && (
+        <button type="button" class="people-end-meeting" onClick={onEndMeeting}>
+          {endMeetingLabel}
+        </button>
+      )}
       <ul class="people-list">
         {rows.map((row) => {
           const status = row.status ?? "available";
@@ -105,6 +118,8 @@ export function PeoplePanel({
           );
           const buttons = admin?.buttonsFor(row) ?? [];
           const messageLabel = t("people.message", { name: row.name });
+          const invited = invites?.has(row.id) ?? false;
+          const inviteLabel = t(invited ? "meeting.alreadyInvited" : "meeting.inviteName", { name: row.name });
           const nudgeLabel = t("nudge.action", { name: row.name });
           return (
             <li key={row.id} class="person-line">
@@ -113,6 +128,11 @@ export function PeoplePanel({
               ) : (
                 <button type="button" class="person-row" title={t("people.goTo", { name: row.name })} onClick={() => onPick(row.id)}>
                   {content}
+                </button>
+              )}
+              {invites && !row.me && (
+                <button type="button" class={invited ? "person-message is-invited" : "person-message"} title={inviteLabel} aria-label={inviteLabel} disabled={invited} onClick={() => invites.onInvite(row.id)}>
+                  <Icon name={invited ? "check" : "convite"} size={16} />
                 </button>
               )}
               {onMessage && !row.me && (

@@ -18,11 +18,13 @@ import {
   FEATURE_STATUS,
   FEATURE_TYPING,
   FEATURE_VOICE,
+  FEATURE_MEETING,
   ClientToServer,
   LIMITS,
   PROTOCOL_VERSION,
   parseJson,
   type ChatEntry,
+  type MeetingInviteOutcome,
   type NudgeOutcome,
   type PlayerRole,
   type PrivateEntry,
@@ -36,6 +38,7 @@ import type { AppContext } from "../context.js";
 import { bearerToken, originAllowed, sessionIdOf } from "../http/cookies.js";
 import { toMe } from "../http/routes.js";
 import type { BridgeLink, ClientLink, Hub, WatchResult } from "./hub.js";
+import { Meetings } from "./meetings.js";
 import { NudgeGate } from "./nudge.js";
 import { PrivateLog } from "./private-log.js";
 import { ByteBudget, MessageRate } from "./rate.js";
@@ -82,6 +85,8 @@ const REACTIONS_PER_SECOND = 2;
 const NOTES_PER_SECOND = STATUS_PER_SECOND;
 /** Pedidos de cutucar por segundo (#107), contando os recusados; o excesso é descartado sem derrubar. */
 const NUDGES_PER_SECOND = 2;
+/** Pedidos da reunião por segundo (#122), somados; o excesso é descartado sem derrubar. */
+const MEETING_REQUESTS_PER_SECOND = 5;
 /** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
 const VOICE_STATES_PER_SECOND = 10;
 const CONNECTIONS_PER_MINUTE = 20;
@@ -149,8 +154,17 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
   const nudges = new NudgeGate();
+  /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
+  const invites = new NudgeGate();
+  const meetings = new Meetings();
+  world.roomShut = (userId, room) => meetings.shuts(userId, room);
+  const personName = (userId: number) => world.nameOf({ id: userId, name: accounts.users.byId(userId)?.name ?? "?" });
+  /** Conta a todos como está a reunião da sala, cada um com o que pode saber (#122). */
+  const sendMeeting = (room: string) => {
+    for (const [userId, { link }] of clients) link.send({ type: "meetingUpdated", room, meeting: meetings.viewFor(userId, room, personName) });
+  };
   const typing = new TypingTracker(ctx.now);
   /** Onde a pessoa estava digitando (#78): id da sala, ou null para o chat geral. */
   const typingRoom = new Map<number, string | null>();
@@ -171,7 +185,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     const previous = roomByUser.get(userId) ?? null;
     roomByUser.delete(userId);
     typingRoom.delete(userId);
-    if (previous !== null && world.inRoom(previous).length === 0) roomLog.clear(previous);
+    if (previous === null) return;
+    if (world.inRoom(previous).length === 0) roomLog.clear(previous);
+    if (meetings.left(userId, previous, ctx.now())) sendMeeting(previous);
   };
   /** Detecta troca de sala no movimento: encerra o "digitando" antigo, limpa sala vazia e envia histórico da nova (#78). */
   const onRoomChange = (userId: number, link: ClientLink) => {
@@ -189,7 +205,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       }
       link.send({ type: "roomLeft", room: previous });
       if (world.inRoom(previous).length === 0) roomLog.clear(previous);
+      if (meetings.left(userId, previous, ctx.now())) sendMeeting(previous);
     }
+    if (current !== null) meetings.entered(userId, current);
     if (current !== null) link.send({ type: "roomHistory", room: current, chat: roomLog.history(current) });
   };
   /** O fim do "digitando" de quem estava em `scope` (sala ou null = geral), para quem via. */
@@ -212,6 +230,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         reaction: new MessageRate(REACTIONS_PER_SECOND, 1000, ctx.now),
         note: new MessageRate(NOTES_PER_SECOND, 1000, ctx.now),
         nudge: new MessageRate(NUDGES_PER_SECOND, 1000, ctx.now),
+        meeting: new MessageRate(MEETING_REQUESTS_PER_SECOND, 1000, ctx.now),
         voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
         voiceConnect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
@@ -429,7 +448,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING],
+        meetings: meetings.rooms().map((room) => meetings.viewFor(user.id, room, personName)!),
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -438,8 +458,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       // O papel lido agora, e não o da conexão: pode ter mudado enquanto a pessoa escolhia a mesa (#71).
       const player = world.join(user, accounts.appearances.get(user.id), roleOf(accounts.users.byId(user.id) ?? user));
       const room = world.roomOf(user.id);
-      if (room !== null) roomByUser.set(user.id, room);
-      else roomByUser.delete(user.id);
+      if (room !== null) {
+        roomByUser.set(user.id, room);
+        meetings.entered(user.id, room);
+      } else roomByUser.delete(user.id);
       return () => {
         if (room !== null) link.send({ type: "roomHistory", room, chat: roomLog.history(room) });
         if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
@@ -462,7 +484,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, voice: voiceRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, voice: voiceRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -575,6 +597,40 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         link.send({ type: "nudgeResult", toId, result });
         return;
       }
+      if (message.type === "meetingStart" || message.type === "meetingInvite" || message.type === "meetingDecline" || message.type === "meetingClose" || message.type === "meetingEnd") {
+        // A reunião (#122): quem conduz, quem está na sala e quem tem convite, só o servidor diz.
+        if (!meetingRate.allow()) return;
+        const { room } = message;
+        if (message.type === "meetingInvite") {
+          const { toId } = message;
+          if (!meetings.isHost(user.id, room) || toId === user.id || meetings.hasInvite(toId, room)) return;
+          const target = world.isOnline(toId) ? clients.get(toId) : undefined;
+          const result: MeetingInviteOutcome = !target ? "offline" : !invites.allow(user.id, toId, ctx.now()) ? "tooSoon" : world.statusOf(toId) === "busy" ? "busy" : "sent";
+          if (target && result !== "tooSoon") {
+            meetings.invite(user.id, room, toId);
+            sendMeeting(room);
+            target.link.send({ type: "meetingInvited", room, fromId: user.id, name: world.nameOf(user) });
+          }
+          link.send({ type: "meetingInviteResult", toId, result });
+          return;
+        }
+        if (message.type === "meetingDecline") {
+          const hostId = meetings.hostOf(room);
+          if (hostId === null || !meetings.decline(user.id, room)) return;
+          sendMeeting(room);
+          clients.get(hostId)?.link.send({ type: "meetingInviteResult", toId: user.id, result: "declined" });
+          return;
+        }
+        // O que se disse com a sala fechada não vai para quem entrar depois de ela abrir.
+        const secret = meetings.isClosed(room);
+        const isAdmin = () => roleOf(accounts.users.byId(user.id) ?? user) !== null;
+        const changed =
+          message.type === "meetingStart" ? meetings.start(user.id, room) : message.type === "meetingClose" ? meetings.setClosed(user.id, room, message.closed) : meetings.end(user.id, room, isAdmin());
+        if (!changed) return;
+        if (secret) roomLog.clear(room);
+        sendMeeting(room);
+        return;
+      }
       if (message.type === "setVoice") {
         if (!voiceRate.allow()) return;
         if (world.setVoice(user.id, message.state)) hub.broadcast({ type: "playerVoice", playerId: user.id, state: message.state }, link);
@@ -643,6 +699,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
 
   // Quem parou de digitar sem avisar (fechou o app, perdeu a rede): os pontinhos somem para quem os viu.
   const typingSweep = setInterval(() => {
+    for (const room of meetings.tick(ctx.now())) sendMeeting(room);
     for (const playerId of typing.expired()) {
       const room = typingRoom.get(playerId) ?? null;
       typingRoom.delete(playerId);
