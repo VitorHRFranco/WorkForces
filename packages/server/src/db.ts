@@ -66,6 +66,12 @@ const MIGRATIONS: readonly string[] = [
      primary key (meeting_id, user_id)
    );
    create index scheduled_guests_user_id on scheduled_guests(user_id);`,
+  // Quadro branco na sala de reunião (#119): um quadro por sala, guardado em JSON (`{ nextId, notes, strokes }`).
+  `create table boards (
+     room text primary key,
+     data text not null,
+     updated_at integer not null
+   );`,
 ];
 
 export function openDb(file: string): Db {

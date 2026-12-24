@@ -1,4 +1,4 @@
-import { AiId, DOOR_FOOT, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, deskAt, deskRefuses, parseDeskStyle, roomAt, roomRefuses, type AgentInfo, type Appearance, type Direction, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, deskAt, deskRefuses, parseDeskStyle, roomAt, roomRefuses, type AgentInfo, type Appearance, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
@@ -19,6 +19,7 @@ import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
+import { boardAt, boardSpot } from "./board-spot";
 import { DOOR_CAP_FRAME, DOOR_FRAME, DOOR_TOP, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
@@ -88,8 +89,8 @@ const NOTE_TEXT_WIDTH = 92;
 /** O nome do dono (7 px, com o contorno) e uma folga: o post-it fica acima dele. */
 const PLATE_HEIGHT = 12;
 
-/** Até onde andar sozinho: uma pessoa (#62), uma sala (#122) ou uma porta fechada, para bater nela (#123). */
-export type WalkRequest = { personId: number } | { room: string } | { knockOn: string };
+/** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), ou um quadro na parede (#119). */
+export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string };
 
 export interface OfficeSceneDeps {
   state: OfficeState;
@@ -110,6 +111,10 @@ export interface OfficeSceneDeps {
   onDoorClick(doorId: string): void;
   /** Chegou à porta clicada: bater nela. */
   onKnock(roomId: string): void;
+  /** Clique num quadro na parede (#119) de uma sala em que a pessoa pode entrar. */
+  onBoardClick(boardId: string): void;
+  /** Está na sala do quadro clicado: abri-lo. */
+  onBoard(roomId: string): void;
   /** Clique no mapa, em coordenadas do mapa (a página decide se foi na própria mesa). Não move o avatar. */
   onDeskClick(point: Point): void;
   /** Clique em alguém que dá para cutucar (#110). Vale no lugar do clique na mesa. */
@@ -177,6 +182,8 @@ export interface WorkforcesHook {
   doors(): DoorView[];
   /** O meio das folhas da porta em coordenadas da página (#123); null se ela não existe. */
   doorScreenPoint(doorId: string): Point | null;
+  /** O meio do quadro branco na parede em coordenadas da página (#119); null se ele não existe. */
+  boardScreenPoint(boardId: string): Point | null;
   /** O texto da dica ao passar o mouse agora: a cota do robô (#92); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -243,6 +250,9 @@ export class OfficeScene extends Phaser.Scene {
   /** A sala em cuja porta fechada você está, e a da porta até onde está andando para bater. */
   private knockable: string | null = null;
   private knockOnArrival: string | null = null;
+  /** O quadro na parede sob o mouse (#119), e o que abre ao fim da caminhada. */
+  private hoverBoard: MapBoard | null = null;
+  private boardOnArrival: MapBoard | null = null;
   private highlightKey = "";
   /** O ponteiro está sobre o jogo (fora dele, o `activePointer` guarda a última posição). */
   private pointerInside = false;
@@ -374,6 +384,7 @@ export class OfficeScene extends Phaser.Scene {
       const door = this.knockDoorAt(at);
       if (target !== null) this.deps.onPersonClick(target);
       else if (door) this.deps.onDoorClick(door.id);
+      else if (this.boardAt(at)) this.clickBoard(this.boardAt(at)!);
       else this.deps.onDeskClick(at);
     });
     // O contorno da mesa livre (#68): no chão, abaixo de móveis e pessoas.
@@ -402,6 +413,10 @@ export class OfficeScene extends Phaser.Scene {
       doorScreenPoint: (doorId) => {
         const door = this.deps.map.doors.find((candidate) => candidate.id === doorId);
         return door ? this.toPage(door.zone.x + door.zone.width / 2, door.zone.y + DOOR_FOOT - 20) : null;
+      },
+      boardScreenPoint: (boardId) => {
+        const board = this.deps.map.boards.find((candidate) => candidate.id === boardId);
+        return board ? this.toPage(board.zone.x + board.zone.width / 2, board.zone.y + board.zone.height / 2) : null;
       },
       robotScreenPoint: (ownerName) => {
         const entry = this.robotSprites.find((candidate) => candidate.ownerName === ownerName);
@@ -539,6 +554,7 @@ export class OfficeScene extends Phaser.Scene {
     if (this.seat) this.standUp();
     this.walk = { route: start ? [start, ...path] : path, progress: null };
     this.knockOnArrival = null;
+    this.boardOnArrival = null;
     return true;
   }
 
@@ -553,6 +569,7 @@ export class OfficeScene extends Phaser.Scene {
 
   private tryWalk(target: WalkRequest): boolean {
     if ("knockOn" in target) return this.tryWalkToDoor(target.knockOn);
+    if ("board" in target) return this.tryWalkToBoard(target.board);
     return "personId" in target ? this.tryWalkToPerson(target.personId) : this.tryWalkToRoom(target.room);
   }
 
@@ -575,6 +592,22 @@ export class OfficeScene extends Phaser.Scene {
       return true;
     }
     return false;
+  }
+
+  /** Vai até a frente do quadro e o abre ao chegar (#119); já dentro da sala dele, abre daqui. */
+  private tryWalkToBoard(boardId: string): boolean {
+    const { map } = this.deps;
+    const board = map.boards.find((candidate) => candidate.id === boardId);
+    if (!board || !this.grid) return false;
+    if (roomAt(map, this.player) === board.room) {
+      this.deps.onBoard(board.room);
+      return true;
+    }
+    this.syncClosedDesks((this.seat && this.standAt) || { x: this.player.x, y: this.player.y });
+    const target = this.grid.nearestFree(boardSpot(board));
+    if (!target || roomAt(map, target) !== board.room || !this.walkTo(target)) return false;
+    this.boardOnArrival = board;
+    return true;
   }
 
   /** Vai até a sala (#122): o chão livre mais perto do meio dela. */
@@ -732,6 +765,21 @@ export class OfficeScene extends Phaser.Scene {
     return knockDoorAt(map, (room) => state.isShut(room) && state.knocking !== room, at);
   }
 
+  /** O quadro na parede neste ponto (#119); null sem nenhum, ou num servidor sem quadro. */
+  private boardAt(at: Point | null): MapBoard | null {
+    const { state, map } = this.deps;
+    return this.choosingShown || !state.features.includes(FEATURE_BOARD) ? null : boardAt(map, at);
+  }
+
+  /** Com a sala fechada para a pessoa, o clique no quadro vale como o clique na porta dela (#123). */
+  private clickBoard(board: MapBoard): void {
+    const { state, map } = this.deps;
+    if (!state.isShut(board.room)) return this.deps.onBoardClick(board.id);
+    const door = map.doors.find((candidate) => candidate.room === board.room);
+    if (!door || !state.features.includes(FEATURE_KNOCK)) this.deps.onShutRoom(board.room);
+    else if (state.knocking !== board.room) this.deps.onDoorClick(door.id);
+  }
+
   /** A dica do mouse: "Cutucar Fulano" (#110) ou a cota do robô (#92); nunca durante a escolha da mesa (#68). */
   private updateHoverTip(): void {
     const { state } = this.deps;
@@ -756,6 +804,11 @@ export class OfficeScene extends Phaser.Scene {
     if (this.knockDoor) {
       const { zone } = this.knockDoor;
       this.showTip(t("knock.action"), { x: zone.x + zone.width / 2, y: zone.y + DOOR_FOOT }, zone.y + DOOR_TOP);
+      return;
+    }
+    if (this.hoverBoard && !state.isShut(this.hoverBoard.room)) {
+      const { zone } = this.hoverBoard;
+      this.showTip(t("board.open"), { x: zone.x + zone.width / 2, y: zone.y + zone.height }, zone.y - ROBOT_TIP_GAP);
       return;
     }
     this.tip.setVisible(false);
@@ -792,6 +845,14 @@ export class OfficeScene extends Phaser.Scene {
           const door = map.doors.find((candidate) => candidate.room === room);
           if (door) this.dir = this.player.y > door.zone.y ? "up" : "down";
           this.deps.onKnock(room);
+        }
+      } else if (this.boardOnArrival !== null) {
+        const board = this.boardOnArrival;
+        this.boardOnArrival = null;
+        // Uma seta no caminho, ou ser barrado na porta, desiste de abrir.
+        if (vx === 0 && vy === 0 && roomAt(map, this.player) === board.room) {
+          this.dir = "up";
+          this.deps.onBoard(board.room);
         }
       }
     }
@@ -915,8 +976,9 @@ export class OfficeScene extends Phaser.Scene {
     // Com alguém para cutucar sob o mouse (#110), o clique é dele: a mesa livre não se acende.
     this.nudgeId = this.nudgeTargetAt(this.pointerInside ? { x: pointer.worldX, y: pointer.worldY } : null);
     this.knockDoor = this.nudgeId === null && this.pointerInside ? this.knockDoorAt({ x: pointer.worldX, y: pointer.worldY }) : null;
-    const zone = this.pointerInside && this.nudgeId === null && !this.knockDoor ? highlightedDesk(map, state.desks, { x: pointer.worldX, y: pointer.worldY }, state.features.includes(FEATURE_CLAIM_DESK)) : null;
-    const key = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.nudgeId !== null ? "pessoa" : this.knockDoor ? "porta" : "";
+    this.hoverBoard = this.nudgeId === null && !this.knockDoor && this.pointerInside ? this.boardAt({ x: pointer.worldX, y: pointer.worldY }) : null;
+    const zone = this.pointerInside && this.nudgeId === null && !this.knockDoor && !this.hoverBoard ? highlightedDesk(map, state.desks, { x: pointer.worldX, y: pointer.worldY }, state.features.includes(FEATURE_CLAIM_DESK)) : null;
+    const key = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.nudgeId !== null ? "pessoa" : this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : "";
     if (key === this.highlightKey) return;
     this.highlightKey = key;
     this.deskHighlight.clear();

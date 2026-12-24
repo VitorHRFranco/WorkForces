@@ -1,0 +1,610 @@
+/* Janela do quadro branco (#119): moldura clara 16:9, barra de ferramentas com PostIt e papéis do tema. */
+
+.board-backdrop {
+  background: rgba(10, 12, 13, 0.64);
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.board-modal {
+  width: min(1160px, calc(100vw - 24px));
+  height: min(744px, calc(100vh - 24px));
+  max-width: 100%;
+  max-height: calc(100vh - 24px);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.board-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  flex-shrink: 0;
+}
+
+.board-header-text {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.board-header h2 {
+  margin: 0;
+  font-size: 21px;
+  color: var(--wf-text);
+  white-space: nowrap;
+}
+
+.board-subtitle {
+  margin: 0;
+  font-family: var(--wf-font-mao);
+  font-size: 15px;
+  color: var(--wf-text-2);
+  line-height: 1.2;
+}
+
+.board-subtitle.is-secret {
+  color: var(--wf-amarelo);
+}
+
+.board-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.board-header-actions .wf-postit {
+  min-height: 36px;
+  min-width: 36px;
+  font-size: 13px;
+}
+
+.board-header-actions .wf-postit-face {
+  padding: 5px 10px calc(5px + var(--dob) / 3);
+}
+
+.board-clear-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--wf-escuro);
+  border: 1px solid var(--wf-line);
+  color: var(--wf-text);
+  font-family: var(--wf-font-titulo);
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.board-stage-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.board-surface {
+  position: relative;
+  background: #fbfaf5;
+  border: 6px solid #a9b0b3;
+  border-radius: 6px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+  box-sizing: border-box;
+  touch-action: none;
+  user-select: none;
+}
+
+.board-surface.tool-pen {
+  cursor: crosshair;
+}
+
+.board-surface.tool-eraser {
+  cursor: none;
+}
+
+.board-surface.tool-note {
+  cursor: grabbing;
+}
+
+.board-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+.board-notes {
+  position: absolute;
+  inset: 0;
+}
+
+.board-notes.is-passthrough {
+  pointer-events: none;
+}
+
+.board-notes.is-passthrough .board-note-editor,
+.board-notes.is-passthrough .board-note-bar {
+  pointer-events: auto;
+}
+
+.board-note-wrap {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.board-note {
+  width: 100%;
+  height: 100%;
+  display: block;
+  text-align: left;
+  --dob: 14px;
+  padding: 0;
+  color: var(--wf-ink);
+  font-family: var(--wf-font-mao);
+  cursor: grab;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.22)) drop-shadow(3px 5px 4px rgba(0, 0, 0, 0.28));
+}
+
+.board-note:active {
+  cursor: grabbing;
+}
+
+.board-note:hover:not(:disabled) {
+  transform: none;
+}
+
+.board-note.is-selected {
+  outline: 3px solid #1f2324;
+  outline-offset: 2px;
+}
+
+.board-note.is-held-other {
+  cursor: not-allowed;
+  outline: 2px dashed rgba(31, 35, 36, 0.55);
+  outline-offset: 2px;
+}
+
+.board-note:focus-visible {
+  outline: 3px solid #1f2324;
+  outline-offset: 3px;
+}
+
+.board-note-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 9% 8% 11%;
+  white-space: pre;
+  color: var(--wf-ink);
+}
+
+.board-note-editor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 9% 8% 11%;
+  border: 0;
+  margin: 0;
+  resize: none;
+  background: transparent;
+  color: var(--wf-ink);
+  font-family: var(--wf-font-mao);
+  outline: none;
+  overflow: hidden;
+}
+
+.board-note-editor::placeholder {
+  color: rgba(31, 35, 36, 0.48);
+}
+
+.board-note-holder {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 6;
+  font-family: var(--wf-font-titulo);
+  font-size: 12px;
+  font-weight: 600;
+  background: #1f2324;
+  color: #f4f2e8;
+  padding: 2px 8px;
+  border-radius: 9px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.board-note-bar {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--wf-escuro);
+  border: 1px solid var(--wf-line);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.board-note-bar.is-below {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+.board-note-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  border: 2px solid rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.board-note-swatch.is-on {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.board-note-swatch:focus-visible {
+  outline: 3px solid #ffe24a;
+  outline-offset: 2px;
+}
+
+.board-note-remove {
+  margin-left: 2px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 0;
+  background: #7a1f0c;
+  color: #fff;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.board-note-remove:hover {
+  background: #9c2810;
+}
+
+.board-note-remove:focus-visible {
+  outline: 3px solid #ffe24a;
+  outline-offset: 2px;
+}
+
+.board-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 12;
+  /* Dura o que o aviso dura (TOAST_MS) e some aos poucos no fim. */
+  animation: board-toast linear forwards;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 7px 16px 8px;
+  border-radius: 10px;
+  background: rgba(31, 35, 36, 0.94);
+  color: var(--wf-amarelo);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  text-align: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+@keyframes board-toast {
+  0% {
+    opacity: 0;
+  }
+
+  5%,
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.board-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 46px;
+  flex-shrink: 0;
+}
+
+.board-toolbar .wf-postit {
+  min-height: 38px;
+  min-width: 38px;
+  font-size: 13px;
+}
+
+.board-toolbar .wf-postit-face {
+  padding: 5px 10px calc(5px + var(--dob) / 3);
+}
+
+.board-sep {
+  width: 1px;
+  height: 28px;
+  background: var(--wf-line);
+  margin: 0 4px;
+}
+
+.board-pen-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.board-pen-swatch:hover {
+  transform: scale(1.1);
+}
+
+.board-pen-swatch.is-on {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.board-pen-swatch:focus-visible {
+  outline: 3px solid #ffe24a;
+  outline-offset: 3px;
+}
+
+.board-new-label {
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--wf-text);
+  white-space: nowrap;
+}
+
+.board-mini-note.wf-postit {
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  min-height: 30px;
+  --dob: 7px;
+}
+
+.board-mini-note .wf-postit-face {
+  padding: 0;
+}
+
+.board-size {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.board-size:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.board-size.is-on {
+  background: var(--wf-amarelo);
+}
+
+.board-size:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+}
+
+.board-size-dot {
+  border-radius: 50%;
+  background: var(--wf-text);
+}
+
+.board-size.is-on .board-size-dot {
+  background: var(--wf-ink);
+}
+
+.board-size-dot.is-1 {
+  width: 4px;
+  height: 4px;
+}
+
+.board-size-dot.is-2 {
+  width: 8px;
+  height: 8px;
+}
+
+.board-size-dot.is-3 {
+  width: 13px;
+  height: 13px;
+}
+
+.board-size-dot.is-4 {
+  width: 19px;
+  height: 19px;
+}
+
+/* Os ponteiros das outras pessoas: a posição chega 10 vezes por segundo, e a transição liga uma à outra. */
+.board-cursors {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.board-cursor {
+  position: absolute;
+  transition:
+    left 0.11s linear,
+    top 0.11s linear;
+}
+
+.board-cursor svg {
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+
+.board-cursor span {
+  position: absolute;
+  left: 13px;
+  top: 17px;
+  padding: 1px 8px 2px;
+  border-radius: 9px;
+  color: #fff;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.board-cursor.is-left span {
+  left: auto;
+  right: 2px;
+}
+
+.board-cursor.is-up span {
+  top: auto;
+  bottom: 4px;
+}
+
+/* O post-it no ponteiro, antes de ser colocado: meio solto do quadro. */
+.board-note.board-note-carried {
+  position: absolute;
+  z-index: 9;
+  opacity: 0.82;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.board-cursors .board-note-carried {
+  z-index: auto;
+  visibility: visible;
+  transition:
+    left 0.11s linear,
+    top 0.11s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-cursors .board-note-carried,
+  .board-cursor {
+    transition: none;
+  }
+}
+
+/* O tamanho da borracha no ponteiro; escondido até o ponteiro entrar no quadro. */
+.board-eraser-ring {
+  position: absolute;
+  z-index: 8;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 2px solid #1f2324;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 1px #fff;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+@media (max-height: 660px), (max-width: 960px) {
+  .board-modal {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+
+  .board-header {
+    min-height: 34px;
+  }
+
+  .board-header h2 {
+    font-size: 18px;
+  }
+
+  .board-subtitle {
+    font-size: 13px;
+  }
+
+  .board-header-actions .wf-postit,
+  .board-toolbar .wf-postit {
+    min-height: 32px;
+    min-width: 32px;
+    font-size: 12px;
+  }
+
+  .board-toolbar {
+    min-height: 38px;
+    gap: 6px;
+  }
+
+  .board-mini-note.wf-postit {
+    width: 26px;
+    height: 26px;
+    min-width: 26px;
+    min-height: 26px;
+  }
+
+  .board-pen-swatch {
+    width: 22px;
+    height: 22px;
+  }
+
+  .board-size {
+    width: 24px;
+    height: 24px;
+  }
+
+  .board-sep {
+    margin: 0;
+  }
+
+  /* As cores de papel já dizem o que são; o nome fica para quem usa leitor de tela. */
+  .board-new-label {
+    display: none;
+  }
+}
+
+/* A barra inteira numa linha só na janela pequena. */
+@media (max-width: 860px) {
+  .board-sep {
+    display: none;
+  }
+
+  .board-toolbar .wf-botao .wf-postit-face {
+    padding-inline: 7px;
+  }
+}

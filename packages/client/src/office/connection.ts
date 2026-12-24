@@ -93,6 +93,11 @@ export class OfficeConnection {
     return this.send(message);
   }
 
+  /** Quadro branco nas salas (#119): só vai a um servidor que anunciou `FEATURE_BOARD`. */
+  board(message: Extract<ClientToServer, { type: `board${string}` }>): boolean {
+    return this.send(message);
+  }
+
   nudge(toId: number): boolean {
     return this.send({ type: "nudge", toId });
   }
@@ -136,7 +141,18 @@ export class OfficeConnection {
   private send(message: ClientToServer): boolean {
     if (this.socket?.readyState !== SOCKET_OPEN) return false;
     // Um watch descartado aqui é refeito pelo próprio watch(), quando abre vaga.
-    const kind: SendKind = message.type === "move" ? "move" : message.type === "chat" ? "chat" : message.type === "agentInput" ? "input" : "watch";
+    const kind: SendKind =
+      message.type === "move"
+        ? "move"
+        : message.type === "chat"
+          ? "chat"
+          : message.type === "agentInput"
+            ? "input"
+            : message.type === "boardCursorMove"
+              ? "cursor"
+              : message.type.startsWith("board")
+                ? "board"
+                : "watch";
     if (!this.budget.allow(kind, Date.now())) return false;
     this.socket.send(JSON.stringify(message));
     return true;

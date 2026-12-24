@@ -13,6 +13,7 @@ import { registerApi } from "./http/routes.js";
 import { registerAdminRoutes } from "./http/admin-routes.js";
 import { createAdminActions, type AdminActions } from "./admin/actions.js";
 import { loadMap, type LoadedMap } from "./map/load-map.js";
+import { Boards } from "./realtime/boards.js";
 import { Hub } from "./realtime/hub.js";
 import { Schedule } from "./realtime/schedule.js";
 import { World } from "./realtime/world.js";
@@ -108,11 +109,15 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
     if (!accounts.users.byNameIncludingDisabled(key)) ctx.log(`owner "${key}" has no account yet: whoever creates it first becomes the owner`);
   }
   const schedule = new Schedule(db);
-  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule }, options.sockets);
+  const boards = new Boards(db, ctx.now, ctx.log);
+  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule, boards }, options.sockets);
   const admin = createAdminActions(accounts, sockets);
   registerAdminRoutes(app, { ctx, accounts, admin });
   registerMapRoutes(app, office);
-  app.addHook("onClose", async () => db.close());
+  app.addHook("onClose", async () => {
+    boards.flush();
+    db.close();
+  });
   return { app, ctx, accounts, hub, office, world, admin };
 }
 

@@ -21,7 +21,8 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { AgentLabel, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parseVoicePrefs, type AiId, type AppRoute, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
+import { AgentLabel, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
+import { boardImageFilename, validateBoardPng } from "./board-save.js";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
@@ -590,7 +591,27 @@ async function start(): Promise<void> {
       logger.error("app", "não consegui abrir a pasta de logs", error);
     }
   };
+  const saveBoardImage = async (raw: unknown): Promise<BoardSaveResult> => {
+    const bytes = validateBoardPng(raw);
+    if (!bytes) throw new Error("argumento inválido");
+    try {
+      const options = {
+        title: tr("board.saveTitle"),
+        defaultPath: join(app.getPath("downloads"), boardImageFilename(tr("board.saveFile"), new Date())),
+        filters: [{ name: tr("board.saveFilter"), extensions: ["png"] }],
+      };
+      const result = window && !window.isDestroyed() ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return { status: "cancelled" };
+      writeFileSync(result.filePath, bytes);
+      shell.showItemInFolder(result.filePath);
+      return { status: "saved" };
+    } catch (error) {
+      logger.error("app", "não consegui salvar a imagem do quadro", error);
+      return { status: "error", error: tr("board.saveFailed") };
+    }
+  };
   handle("app:exportDiagnostic", () => exportDiagnostic());
+  handle("board:saveImage", (bytes) => saveBoardImage(bytes));
   const text = (value: unknown): string => {
     if (!isText(value, MAX_TEXT)) throw new Error("argumento inválido");
     return value;

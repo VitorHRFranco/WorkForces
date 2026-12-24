@@ -126,6 +126,7 @@ const bridge: AppBridge = {
     onChange: (listener) => subscribe<[]>("app:historyChanged", listener),
   },
   diagnostic: { export: () => ipcRenderer.invoke("app:exportDiagnostic") },
+  board: { saveImage: (bytes) => ipcRenderer.invoke("board:saveImage", bytes) },
   log: { error: (message) => ipcRenderer.send("app:pageLog", message) },
 };
 

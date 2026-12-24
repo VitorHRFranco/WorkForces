@@ -516,6 +516,14 @@ export async function stubPicker(app: ElectronApplication, path: string | null):
   }, path);
 }
 
+/** Troca a janela "Salvar imagem" do quadro (#119) por um arquivo fixo, sem abrir a pasta dele. */
+export async function stubSaveImage(app: ElectronApplication, path: string): Promise<void> {
+  await app.evaluate(({ dialog, shell }, filePath) => {
+    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as typeof dialog.showSaveDialog;
+    shell.showItemInFolder = () => {};
+  }, path);
+}
+
 /**
  * As janelas de agente que o app abriu pelo "Chamar agente": o terminal fica aberto depois do teste, e a janela do agente
  * que saiu com erro espera um Enter. No Linux (#16) o título delas começa com "WorkForces · ". No Windows são abas do

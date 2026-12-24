@@ -40,7 +40,7 @@ describe("parseOfficeMap", () => {
     expect(map.desks.every((desk) => desk.slots.length === 3)).toBe(true);
     expect(map.seats).toHaveLength(20);
     expect(map.seats[0]).toEqual({ x: 72, y: 198, dir: "up" });
-    expect(map.props).toHaveLength(49);
+    expect(map.props).toHaveLength(50);
     expect(map.props[0]).toEqual({ x: 72, y: 179, sprite: "desk-wood" });
   });
 
@@ -141,4 +141,41 @@ describe("salas (#78)", () => {
     expect(map.rooms.map((room) => room.id)).toEqual(["ok"]);
     expect(map.rooms[0]!.name).toBe("ok");
   });
+
+  it("quadros brancos no mapa (#119): mapa sem board continua válido; inválido ou de sala desconhecida é ignorado; válido entra na lista", () => {
+    // Os mapas de antes, sem nenhum objeto board, continuam válidos.
+    const withoutBoards = (raw: Json) => {
+      const layer = raw.layers.find((l: Json) => l.type === "objectgroup");
+      layer.objects = layer.objects.filter((o: Json) => o.type !== "board");
+      return layer;
+    };
+    expect(parseOfficeMap(broken(withoutBoards)).boards).toEqual([]);
+
+    const board = (over: Json = {}) => ({
+      id: 970,
+      name: "quadro-reuniao",
+      type: "board",
+      x: 985,
+      y: 20,
+      width: 60,
+      height: 36,
+      properties: [{ name: "room", value: "reuniao" }],
+      ...over,
+    });
+    const map = parseOfficeMap(
+      broken((raw) => {
+        withoutBoards(raw).objects.push(
+          board({ id: 971, name: "sem-sala", properties: [] }),
+          board({ id: 972, name: "sala-desconhecida", properties: [{ name: "room", value: "nao-existe" }] }),
+          board({ id: 973, name: "Quadro!" }),
+          board({ id: 974, name: "sem-largura", width: 0 }),
+          board({ id: 975, name: "fora-mapa", x: 1080 }),
+          board({ id: 976 }),
+          board({ id: 977 }), // nome repetido: ignorado
+        );
+      }),
+    );
+    expect(map.boards).toEqual([{ id: "quadro-reuniao", zone: { x: 985, y: 20, width: 60, height: 36 }, room: "reuniao" }]);
+  });
 });
+
