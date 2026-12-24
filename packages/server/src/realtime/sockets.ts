@@ -191,12 +191,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     for (const userId of new Set(targets)) sendScheduleList(userId, false);
   };
   /** Manda aviso de reunião marcada a quem marcou e aos convidados ativos que não recusaram (exceto `excludeUserId`). */
-  const sendScheduleAlert = (kind: ScheduleAlertKind, meeting: ScheduledMeeting, excludeUserId?: number) => {
+  const sendScheduleAlert = (kind: ScheduleAlertKind, meeting: ScheduledMeeting, excludeUserId?: number, by?: string) => {
     const recipients = new Set<number>([meeting.host.id, ...meeting.guests.filter((g) => !g.declined).map((g) => g.id)]);
     if (excludeUserId !== undefined) recipients.delete(excludeUserId);
     for (const id of recipients) {
       if (!world.isOnline(id)) continue;
-      clients.get(id)?.link.send({ type: "scheduleAlert", kind, meeting });
+      clients.get(id)?.link.send({ type: "scheduleAlert", kind, meeting, ...(by !== undefined ? { by } : {}) });
     }
   };
   /** Dispara avisos vencidos (`soon`, `now` e `cancelled` de contas desativadas); devolve os ids que receberam `now`. */
@@ -768,7 +768,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (message.type === "scheduleCancel") {
           const cancelled = schedule.cancel(user.id, message.id, isAdminUser(user.id), ctx.now());
           if (!cancelled) return;
-          sendScheduleAlert("cancelled", cancelled, user.id);
+          sendScheduleAlert("cancelled", cancelled, user.id, user.id === cancelled.host.id ? undefined : world.nameOf(user));
           broadcastScheduleList();
           return;
         }

@@ -112,6 +112,7 @@ describe("reunião marcada no servidor em tempo real (#124)", () => {
     expect(of(bia.socket, "scheduleAlert")).toEqual([]);
 
     const cancelledForBia = await next(bia.socket, "scheduleAlert", () => dono.socket.send({ type: "scheduleCancel", id: meetingId }));
+    expect(cancelledForBia.by).toBe("dono");
     expect(cancelledForBia).toMatchObject({ kind: "cancelled", meeting: { id: meetingId, title: "Segredo" } });
     await ana.socket.waitFor((m) => m.type === "scheduleAlert" && m.kind === "cancelled", "ana avisada do cancelamento pelo dono");
     expect(of(caio.socket, "scheduleAlert")).toEqual([]);
@@ -167,6 +168,7 @@ describe("reunião marcada no servidor em tempo real (#124)", () => {
     // ana cancela: davi recebe cancelled; bia (recusou) e ana (quem cancelou) não.
     const daviCancelled = await next(daviSocket, "scheduleAlert", () => ana.socket.send({ type: "scheduleCancel", id: meetingId }));
     expect(daviCancelled).toMatchObject({ kind: "cancelled", meeting: { id: meetingId } });
+    expect(daviCancelled).not.toHaveProperty("by");
     await settle(bia.socket);
     expect(of(bia.socket, "scheduleAlert").filter((m) => m.kind === "cancelled")).toEqual([]);
     expect(of(ana.socket, "scheduleAlert").filter((m) => m.kind === "cancelled")).toEqual([]);

@@ -476,19 +476,20 @@ export function OfficePage() {
       else showChatToast(t(result === "busy" ? "nudge.busy" : `knock.${result}`, { name }));
     });
     // Aviso de reunião marcada (#124): em Ocupado, silêncio total; fora de foco, notificação do sistema com o assunto.
-    const offScheduleAlert = state.onScheduleAlert((kind, meeting) => {
+    const offScheduleAlert = state.onScheduleAlert((kind, meeting, by) => {
+      const cancelledBy = by ?? meeting.host.name;
       if (busyRef.current) return;
       const now = Date.now();
       setScheduleNow(now);
       if (kind === "cancelled") {
-        showChatToast(t("schedule.cancelled", { name: meeting.host.name, title: meeting.title }));
+        showChatToast(t("schedule.cancelled", { name: cancelledBy, title: meeting.title }));
       }
       const minutes = kind === "soon" ? minutesUntil(meeting.startsAt, now) : undefined;
       void bridge.attention
         .schedule({
           kind,
           title: meeting.title,
-          ...(kind === "cancelled" ? { name: meeting.host.name } : {}),
+          ...(kind === "cancelled" ? { name: cancelledBy } : {}),
           ...(minutes !== undefined ? { minutes } : {}),
         })
         .catch(() => false)
@@ -1090,7 +1091,8 @@ export function OfficePage() {
               now={scheduleNow}
               otherHostInRoom={(room) => {
                 const active = state.meetings.get(room);
-                return active && active.hostId !== state.me!.id ? state.hostName(room) : null;
+                // Com convite para ela, é a sua própria reunião, que um convidado começou antes de você.
+                return active && active.hostId !== state.me!.id && !active.invited ? state.hostName(room) : null;
               }}
               onGo={(meeting) => {
                 goTo({ room: meeting.room });

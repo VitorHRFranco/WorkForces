@@ -94,7 +94,7 @@ describe("reuniões marcadas no OfficeState (#124)", () => {
     expect(state.scheduleAlerts.size).toBe(1);
     state.apply({ type: "scheduleAlert", kind: "cancelled", meeting: m });
     expect(state.scheduleAlerts.size).toBe(0);
-    expect(alerts).toHaveBeenLastCalledWith("cancelled", m);
+    expect(alerts).toHaveBeenLastCalledWith("cancelled", m, undefined);
 
     // Fechar sem recusar remove só o aviso.
     state.apply({ type: "scheduleList", mine: [m], busy: [] });
@@ -136,6 +136,31 @@ describe("reuniões marcadas no OfficeState (#124)", () => {
     // Sem nada para expirar, não muda version.
     state.pruneExpiredSchedules(START + 15 * 60_000 + 1000);
     expect(state.version).toBe(before + 1);
+  });
+
+  it("um aviso de começo fechado não volta quando a conexão cai e volta; o lembrete fechado não cala o começo", () => {
+    const state = new OfficeState();
+    const alerts = vi.fn();
+    state.onScheduleAlert(alerts);
+    state.apply(welcome());
+    state.apply({ type: "scheduleAlert", kind: "soon", meeting: meeting() });
+    state.dismissScheduleAlert(1);
+    state.apply({ type: "scheduleAlert", kind: "now", meeting: meeting() });
+    expect(state.scheduleAlerts.get(1)?.kind).toBe("now");
+    state.dismissScheduleAlert(1);
+    state.apply(welcome());
+    state.apply({ type: "scheduleAlert", kind: "now", meeting: meeting() });
+    expect(state.scheduleAlerts.size).toBe(0);
+    expect(alerts).toHaveBeenCalledTimes(2);
+  });
+
+  it("diz quem cancelou quando não foi quem marcou", () => {
+    const state = new OfficeState();
+    const alerts = vi.fn();
+    state.onScheduleAlert(alerts);
+    state.apply(welcome());
+    state.apply({ type: "scheduleAlert", kind: "cancelled", meeting: meeting(), by: "dono" });
+    expect(alerts).toHaveBeenCalledWith("cancelled", meeting(), "dono");
   });
 
   it("repassa scheduleResult e limpa tudo se o servidor não anuncia FEATURE_SCHEDULE", () => {

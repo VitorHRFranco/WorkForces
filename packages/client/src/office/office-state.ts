@@ -59,7 +59,9 @@ export class OfficeState {
   private readonly inviteResultListeners = new Set<(toId: number, result: MeetingInviteOutcome) => void>();
   private readonly knockedListeners = new Set<(name: string, mine: boolean) => void>();
   private readonly knockResultListeners = new Set<(result: KnockOutcome, hostName: string) => void>();
-  private readonly scheduleAlertListeners = new Set<(kind: ScheduleAlertKind, meeting: ScheduledMeeting) => void>();
+  /** Avisos "começou" que a pessoa já viu e fechou: o servidor manda de novo a cada conexão (#124). */
+  private readonly scheduleSeen = new Set<number>();
+  private readonly scheduleAlertListeners = new Set<(kind: ScheduleAlertKind, meeting: ScheduledMeeting, by?: string) => void>();
   private readonly scheduleResultListeners = new Set<(result: ScheduleOutcome, clash?: BusySlot) => void>();
   private readonly pushedBackListeners = new Set<(at: Point) => void>();
   private readonly doorListeners = new Set<(player: PlayerInfo) => void>();
@@ -129,7 +131,7 @@ export class OfficeState {
   }
 
   /** Aviso de reunião marcada (`soon`, `now` ou `cancelled`, #124). */
-  onScheduleAlert(listener: (kind: ScheduleAlertKind, meeting: ScheduledMeeting) => void): () => void {
+  onScheduleAlert(listener: (kind: ScheduleAlertKind, meeting: ScheduledMeeting, by?: string) => void): () => void {
     this.scheduleAlertListeners.add(listener);
     return () => this.scheduleAlertListeners.delete(listener);
   }
@@ -142,6 +144,7 @@ export class OfficeState {
 
   /** Fecha o aviso da reunião marcada sem recusar (#124). */
   dismissScheduleAlert(id: number): void {
+    if (this.scheduleAlerts.get(id)?.kind === "now") this.scheduleSeen.add(id);
     if (!this.scheduleAlerts.delete(id)) return;
     this.version++;
     for (const listener of this.listeners) listener();
@@ -429,10 +432,11 @@ export class OfficeState {
       case "scheduleAlert": {
         if (message.kind === "cancelled") {
           const had = this.scheduleAlerts.delete(message.meeting.id);
-          for (const listener of this.scheduleAlertListeners) listener("cancelled", message.meeting);
+          for (const listener of this.scheduleAlertListeners) listener("cancelled", message.meeting, message.by);
           if (!had) return;
           break;
         }
+        if (message.kind === "now" && this.scheduleSeen.has(message.meeting.id)) return;
         // Quem já está na sala não recebe aviso "now" (#124).
         if (message.kind === "now" && this.room === message.meeting.room) {
           const had = this.scheduleAlerts.delete(message.meeting.id);

@@ -100,6 +100,8 @@ export const ScheduleAlert = z.object({
   type: z.literal("scheduleAlert"),
   kind: ScheduleAlertKind,
   meeting: ScheduledMeeting,
+  /** Quem cancelou, quando não foi quem marcou (o dono ou um admin). */
+  by: z.string().optional(),
 });
 
 /** Dois horários ocupam a mesma sala ao mesmo tempo (#124)? Acabar exatamente quando o outro começa não conflita. */

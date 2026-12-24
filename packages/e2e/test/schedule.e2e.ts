@@ -158,6 +158,7 @@ test("reunião marcada: marcar, avisos soon e now, ir para a sala, entrada autom
   await caio.getByRole("button", { name: "Cancelar reunião: Sala ocupada", exact: true }).click();
   await expect(caio.getByRole("group", { name: "Cancelar esta reunião?" })).toBeVisible();
   await caio.getByRole("button", { name: "Sim, cancelar", exact: true }).click();
+  await expect(ana.getByText("caio cancelou Revisão técnica")).toBeVisible();
   await expect(caio.getByRole("dialog", { name: "Reuniões" })).not.toContainText("Sala ocupada");
   await expect(ana.getByRole("dialog", { name: "Reuniões" })).not.toContainText("Revisão técnica");
   await caio.keyboard.press("Escape");

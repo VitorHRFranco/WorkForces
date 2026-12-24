@@ -17,6 +17,8 @@ import { defaultDraft, dstNotice, formatClock, timeZoneLabel, toInstant, whenTex
 
 /** Acima desta quantidade de colegas, o formulário mostra a busca simples de convidados (#124). */
 const GUEST_SEARCH_THRESHOLD = 6;
+/** Sem resposta do servidor nesse tempo, o formulário volta a aceitar o envio. */
+const SUBMIT_TIMEOUT_MS = 10_000;
 
 type ListEntry =
   | { kind: "mine"; startsAt: number; orderId: number; room: string; meeting: ScheduledMeeting }
@@ -119,6 +121,16 @@ export function ScheduleModal({
       setError(t("schedule.err.sendFailed"));
     });
   }, [onResult]);
+
+  useEffect(() => {
+    if (!submitting) return;
+    const timer = setTimeout(() => {
+      submittingRef.current = false;
+      setSubmitting(false);
+      setError(t("schedule.err.sendFailed"));
+    }, SUBMIT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [submitting]);
 
   // Se a conexão cair no meio do envio, libera o botão com erro claro mantendo o que foi preenchido.
   useEffect(() => {
