@@ -67,6 +67,13 @@ export interface MapDoor {
   room: string | null;
 }
 
+/** Quadro branco numa parede (#119): abre o quadro da sala indicada em `room`. */
+export interface MapBoard {
+  id: string;
+  zone: Rect;
+  room: string;
+}
+
 export interface OfficeMap {
   tileSize: number;
   cols: number;
@@ -85,6 +92,8 @@ export interface OfficeMap {
   rooms: MapRoom[];
   /** As portas, na ordem do mapa; vazio num mapa sem objetos `door`. */
   doors: MapDoor[];
+  /** Os quadros brancos, na ordem do mapa; vazio num mapa sem objetos `board` (#119). */
+  boards?: MapBoard[];
   /** Nome do arquivo da imagem do tileset, ao lado do .tmj. */
   tilesetImage: string;
 }
@@ -220,8 +229,19 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
     doors.push({ id, zone, room: rooms.find((candidate) => candidate.id === room)?.id ?? null });
   }
 
+  // Quadros brancos são opcionais (#119): um inválido ou de sala desconhecida é ignorado.
+  const boards: MapBoard[] = [];
+  for (const object of objects.filter((candidate) => kindOf(candidate) === "board")) {
+    const id = object.name ?? "";
+    const zone = { x: object.x, y: object.y, width: object.width ?? 0, height: object.height ?? 0 };
+    if (!DESK_ID_PATTERN.test(id) || boards.some((board) => board.id === id) || zone.width <= 0 || zone.height <= 0 || !insideRect(zone)) continue;
+    const room = rooms.find((candidate) => candidate.id === propertyOf(object, "room"))?.id;
+    if (!room) continue;
+    boards.push({ id, zone, room });
+  }
+
   const backgroundColor = tiled.backgroundcolor && COLOR_PATTERN.test(tiled.backgroundcolor) ? tiled.backgroundcolor : null;
-  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, rooms, doors, tilesetImage };
+  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, rooms, doors, boards, tilesetImage };
 }
 
 function readTileset(value: unknown, tileSize: number): string {

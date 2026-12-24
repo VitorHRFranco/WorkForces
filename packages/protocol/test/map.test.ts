@@ -141,4 +141,37 @@ describe("salas (#78)", () => {
     expect(map.rooms.map((room) => room.id)).toEqual(["ok"]);
     expect(map.rooms[0]!.name).toBe("ok");
   });
+
+  it("quadros brancos no mapa (#119): mapa sem board continua válido; inválido ou de sala desconhecida é ignorado; válido entra na lista", () => {
+    // Mapa atual sem objetos board é válido e tem lista vazia.
+    expect(parseOfficeMap(officeJson()).boards).toEqual([]);
+
+    const board = (over: Json = {}) => ({
+      id: 970,
+      name: "quadro-reuniao",
+      type: "board",
+      x: 985,
+      y: 20,
+      width: 60,
+      height: 36,
+      properties: [{ name: "room", value: "reuniao" }],
+      ...over,
+    });
+    const map = parseOfficeMap(
+      broken((raw) => {
+        const layer = raw.layers.find((l: Json) => l.type === "objectgroup");
+        layer.objects.push(
+          board({ id: 971, name: "sem-sala", properties: [] }),
+          board({ id: 972, name: "sala-desconhecida", properties: [{ name: "room", value: "nao-existe" }] }),
+          board({ id: 973, name: "Quadro!" }),
+          board({ id: 974, name: "sem-largura", width: 0 }),
+          board({ id: 975, name: "fora-mapa", x: 1080 }),
+          board({ id: 976 }),
+          board({ id: 977 }), // nome repetido: ignorado
+        );
+      }),
+    );
+    expect(map.boards).toEqual([{ id: "quadro-reuniao", zone: { x: 985, y: 20, width: 60, height: 36 }, room: "reuniao" }]);
+  });
 });
+
