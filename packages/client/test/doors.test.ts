@@ -6,12 +6,12 @@ import { DOOR_STEP_MS, doorImage, doorViews, nextDoorStep } from "../src/game/do
 const map = parseOfficeMap(JSON.parse(readFileSync(new URL("../../../assets/map/office.tmj", import.meta.url), "utf8")));
 const NONE: ReadonlySet<string> = new Set();
 const CLOSED: ReadonlySet<string> = new Set(["reuniao"]);
-const HALL = { x: 288, y: 352 };
-/** No corredor, encostado na porta da reunião; já no vão dela, vindo de cima; e na sala, na soleira. */
-const OUTSIDE = { x: 736, y: 447 };
-const ENTERING = { x: 736, y: 508 };
-const INSIDE = { x: 736, y: 549 };
-/** No vão da porta do lounge, vindo de cima. */
+const HALL = { x: 288, y: 268 };
+/** No corredor, na frente da porta da reunião; já na soleira dela; e chegando à soleira por dentro. */
+const OUTSIDE = { x: 992, y: 392 };
+const ENTERING = { x: 992, y: 388 };
+const INSIDE = { x: 992, y: 348 };
+/** Na soleira da porta do lounge, vindo de dentro. */
 const LOUNGE = { x: 736, y: 348 };
 type Person = { point: { x: number; y: number }; me: boolean };
 const views = (people: Person[], closed = NONE, may = false) => doorViews(map, people, closed, () => may);
@@ -23,7 +23,7 @@ describe("as portas (#121)", () => {
     expect(open([])).toEqual([]);
     expect(open([{ point: HALL, me: true }])).toEqual([]);
     // Só no vão: nem do corredor, nem do lounge ou da sala encostado na parede.
-    expect(open([OUTSIDE, { x: 736, y: 392 }, { x: 736, y: 330 }, { x: 736, y: 552 }].map((point) => ({ point, me: true })))).toEqual([]);
+    expect(open([OUTSIDE, { x: 736, y: 392 }, { x: 736, y: 330 }, { x: 992, y: 330 }].map((point) => ({ point, me: true })))).toEqual([]);
     expect(open([{ point: ENTERING, me: true }])).toEqual(["porta-reuniao"]);
     expect(open([{ point: ENTERING, me: false }])).toEqual(["porta-reuniao"]);
     expect(open([{ point: INSIDE, me: false }])).toEqual(["porta-reuniao"]);
@@ -31,18 +31,19 @@ describe("as portas (#121)", () => {
   });
 
   it("abrem para longe de quem chega: para baixo com quem vem de cima, para cima com quem vem de baixo", () => {
-    expect(way("porta-reuniao", ENTERING)).toBe("down");
-    expect(way("porta-reuniao", INSIDE)).toBe("up");
+    expect(way("porta-reuniao", ENTERING)).toBe("up");
+    expect(way("porta-reuniao", INSIDE)).toBe("down");
     expect(way("porta-lounge", LOUNGE)).toBe("down");
     expect(way("porta-lounge", { x: 736, y: 389 })).toBe("up");
     // Com gente dos dois lados, vale quem está mais perto.
-    expect(way("porta-reuniao", { x: 736, y: 511 }, INSIDE)).toBe("down");
-    expect(way("porta-reuniao", ENTERING, { x: 736, y: 545 })).toBe("up");
+    expect(way("porta-reuniao", { x: 992, y: 385 }, INSIDE)).toBe("up");
+    expect(way("porta-reuniao", ENTERING, { x: 992, y: 351 })).toBe("down");
   });
 
   it("com a sala fechada, só abrem para quem está dentro ou pode entrar", () => {
     expect(open([{ point: OUTSIDE, me: true }], CLOSED)).toEqual([]);
     expect(open([{ point: OUTSIDE, me: true }], CLOSED, true)).toEqual([]);
+    expect(open([{ point: ENTERING, me: true }, { point: ENTERING, me: false }], CLOSED)).toEqual([]);
     expect(open([{ point: ENTERING, me: true }], CLOSED, true)).toEqual(["porta-reuniao"]);
     expect(open([{ point: INSIDE, me: false }], CLOSED)).toEqual(["porta-reuniao"]);
   });

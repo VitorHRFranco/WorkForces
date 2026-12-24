@@ -26,7 +26,7 @@ test("sala de reunião: só quem está dentro lê o chat e vê a bolha; ao sair,
   const carlaPage = await office.login(await office.account("carla"));
 
   await enterMeetingRoom(anaPage);
-  await enterMeetingRoom(biaPage, 590);
+  await enterMeetingRoom(biaPage, 850);
 
   // 1. Dentro da sala, o chat abre na aba da sala, com o aviso.
   const anaChat = await openChat(anaPage);
