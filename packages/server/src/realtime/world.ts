@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inZone, roomAt, roomRefuses, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inZone, roomAt, roomRefuses, canShareAt, screenPlaceAt, type ScreenPlace, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -38,6 +38,8 @@ export class World {
 
   /** A sala está fechada para esta pessoa (#122)? Quem sabe das reuniões responde. */
   roomShut: (userId: number, room: string) => boolean = () => false;
+  /** Uma mesa mudou de dono: quem depende do lugar das pessoas (#118) confere de novo. */
+  deskChanged: () => void = () => {};
 
   constructor(
     readonly map: OfficeMap,
@@ -119,6 +121,7 @@ export class World {
       this.deskByOwner.set(person.id, deskId);
       changed.push(this.deskInfo(deskId));
     }
+    this.deskChanged();
     return changed;
   }
 
@@ -282,6 +285,16 @@ export class World {
   roomOf(userId: number): string | null {
     const pos = this.position(userId);
     return pos ? roomAt(this.map, pos) : null;
+  }
+
+  /** Onde uma tela compartilhada alcança a pessoa (#118); null se ela não está na sala nem numa mesa com dono. */
+  screenPlaceOf(userId: number): ScreenPlace | null {
+    const pos = this.position(userId);
+    return pos ? screenPlaceAt(this.map, this.deskStates, pos) : null;
+  }
+
+  canShareScreen(userId: number, place: ScreenPlace): boolean {
+    return canShareAt(place, this.deskStates, userId);
   }
 
   /** Ids de quem está online e dentro desta sala (#78). */
