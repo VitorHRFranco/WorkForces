@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseOfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { DOOR_STEP_MS, doorImage, doorSignAt, doorViews, nextDoorStep } from "../src/game/doors";
+import { DOOR_STEP_MS, doorImage, doorSignAt, doorViews, nextDoorStep, knockDoorAt, knockSpots } from "../src/game/doors";
 
 const map = parseOfficeMap(JSON.parse(readFileSync(new URL("../../../assets/map/office.tmj", import.meta.url), "utf8")));
 const NONE: ReadonlySet<string> = new Set();
@@ -66,5 +66,19 @@ describe("as portas (#121)", () => {
     expect(nextDoorStep(2.5, true, DOOR_STEP_MS, true)).toBe(3);
     expect(nextDoorStep(0.5, false, DOOR_STEP_MS, true)).toBe(0);
     expect(nextDoorStep(0, true, 1, false)).toBe(3);
+  });
+});
+
+describe("bater na porta (#123)", () => {
+  const door = map.doors.find((one) => one.room === "reuniao")!;
+  it("o clique só pega a porta de uma sala fechada para você", () => {
+    const at = { x: door.zone.x + 30, y: door.zone.y + 70 };
+    expect(knockDoorAt(map, () => true, at)?.id).toBe("porta-reuniao");
+    expect(knockDoorAt(map, () => false, at)).toBeNull();
+    expect(knockDoorAt(map, () => true, { x: at.x, y: at.y + 60 })).toBeNull();
+    expect(knockDoorAt(map, () => true, LOUNGE)).toBeNull();
+  });
+  it("para bater, para-se no corredor, na frente dela", () => {
+    expect(knockSpots(map, { ...door, room: "reuniao" })).toEqual([{ x: 992, y: 396 }]);
   });
 });

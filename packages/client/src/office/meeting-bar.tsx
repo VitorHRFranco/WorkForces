@@ -64,13 +64,49 @@ export function InvitePicker({ people, invited, onInvite }: { people: readonly {
   );
 }
 
-/** O convite para uma reunião (#122): fica até a pessoa responder, entrar na sala ou a reunião acabar. */
-export function MeetingInvite({ name, onGo, onDecline }: { name: string; onGo(): void; onDecline(): void }) {
+/** Na frente da porta fechada (#123): de quem é a reunião, e o botão de bater. */
+export function KnockBar({ hostName, waiting, onKnock }: { hostName: string; /** Já bateu, e espera a resposta. */ waiting: boolean; onKnock(): void }) {
+  return (
+    <div class="notice meeting-bar" role="status">
+      <span class="meeting-title">{t("meeting.shut", { name: hostName })}</span>
+      {waiting ? (
+        <span class="invite-done">{t("knock.waiting")}</span>
+      ) : (
+        <PostIt paper="azul" size="pequeno" class="wf-botao" label={t("knock.action")} hint={null} onClick={onKnock}>
+          {t("knock.action")}
+        </PostIt>
+      )}
+    </div>
+  );
+}
+
+/** Quem está batendo na porta da sua reunião (#123), uma linha por pessoa. */
+export function KnockRequests({ people, onAnswer }: { people: readonly { id: number; name: string }[]; onAnswer(id: number, letIn: boolean): void }) {
+  return (
+    <>
+      {people.map(({ id, name }) => (
+        <div key={id} class="notice meeting-bar meeting-invite" role="status">
+          <span class="meeting-title">{t("knock.received", { name })}</span>
+          <PostIt paper="verde" size="pequeno" class="wf-botao" label={t("knock.letInName", { name })} hint={null} onClick={() => onAnswer(id, true)}>
+            {t("knock.letIn")}
+          </PostIt>
+          <PostIt paper="azul" size="pequeno" class="wf-botao" label={t("knock.declineName", { name })} hint={null} onClick={() => onAnswer(id, false)}>
+            {t("knock.decline")}
+          </PostIt>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** O convite para uma reunião (#122), ou a porta que abriram para você (#123): fica até a pessoa responder, entrar ou a reunião acabar. */
+export function MeetingInvite({ name, letIn = false, onGo, onDecline }: { name: string; letIn?: boolean; onGo(): void; onDecline(): void }) {
+  const go = t(letIn ? "knock.enter" : "meeting.go");
   return (
     <div class="notice meeting-bar meeting-invite" role="status">
-      <span class="meeting-title">{t("meeting.received", { name })}</span>
-      <PostIt paper="verde" size="pequeno" class="wf-botao" label={t("meeting.go")} hint={null} onClick={onGo}>
-        {t("meeting.go")}
+      <span class="meeting-title">{t(letIn ? "knock.welcome" : "meeting.received", { name })}</span>
+      <PostIt paper="verde" size="pequeno" class="wf-botao" label={go} hint={null} onClick={onGo}>
+        {go}
       </PostIt>
       <PostIt paper="azul" size="pequeno" class="wf-botao" label={t("meeting.decline")} hint={null} onClick={onDecline}>
         {t("meeting.decline")}

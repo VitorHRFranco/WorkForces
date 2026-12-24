@@ -1,4 +1,4 @@
-import { roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point } from "@workforces/protocol";
+import { DOOR_FOOT, KNOCK_NEAR_PX, atDoorOf, doorRect, inZone, roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point } from "@workforces/protocol";
 
 /** A que distância da soleira os pés de alguém abrem a porta (#121), em pixels do mapa: quase dentro do vão. */
 export const DOOR_NEAR_PX = 6;
@@ -12,10 +12,11 @@ const LAST_STEP = DOOR_STEPS - 1;
 export const DOOR_FRAME = { width: 128, height: 128, columns: 2 * DOOR_STEPS };
 /** O que o quadro tem a mais de cada lado do vão, para as folhas abertas em leque. */
 const DOOR_MARGIN = 32;
-/** Do topo da parede ao pé da porta: o vão e a face da parede abaixo dele, onde ficam as folhas. */
-const DOOR_FOOT = 96;
 /** Daqui até o pé é a soleira. Quem vem de cima anda antes por trás da parede e do batente, e ainda não chegou à porta. */
 const DOOR_HEAD = 64;
+
+/** Onde o batente começa, abaixo do topo da parede. */
+export const DOOR_TOP = 30;
 
 /** Para onde as folhas abrem no mapa. */
 export type DoorWay = "up" | "down";
@@ -74,6 +75,20 @@ export function doorImage({ zone }: Pick<MapDoor, "zone">, step: number, way: Do
 /** Onde fica a placa "fechada". */
 export function doorSignAt({ zone }: Pick<MapDoor, "zone">): Point {
   return { x: zone.x + zone.width / 2, y: zone.y + 62 };
+}
+
+/** A porta sob o ponteiro que leva a uma sala em que dá para bater (#123). */
+export function knockDoorAt(map: Pick<OfficeMap, "doors">, shut: (room: string) => boolean, point: Point | null): (MapDoor & { room: string }) | null {
+  if (!point) return null;
+  return map.doors.find((door): door is MapDoor & { room: string } => door.room !== null && shut(door.room) && inZone(doorRect(door), point)) ?? null;
+}
+
+/** Onde parar para bater nesta porta: na frente dela, do lado de fora da sala. */
+export function knockSpots(map: Pick<OfficeMap, "doors" | "rooms">, door: MapDoor & { room: string }): Point[] {
+  const { x, y, width, height } = doorRect(door);
+  const middle = x + width / 2;
+  const gap = KNOCK_NEAR_PX / 2;
+  return [{ x: middle, y: y + height + gap }, { x: middle, y: y - gap }].filter((spot) => atDoorOf(map, door.room, spot));
 }
 
 /** O passo seguinte, rumo a aberta ou encostada; sem animação, vai direto. */

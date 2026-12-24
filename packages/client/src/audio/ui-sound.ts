@@ -3,8 +3,8 @@ import type { SoundPrefs } from "@workforces/protocol";
 /** O registro de teste (`__wfSounds`) guarda só os últimos sons: o app pode ficar aberto por horas. */
 const HISTORY_LIMIT = 50;
 
-export type SoundRole = "door" | "bloop" | "open" | "close";
-export type SoundFileRole = "door" | "bloop" | "open";
+export type SoundRole = "door" | "bloop" | "open" | "close" | "knock";
+export type SoundFileRole = "door" | "bloop" | "open" | "knock";
 
 export interface SoundBufferLike {
   readonly numberOfChannels: number;

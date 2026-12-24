@@ -121,4 +121,4 @@ A porta e a bolha (#65) vêm de dois pacotes da [Kenney](https://www.kenney.nl),
 - `packages/client/public/sounds/door.ogg`: `doorOpen_1.ogg` do RPG Sound Pack, cortado em 0,55 s (fica só a abertura da madeira, sem o chiado do fim), fade final de 60 ms e passa-baixa de 3,5 kHz;
 - `packages/client/public/sounds/bloop.ogg`: `drop_004.ogg` do Interface Sounds.
 
-O "tum" de abrir e fechar (`packages/client/public/sounds/open.ogg`) não vem de pacote nenhum: é sintetizado por `tools/sound/tum.py` e preparado pelo mesmo `prepare.py`, 4 dB abaixo dos outros (PolyForm Internal Use 1.0.0, como o resto do repositório). O fechar é o mesmo som com metade do volume.
+O "tum" de abrir e fechar (`packages/client/public/sounds/open.ogg`) não vem de pacote nenhum: é sintetizado por `tools/sound/tum.py` e preparado pelo mesmo `prepare.py`, 4 dB abaixo dos outros (PolyForm Internal Use 1.0.0, como o resto do repositório). O fechar é o mesmo som com metade do volume. A batida na porta (`packages/client/public/sounds/knock.ogg`, #123) também é nossa: sintetizada por `tools/sound/knock.py` e preparada do mesmo jeito.

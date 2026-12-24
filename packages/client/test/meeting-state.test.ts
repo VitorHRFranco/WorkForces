@@ -65,4 +65,39 @@ describe("a reunião no app (#122)", () => {
   it("um servidor sem reuniões não fecha nada", () => {
     expect(office().state.meetings.size).toBe(0);
   });
+
+  it("a batida (#123): espera a resposta; abriram a porta vira convite; a sala que abre desfaz a espera", () => {
+    const { state } = office();
+    const results: string[] = [];
+    state.onKnockResult((result, name) => results.push(`${result} ${name}`));
+    const result = (value: "sent" | "letIn" | "notNow" | "tooSoon"): ServerToClient => ({ type: "knockResult", room: ROOM, result: value });
+    state.apply(updated(meeting({ invited: false })));
+    state.apply(result("sent"));
+    expect(state.knocking).toBe(ROOM);
+    state.apply(result("notNow"));
+    expect(state.knocking).toBeNull();
+    state.apply(result("sent"));
+    state.apply(updated(meeting()));
+    state.apply(result("letIn"));
+    expect([state.knocking, state.invite]).toEqual([null, { room: ROOM, name: "bia", letIn: true }]);
+    expect(results).toEqual(["sent bia", "notNow bia", "sent bia", "letIn bia"]);
+
+    const other = office().state;
+    other.apply(updated(meeting({ invited: false })));
+    other.apply(result("sent"));
+    other.apply(updated(meeting({ closed: false, invited: false })));
+    expect(other.knocking).toBeNull();
+  });
+
+  it("quem ouve a batida sabe se é quem responde", () => {
+    const { state } = office();
+    const heard = vi.fn();
+    state.onKnocked(heard);
+    const knocked: ServerToClient = { type: "knocked", room: ROOM, fromId: 3, name: "caio" };
+    state.apply(updated(meeting()));
+    state.apply(knocked);
+    state.apply(updated(meeting({ hostId: 1 })));
+    state.apply(knocked);
+    expect(heard.mock.calls).toEqual([["caio", false], ["caio", true]]);
+  });
 });
