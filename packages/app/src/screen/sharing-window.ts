@@ -7,6 +7,8 @@ const START_WIDTH = 420;
 const MAX_WIDTH = 900;
 /** Mais longe que isto de onde o app a pôs: a pessoa a arrastou. */
 const DRAGGED = 24;
+/** A janela do app avisa que mudou antes de ter o tamanho novo. */
+const APP_MOVED_MS = 150;
 
 const viewersText = (count: number): string => (count === 0 ? tr("app.sharing.none") : count === 1 ? tr("app.sharing.one") : tr("app.sharing.many", { n: count }));
 
@@ -19,6 +21,7 @@ export class SharingWindow {
   /** Onde o app a pôs; null depois que a pessoa a arrastou. */
   private placed: { x: number; y: number } | null = null;
   private width = START_WIDTH;
+  private appMovedTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly page: { url: string; preload: string },
@@ -103,8 +106,14 @@ export class SharingWindow {
     if (this.win && !this.win.isDestroyed()) this.win.webContents.send("sharing:state", { text: viewersText(this.count), stop: tr("app.sharing.stop") });
   }
 
-  /** O texto mudou de tamanho, ou a janela do app mudou de lugar. Arrastada pela pessoa, a faixa fica onde está e cresce para os dois lados. */
-  settle(width = this.width): void {
+  /** A janela do app mudou de lugar ou de tamanho, ou sumiu: a faixa não cobre a barrinha dela. */
+  appMoved(): void {
+    clearTimeout(this.appMovedTimer);
+    if (this.win) this.appMovedTimer = setTimeout(() => this.settle(), APP_MOVED_MS);
+  }
+
+  /** Arrastada pela pessoa, a faixa fica onde está e cresce para os dois lados. */
+  private settle(width = this.width): void {
     const win = this.win;
     if (!win || win.isDestroyed()) return;
     this.width = width;

@@ -997,8 +997,7 @@ async function start(): Promise<void> {
   win.on("hide", windowHidden);
   win.on("restore", windowHidden);
   win.on("show", windowHidden);
-  // A faixa de quem compartilha não cobre a barrinha do app.
-  for (const event of ["move", "resize", "minimize", "hide", "restore", "show"] as const) win.on(event as "move", () => sharingWindow.settle());
+  for (const event of ["move", "resize", "minimize", "hide", "restore", "show"] as const) win.on(event as "move", () => sharingWindow.appMoved());
   win.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();

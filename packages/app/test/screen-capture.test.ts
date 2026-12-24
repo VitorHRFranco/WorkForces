@@ -143,14 +143,14 @@ describe("a escolha do sistema que responde tarde (Wayland, #118)", () => {
       const old = capture.begin()!.turn;
       capture[end]();
       calls.length = 0;
-      expect(capture.started(old), end).toBe(false);
+      expect(capture.started(old, null), end).toBe(false);
       expect(calls, end).toEqual([]);
     }
     const { grant, capture, go } = setup();
     grant.arm("system");
     const old = capture.begin()!.turn;
     expect(go()).toBe(true);
-    expect(capture.started(old)).toBe(false);
+    expect(capture.started(old, null)).toBe(false);
   });
 
   it("o fim também derruba uma escolha ainda não usada", () => {
