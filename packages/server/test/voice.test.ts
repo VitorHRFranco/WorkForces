@@ -15,7 +15,7 @@ const IN_ROOM = { x: 860, y: 270 };
 const BY_THE_WALL = { x: 860, y: 390 };
 const DESK = { x: 72, y: 198 };
 const NEXT_DESK = { x: 192, y: 198 };
-const OTHER_ROW = { x: 72, y: 374 };
+const OTHER_ROW = { x: 72, y: 390 };
 
 class VoiceSocket {
   readonly heard: { from: number; mark: number }[] = [];

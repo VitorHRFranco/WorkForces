@@ -26,7 +26,7 @@ describe("parseOfficeMap", () => {
   it("lê o mapa do repositório: 8 mesas com 3 posições de robô, entrada, assentos, móveis e um tileset embutido", () => {
     const map = parseOfficeMap(officeJson());
     expect(map).toMatchObject({ tileSize: 32, cols: 34, rows: 15, widthPx: 1088, heightPx: 480, backgroundColor: "#2e2a3a", tilesetImage: "office.png" });
-    expect(map.spawn).toEqual({ x: 288, y: 268 });
+    expect(map.spawn).toEqual({ x: 288, y: 284 });
     expect(map.desks.map((desk) => desk.id)).toEqual(["mesa-1", "mesa-2", "mesa-3", "mesa-4", "mesa-5", "mesa-6", "mesa-7", "mesa-8"]);
     expect(map.desks[0]).toEqual({
       id: "mesa-1",
