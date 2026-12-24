@@ -362,6 +362,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "meeting.tooSoon": "Espere um pouco para convidar {name} de novo.",
   "meeting.shut": "A reunião de {name} está fechada.",
   "knock.action": "Bater na porta",
+  "board.open": "Abrir o quadro",
   "knock.waiting": "Você bateu na porta",
   "knock.received": "{name} está batendo na porta",
   "knock.letIn": "Deixar entrar",

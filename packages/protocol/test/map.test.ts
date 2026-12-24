@@ -143,8 +143,13 @@ describe("salas (#78)", () => {
   });
 
   it("quadros brancos no mapa (#119): mapa sem board continua válido; inválido ou de sala desconhecida é ignorado; válido entra na lista", () => {
-    // Mapa atual sem objetos board é válido e tem lista vazia.
-    expect(parseOfficeMap(officeJson()).boards).toEqual([]);
+    // Os mapas de antes, sem nenhum objeto board, continuam válidos.
+    const withoutBoards = (raw: Json) => {
+      const layer = raw.layers.find((l: Json) => l.type === "objectgroup");
+      layer.objects = layer.objects.filter((o: Json) => o.type !== "board");
+      return layer;
+    };
+    expect(parseOfficeMap(broken(withoutBoards)).boards).toEqual([]);
 
     const board = (over: Json = {}) => ({
       id: 970,
@@ -159,8 +164,7 @@ describe("salas (#78)", () => {
     });
     const map = parseOfficeMap(
       broken((raw) => {
-        const layer = raw.layers.find((l: Json) => l.type === "objectgroup");
-        layer.objects.push(
+        withoutBoards(raw).objects.push(
           board({ id: 971, name: "sem-sala", properties: [] }),
           board({ id: 972, name: "sala-desconhecida", properties: [{ name: "room", value: "nao-existe" }] }),
           board({ id: 973, name: "Quadro!" }),

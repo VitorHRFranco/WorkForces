@@ -360,6 +360,7 @@ export const en = {
   "meeting.tooSoon": "Wait a little before inviting {name} again.",
   "meeting.shut": "{name}'s meeting is closed.",
   "knock.action": "Knock",
+  "board.open": "Open the board",
   "knock.waiting": "You knocked",
   "knock.received": "{name} is knocking",
   "knock.letIn": "Let in",

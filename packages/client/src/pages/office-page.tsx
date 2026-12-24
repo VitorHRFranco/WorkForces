@@ -678,6 +678,11 @@ export function OfficePage() {
           setWalkTo((previous) => ({ target: { knockOn: doorId }, nonce: (previous?.nonce ?? 0) + 1 }));
         },
         onKnock: (room) => connection.current?.meeting({ type: "knock", room }),
+        onBoardClick: (boardId) => {
+          if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
+          setWalkTo((previous) => ({ target: { board: boardId }, nonce: (previous?.nonce ?? 0) + 1 }));
+        },
+        onBoard: () => {},
         onShutRoom: (room) => showChatToast(t("meeting.shut", { name: state.hostName(room) })),
         // Cutucar no mapa (#110): os avisos são os mesmos do botão em "N online".
         onPersonClick: (playerId) => {

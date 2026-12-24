@@ -93,7 +93,7 @@ export interface OfficeMap {
   /** As portas, na ordem do mapa; vazio num mapa sem objetos `door`. */
   doors: MapDoor[];
   /** Os quadros brancos, na ordem do mapa; vazio num mapa sem objetos `board` (#119). */
-  boards?: MapBoard[];
+  boards: MapBoard[];
   /** Nome do arquivo da imagem do tileset, ao lado do .tmj. */
   tilesetImage: string;
 }
