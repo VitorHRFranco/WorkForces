@@ -748,7 +748,12 @@ type ChoosingHook = { __workforces: { choosing(): boolean; freeDeskIds(): string
  */
 export async function pickFirstFreeDesk(page: Page): Promise<void> {
   const choosing = await page.evaluate(() => (window as unknown as ChoosingHook).__workforces.choosing());
-  if (!choosing) return;
+  if (choosing) await pickDesk(page);
+  // Durante a escolha o chat e os botões não estão na tela: só depois deles o teclado do escritório vale.
+  await page.locator(".chat-button").waitFor();
+}
+
+async function pickDesk(page: Page): Promise<void> {
   const deskId = await page.evaluate(() => (window as unknown as ChoosingHook).__workforces.freeDeskIds()[0] ?? null);
   if (deskId === null) throw new Error("nenhuma mesa livre para escolher");
   // A câmera da escolha mostra o mapa inteiro: o ponto já está na tela.

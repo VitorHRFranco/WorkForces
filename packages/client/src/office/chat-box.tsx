@@ -114,7 +114,8 @@ export function ChatBox({
     onOpenChangeRef.current?.(false);
   };
 
-  useEffect(() => {
+  // Junto com o render: num computador lento, o Enter apertado assim que o chat aparecia se perdia.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Enter" || isTypingTarget(document.activeElement as HTMLElement | null)) return;
       if (document.activeElement instanceof HTMLButtonElement) return; // Enter num botão focado aciona o botão
