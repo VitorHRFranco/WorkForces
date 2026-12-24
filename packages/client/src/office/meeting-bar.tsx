@@ -11,7 +11,6 @@ export function MeetingBar({
   mine,
   hostName,
   hasMeetings = true,
-  confirmSecretErase = false,
   onStart,
   onInvite,
   onClose,
@@ -24,8 +23,6 @@ export function MeetingBar({
   hostName: string;
   /** Servidor entende reuniões (#122); se falso, mostra só o quadro. */
   hasMeetings?: boolean;
-  /** Pede confirmação na própria faixa antes de abrir a porta ou encerrar (o quadro reservado será apagado, #119). */
-  confirmSecretErase?: boolean;
   onStart(): void;
   onInvite(): void;
   onClose(closed: boolean): void;
@@ -33,11 +30,13 @@ export function MeetingBar({
   /** Presente quando o servidor suporta o quadro branco (#119). */
   onBoard?: () => void;
 }) {
+  /** Com algo no quadro reservado, a própria faixa confirma antes de abrir a porta ou encerrar (#119). */
   const [pendingAction, setPendingAction] = useState<"open" | "end" | null>(null);
+  const erases = meeting?.closed === true && meeting.boardUsed === true;
 
   useEffect(() => {
-    if (!mine || !meeting?.closed) setPendingAction(null);
-  }, [mine, meeting?.closed]);
+    if (!mine || !erases) setPendingAction(null);
+  }, [mine, erases]);
 
   const button = (label: string, onClick: () => void, paper: "azul" | "amarelo" | "escuro-2" = "azul") => (
     <PostIt paper={paper} size="pequeno" class="wf-botao" label={label} hint={null} onClick={onClick}>
@@ -54,7 +53,7 @@ export function MeetingBar({
     );
   }
 
-  if (pendingAction !== null && mine && meeting.closed) {
+  if (pendingAction !== null && mine && erases) {
     const confirmLabel = t(pendingAction === "open" ? "meeting.open" : "meeting.end");
     return (
       <div class="notice meeting-bar" role="group" aria-label={t("meeting.region")}>
@@ -84,12 +83,12 @@ export function MeetingBar({
       {mine && button(t("meeting.invite"), onInvite)}
       {mine &&
         button(t(meeting.closed ? "meeting.open" : "meeting.close"), () => {
-          if (meeting.closed && confirmSecretErase) setPendingAction("open");
+          if (erases) setPendingAction("open");
           else onClose(!meeting.closed);
         })}
       {mine &&
         button(t("meeting.end"), () => {
-          if (meeting.closed && confirmSecretErase) setPendingAction("end");
+          if (erases) setPendingAction("end");
           else onEnd();
         })}
     </div>

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { enterMeetingRoom, startOffice, walkTo, type Office } from "./support/office.js";
+import { enterMeetingRoom, startOffice, stubSaveImage, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 let exportDir: string;
@@ -62,7 +62,8 @@ async function drawLine(page: Page, from: [number, number], to: [number, number]
 
 test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, PNG 3200x1800 e sair da sala (#119)", async () => {
   const savedPng = join(exportDir, "quadro-salvo.png");
-  const ana = await office.login(await office.account("ana"), undefined, { WF_E2E_BOARD_SAVE: savedPng });
+  const ana = await office.login(await office.account("ana"));
+  await stubSaveImage(office.appFor(ana), savedPng);
   const bia = await office.login(await office.account("bia"));
   const caio = await office.login(await office.account("caio"));
 
@@ -123,8 +124,24 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await expect(anaDialog).toBeVisible();
   await expect(anaDialog.locator("textarea.board-note-editor")).toHaveCount(0);
   await expect(biaDialog.locator(".board-note-holder")).toHaveCount(0);
-  await ana.keyboard.press("ArrowRight");
+  const noteLeft = (page: Page) => page.locator(".board-note-wrap").first().evaluate((el) => Number.parseFloat((el as HTMLElement).style.left));
+  const leftBefore = await noteLeft(ana);
+  // Cinco setas seguidas, sem esperar o servidor: nenhuma se perde nem volta, e bia vê a mesma posição.
+  for (let i = 0; i < 5; i++) await ana.keyboard.press("ArrowRight");
+  const leftAfter = leftBefore + (5 * 20 * 100) / 1600;
+  await expect.poll(() => noteLeft(bia)).toBeCloseTo(leftAfter, 3);
+  expect(await noteLeft(ana)).toBeCloseTo(leftAfter, 3);
+  await expect(anaDialog.locator(".board-toast")).toHaveCount(0);
   expect(await positionOf(ana)).toEqual(anaPosBefore);
+
+  // Um post-it apagado logo depois de escrito não volta.
+  await anaDialog.getByRole("button", { name: "Novo post-it (verde)" }).click();
+  await anaEditor.fill("rascunho");
+  await ana.keyboard.press("Escape");
+  await expect(anaEditor).toHaveCount(0);
+  await anaDialog.locator(".board-note.is-selected").press("Delete");
+  await expect(anaDialog.locator(".board-note")).toHaveCount(1);
+  await expect(biaDialog.locator(".board-note-body")).toHaveText(["Pauta da sprint"]);
 
   // Ana desenha com a caneta: pixels reais aparecem na camada estática de ana e de bia.
   await anaDialog.getByRole("button", { name: "Caneta", exact: true }).click();

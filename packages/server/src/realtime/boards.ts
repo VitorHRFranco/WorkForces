@@ -45,6 +45,11 @@ export class Boards {
     return this.secret.has(room);
   }
 
+  /** O quadro reservado da sala tem algum post-it ou traço. */
+  secretUsed(room: string): boolean {
+    return this.secret.get(room)?.used ?? false;
+  }
+
   /**
    * Inicia o quadro reservado em branco com número novo ao fechar a porta.
    * Grava mudanças pendentes do permanente e solta holds/traços em andamento nele.

@@ -482,4 +482,25 @@ describe("quadro branco no servidor em tempo real (#119)", () => {
     await settle(bia3.socket);
     expect(boardMessages(bia3.socket)).toEqual([]);
   });
+
+  it("só quem conduz sabe se o quadro reservado tem algo, na hora em que isso muda e ao reconectar", async () => {
+    const { enterUser } = await office();
+    const ana = await enterUser("ana");
+    const bia = await enterUser("bia");
+    for (const p of [ana, bia]) await next(p.socket, "roomHistory", () => p.socket.send({ type: "move", ...INSIDE }));
+    await next(ana.socket, "meetingUpdated", () => ana.socket.send({ type: "meetingStart", room: ROOM }));
+    const closed = await next(ana.socket, "meetingUpdated", () => ana.socket.send({ type: "meetingClose", room: ROOM, closed: true }));
+    expect(closed.meeting).not.toHaveProperty("boardUsed");
+
+    const open = await next(bia.socket, "board", () => bia.socket.send({ type: "boardOpen", room: ROOM }));
+    const biaBefore = of(bia.socket, "meetingUpdated").length;
+    const used = await next(ana.socket, "meetingUpdated", () =>
+      bia.socket.send({ type: "boardNoteAdd", board: open.board, ref: 1, x: 10, y: 10, color: "rosa", text: "x" }),
+    );
+    expect(used.meeting).toMatchObject({ closed: true, boardUsed: true });
+    // Outra aba de quem conduz chega sabendo; quem não conduz, não.
+    expect((await ana.enter()).messages[0]!.meetings).toMatchObject([{ boardUsed: true }]);
+    expect(((await bia.enter()).messages[0]!.meetings as object[])[0]).not.toHaveProperty("boardUsed");
+    expect(of(bia.socket, "meetingUpdated")).toHaveLength(biaBefore);
+  });
 });

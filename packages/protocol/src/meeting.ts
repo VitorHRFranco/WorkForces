@@ -31,6 +31,8 @@ export const MeetingInfo = z.object({
   guests: z.array(personId).max(1000),
   /** Quem bateu e espera a resposta (#123), na ordem; só para quem conduz. */
   knocks: z.array(z.object({ id: personId, name: z.string() })).max(1000).optional(),
+  /** O quadro reservado desta reunião tem algo que será apagado ao abrir a porta ou encerrar (#119); só para quem conduz. */
+  boardUsed: z.literal(true).optional(),
 });
 export type MeetingInfo = z.infer<typeof MeetingInfo>;
 

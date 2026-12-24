@@ -18,9 +18,9 @@ describe("board-image (#119)", () => {
 
   it("diminui o tamanho da fonte quando o texto tem 200 letras para caber dentro do post-it", () => {
     const longText = "Palavra longa de teste para conferir que o texto cabe no papel sem vazar. ".repeat(3).slice(0, 200);
-    const shortFit = fitNoteText("Oi", 336, 320, monoMeasure);
-    const longFit = fitNoteText(longText, 336, 320, monoMeasure);
+    const shortFit = fitNoteText("Oi", 168, 160, monoMeasure);
+    const longFit = fitNoteText(longText, 168, 160, monoMeasure);
     expect(longFit.fontSize).toBeLessThan(shortFit.fontSize);
-    expect(longFit.lines.length * longFit.lineHeight).toBeLessThanOrEqual(320);
+    expect(longFit.lines.length * longFit.lineHeight).toBeLessThanOrEqual(160);
   });
 });

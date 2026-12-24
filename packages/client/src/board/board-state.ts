@@ -19,6 +19,8 @@ export type BoardClientMessage = Extract<ClientToServer, { type: `board${string}
 
 /** Limite de envio do app para o quadro (o servidor aceita 30/s; ficar em 20/s dá margem segura). */
 export const BOARD_CLIENT_RATE = 20;
+/** Quantas mensagens da fila ainda saem ao fechar o quadro, antes do `boardClose`. */
+const CLOSE_FLUSH_MAX = 4;
 /** Sem `boardResult` nesse tempo após o envio efetivo, o app pede o quadro de novo (`boardOpen`). */
 export const BOARD_RESULT_TIMEOUT_MS = 5_000;
 /** Intervalo de envio de pedaços de traço enquanto a pessoa desenha. */
@@ -32,6 +34,8 @@ export type BoardNotice =
 export interface EditingDraft {
   noteId: number;
   text: string;
+  /** O último texto já posto na fila: parado, o app não manda nada e o servidor solta o post-it em 60 s. */
+  sentText: string;
   prev: NoteValues;
   newlyCreated: boolean;
 }
@@ -64,17 +68,16 @@ type QueuedItem =
   | { kind: "clear"; board: number };
 
 type PendingAction =
-  | { ref: number; sentAt: number | null; kind: "addNote"; tempId: number; fromUndo?: { oldId: number }; backup?: BoardNote }
+  | { ref: number; sentAt: number | null; kind: "addNote"; tempId: number }
   | { ref: number; sentAt: number | null; kind: "setNote"; noteId: number; backup: BoardNote; fromUndo?: boolean }
-  | { ref: number; sentAt: number | null; kind: "removeNote"; noteId: number; backup: BoardNote; fromUndo?: boolean }
-  | { ref: number; sentAt: number | null; kind: "stroke"; tempId: number; serverId: number | null; done: boolean; backupPointsCount: number; fromUndo?: { oldId: number } }
-  | { ref: number; sentAt: number | null; kind: "erase"; strokeId: number; backup: BoardStroke; fromUndo?: boolean };
+  | { ref: number; sentAt: number | null; kind: "removeNote"; noteId: number; backup: BoardNote | null }
+  | { ref: number; sentAt: number | null; kind: "stroke"; tempId: number; serverId: number | null; done: boolean }
+  | { ref: number; sentAt: number | null; kind: "erase"; strokeId: number; backup: BoardStroke };
 
 export interface BoardStateDeps {
   me(): BoardHolder;
   send(message: BoardClientMessage): boolean;
   now?: () => number;
-  onChange?: () => void;
   onNotice?: (notice: BoardNotice) => void;
   onClosedByServer?: () => void;
 }
@@ -96,6 +99,7 @@ export class BoardState {
   /** Rascunho do post-it sendo escrito agora, usado para restaurar na reconexão do mesmo quadro. */
   editing: EditingDraft | null = null;
   readonly undo = new BoardUndo();
+  private readonly listeners = new Set<() => void>();
 
   private nextRef = 1;
   private nextTempId = 0;
@@ -115,6 +119,12 @@ export class BoardState {
 
   constructor(private readonly deps: BoardStateDeps) {
     this.now = deps.now ?? (() => Date.now());
+  }
+
+  /** Avisa a cada mudança; devolve como parar de ouvir. Só a janela do quadro ouve: desenhar não redesenha o escritório. */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   get canUndo(): boolean {
@@ -157,6 +167,7 @@ export class BoardState {
   /** Fecha o quadro por ação do usuário e avisa o servidor. */
   close(): void {
     if (this.room === null) return;
+    this.flushOnClose();
     this.room = null;
     this.loaded = false;
     this.boardId = null;
@@ -208,7 +219,8 @@ export class BoardState {
 
     if (message.type === "board") {
       if (message.room !== this.room) return;
-      const sameBoard = this.loaded && this.boardId === message.board;
+      // Um servidor reiniciado recomeça os números: o reservado e o da sala nunca são o mesmo quadro.
+      const sameBoard = this.loaded && this.boardId === message.board && this.secret === message.secret;
       const reconnected = this.awaitingReconnect;
       this.awaitingReconnect = false;
 
@@ -242,7 +254,7 @@ export class BoardState {
           const target = this.notes.find((n) => n.id === prevEditing.noteId);
           const me = this.deps.me();
           if (target && (target.heldBy === null || target.heldBy.id === me.id)) {
-            this.editing = { ...prevEditing };
+            this.editing = { ...prevEditing, sentText: prevEditing.text };
             this.holdNote(target.id);
             if (target.text !== prevEditing.text) {
               this.setNote(target.id, { text: prevEditing.text }, { useRev: false });
@@ -289,6 +301,12 @@ export class BoardState {
         this.editing = null;
         this.deps.onNotice?.({ kind: "held", name: incoming.heldBy!.name });
       }
+      const removing = this.pendingRemovalOf(incoming.id);
+      if (removing) {
+        // Já apagado aqui: não volta à tela, mas se o servidor recusar é assim que ele está.
+        removing.backup = incoming;
+        return;
+      }
       const idx = this.notes.findIndex((n) => n.id === incoming.id);
       if (idx >= 0) {
         const current = this.notes[idx]!;
@@ -304,8 +322,8 @@ export class BoardState {
               text: this.editing!.text,
               heldBy: incoming.heldBy ?? { ...me },
             };
-          } else if (hasPendingSet && (incoming.heldBy?.id === me.id || current.heldBy?.id === me.id)) {
-            // Durante arrasto/edição com mudanças ainda em voo ou na fila, não deixa um eco mais antigo puxar o post-it para trás.
+          } else if (hasPendingSet && (incoming.heldBy?.id === me.id || current.heldBy?.id === me.id || incoming.rev <= current.rev)) {
+            // Com mudanças minhas em voo ou na fila, o eco de uma mais antiga não puxa o post-it para trás.
             nextNote = {
               ...incoming,
               x: current.x,
@@ -325,6 +343,8 @@ export class BoardState {
 
     if (message.type === "boardNoteGone") {
       if (this.editing?.noteId === message.id) this.editing = null;
+      const removing = this.pendingRemovalOf(message.id);
+      if (removing) removing.backup = null;
       const before = this.notes.length;
       this.notes = this.notes.filter((n) => n.id !== message.id);
       if (this.notes.length !== before) this.emit();
@@ -374,7 +394,7 @@ export class BoardState {
     y: number,
     color: NoteColor,
     text = "",
-    options: { autoEdit?: boolean; recordUndo?: boolean; fromUndoOldId?: number } = {},
+    options: { autoEdit?: boolean; recordUndo?: boolean } = {},
   ): number | null {
     if (!this.loaded || this.boardId === null) return null;
     const pos = clampNotePosition(x, y);
@@ -397,13 +417,13 @@ export class BoardState {
       sentAt: null,
       kind: "addNote",
       tempId,
-      ...(options.fromUndoOldId !== undefined ? { fromUndo: { oldId: options.fromUndoOldId } } : {}),
     });
     this.enqueue({ kind: "noteAdd", board: this.boardId, ref, x: pos.x, y: pos.y, color, text });
     if (options.autoEdit) {
       this.editing = {
         noteId: tempId,
         text,
+        sentText: text,
         prev: { x: pos.x, y: pos.y, color, text },
         newlyCreated: text.trim() === "",
       };
@@ -464,6 +484,7 @@ export class BoardState {
     this.editing = {
       noteId: realId,
       text: note.text,
+      sentText: note.text,
       prev: { x: note.x, y: note.y, color: note.color, text: note.text },
       newlyCreated: false,
     };
@@ -480,17 +501,19 @@ export class BoardState {
     this.emit();
   }
 
-  /** Manda o texto atual do post-it em edição para o servidor (também renova o hold de 60 s). */
-  flushEditingText(force = false): void {
-    if (!this.editing || !this.loaded || this.boardId === null) return;
-    const note = this.notes.find((n) => n.id === this.editing!.noteId);
-    if (!note) return;
-    if (!force && note.text === this.editing.text && !this.hasUnsentEditText()) {
-      // Mesmo sem mudar texto, mandar `boardNoteSet` com o texto atual renova os 60 s no servidor enquanto escreve.
-      this.setNote(note.id, { text: this.editing.text }, { useRev: false });
-      return;
-    }
-    this.setNote(note.id, { text: this.editing.text }, { useRev: false });
+  /** Manda o texto do post-it em edição se mudou desde o último envio (escrever renova os 60 s no servidor). */
+  flushEditingText(): void {
+    const draft = this.editing;
+    if (!draft || draft.text === draft.sentText || !this.loaded || this.boardId === null) return;
+    this.editing = { ...draft, sentText: draft.text };
+    this.sendText(draft.noteId, draft.text);
+  }
+
+  /** Segura de novo antes do texto: depois de 60 s parado o servidor soltou o post-it. */
+  private sendText(id: number, text: string): void {
+    if (this.boardId === null) return;
+    if (!this.queue.some((item) => item.kind === "noteHold" && item.id === id)) this.enqueue({ kind: "noteHold", board: this.boardId, id });
+    this.setNote(id, { text }, { useRev: false });
   }
 
   /**
@@ -512,15 +535,14 @@ export class BoardState {
       this.removeNote(id, { recordUndo: false });
       return;
     }
-    const changed = draft.text !== draft.prev.text;
-    if (changed) {
-      this.setNote(id, { text: draft.text }, { useRev: false });
-    }
+    const unsent = draft.text !== draft.sentText;
+    if (unsent) this.sendText(id, draft.text);
     this.dropNote(id);
+    const expectedRev = note.rev + (unsent ? 1 : 0);
     if (draft.newlyCreated) {
-      this.undo.push({ kind: "addNote", noteId: id, expectedRev: note.rev + (changed ? 1 : 0) });
-    } else if (changed) {
-      this.undo.push({ kind: "editNote", noteId: id, expectedRev: note.rev + 1, prev: draft.prev });
+      this.undo.push({ kind: "addNote", noteId: id, expectedRev });
+    } else if (draft.text !== draft.prev.text) {
+      this.undo.push({ kind: "editNote", noteId: id, expectedRev, prev: draft.prev }, note.rev);
     }
     this.emit();
   }
@@ -577,7 +599,7 @@ export class BoardState {
       const prev = options.recordUndoPrev;
       const actuallyChanged = prev.x !== updated.x || prev.y !== updated.y || prev.color !== updated.color || prev.text !== updated.text;
       if (actuallyChanged) {
-        this.undo.push({ kind: "editNote", noteId: realId, expectedRev: note.rev + 1, prev });
+        this.undo.push({ kind: "editNote", noteId: realId, expectedRev: note.rev + 1, prev }, note.rev);
       }
     }
     this.drainQueue();
@@ -591,12 +613,12 @@ export class BoardState {
     const note = this.notes.find((n) => n.id === realId);
     if (!note) return;
     if (prev.x === note.x && prev.y === note.y) return;
-    this.undo.push({ kind: "editNote", noteId: realId, expectedRev: note.rev, prev });
+    this.undo.push({ kind: "editNote", noteId: realId, expectedRev: note.rev, prev }, note.rev);
     this.emit();
   }
 
   /** Apaga um post-it otimisticamente e enfileira `boardNoteRemove`. */
-  removeNote(id: number, options: { recordUndo?: boolean; expectedRev?: number; fromUndo?: boolean } = {}): boolean {
+  removeNote(id: number, options: { recordUndo?: boolean; expectedRev?: number } = {}): boolean {
     if (!this.loaded || this.boardId === null) return false;
     const realId = this.resolveId(id);
     const note = this.notes.find((n) => n.id === realId);
@@ -610,7 +632,7 @@ export class BoardState {
     const backup: BoardNote = { ...note, heldBy: note.heldBy ? { ...note.heldBy } : null };
     this.notes = this.notes.filter((n) => n.id !== realId);
     const ref = this.nextRef++;
-    this.pending.set(ref, { ref, sentAt: null, kind: "removeNote", noteId: realId, backup, fromUndo: options.fromUndo });
+    this.pending.set(ref, { ref, sentAt: null, kind: "removeNote", noteId: realId, backup });
     this.enqueue({
       kind: "noteRemove",
       board: this.boardId,
@@ -623,7 +645,7 @@ export class BoardState {
         kind: "removeNote",
         oldId: realId,
         note: { x: note.x, y: note.y, color: note.color, text: note.text },
-      });
+      }, note.rev);
     }
     this.drainQueue();
     this.emit();
@@ -711,7 +733,7 @@ export class BoardState {
   }
 
   /** Apaga um traço inteiro (pela borracha ou por desfazer). */
-  eraseStroke(id: number, options: { recordUndo?: boolean; fromUndo?: boolean } = {}): boolean {
+  eraseStroke(id: number, options: { recordUndo?: boolean } = {}): boolean {
     if (!this.loaded || this.boardId === null) return false;
     const realId = this.resolveId(id);
     const stroke = this.strokes.find((s) => s.id === realId);
@@ -719,7 +741,7 @@ export class BoardState {
     const backup: BoardStroke = { id: stroke.id, color: stroke.color, points: [...stroke.points] };
     this.strokes = this.strokes.filter((s) => s.id !== realId);
     const ref = this.nextRef++;
-    this.pending.set(ref, { ref, sentAt: null, kind: "erase", strokeId: realId, backup, fromUndo: options.fromUndo });
+    this.pending.set(ref, { ref, sentAt: null, kind: "erase", strokeId: realId, backup });
     this.enqueue({ kind: "erase", board: this.boardId, ref, id: realId });
     if (options.recordUndo !== false) {
       this.undo.push({
@@ -781,7 +803,7 @@ export class BoardState {
         this.deps.onNotice?.({ kind: "changed" });
         return false;
       }
-      return this.removeNote(id, { recordUndo: false, expectedRev: entry.expectedRev, fromUndo: true });
+      return this.removeNote(id, { recordUndo: false, expectedRev: entry.expectedRev });
     }
     if (entry.kind === "editNote") {
       const id = this.resolveId(entry.noteId);
@@ -793,10 +815,10 @@ export class BoardState {
       return this.setNote(id, entry.prev, { useRev: true, expectedRev: entry.expectedRev, fromUndo: true });
     }
     if (entry.kind === "removeNote") {
-      return this.addNote(entry.note.x, entry.note.y, entry.note.color, entry.note.text, {
-        recordUndo: false,
-        fromUndoOldId: entry.oldId,
-      }) !== null;
+      const tempId = this.addNote(entry.note.x, entry.note.y, entry.note.color, entry.note.text, { recordUndo: false });
+      // Já aponta os passos anteriores para o post-it novo: um Ctrl+Z seguido não espera a resposta.
+      if (tempId !== null) this.undo.remapNoteId(entry.oldId, tempId, 1);
+      return tempId !== null;
     }
     if (entry.kind === "addStroke") {
       const id = this.resolveId(entry.strokeId);
@@ -805,13 +827,14 @@ export class BoardState {
         this.deps.onNotice?.({ kind: "changed" });
         return false;
       }
-      return this.eraseStroke(id, { recordUndo: false, fromUndo: true });
+      return this.eraseStroke(id, { recordUndo: false });
     }
     // eraseStroke -> mandar o traço de novo como um traço completo (done: true).
     const tempId = --this.nextTempId;
     const ref = this.nextRef++;
     const restored: BoardStroke = { id: tempId, color: entry.stroke.color, points: [...entry.stroke.points] };
     this.strokes = [...this.strokes, restored];
+    this.undo.remapStrokeId(entry.oldId, tempId);
     this.pending.set(ref, {
       ref,
       sentAt: null,
@@ -819,8 +842,6 @@ export class BoardState {
       tempId,
       serverId: null,
       done: true,
-      backupPointsCount: 0,
-      fromUndo: { oldId: entry.oldId },
     });
     this.enqueue({
       kind: "stroke",
@@ -859,7 +880,6 @@ export class BoardState {
         tempId: live.tempId,
         serverId: live.serverId,
         done,
-        backupPointsCount: 0,
       });
     } else if (existingPending.kind === "stroke") {
       existingPending.done = existingPending.done || done;
@@ -907,21 +927,16 @@ export class BoardState {
 
     if (result === "ok") {
       if (action.kind === "addNote" && id !== undefined) {
-        const finalRev = rev ?? 1;
-        this.remapLocalNoteId(action.tempId, id, finalRev);
-        if (action.fromUndo) {
-          this.undo.remapNoteId(action.fromUndo.oldId, id, finalRev);
-        }
+        this.remapLocalNoteId(action.tempId, id, rev ?? 1);
         return;
       }
       if (action.kind === "setNote" && id !== undefined && rev !== undefined) {
         this.notes = this.notes.map((n) => (n.id === id ? { ...n, rev } : n));
-        if (action.fromUndo) {
-          this.undo.updateTopNoteRev(id, rev);
-        } else {
-          // Atualiza o expectedRev do passo de edição mais recente deste post-it se o servidor avançou a revisão.
-          this.undo.updateTopNoteRev(id, rev);
-        }
+        // O próximo da fila que confere a revisão segue esta, se entre as duas só houve mudança minha.
+        const next = this.queue.find((q) => (q.kind === "noteSet" || q.kind === "noteRemove") && q.id === id && q.rev !== undefined);
+        if (next && "rev" in next && (action.fromUndo || next.rev === rev - 1)) next.rev = rev;
+        if (!action.fromUndo) this.undo.bumpTopNoteRev(id, rev);
+        else if (!next) this.undo.updateTopNoteRev(id, rev);
         return;
       }
       if (action.kind === "stroke" && id !== undefined) {
@@ -929,7 +944,6 @@ export class BoardState {
           action.serverId = id;
           this.ownStrokeIds.set(id, { ref, receivedPoints: 0 });
           this.remapLocalStrokeId(action.tempId, id);
-          if (action.fromUndo) this.undo.remapStrokeId(action.fromUndo.oldId, id);
         }
         return;
       }
@@ -947,15 +961,20 @@ export class BoardState {
       this.notes = this.notes.map((n) => (n.id === action.noteId && n.rev <= action.backup.rev ? action.backup : n));
       if (result === "held" && this.editing?.noteId === action.noteId) this.editing = null;
     } else if (action.kind === "removeNote") {
-      if (result === "held" && !this.notes.some((n) => n.id === action.backup.id)) {
-        this.notes = [...this.notes, action.backup];
-      }
+      const { backup } = action;
+      // Sem `id` na resposta, o post-it já não existe no servidor.
+      if (id !== undefined && backup && !this.notes.some((n) => n.id === backup.id)) this.notes = [...this.notes, backup];
+      this.undo.forgetRemoval(action.noteId);
     } else if (action.kind === "stroke") {
       const targetId = action.serverId ?? action.tempId;
       if (action.serverId === null) {
         if (this.liveStroke?.ref === ref) this.liveStroke = null;
         this.strokes = this.strokes.filter((s) => s.id !== targetId);
         this.dropQueueForId(action.tempId);
+      } else if (result === "full") {
+        // O quadro encheu no meio do traço: o que ficou é o que o servidor guardou.
+        if (this.liveStroke?.ref === ref) this.liveStroke = null;
+        this.requestResync();
       }
     } else if (action.kind === "erase") {
       if (result !== "changed" && !this.strokes.some((s) => s.id === action.backup.id)) {
@@ -991,7 +1010,7 @@ export class BoardState {
     for (const pending of this.pending.values()) {
       if ((pending.kind === "setNote" || pending.kind === "removeNote") && pending.noteId === tempId) {
         pending.noteId = realId;
-        pending.backup = { ...pending.backup, id: realId };
+        if (pending.backup) pending.backup = { ...pending.backup, id: realId };
       }
     }
   }
@@ -1051,9 +1070,29 @@ export class BoardState {
     return this.queue.some((q) => q.kind === "noteSet" && q.id === noteId);
   }
 
-  private hasUnsentEditText(): boolean {
-    if (!this.editing) return false;
-    return this.queue.some((q) => q.kind === "noteSet" && q.id === this.editing!.noteId && q.text !== undefined);
+  private pendingRemovalOf(noteId: number): Extract<PendingAction, { kind: "removeNote" }> | undefined {
+    for (const p of this.pending.values()) if (p.kind === "removeNote" && p.noteId === noteId) return p;
+    return undefined;
+  }
+
+  /** O que confere a revisão espera a resposta da mudança anterior do mesmo post-it: antes dela, o `rev` já nasceria velho. */
+  private waitsForRev(item: QueuedItem): boolean {
+    if ((item.kind !== "noteSet" && item.kind !== "noteRemove") || item.rev === undefined) return false;
+    for (const p of this.pending.values()) {
+      if (p.kind === "setNote" && p.noteId === item.id && p.ref !== item.ref && p.ref < item.ref) return true;
+    }
+    return false;
+  }
+
+  /** Ao fechar, o que ainda esperava vez (a posição final de um arrasto) sai na folga entre o limite do app e o do servidor. */
+  private flushOnClose(): void {
+    let room = CLOSE_FLUSH_MAX;
+    for (const item of this.queue) {
+      if (room === 0) break;
+      if ("id" in item && item.id < 0) continue;
+      if (!this.deps.send(this.toWire(item))) break;
+      room--;
+    }
   }
 
   private enqueue(item: QueuedItem): void {
@@ -1076,6 +1115,10 @@ export class BoardState {
         (item.kind === "noteHold" || item.kind === "noteDrop" || item.kind === "noteSet" || item.kind === "noteRemove" || item.kind === "erase") &&
         item.id < 0
       ) {
+        i++;
+        continue;
+      }
+      if (this.waitsForRev(item)) {
         i++;
         continue;
       }
@@ -1143,6 +1186,6 @@ export class BoardState {
   }
 
   private emit(): void {
-    this.deps.onChange?.();
+    for (const listener of [...this.listeners]) listener();
   }
 }

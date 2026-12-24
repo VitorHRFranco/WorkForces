@@ -152,6 +152,10 @@ export class Board {
     };
   }
 
+  get used(): boolean {
+    return this.notes.size > 0 || this.strokes.size > 0;
+  }
+
   /** Cópia do quadro pronto para enviar em `board`. */
   snapshot(): { notes: BoardNote[]; strokes: BoardStroke[] } {
     return {
@@ -353,7 +357,7 @@ export class Board {
 
   /** Limpa notas e traços sem reiniciar os ids; devolve true se havia conteúdo. */
   clear(nextBoardId?: number): boolean {
-    const hadContent = this.notes.size > 0 || this.strokes.size > 0;
+    const hadContent = this.used;
     if (nextBoardId !== undefined) this.id = nextBoardId;
     this.activeStrokes.clear();
     this.deadRefs.clear();

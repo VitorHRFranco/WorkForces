@@ -595,22 +595,15 @@ async function start(): Promise<void> {
     const bytes = validateBoardPng(raw);
     if (!bytes) throw new Error("argumento inválido");
     try {
-      const e2eTarget = process.env.WF_E2E_BOARD_SAVE;
-      let targetPath: string | undefined;
-      if (e2eTarget) {
-        targetPath = e2eTarget;
-      } else {
-        const options = {
-          title: tr("board.saveTitle"),
-          defaultPath: join(app.getPath("downloads"), boardImageFilename(tr("board.saveFile"), new Date())),
-          filters: [{ name: tr("board.saveFilter"), extensions: ["png"] }],
-        };
-        const result = window && !window.isDestroyed() ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
-        if (result.canceled || !result.filePath) return { status: "cancelled" };
-        targetPath = result.filePath;
-      }
-      writeFileSync(targetPath, bytes);
-      if (!e2eTarget) shell.showItemInFolder(targetPath);
+      const options = {
+        title: tr("board.saveTitle"),
+        defaultPath: join(app.getPath("downloads"), boardImageFilename(tr("board.saveFile"), new Date())),
+        filters: [{ name: tr("board.saveFilter"), extensions: ["png"] }],
+      };
+      const result = window && !window.isDestroyed() ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return { status: "cancelled" };
+      writeFileSync(result.filePath, bytes);
+      shell.showItemInFolder(result.filePath);
       return { status: "saved" };
     } catch (error) {
       logger.error("app", "não consegui salvar a imagem do quadro", error);

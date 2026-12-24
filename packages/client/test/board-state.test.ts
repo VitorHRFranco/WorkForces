@@ -275,5 +275,150 @@ describe("BoardState (#119)", () => {
     const undoMsg = sent.find((m) => m.type === "boardNoteSet");
     expect(undoMsg).toMatchObject({ type: "boardNoteSet", id: 3, rev: 3, x: 100, y: 100 });
   });
-});
 
+  const note = (extra: Partial<BoardState["notes"][number]> = {}) => ({ id: 3, rev: 1, x: 100, y: 100, color: "azul" as const, text: "nota", heldBy: null, ...extra });
+  const refOf = (message: BoardClientMessage | undefined) => (message as { ref: number }).ref;
+  const step = (state: BoardState, dx: number) => {
+    const { x, y, color, text } = state.notes[0]!;
+    state.setNote(3, { x: x + dx }, { useRev: true, recordUndoPrev: { x, y, color, text } });
+  };
+
+  it("setas repetidas depressa esperam a resposta anterior, juntam-se e vão com o rev certo", () => {
+    const { state, sent, notices, openBoard } = setup();
+    openBoard(1, { notes: [note()] });
+    step(state, 20);
+    step(state, 20);
+    step(state, 20);
+    expect(sent).toHaveLength(1);
+    state.apply({ type: "boardResult", ref: refOf(sent[0]), result: "ok", id: 3, rev: 2 });
+    state.apply({ type: "boardNote", note: note({ rev: 2, x: 120 }) });
+    expect(state.notes[0]?.x).toBe(160);
+    expect(sent[1]).toMatchObject({ type: "boardNoteSet", id: 3, rev: 2, x: 160 });
+    state.apply({ type: "boardResult", ref: refOf(sent[1]), result: "ok", id: 3, rev: 3 });
+
+    // Ctrl+Z repetido, sem esperar resposta: cada um sai com o rev deixado pelo anterior.
+    state.undoLast();
+    state.undoLast();
+    state.undoLast();
+    expect(sent[2]).toMatchObject({ rev: 3, x: 140 });
+    expect(sent).toHaveLength(3);
+    state.apply({ type: "boardResult", ref: refOf(sent[2]), result: "ok", id: 3, rev: 4 });
+    expect(sent[3]).toMatchObject({ rev: 4, x: 120 });
+    state.apply({ type: "boardResult", ref: refOf(sent[3]), result: "ok", id: 3, rev: 5 });
+    expect(sent[4]).toMatchObject({ rev: 5, x: 100 });
+    state.apply({ type: "boardResult", ref: refOf(sent[4]), result: "ok", id: 3, rev: 6 });
+    expect(state.notes[0]?.x).toBe(100);
+    expect(notices).toEqual([]);
+  });
+
+  it("apagar logo depois de mexer espera o rev novo, e o eco da mudança não traz o post-it de volta", () => {
+    const { state, sent, notices, openBoard } = setup();
+    openBoard(1, { notes: [note()] });
+    step(state, 20);
+    state.removeNote(3);
+    expect(sent).toHaveLength(1);
+    state.apply({ type: "boardResult", ref: refOf(sent[0]), result: "ok", id: 3, rev: 2 });
+    state.apply({ type: "boardNote", note: note({ rev: 2, x: 120 }) });
+    expect(state.notes).toEqual([]);
+    expect(sent[1]).toMatchObject({ type: "boardNoteRemove", id: 3, rev: 2 });
+    state.apply({ type: "boardResult", ref: refOf(sent[1]), result: "ok", id: 3 });
+    expect(notices).toEqual([]);
+  });
+
+  it("apagar recusado porque outra pessoa mudou traz o post-it de volta como ela deixou, sem passo para desfazer", () => {
+    const { state, sent, notices, openBoard } = setup();
+    openBoard(1, { notes: [note()] });
+    state.removeNote(3);
+    state.apply({ type: "boardNote", note: note({ rev: 2, text: "da bia" }) });
+    state.apply({ type: "boardResult", ref: refOf(sent[0]), result: "changed", id: 3, rev: 2 });
+    expect(state.notes).toEqual([note({ rev: 2, text: "da bia" })]);
+    expect(state.canUndo).toBe(false);
+    expect(notices).toEqual([{ kind: "changed" }]);
+  });
+
+  it("parado num post-it aberto não manda nada (o servidor solta em 60 s); voltar a escrever segura de novo", () => {
+    const { state, sent, openBoard } = setup();
+    openBoard(1, { notes: [note()] });
+    state.startEditing(3);
+    sent.length = 0;
+    state.flushEditingText();
+    state.flushEditingText();
+    expect(sent).toEqual([]);
+
+    state.apply({ type: "boardNote", note: note() });
+    state.updateEditingDraft("nota nova");
+    state.flushEditingText();
+    expect(sent.map((message) => message.type)).toEqual(["boardNoteHold", "boardNoteSet"]);
+    expect(sent[1]).toMatchObject({ text: "nota nova" });
+    sent.length = 0;
+    state.flushEditingText();
+    expect(sent).toEqual([]);
+  });
+
+  it("se outra pessoa mudou entre dois passos meus, desfazer o segundo vale e o primeiro não atropela o dela", () => {
+    const { state, sent, openBoard } = setup();
+    openBoard(1, { notes: [note()] });
+    step(state, 20);
+    state.apply({ type: "boardResult", ref: refOf(sent[0]), result: "ok", id: 3, rev: 2 });
+    state.apply({ type: "boardNote", note: note({ rev: 3, x: 120, text: "da bia" }) });
+    step(state, 20);
+    state.apply({ type: "boardResult", ref: refOf(sent[1]), result: "ok", id: 3, rev: 4 });
+    state.undoLast();
+    state.apply({ type: "boardResult", ref: refOf(sent[2]), result: "ok", id: 3, rev: 5 });
+    expect(state.notes[0]).toMatchObject({ x: 120, text: "da bia" });
+    expect(state.canUndo).toBe(false);
+  });
+
+  it("desfazer um apagar e o passo de antes, em seguida, usa o post-it novo", () => {
+    const { state, sent, notices, openBoard } = setup();
+    openBoard(1, { notes: [note()] });
+    step(state, 20);
+    state.apply({ type: "boardResult", ref: refOf(sent[0]), result: "ok", id: 3, rev: 2 });
+    state.removeNote(3);
+    state.apply({ type: "boardResult", ref: refOf(sent[1]), result: "ok", id: 3 });
+    state.undoLast();
+    state.undoLast();
+    state.apply({ type: "boardResult", ref: refOf(sent[2]), result: "ok", id: 9, rev: 1 });
+    expect(sent[3]).toMatchObject({ type: "boardNoteSet", id: 9, rev: 1, x: 100 });
+    expect(notices).toEqual([]);
+  });
+
+  it("reconectar a um servidor reiniciado com o mesmo número não leva o rascunho do reservado para o quadro da sala", () => {
+    const { state, sent, openBoard } = setup();
+    openBoard(1, { secret: true, notes: [note()] });
+    state.startEditing(3);
+    state.updateEditingDraft("SEGREDO");
+    state.onReconnect();
+    sent.length = 0;
+    state.apply({ type: "board", room: "reuniao", board: 1, secret: false, canClear: true, notes: [note()], strokes: [] });
+    expect(state.editing).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it("quadro cheio no meio de um traço para o traço e pede o quadro de novo", () => {
+    const { state, sent, notices, openBoard } = setup();
+    openBoard(1);
+    state.beginStroke("azul", 10, 10);
+    state.flushStrokeChunk(false);
+    state.apply({ type: "boardResult", ref: refOf(sent[0]), result: "ok", id: 4 });
+    state.appendStrokePoint(300, 300);
+    state.flushStrokeChunk(false);
+    state.apply({ type: "boardResult", ref: refOf(sent[1]), result: "full", id: 4 });
+    expect(state.liveStroke).toBeNull();
+    expect(sent.at(-1)).toEqual({ type: "boardOpen", room: "reuniao" });
+    expect(notices).toEqual([{ kind: "full" }]);
+  });
+
+  it("fechar logo depois de arrastar ainda manda a posição final", () => {
+    const { state, sent, openBoard, advance } = setup();
+    openBoard(1, { notes: [note()] });
+    advance(1_000);
+    state.holdNote(3);
+    for (let i = 1; i <= 40; i++) state.setNote(3, { x: 100 + i * 10 }, { useRev: false });
+    state.dropNote(3);
+    expect(sent).toHaveLength(BOARD_CLIENT_RATE);
+    state.close();
+    expect(sent.at(-1)).toEqual({ type: "boardClose" });
+    expect(sent.filter((message) => message.type === "boardNoteSet").at(-1)).toMatchObject({ x: 500 });
+  });
+});

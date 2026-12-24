@@ -85,10 +85,7 @@ export function OfficePage() {
   const [modal, setModal] = useState<"computers" | "customize" | "note" | "schedule" | "board" | null>(null);
   const modalRef = useRef(modal);
   modalRef.current = modal;
-  const [boardVersion, setBoardVersion] = useState(0);
   const [boardNotice, setBoardNotice] = useState<{ text: string; nonce: number } | null>(null);
-  /** O que o app sabe sobre o quadro reservado de cada sala fechada (vazio, com algo, ou desconhecido). */
-  const secretBoardStatus = useRef(new Map<string, "unknown" | "empty" | "content">());
   const [reconnecting, setReconnecting] = useState(false);
   /** Relógio local (em ms) para atualizar minutos faltando e horários na janela Reuniões (#124). */
   const [scheduleNow, setScheduleNow] = useState(() => Date.now());
@@ -155,13 +152,6 @@ export function OfficePage() {
     const board = new BoardState({
       me: () => ({ id: state.me?.id ?? 0, name: state.me?.name ?? "" }),
       send: (message) => connection.current?.board(message) ?? false,
-      onChange: () => {
-        if (board.room !== null && board.loaded && board.secret) {
-          const hasContent = board.notes.length > 0 || board.strokes.length > 0 || board.liveStroke !== null;
-          secretBoardStatus.current.set(board.room, hasContent ? "content" : "empty");
-        }
-        setBoardVersion((version) => version + 1);
-      },
       onNotice: (item) => setBoardNotice((current) => ({ text: boardNoticeText(item), nonce: (current?.nonce ?? 0) + 1 })),
       onClosedByServer: () => {
         if (modalRef.current === "board") {
@@ -574,19 +564,7 @@ export function OfficePage() {
     },
     [state, boardState, dropPause, moves],
   );
-  const closeBoard = useCallback(() => {
-    if (boardState.room !== null && boardState.loaded && boardState.secret) {
-      const hasContent = boardState.notes.length > 0 || boardState.strokes.length > 0 || boardState.liveStroke !== null;
-      if (hasContent) {
-        secretBoardStatus.current.set(boardState.room, "content");
-      } else {
-        const map = mapRef.current;
-        const othersInRoom = map ? meetingNames(state, map, boardState.room).length > 1 : true;
-        secretBoardStatus.current.set(boardState.room, othersInRoom ? "unknown" : "empty");
-      }
-    }
-    boardState.close();
-  }, [boardState, state]);
+  const closeBoard = useCallback(() => boardState.close(), [boardState]);
   useEffect(() => () => boardState.close(), [boardState]);
 
   useEffect(() => {
@@ -602,10 +580,6 @@ export function OfficePage() {
       onMessage: (message) => {
         state.apply(message);
         if (message.type === "welcome") {
-          secretBoardStatus.current.clear();
-          for (const meeting of message.meetings ?? []) {
-            if (meeting.closed) secretBoardStatus.current.set(meeting.room, "unknown");
-          }
           // Depois de reconectar, o servidor não sabe onde o avatar está: manda a posição antes de voltar a assistir.
           moves.resend();
           const resend = statusToResend(statusSignal, state.features, state.players.get(state.me?.id ?? -1)?.status);
@@ -627,12 +601,6 @@ export function OfficePage() {
               closeBoard();
               setModal(null);
             }
-          }
-        } else if (message.type === "meetingUpdated") {
-          if (!message.meeting || !message.meeting.closed) {
-            secretBoardStatus.current.delete(message.room);
-          } else if (!secretBoardStatus.current.has(message.room)) {
-            secretBoardStatus.current.set(message.room, "unknown");
           }
         } else if (message.type === "roomLeft") {
           if (modalRef.current === "board" && boardState.room === message.room) {
@@ -1106,7 +1074,6 @@ export function OfficePage() {
   const hasSchedule = state.features.includes(FEATURE_SCHEDULE);
   const hasBoard = state.features.includes(FEATURE_BOARD);
   const roomMeeting = myRoom === null ? null : (state.meetings.get(myRoom) ?? null);
-  const confirmSecretErase = hasBoard && myRoom !== null && roomMeeting?.closed === true && secretBoardStatus.current.get(myRoom) !== "empty";
   const hosted = [...state.meetings.values()].find((meeting) => meeting.hostId === state.me?.id);
   const othersMeeting = [...state.meetings.values()].find((meeting) => meeting.hostId !== state.me?.id);
   const goTo = (target: WalkRequest) => {
@@ -1223,7 +1190,6 @@ export function OfficePage() {
               mine={roomMeeting?.hostId === state.me.id}
               hostName={state.hostName(myRoom)}
               hasMeetings={hasMeetings}
-              confirmSecretErase={confirmSecretErase}
               onStart={() => connection.current?.meeting({ type: "meetingStart", room: myRoom })}
               onInvite={() => {
                 setInviting(!inviting);
@@ -1482,7 +1448,6 @@ export function OfficePage() {
         <BoardModal
           board={boardState}
           meId={state.me.id}
-          version={boardVersion}
           notice={boardNotice}
           onClose={closeModal}
         />

@@ -6,7 +6,7 @@ import { t } from "../i18n";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { nextFocusIndex } from "../office/focus-trap";
-import { boardImage } from "./board-image";
+import { boardImage, loadNoteFont } from "./board-image";
 import { STROKE_FLUSH_MS, type BoardNotice, type BoardState } from "./board-state";
 import type { NoteValues } from "./board-undo";
 import { BoardNoteView } from "./note";
@@ -16,7 +16,7 @@ import "./board.css";
 type BoardTool = "move" | "pen" | "eraser";
 
 const TOAST_MS = 3_500;
-const EDIT_HEARTBEAT_MS = 500;
+const EDIT_FLUSH_MS = 500;
 const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), [role="button"][tabindex="0"]';
 
 function noticeText(notice: BoardNotice): string {
@@ -28,7 +28,6 @@ function noticeText(notice: BoardNotice): string {
 export interface BoardModalProps {
   board: BoardState;
   meId: number;
-  version: number;
   notice: { text: string; nonce: number } | null;
   onClose(): void;
 }
@@ -37,12 +36,20 @@ export interface BoardModalProps {
  * Janela do quadro branco da sala (#119): dois canvases (camada estática + traço vivo),
  * post-its interativos, barra de ferramentas com PostIt, desfazer e exportar PNG 3200×1800.
  */
-export function BoardModal({ board, meId, version, notice, onClose }: BoardModalProps) {
+export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
+  const [version, setVersion] = useState(0);
+  useLayoutEffect(() => {
+    const changed = () => setVersion((current) => current + 1);
+    changed();
+    return board.subscribe(changed);
+  }, [board]);
   const [tool, setTool] = useState<BoardTool>("pen");
   const [penColor, setPenColor] = useState<PenColor>("preto");
   const [selectedNoteId, setSelectedNoteId] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [fontReady, setFontReady] = useState(false);
+  useEffect(() => void loadNoteFont().then(() => setFontReady(true)), []);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -132,10 +139,10 @@ export function BoardModal({ board, meId, version, notice, onClose }: BoardModal
     return () => clearInterval(id);
   }, [board, board.liveStroke !== null]);
 
-  // Enquanto escreve num post-it, manda o texto a cada 500 ms (renova os 60 s no servidor).
+  // Enquanto escreve num post-it, o texto novo sai a cada 500 ms.
   useEffect(() => {
     if (!board.editing) return;
-    const id = setInterval(() => board.flushEditingText(false), EDIT_HEARTBEAT_MS);
+    const id = setInterval(() => board.flushEditingText(), EDIT_FLUSH_MS);
     return () => clearInterval(id);
   }, [board, board.editing !== null]);
 
@@ -470,8 +477,9 @@ export function BoardModal({ board, meId, version, notice, onClose }: BoardModal
                     selected={resolvedSelectedId === note.id}
                     editing={editingId === note.id}
                     editText={editingId === note.id ? (board.editing?.text ?? note.text) : note.text}
-                    surfaceWidth={surfaceSize.width}
-                    surfaceHeight={surfaceSize.height}
+                    surfaceWidth={surfaceSize.width - 12}
+                    surfaceHeight={surfaceSize.height - 12}
+                    fontReady={fontReady}
                     interactive={tool === "move"}
                     onSelect={() => setSelectedNoteId(note.id)}
                     onStartEdit={() => {

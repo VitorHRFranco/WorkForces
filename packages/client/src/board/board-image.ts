@@ -8,6 +8,11 @@ export const EXPORT_HEIGHT = BOARD_SIZE.height * EXPORT_SCALE;
 
 const BOARD_BG = "#fbfaf5";
 const INK = "#1f2324";
+/** Margens do texto dentro do post-it, em unidades do quadro. */
+const TEXT_PAD = { x: 16, top: 18, bottom: 22 };
+const TEXT_WIDTH = NOTE_SIZE - TEXT_PAD.x * 2;
+const TEXT_HEIGHT = NOTE_SIZE - TEXT_PAD.top - TEXT_PAD.bottom;
+const TEXT_SIZES = [28, 26, 24, 22, 20, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8];
 const FONT_FAMILY = '"Patrick Hand", system-ui, "Segoe UI", sans-serif';
 
 /** Quebra o texto do post-it em linhas que cabem em `maxWidth`, quebrando palavras longas quando preciso. */
@@ -58,7 +63,7 @@ export function fitNoteText(
   boxWidth: number,
   boxHeight: number,
   measureAt: (fontSize: number, sample: string) => number,
-  sizes: readonly number[] = [52, 46, 40, 34, 28, 24],
+  sizes: readonly number[] = TEXT_SIZES,
 ): { fontSize: number; lineHeight: number; lines: string[] } {
   for (const fontSize of sizes) {
     const lineHeight = Math.round(fontSize * 1.15);
@@ -71,6 +76,24 @@ export function fitNoteText(
   const lineHeight = Math.round(fontSize * 1.15);
   const lines = wrapNoteLines(text, boxWidth, (s) => measureAt(fontSize, s));
   return { fontSize, lineHeight, lines };
+}
+
+let measuring: CanvasRenderingContext2D | null = null;
+
+/** Tamanho da letra e linhas do texto, em unidades do quadro: a tela e o PNG usam a mesma conta, e nada fica cortado. */
+export function layoutNoteText(text: string): { fontSize: number; lineHeight: number; lines: string[] } {
+  measuring ??= document.createElement("canvas").getContext("2d");
+  const ctx = measuring;
+  if (!ctx) throw new Error("canvas 2d indisponível");
+  return fitNoteText(text, TEXT_WIDTH, TEXT_HEIGHT, (fontSize, sample) => {
+    ctx.font = `${fontSize}px ${FONT_FAMILY}`;
+    return ctx.measureText(sample).width;
+  });
+}
+
+/** Carrega a letra dos post-its; medir antes disso daria as quebras de outra letra. */
+export async function loadNoteFont(): Promise<void> {
+  await document.fonts.load(`20px ${FONT_FAMILY}`).catch(() => {});
 }
 
 function drawNote(ctx: CanvasRenderingContext2D, note: BoardNote, scale: number): void {
@@ -118,30 +141,18 @@ function drawNote(ctx: CanvasRenderingContext2D, note: BoardNote, scale: number)
 
   // Texto do post-it, sempre texto puro e contido dentro do papel.
   if (note.text.length > 0) {
-    const padX = 16 * scale;
-    const padTop = 18 * scale;
-    const padBottom = 22 * scale;
-    const maxW = size - padX * 2;
-    const maxH = size - padTop - padBottom;
-    const fitted = fitNoteText(
-      note.text,
-      maxW,
-      maxH,
-      (fontSize, sample) => {
-        ctx.font = `${fontSize}px ${FONT_FAMILY}`;
-        return ctx.measureText(sample).width;
-      },
-      [26 * scale, 23 * scale, 20 * scale, 17 * scale, 14 * scale, 12 * scale],
-    );
-    ctx.font = `${fitted.fontSize}px ${FONT_FAMILY}`;
+    const padX = TEXT_PAD.x * scale;
+    const padTop = TEXT_PAD.top * scale;
+    const fitted = layoutNoteText(note.text);
+    ctx.font = `${fitted.fontSize * scale}px ${FONT_FAMILY}`;
     ctx.fillStyle = INK;
     ctx.textBaseline = "top";
     ctx.save();
     ctx.beginPath();
-    ctx.rect(x + padX, y + padTop, maxW, maxH);
+    ctx.rect(x, y + padTop, size, TEXT_HEIGHT * scale);
     ctx.clip();
     for (let i = 0; i < fitted.lines.length; i++) {
-      ctx.fillText(fitted.lines[i]!, x + padX, y + padTop + i * fitted.lineHeight);
+      ctx.fillText(fitted.lines[i]!, x + padX, y + padTop + i * fitted.lineHeight * scale);
     }
     ctx.restore();
   }
@@ -157,10 +168,7 @@ export async function boardImage(notes: readonly BoardNote[], strokes: readonly 
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas 2d indisponível");
 
-  // Garante que a fonte do app já carregou antes de pintar os textos no PNG.
-  if (typeof document !== "undefined" && "fonts" in document) {
-    await document.fonts.ready.catch(() => {});
-  }
+  await loadNoteFont();
 
   ctx.fillStyle = BOARD_BG;
   ctx.fillRect(0, 0, EXPORT_WIDTH, EXPORT_HEIGHT);

@@ -34,6 +34,7 @@ import {
   type PrivateEntry,
   type ScheduleAlertKind,
   type ScheduledMeeting,
+  type MeetingInfo,
   type ServerToClient,
 } from "@workforces/protocol";
 import { roleOf } from "../accounts/users.js";
@@ -176,9 +177,14 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   const meetings = new Meetings();
   world.roomShut = (userId, room) => meetings.shuts(userId, room);
   const personName = (userId: number) => world.nameOf({ id: userId, name: accounts.users.byId(userId)?.name ?? "?" });
+  /** A reunião como a pessoa a vê; quem conduz também sabe se o quadro reservado tem algo a perder (#119). */
+  const meetingFor = (userId: number, room: string): MeetingInfo | null => {
+    const meeting = meetings.viewFor(userId, room, personName);
+    return meeting?.closed && meeting.hostId === userId && boards.secretUsed(room) ? { ...meeting, boardUsed: true } : meeting;
+  };
   /** Conta a todos como está a reunião da sala, cada um com o que pode saber (#122). */
   const sendMeeting = (room: string) => {
-    for (const [userId, { link }] of clients) link.send({ type: "meetingUpdated", room, meeting: meetings.viewFor(userId, room, personName) });
+    for (const [userId, { link }] of clients) link.send({ type: "meetingUpdated", room, meeting: meetingFor(userId, room) });
   };
   const isAdminUser = (userId: number) => {
     const account = accounts.users.byId(userId);
@@ -241,8 +247,17 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (target) sendChecked(target, { type: "boardClosed" });
     }
   };
+  /** Faz a mudança e, se o quadro reservado passou a ter algo (ou ficou vazio), conta a quem conduz. */
+  const trackSecretUse = <T>(room: string, act: () => T): T => {
+    const before = boards.secretUsed(room);
+    const result = act();
+    const hostId = boards.secretUsed(room) === before ? null : meetings.hostOf(room);
+    if (hostId !== null) clients.get(hostId)?.link.send({ type: "meetingUpdated", room, meeting: meetingFor(hostId, room) });
+    return result;
+  };
   /** Aplica o resultado de uma ação com `ref`: responde `boardResult` antes do repasse para o app ligar `ref` ao `id`. */
-  const applyBoardAction = (room: string, link: ClientLink, ref: number, outcome: BoardActionResult) => {
+  const applyBoardAction = (room: string, link: ClientLink, ref: number, act: () => BoardActionResult) => {
+    const outcome = trackSecretUse(room, act);
     if (outcome.changed) boards.markDirty(room);
     sendChecked(link, {
       type: "boardResult",
@@ -616,7 +631,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
         features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD],
-        meetings: meetings.rooms().map((room) => meetings.viewFor(user.id, room, personName)!),
+        meetings: meetings.rooms().map((room) => meetingFor(user.id, room)!),
         ...(choosing ? { choosing: true } : {}),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
@@ -916,7 +931,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
           return;
         }
         if (message.type === "boardNoteAdd") {
-          return applyBoardAction(room, link, message.ref, board.add({ x: message.x, y: message.y, color: message.color, text: message.text }));
+          return applyBoardAction(room, link, message.ref, () => board.add({ x: message.x, y: message.y, color: message.color, text: message.text }));
         }
         if (message.type === "boardNoteHold") {
           for (const event of board.hold({ id: user.id, name: world.nameOf(user) }, message.id, ctx.now())) sendToBoard(room, event);
@@ -927,19 +942,19 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
           return;
         }
         if (message.type === "boardNoteSet") {
-          return applyBoardAction(room, link, message.ref, board.set(user.id, message, ctx.now()));
+          return applyBoardAction(room, link, message.ref, () => board.set(user.id, message, ctx.now()));
         }
         if (message.type === "boardNoteRemove") {
-          return applyBoardAction(room, link, message.ref, board.remove(user.id, message.id, message.rev));
+          return applyBoardAction(room, link, message.ref, () => board.remove(user.id, message.id, message.rev));
         }
         if (message.type === "boardStroke") {
-          return applyBoardAction(room, link, message.ref, board.stroke(user.id, message));
+          return applyBoardAction(room, link, message.ref, () => board.stroke(user.id, message));
         }
         if (message.type === "boardErase") {
-          return applyBoardAction(room, link, message.ref, board.erase(message.id));
+          return applyBoardAction(room, link, message.ref, () => board.erase(message.id));
         }
         if (!canClearFor(user.id, room)) return;
-        boards.clear(room);
+        trackSecretUse(room, () => boards.clear(room));
         syncBoardRoom(room);
         return;
       }

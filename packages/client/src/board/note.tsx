@@ -1,6 +1,7 @@
 import { BOARD_SIZE, NOTE_COLORS, NOTE_SIZE, NOTE_TEXT_MAX, type BoardNote, type NoteColor } from "@workforces/protocol";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import { t } from "../i18n";
+import { layoutNoteText } from "./board-image";
 import { NOTE_HEX } from "./strokes";
 
 const CONTROL_STRIP = /[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
@@ -12,18 +13,6 @@ export function sanitizeNoteText(raw: string): string {
   return chars.length <= NOTE_TEXT_MAX ? cleaned : chars.slice(0, NOTE_TEXT_MAX).join("");
 }
 
-/** Calcula o tamanho de fonte proporcional à largura atual do post-it na tela para 200 letras nunca vazarem. */
-function noteFontPx(noteWidthPx: number, text: string): number {
-  const len = Array.from(text).length;
-  const lines = text.split("\n").length;
-  let ratio = 0.145;
-  if (len > 140 || lines >= 7) ratio = 0.088;
-  else if (len > 95 || lines >= 5) ratio = 0.102;
-  else if (len > 55 || lines >= 4) ratio = 0.118;
-  else if (len > 30 || lines >= 3) ratio = 0.132;
-  return Math.max(9, Math.round(noteWidthPx * ratio));
-}
-
 export interface BoardNoteViewProps {
   note: BoardNote;
   meId: number;
@@ -33,6 +22,8 @@ export interface BoardNoteViewProps {
   surfaceWidth: number;
   surfaceHeight: number;
   interactive: boolean;
+  /** A letra dos post-its carregou: refaz as quebras medidas com a letra provisória. */
+  fontReady: boolean;
   onSelect(): void;
   onStartEdit(): void;
   onEditInput(text: string): void;
@@ -55,6 +46,7 @@ export function BoardNoteView({
   surfaceWidth,
   surfaceHeight,
   interactive,
+  fontReady,
   onSelect,
   onStartEdit,
   onEditInput,
@@ -80,8 +72,9 @@ export function BoardNoteView({
 
   const heldByOther = note.heldBy !== null && note.heldBy.id !== meId;
   const shownText = editing ? editText : note.text;
-  const noteWidthPx = (NOTE_SIZE / BOARD_SIZE.width) * Math.max(320, surfaceWidth);
-  const fontSize = noteFontPx(noteWidthPx, shownText);
+  const layout = useMemo(() => layoutNoteText(shownText), [shownText, fontReady]);
+  const scale = surfaceWidth / BOARD_SIZE.width;
+  const textStyle = { fontSize: `${layout.fontSize * scale}px`, lineHeight: `${layout.lineHeight * scale}px` };
   const barBelow = note.y < 80;
 
   useEffect(() => {
@@ -242,7 +235,7 @@ export function BoardNoteView({
           <textarea
             ref={textareaRef}
             class="board-note-editor"
-            style={{ fontSize: `${fontSize}px` }}
+            style={textStyle}
             value={editText}
             placeholder={t("board.notePlaceholder")}
             aria-label={t("board.notePlaceholder")}
@@ -267,8 +260,8 @@ export function BoardNoteView({
             }}
           />
         ) : (
-          <div class="board-note-body" style={{ fontSize: `${fontSize}px` }}>
-            {shownText}
+          <div class="board-note-body" style={textStyle}>
+            {layout.lines.join("\n")}
           </div>
         )}
       </div>
