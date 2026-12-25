@@ -111,8 +111,9 @@ test("a roda para onde a pessoa deixar, as teclas pulam, o 0 volta, e o tamanho 
   await expect(field).toBeHidden();
 
   await wheelTo(page, 2.6);
+  // O deslize termina, e só depois o app grava.
+  await page.waitForTimeout(900);
   const kept = await zoom(page);
-  await page.waitForTimeout(700);
   const dataDir = office.dataDirFor(page);
   await office.closeApp(office.appFor(page));
   const again = await office.launchApp({ dataDir });

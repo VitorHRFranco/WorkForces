@@ -67,7 +67,7 @@ describe("ProfileStore — animações (#81)", () => {
   });
 });
 
-describe("ProfileStore — zoom do escritório (#138)", () => {
+describe("ProfileStore: zoom do escritório (#138)", () => {
   it("2 por padrão; guarda qualquer tamanho de 1 a 4 sem apagar o resto, e um valor estranho volta a 2", () => {
     const store = new ProfileStore(file);
     expect(store.zoom()).toBe(2);
