@@ -2,11 +2,23 @@ import type { AgentInfo, LocalPullRequest, PullRequest } from "@workforces/proto
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "../src/i18n";
 import { OfficeState } from "../src/office/office-state";
-import { prTip, prsToSend } from "../src/office/pr";
+import { PrOrder, prTip, prsToSend } from "../src/office/pr";
 
 const shown: PullRequest = { number: 12, url: "https://github.com/ana/loja/pull/12", ci: "running", draft: false };
 const local: LocalPullRequest = { ...shown, title: "Vitrine nova", head: "a".repeat(40) };
 const agent = (id: string, ownerId = 1, pr?: PullRequest | null): AgentInfo => ({ id, ownerId, ownerName: "ana", label: id, status: "idle", connected: true, ownerAway: false, ...(pr === undefined ? {} : { pr }) });
+
+describe("a ordem entre a lista e o aviso (#120)", () => {
+  it("uma lista pedida antes do aviso é velha só para aquele agente; a pedida depois vale", () => {
+    const order = new PrOrder();
+    const before = order.ask();
+    expect(order.isOld("a", before)).toBe(false);
+    order.tell("a");
+    expect(order.isOld("a", before)).toBe(true);
+    expect(order.isOld("b", before)).toBe(false);
+    expect(order.isOld("a", order.ask())).toBe(false);
+  });
+});
 
 describe("o PR em cima do robô (#120)", () => {
   beforeEach(() => setLang("pt-BR"));
