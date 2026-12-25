@@ -84,6 +84,11 @@ export interface LaunchOptions {
    * com um personagem gravado (`profile` não nulo nem "broken").
    */
   name?: string;
+  /**
+   * A versão cujas novidades o perfil já viu (#137), gravada junto com o personagem. Padrão: "999.0.0", para nenhum teste abrir no
+   * popup das novidades quando a versão do app subir.
+   */
+  newsSeen?: string;
   /** Tamanho da área da página (padrão: 960 × 640). */
   size?: Size;
   /** O executável de um app instalado (o WorkForces.exe), no lugar do Electron do repositório abrindo o app do build. */
@@ -226,7 +231,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
     // A redução de ruído (#89) calaria o apito do microfone de mentira: só fica ligada com um som de voz.
     const profile = options.profile === undefined ? LEGACY[launched % LEGACY.length]! : options.profile;
     if (profile === "broken") mkdirSync(join(dataDir, "profile.json"));
-    else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste", voice: { noiseReduction: options.micFile !== undefined } }));
+    else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste", voice: { noiseReduction: options.micFile !== undefined }, newsSeen: options.newsSeen ?? "999.0.0" }));
   }
   launched++;
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== "WF_LANG"));
