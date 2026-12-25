@@ -55,8 +55,8 @@ export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen:
 }
 
 /** A plaquinha do zoom (#138) ao lado do chat aberto: o meio dela (`.chat ~ .zoom-note`, em styles.css), e metade da largura, com folga. */
-const ZOOM_NOTE_BESIDE_CHAT = 545;
-const ZOOM_NOTE_HALF = 120;
+const ZOOM_NOTE_BESIDE_CHAT = 465;
+const ZOOM_NOTE_HALF = 35;
 
 /** Se a plaquinha do zoom cabe entre o chat aberto e o painel do terminal (ou a borda da janela). Não cabendo, ela fica acima do chat. */
 export function zoomNoteBesideChat(stageWidth: number, panelOpen: boolean): boolean {
@@ -81,14 +81,11 @@ export function screenPanelSpot(stageWidth: number, panelOpen: boolean): { right
 type Size = { width: number; height: number };
 
 /**
- * O ponto do mapa no canto de cima à esquerda da tela, com `focus` no meio do que o painel deixa à vista e sem passar da borda do
- * mapa. Quando o mapa cabe à vista, ele fica no meio (#138).
+ * O ponto do mapa no canto de cima à esquerda da tela, com `focus` no meio do que o painel deixa à vista (#138). A borda do mapa não
+ * segura a câmera: perto dela, o lado de fora aparece. Só o `focus` não sai do mapa, para ninguém o perder de vista arrastando.
  */
 export function cameraCorner(map: Size, view: Size, insetPx: number, zoom: number, focus: Point): Point {
-  const along = (length: number, visible: number, at: number): number => {
-    const hidden = length - visible;
-    return hidden <= 0 ? hidden / 2 : Math.max(0, Math.min(at - visible / 2, hidden));
-  };
+  const along = (length: number, visible: number, at: number): number => Math.max(0, Math.min(at, length)) - visible / 2;
   return { x: along(map.width, (view.width - insetPx) / zoom, focus.x), y: along(map.height, view.height / zoom, focus.y) };
 }
 

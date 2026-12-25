@@ -129,7 +129,7 @@ export interface OfficeSceneDeps {
   /** O zoom com que o mapa abre (#138). */
   zoom(): number;
   /** O zoom mudou (aqui já vem o de chegada, antes do deslize), ou a câmera se soltou do boneco ou voltou para ele. */
-  onView(zoom: number, following: boolean): void;
+  onView(zoom: number): void;
 }
 
 interface Remote {
@@ -1111,7 +1111,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private onZoomKey(key: string): void {
-    const action = zoomKey(key);
+    const action = this.choosingShown ? null : zoomKey(key);
     if (action === "reset") this.resetView();
     else if (action !== null) {
       this.zoomTo(keyZoom(this.targetZoom, action === "in" ? 1 : -1), this.middle());
@@ -1120,18 +1120,18 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** Volta ao tamanho normal e ao avatar (#138). */
-  resetView(): void {
-    if (!this.ready || this.choosingShown) return;
+  private resetView(): void {
     this.press = null;
+    this.away = null;
     this.zoom = this.targetZoom = NORMAL_ZOOM;
-    this.moveAway(null);
+    this.deps.onView(NORMAL_ZOOM);
   }
 
   private zoomTo(target: number, at: Point): void {
     this.zoomAt = at;
     if (target === this.targetZoom) return;
     this.targetZoom = target;
-    this.deps.onView(target, this.away === null);
+    this.deps.onView(target);
   }
 
   private setZoom(zoom: number): void {
@@ -1147,7 +1147,7 @@ export class OfficeScene extends Phaser.Scene {
   private moveAway(away: Point | null): void {
     const changed = (away === null) !== (this.away === null);
     this.away = away;
-    if (changed) this.deps.onView(this.targetZoom, away === null);
+    if (changed) this.deps.onView(this.targetZoom);
   }
 
   /** O meio do que o painel do terminal deixa à vista, na tela. */
@@ -1178,7 +1178,7 @@ export class OfficeScene extends Phaser.Scene {
     this.setSmooth(this.zoom);
     const inset = panelInset(this.scale.width, this.panelOpen);
     const corner = cameraCorner({ width: map.widthPx, height: map.heightPx }, this.scale, inset, this.zoom, this.away ?? { x: this.snap(this.player.x), y: this.snap(this.player.y) });
-    // Arrastar além da borda não acumula: voltando o mouse, o mapa volta na hora.
+    // Arrastar além do limite não acumula: voltando o mouse, o mapa volta na hora.
     if (this.away) this.away = { x: corner.x + (this.scale.width - inset) / 2 / this.zoom, y: corner.y + this.scale.height / 2 / this.zoom };
     camera.setZoom(this.zoom).centerOn(this.snap(corner.x) + this.scale.width / 2 / this.zoom, this.snap(corner.y) + this.scale.height / 2 / this.zoom);
   }

@@ -1,29 +1,23 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { lang, t } from "../i18n";
-import { NORMAL_ZOOM, zoomText } from "./zoom";
+import { lang } from "../i18n";
+import { zoomText } from "./zoom";
 
 const SHOWN_MS = 3_000;
 
-/** A plaquinha do zoom (#138): aparece quando ele muda, e fica enquanto a câmera estiver longe do boneco. */
-export function ZoomNote({ zoom, following, left, besideChat, onReset }: { zoom: number; following: boolean; left: number; besideChat: boolean; onReset: () => void }) {
+/** A plaquinha do zoom (#138): aparece quando ele muda, e some sozinha. */
+export function ZoomNote({ zoom, left, besideChat }: { zoom: number; left: number; besideChat: boolean }) {
   const [recent, setRecent] = useState(false);
-  const last = useRef({ zoom, following });
+  const last = useRef(zoom);
   useEffect(() => {
-    if (last.current.zoom === zoom && last.current.following === following) return;
-    last.current = { zoom, following };
+    if (last.current === zoom) return;
+    last.current = zoom;
     setRecent(true);
     const timer = setTimeout(() => setRecent(false), SHOWN_MS);
     return () => clearTimeout(timer);
-  }, [zoom, following]);
-  const normal = zoom === NORMAL_ZOOM && following;
+  }, [zoom]);
   return (
-    <div class={`zoom-note${recent || !following ? " is-shown" : ""}${besideChat ? "" : " is-above-chat"}`} style={{ "--zoom-left": `${left}px` }}>
-      <span role="status">{zoomText(zoom, lang())}</span>
-      {!normal && (
-        <button type="button" class="zoom-reset" onClick={onReset}>
-          {t("zoom.reset")}
-        </button>
-      )}
+    <div role="status" class={`zoom-note${recent ? " is-shown" : ""}${besideChat ? "" : " is-above-chat"}`} style={{ "--zoom-left": `${left}px` }}>
+      {zoomText(zoom, lang())}
     </div>
   );
 }

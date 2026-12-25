@@ -99,7 +99,7 @@ export function OfficePage() {
   const [scheduleNow, setScheduleNow] = useState(() => Date.now());
   /** O menu do botão direito num agente seu (#83). */
   const [agentMenu, setAgentMenu] = useState<AgentMenuTarget | null>(null);
-  const [view, setView] = useState(() => ({ zoom: savedZoom(), following: true }));
+  const [zoom, setZoom] = useState(savedZoom);
   /** Menu de pausa no Esc (#80): fechado, nos itens ou nas configurações. */
   const [pause, setPause] = useState<PauseView>(null);
   const pauseRef = useRef(pause);
@@ -792,9 +792,9 @@ export function OfficePage() {
           voiceMark(state.players.get(playerId)?.voice, playerId === state.me?.id ? voice.controller.talking : voice.controller.isSpeaking(playerId)),
         quotaTip: (agent) => (agent.ownerId === state.me?.id && quotaTip ? quotaTip.text(agent.id) : null),
         zoom: savedZoom,
-        onView: (zoom, following) => {
-          saveZoom(zoom);
-          setView({ zoom, following });
+        onView: (next) => {
+          saveZoom(next);
+          setZoom(next);
           // O menu do robô ficaria longe dele.
           setAgentMenu(null);
         },
@@ -1508,7 +1508,7 @@ export function OfficePage() {
             />
           </>
         )}
-        {!busy && !state.choosing && <ZoomNote {...view} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} onReset={() => scene.current?.resetView()} />}
+        {!busy && !state.choosing && <ZoomNote zoom={zoom} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} />}
         {!busy && <Toast toast={screenToast.toast} class="screen-toast" style={{ left: `${voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)}px` }} />}
         {/* Os avisos vão direto no body: em Ocupado (#106), ficariam à vista atrás da camada. */}
         {!busy && mentionToast && (
