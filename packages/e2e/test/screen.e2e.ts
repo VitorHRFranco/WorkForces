@@ -36,8 +36,7 @@ const own = (page: Page) => page.getByRole("region", { name: "A sua tela" });
 const ownInvite = (page: Page) => own(page).getByRole("button", { name: "Ver a sua transmissão" });
 const ownPlays = (page: Page) => own(page).locator("video").evaluate((video: HTMLVideoElement) => video.videoWidth > 0 && !video.paused);
 /** A janela do app ganha ou perde o foco, sem mexer no de quem roda os testes. */
-const setFocus = (page: Page, focused: boolean) =>
-  office.appFor(page).evaluate(({ BrowserWindow }, focused) => void BrowserWindow.getAllWindows().find((one) => !one.webContents.getURL().includes("sharing.html"))!.emit(focused ? "focus" : "blur"), focused);
+const setFocus = async (page: Page, focused: boolean) => (await office.appFor(page).browserWindow(page)).evaluate((win, focused) => void win.emit(focused ? "focus" : "blur"), focused);
 /** O aviso do espelho infinito, que ana aceita. */
 const acceptMirror = async (page: Page) => {
   const mirror = own(page).getByRole("alert");
@@ -313,7 +312,7 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
     await setFocus(anaPage, true);
     if (!toy.wholeScreen) {
       await expect.poll(() => ownPlays(anaPage)).toBe(true);
-      await office.appFor(anaPage).evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((one) => !one.webContents.getURL().includes("sharing.html"))!.webContents.send("screen:mirror", true));
+      await (await office.appFor(anaPage).browserWindow(anaPage)).evaluate((win) => win.webContents.send("screen:mirror", true));
     }
     await acceptMirror(anaPage);
     await expect.poll(() => ownPlays(anaPage)).toBe(true);
