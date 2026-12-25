@@ -20,7 +20,7 @@ export function ZoomNote({ zoom, following, left, onReset }: { zoom: number; fol
     <div class={recent || !following ? "zoom-note is-shown" : "zoom-note"} style={{ left: `${left}px` }}>
       <span role="status">{zoomText(zoom, lang())}</span>
       {!normal && (
-        <button type="button" onClick={onReset}>
+        <button type="button" class="zoom-reset" onClick={onReset}>
           {t("zoom.reset")}
         </button>
       )}

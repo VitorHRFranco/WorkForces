@@ -3438,7 +3438,7 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   font-variant-numeric: tabular-nums;
 }
 
-.zoom-note button {
+.zoom-reset {
   padding: 3px 0;
   border: 0;
   background: none;
@@ -3449,7 +3449,7 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   cursor: pointer;
 }
 
-.zoom-note button:hover {
+.zoom-reset:hover {
   color: var(--wf-amarelo);
 }
 
