@@ -6,7 +6,7 @@ import { uiSound } from "../audio/ui-sound";
 import { BoardModal, noticeText as boardNoticeText } from "../board/board-modal";
 import { BoardState } from "../board/board-state";
 import { bridge } from "../bridge";
-import { cornerRight, screenPanelSpot, topWidth, voiceBarCenter } from "../game/camera";
+import { cornerRight, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../game/camera";
 import { ZoomNote } from "../game/zoom-note";
 import { savedZoom, saveZoom } from "../game/zoom-pref";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
@@ -1508,7 +1508,7 @@ export function OfficePage() {
             />
           </>
         )}
-        {!busy && !state.choosing && <ZoomNote {...view} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} onReset={() => scene.current?.resetView()} />}
+        {!busy && !state.choosing && <ZoomNote {...view} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} onReset={() => scene.current?.resetView()} />}
         {!busy && <Toast toast={screenToast.toast} class="screen-toast" style={{ left: `${voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)}px` }} />}
         {/* Os avisos vão direto no body: em Ocupado (#106), ficariam à vista atrás da camada. */}
         {!busy && mentionToast && (

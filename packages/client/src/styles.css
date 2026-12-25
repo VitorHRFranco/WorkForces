@@ -3411,7 +3411,8 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   position: absolute;
   left: var(--zoom-left);
   bottom: 84px;
-  z-index: 2;
+  /* Abaixo do painel do terminal: a plaquinha nunca cobre o que se lê ali. */
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -3433,9 +3434,15 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   opacity: 1;
 }
 
-/* Numa janela estreita, o chat aberto chega à barrinha da voz: a plaquinha fica ao lado dele. */
+/* Numa janela estreita, o chat aberto chega à barrinha da voz: a plaquinha fica ao lado dele (545: repetido em game/camera.ts). */
 .chat ~ .zoom-note {
   left: max(var(--zoom-left), 545px);
+}
+
+/* Sem espaço entre o chat e o painel do terminal, ela fica acima do chat, no meio dele. */
+.chat ~ .zoom-note.is-above-chat {
+  left: min(221px, 50%);
+  bottom: calc(106px + min(330px, 100% - 120px));
 }
 
 .zoom-note span {

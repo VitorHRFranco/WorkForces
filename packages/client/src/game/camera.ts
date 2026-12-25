@@ -54,6 +54,16 @@ export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen:
   return Math.round(Math.max(min, Math.min(visible / 2, stackLeft - half)));
 }
 
+/** A plaquinha do zoom (#138) ao lado do chat aberto: o meio dela (`.chat ~ .zoom-note`, em styles.css), e metade da largura, com folga. */
+const ZOOM_NOTE_BESIDE_CHAT = 545;
+const ZOOM_NOTE_HALF = 120;
+
+/** Se a plaquinha do zoom cabe entre o chat aberto e o painel do terminal (ou a borda da janela). Não cabendo, ela fica acima do chat. */
+export function zoomNoteBesideChat(stageWidth: number, panelOpen: boolean): boolean {
+  const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
+  return ZOOM_NOTE_BESIDE_CHAT + ZOOM_NOTE_HALF <= visible;
+}
+
 const SCREEN_PANEL_MAX = 420;
 const SCREEN_PANEL_MIN = 240;
 

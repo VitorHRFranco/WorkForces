@@ -204,6 +204,34 @@ test("arrastar move a câmera sem abrir nada, andar a traz de volta, e em qualqu
   }
 });
 
+test("com o chat e o terminal abertos numa janela estreita, a plaquinha não cobre nenhum dos dois (#138)", async () => {
+  const eva = await office.account("eva");
+  const page = await office.login(eva, { width: 960, height: 640 });
+  await office.startAgent(eva);
+  await button(page, "Meus agentes").click();
+  const panel = page.getByRole("region", { name: "Meus agentes" });
+  await expect(panel).toContainText("agente de brinquedo");
+  await page.mouse.click(300, 300);
+  await page.keyboard.press("Enter");
+  const chat = page.locator(".chat");
+  await expect(chat).toBeVisible();
+  await page.mouse.move(300, 120);
+  await page.mouse.wheel(0, 100);
+  const note = page.locator(".zoom-note");
+  await expect(note).toBeVisible();
+  // As caixas são lidas depois das animações de entrada.
+  await page.waitForTimeout(400);
+  const [noteBox, chatBox, panelBox] = await Promise.all([note.boundingBox(), chat.boundingBox(), page.locator(".desk-panel").boundingBox()]);
+  expect(noteBox!.x + noteBox!.width).toBeLessThanOrEqual(panelBox!.x);
+  expect(noteBox!.y + noteBox!.height).toBeLessThanOrEqual(chatBox!.y);
+  expect(noteBox!.x).toBeGreaterThanOrEqual(0);
+  expect(noteBox!.y).toBeGreaterThanOrEqual(0);
+  await page.screenshot({ path: "test-results/zoom-chat-e-terminal.png" });
+  // O botão dela continua ao alcance do mouse.
+  await button(page, "Voltar ao normal (0)").click();
+  await expect.poll(() => zoom(page)).toBe(2);
+});
+
 test("num tamanho quebrado, nenhum risco aparece nas emendas do piso (#138)", async () => {
   // O mesmo mapa com o piso todo de um bloco só, de uma cor, e os vizinhos dele na folha em preto: o que não for da cor é um risco,
   // do bloco vizinho ou do fundo.

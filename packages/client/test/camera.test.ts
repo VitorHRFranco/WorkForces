@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraCorner, cornerRight, panelInset, screenPanelSpot, topWidth, voiceBarCenter } from "../src/game/camera";
+import { cameraCorner, cornerRight, panelInset, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../src/game/camera";
 
 describe("câmera com o painel do terminal", () => {
   it("o painel cobre a direita do canvas; a câmera só desvia se sobrar mapa à vista", () => {
@@ -63,6 +63,15 @@ describe("câmera com o painel do terminal", () => {
     expect(voiceBarCenter(800, false, true, true) + 85).toBeLessThanOrEqual(800 - 380);
     expect(voiceBarCenter(800, true, false, true) - 85).toBeGreaterThanOrEqual(80);
     expect(voiceBarCenter(800, true, false, true) + 85).toBeLessThanOrEqual(800 - 492);
+  });
+
+  it("a plaquinha do zoom (#138) só fica ao lado do chat aberto se couber antes do painel do terminal", () => {
+    expect(zoomNoteBesideChat(800, false)).toBe(true);
+    expect(zoomNoteBesideChat(1600, true)).toBe(true);
+    // O painel começa em 392 (960) e em 508 (1280), e a plaquinha vai de 425 a 665.
+    expect(zoomNoteBesideChat(960, true)).toBe(false);
+    expect(zoomNoteBesideChat(1280, true)).toBe(false);
+    expect(zoomNoteBesideChat(600, false)).toBe(false);
   });
 
   it("o quadro da tela (#118) tem um quarto da largura e fica no alto do mapa à vista; sem espaço ao lado dos avisos, embaixo deles", () => {
