@@ -10,18 +10,24 @@ const ROOM: ScreenPlace = { kind: "room", id: "sala" };
 const share = (id: number, viewers = 0, name = "bia"): ScreenShare => ({ id, place: ROOM, userId: 2, name, viewers });
 
 function setup() {
-  const log = { sent: [] as ClientToServer[], strip: [] as (number | null)[], opened: [] as number[], closed: [] as number[], packets: 0, ended: [] as string[], sender: [] as string[], source: 0, sounds: [] as string[] };
+  const log = { sent: [] as ClientToServer[], strip: [] as (number | null)[], opened: [] as number[], closed: [] as number[], packets: 0, ended: [] as string[], sender: [] as string[], source: 0, sounds: [] as string[], copy: [] as string[] };
   const world = { chooses: true, autoOpen: true, sends: true, capture: null as Promise<void> | null, captureFails: false };
   let onEvent: (id: number, event: SideSocketEvent) => void = () => {};
   let onStop: (byPerson: boolean) => void = () => {};
   let sendFrame: (key: boolean, timeMs: number, data: Uint8Array) => void = () => {};
   let endCapture: () => void = () => {};
+  let first: () => void = () => {};
+  let onMirror: (mirror: boolean) => void = () => {};
   const bridge: AppBridge["screen"] = {
     picker: async () => "list",
     sources: async () => [],
     hasSound: async () => true,
     choose: async (_id, sound) => (log.sounds.push(`escolha ${sound}`), world.chooses),
     sharing: (viewers) => void log.strip.push(viewers),
+    onMirror: (listener) => {
+      onMirror = listener;
+      return () => {};
+    },
     onStop: (listener) => {
       onStop = listener;
       return () => {};
@@ -40,6 +46,8 @@ function setup() {
   const controller = new ScreenController({
     bridge,
     canvas: {} as HTMLCanvasElement,
+    copy: { element: {} as HTMLElement, show: (stream) => void log.copy.push(stream ? "mostra" : "para") },
+    preview: () => "data:image/jpeg;base64,AAAA",
     sound: { play: (seq, opus) => void log.sounds.push(`toca ${seq} ${opus[0]}`), stop: () => void log.sounds.push("cala") },
     isMe: (userId) => userId === 1,
     send: (message) => world.sends && log.sent.push(message) > 0,
@@ -48,11 +56,12 @@ function setup() {
     capture: async () => {
       await world.capture;
       if (world.captureFails) throw new Error("não");
-      return { next: () => new Promise(() => {}), stop: () => void log.source++ };
+      return { stream: {} as MediaStream, next: () => new Promise(() => {}), stop: () => void log.source++ };
     },
     createSender: (source, deps) => {
       sendFrame = deps.send;
       endCapture = deps.onEnd;
+      first = () => deps.onFirst({} as VideoFrame);
       return {
         setActive: (active) => void log.sender.push(active ? "anda" : "espera"),
         tune: (bitrate, key) => void log.sender.push(`${bitrate}${key ? " inteiro" : ""}`),
@@ -69,7 +78,7 @@ function setup() {
     await settle();
     return result;
   };
-  return { controller, log, world, start, event: (event: SideSocketEvent) => onEvent(log.opened.at(-1)!, event), stop: (byPerson: boolean) => onStop(byPerson), frame: () => sendFrame(true, 1, new Uint8Array([1])), endCapture: () => endCapture() };
+  return { controller, log, world, start, event: (event: SideSocketEvent) => onEvent(log.opened.at(-1)!, event), stop: (byPerson: boolean) => onStop(byPerson), frame: () => sendFrame(true, 1, new Uint8Array([1])), endCapture: () => endCapture(), first: () => first(), mirror: (on: boolean) => onMirror(on) };
 }
 
 describe("compartilhar (#118)", () => {
@@ -292,6 +301,112 @@ describe("assistir (#118)", () => {
     expect(log.opened).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(log.opened).toHaveLength(3);
+  });
+});
+
+describe("a sua própria cópia (#118)", () => {
+  it("aparece sozinha, direto da captura, e some ao parar de compartilhar", async () => {
+    const { controller, log, start } = setup();
+    expect(controller.view).toBeNull();
+    await start();
+    expect(controller).toMatchObject({ view: "playing", tile: { own: true } });
+    expect(log.copy).toEqual(["mostra"]);
+    expect(log.sent.some((message) => message.type === "screenWatch")).toBe(false);
+    controller.setWatching(false);
+    expect(controller.view).toBe("invite");
+    controller.setWatching(true);
+    expect(controller.view).toBe("playing");
+    controller.stop();
+    expect(controller.view).toBeNull();
+    expect(log.copy).toEqual(["mostra", "para", "mostra", "para"]);
+  });
+
+  it("para com o app fora de foco e volta com ele, menos se a pessoa a desligou", async () => {
+    const { controller, log, start } = setup();
+    await start();
+    controller.setFocused(false);
+    controller.setFocused(true);
+    // Um piscar de foco (o da tela cheia, no Linux) não conta.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(log.copy).toEqual(["mostra"]);
+    controller.setFocused(false);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(controller.view).toBe("invite");
+    expect(log.copy).toEqual(["mostra", "para"]);
+    controller.setFocused(true);
+    expect(controller.view).toBe("playing");
+    controller.setWatching(false);
+    controller.setFocused(false);
+    await vi.advanceTimersByTimeAsync(300);
+    controller.setFocused(true);
+    expect(controller.view).toBe("invite");
+  });
+
+  it("fora de foco, a tela de outra pessoa continua", async () => {
+    const { controller } = setup();
+    controller.apply({ type: "screenState", share: share(3) });
+    controller.setWatching(true);
+    controller.setFocused(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(controller.view).toBe("playing");
+  });
+
+  it("espelho infinito: não começa sozinha, avisa antes, e só mostra se a pessoa aceitar", async () => {
+    const { controller, log, start, mirror } = setup();
+    mirror(true);
+    await start();
+    expect(controller.view).toBe("invite");
+    expect(log.copy).toEqual([]);
+    controller.setWatching(true);
+    expect(controller.view).toBe("mirror");
+    // Sair do app também deixa o aviso para trás.
+    controller.setFocused(false);
+    await vi.advanceTimersByTimeAsync(300);
+    controller.setFocused(true);
+    expect(controller.view).toBe("invite");
+    controller.setWatching(true);
+    controller.acceptMirror();
+    expect(controller.view).toBe("playing");
+    expect(log.copy).toEqual(["mostra"]);
+    // Outra tela pergunta de novo.
+    expect(await controller.change("screen:1:0", false)).toBeNull();
+    expect(controller.view).toBe("invite");
+    // A janela do app foi para o outro monitor.
+    mirror(false);
+    expect(controller.view).toBe("playing");
+    mirror(true);
+    expect(controller.view).toBe("invite");
+  });
+
+  it("trocando de tela, a cópia passa para a captura nova", async () => {
+    const { controller, log, start } = setup();
+    await start();
+    expect(await controller.change("x", false)).toBeNull();
+    expect(log.copy).toEqual(["mostra", "mostra"]);
+  });
+});
+
+describe("a imagem desfocada (#118)", () => {
+  it("sai do primeiro quadro, e de novo a cada troca de tela", async () => {
+    const { controller, log, start, first } = setup();
+    await start();
+    log.sent.length = 0;
+    first();
+    const preview = { type: "screenPreview", id: 7, image: "data:image/jpeg;base64,AAAA" };
+    expect(log.sent).toEqual([preview]);
+    await controller.change("x", false);
+    first();
+    expect(log.sent).toEqual([preview, preview]);
+    controller.stop();
+    log.sent.length = 0;
+    first();
+    expect(log.sent).toEqual([]);
+  });
+
+  it("chega a quem está no lugar, com o nome de quem mostra", () => {
+    const { controller } = setup();
+    controller.apply({ type: "screenState", share: { ...share(3), preview: "data:image/jpeg;base64,BBBB" } });
+    expect(controller).toMatchObject({ view: "invite", tile: { own: false, name: "bia", preview: "data:image/jpeg;base64,BBBB" } });
   });
 });
 

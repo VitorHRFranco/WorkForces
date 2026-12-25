@@ -106,6 +106,22 @@ describe("ScreenRelay (#118)", () => {
     expect(seen(2)).toEqual([]);
   });
 
+  it("a miniatura é só de quem compartilha, e vai a quem está no lugar e a quem chega depois", () => {
+    const { relay, places, share, of } = setup();
+    places.set(3, null);
+    const id = share();
+    const image = "data:image/jpeg;base64,AAAA";
+    relay.preview(2, id, "data:image/jpeg;base64,BBBB");
+    relay.preview(1, id + 1, image);
+    expect(of(2, "screenState").at(-1)?.share).not.toHaveProperty("preview");
+    relay.preview(1, id, image);
+    expect(of(2, "screenState").at(-1)?.share).toMatchObject({ preview: image, viewers: 0 });
+    expect(of(3, "screenState")).toEqual([]);
+    places.set(3, SALA);
+    relay.recheck(3);
+    expect(of(3, "screenState").at(-1)?.share).toMatchObject({ preview: image });
+  });
+
   it("uma tela por lugar, com a conexão pronta, e só onde a pessoa está e pode", () => {
     const { relay, places, share, sockets } = setup();
     expect(relay.start(1, MESA)).toBe("notHere");

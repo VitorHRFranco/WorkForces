@@ -178,6 +178,8 @@ export interface AppBridge {
     sharing(viewers: number | null): void;
     /** O envio já foi cortado, e a página solta a captura. `byPerson`: foi o "Parar" da faixa, e não o escritório que fechou. */
     onStop(listener: (byPerson: boolean) => void): () => void;
+    /** O app está no monitor que você mostra inteiro: a cópia da sua tela viraria um espelho infinito. Vem antes de cada captura, e quando a janela muda de monitor. */
+    onMirror(listener: (mirror: boolean) => void): () => void;
     open(id: number): void;
     send(id: number, packet: Uint8Array): void;
     close(id: number): void;
@@ -211,6 +213,8 @@ export interface AppBridge {
   /** A janela do app sumiu da tela (minimizada ou fechada na bandeja) ou voltou (#60). */
   windowState: {
     onHidden(listener: (hidden: boolean) => void): () => void;
+    /** A janela ganhou ou perdeu o foco (#118). */
+    onFocus(listener: (focused: boolean) => void): () => void;
   };
   /** A aparência do perfil local, a mesma em todos os escritórios; o `set` só grava (mandar ao escritório aberto é com a página). */
   appearance: {

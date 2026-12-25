@@ -730,6 +730,7 @@ export function OfficePage() {
     document.addEventListener("visibilitychange", onVisibility);
     // No app, a janela avisa direto ao minimizar, restaurar, ir para a bandeja e voltar (não depende da visibilidade da página).
     const offWindow = bridge?.windowState?.onHidden(onHidden);
+    const offFocus = bridge?.windowState?.onFocus((focused) => screen.setFocused(focused));
     const signalTick = setInterval(() => {
       const now = Date.now();
       typing.tick(now);
@@ -761,6 +762,7 @@ export function OfficePage() {
       for (const event of activityEvents) document.removeEventListener(event, onActivity);
       document.removeEventListener("visibilitychange", onVisibility);
       offWindow?.();
+      offFocus?.();
       typingSignal.current = null;
       voice.leave();
       conn.stop();
@@ -841,8 +843,8 @@ export function OfficePage() {
   const sharePlace = hasScreen && office && at ? screenPlaceAt(office.map, state.desks, at) : null;
   const canShare = state.me !== null && canShareAt(sharePlace, state.desks, state.me.id);
   const watchedScreen = hasScreen ? screen.others : null;
-  // A tela acabou, ou a mesa deixou de ser sua, com a janela dela na frente. Uma tela nova espera a pessoa pedir para assistir.
-  const orphanModal = (modal === "screen" && !(watchedScreen && screen.watching)) || (modal === "share" && !canShare);
+  // A tela acabou, ou a mesa deixou de ser sua, com a janela dela na frente. Uma tela nova espera a pessoa pedir para assistir, e a cópia da sua para fora do app.
+  const orphanModal = (modal === "screen" && screen.view !== "playing") || (modal === "share" && !canShare);
   useEffect(() => {
     if (!orphanModal) return;
     if (modal === "share") screen.stop();
@@ -1157,16 +1159,16 @@ export function OfficePage() {
   const panelOpen = ownOpen || deskAgents.length > 0;
   const hasVoice = state.features.includes(FEATURE_VOICE);
   const spot = screenPanelSpot(stageWidth, panelOpen);
-  const showsScreen = watchedScreen !== null && !state.choosing;
+  const showsScreen = hasScreen && screen.tile !== null && !state.choosing;
   const beside = showsScreen && spot.beside;
   const canStopScreen = watchedScreen !== null && (isAdmin || (watchedScreen.place.kind === "room" && hosted?.room === watchedScreen.place.id));
   const screenView =
     !showsScreen || modal === "screen" ? null : (
       <ScreenPanel
         screen={screen}
-        share={watchedScreen}
         width={spot.width}
         right={beside ? spot.right : null}
+        canStop={canStopScreen}
         onOpenFull={() => {
           uiSound.play("open");
           setMenu(null);
@@ -1572,7 +1574,7 @@ export function OfficePage() {
           onClose={closeModal}
         />
       )}
-      {modal === "screen" && watchedScreen && <ScreenFull screen={screen} share={watchedScreen} canStop={canStopScreen} onClose={closeModal} />}
+      {modal === "screen" && screen.view === "playing" && <ScreenFull screen={screen} onClose={closeModal} />}
       {/* Rebaixada com a confirmação aberta: ela some junto com os botões. */}
       {adminConfirm !== null && isAdmin && (
         <ConfirmAdminModal

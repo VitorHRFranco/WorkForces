@@ -47,6 +47,7 @@ interface Share {
   cut: number;
   cutAt: number;
   keyAskedAt: number;
+  preview?: string;
 }
 
 /** Repassa a tela compartilhada (#118) a quem está no mesmo lugar. Nada é gravado, nem vai para o log. */
@@ -106,6 +107,14 @@ export class ScreenRelay {
     this.tell(share);
     this.retune();
     return id;
+  }
+
+  /** A miniatura para quem ainda não assiste; fica só na memória, enquanto a tela está no ar. */
+  preview(userId: number, id: number, image: string): void {
+    const share = this.shares.get(id);
+    if (share?.userId !== userId) return;
+    share.preview = image;
+    this.tell(share);
   }
 
   /** De quem é a tela, e onde; null se já acabou. */
@@ -300,6 +309,6 @@ export class ScreenRelay {
 
   private view(share: Share): ScreenShare {
     const name = this.world.online().find((player) => player.id === share.userId)?.name ?? "?";
-    return { id: share.id, place: share.place, userId: share.userId, name, viewers: this.receiving(share).length };
+    return { id: share.id, place: share.place, userId: share.userId, name, viewers: this.receiving(share).length, ...(share.preview !== undefined ? { preview: share.preview } : {}) };
   }
 }

@@ -1006,9 +1006,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         hub.broadcast({ type: "playerReacted", playerId: user.id, reaction: message.reaction }, link);
         return;
       }
-      if (message.type === "screenStart" || message.type === "screenStop" || message.type === "screenWatch") {
+      if (message.type === "screenStart" || message.type === "screenStop" || message.type === "screenWatch" || message.type === "screenPreview") {
         if (!screenRate.allow()) return;
         if (message.type === "screenWatch") return screens.watch(user.id, message.id, message.active);
+        if (message.type === "screenPreview") return screens.preview(user.id, message.id, message.image);
         if (message.type === "screenStart") {
           const result = screens.start(user.id, message.place);
           if (typeof result === "string") link.send({ type: "screenRefused", reason: result });

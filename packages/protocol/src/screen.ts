@@ -17,6 +17,8 @@ export const SCREEN = {
   /** O som do computador, quando a pessoa o liga: sai da conta da imagem. */
   soundBitrate: 96_000,
   soundMaxBytes: 1500,
+  /** A miniatura do primeiro quadro (128×72, em JPEG), dentro da mensagem. */
+  previewMaxChars: 16_000,
   /** O alvo de envio de quem hospeda, somando todas as telas do escritório. */
   officeBitrate: 12_000_000,
   /** Um quadro inteiro medido tem de 70 a 180 KB. */
@@ -29,8 +31,14 @@ export type ScreenPlace = z.infer<typeof ScreenPlace>;
 
 const shareId = z.number().int().min(1).max(0xffff_ffff);
 
+/** O primeiro quadro, já pequeno demais para se ler um texto de tamanho normal: é o que vê quem ainda não assiste. */
+export const ScreenThumb = z
+  .string()
+  .max(SCREEN.previewMaxChars)
+  .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
+
 /** A tela no ar num lugar. `viewers`: quantas pessoas recebem a imagem agora. */
-export const ScreenShare = z.object({ id: shareId, place: ScreenPlace, userId: z.number().int().min(1), name: z.string(), viewers: z.number().int().min(0) });
+export const ScreenShare = z.object({ id: shareId, place: ScreenPlace, userId: z.number().int().min(1), name: z.string(), viewers: z.number().int().min(0), preview: ScreenThumb.optional() });
 export type ScreenShare = z.infer<typeof ScreenShare>;
 
 /** App → servidor (#118). Só vai a um servidor que anunciou `FEATURE_SCREEN`. */
@@ -38,6 +46,9 @@ export const ScreenStart = z.object({ type: z.literal("screenStart"), place: Scr
 export const ScreenStop = z.object({ type: z.literal("screenStop"), id: shareId });
 /** `active: true` outra vez pede um quadro inteiro (a imagem não abriu). */
 export const ScreenWatch = z.object({ type: z.literal("screenWatch"), id: shareId, active: z.boolean() });
+
+/** Só de quem compartilha: a miniatura, no começo e a cada troca do que ele mostra. */
+export const ScreenPreview = z.object({ type: z.literal("screenPreview"), id: shareId, image: ScreenThumb });
 
 /** `notHere`: o servidor não vê a pessoa ali, ou ela não pode compartilhar ali; `connection`: falta a `/ws/screen`. */
 export const ScreenRefusal = z.enum(["busy", "notHere", "connection"]);

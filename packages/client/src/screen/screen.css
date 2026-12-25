@@ -289,7 +289,18 @@
 }
 
 .screen-panel {
+  position: relative;
+  box-sizing: border-box;
   max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 2px solid var(--wf-line);
+  border-radius: 8px;
+  background: #0d1011;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  isolation: isolate;
+  /* Dois cliques não marcam o nome. */
+  user-select: none;
 }
 
 /* z 1, como os avisos do alto: abaixo do painel do terminal e da pilha do canto. */
@@ -299,59 +310,197 @@
   z-index: 1;
 }
 
-.screen-frame {
-  display: block;
+/* Um pouco maior que o quadro: o desfocado não mostra as bordas. */
+.screen-blur {
+  position: absolute;
+  inset: -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 16px);
+  object-fit: cover;
+  filter: blur(3px) brightness(0.75);
+}
+
+.screen-live,
+.screen-invite,
+.screen-mirror {
+  position: absolute;
+  inset: 0;
   box-sizing: border-box;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  padding: 0;
-  border: 2px solid var(--wf-line);
-  border-radius: 8px;
-  background: #0d1011;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
-  overflow: hidden;
+  height: 100%;
+}
+
+.screen-live {
   cursor: pointer;
 }
 
-.screen-frame:focus-visible {
-  outline: 3px solid var(--wf-text);
-  outline-offset: 2px;
-}
-
-.screen-frame.is-off {
-  background: #5d6467;
-}
-
-.screen-frame.is-off:hover {
-  border-color: var(--wf-text-2);
-}
-
 .screen-invite {
-  display: block;
-  padding: 0 12px;
-  color: #fff;
+  display: grid;
+  place-items: center;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.screen-invite span {
+  padding: 7px 14px 8px;
+  border-radius: 8px;
+  background: rgb(35 39 42 / 88%);
+  color: var(--wf-text);
   font-family: var(--wf-font-titulo);
   font-weight: 600;
-  font-size: 17px;
+  font-size: 16px;
+  line-height: 1.2;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+.screen-invite:hover span,
+.screen-invite:focus-visible span {
+  background: var(--wf-amarelo);
+  color: var(--wf-ink);
+}
+
+.screen-invite:focus-visible {
+  outline: 3px solid var(--wf-text);
+  outline-offset: -5px;
+}
+
+.screen-mirror {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgb(20 24 26 / 78%);
+}
+
+.screen-mirror p {
+  margin: 0;
+  padding: 0 22px;
+  color: var(--wf-text);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 14px;
   line-height: 1.25;
   text-align: center;
   text-wrap: balance;
-  overflow-wrap: anywhere;
+}
+
+.screen-mirror > div {
+  display: flex;
+  gap: 8px;
+}
+
+.screen-mirror > .screen-tool {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.screen-name {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  box-sizing: border-box;
+  max-width: calc(100% - 126px);
+  padding: 3px 9px 4px;
+  border-radius: 6px;
+  background: rgb(35 39 42 / 88%);
+  color: var(--wf-text);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.screen-tools {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 6px;
+}
+
+.screen-tool {
+  --paper: #23272a;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--wf-text);
+  cursor: pointer;
+}
+
+.screen-tool:hover {
+  --paper: #3a4145;
+}
+
+.screen-tool.is-danger:hover {
+  --paper: #5a2723;
+}
+
+.screen-tool:focus-visible {
+  outline: 3px solid var(--wf-text);
+  outline-offset: 1px;
+}
+
+.screen-tool .screen-tip {
+  bottom: calc(100% + 6px);
+  left: auto;
+  right: 0;
+  padding: 3px 8px 4px;
+  font-size: 14px;
+  transform: none;
+}
+
+.screen-mirror > .screen-tool .screen-tip {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.screen-tool:hover .screen-tip,
+.screen-tool:focus-visible .screen-tip {
+  visibility: visible;
+}
+
+/* Assistindo, só a imagem; com o mouse em cima, os botões e o nome. */
+.screen-tools,
+.screen-name.is-quiet {
   opacity: 0;
   transition: opacity 0.12s;
 }
 
-.screen-frame:hover .screen-invite,
-.screen-frame:focus-visible .screen-invite {
+.screen-panel:hover .screen-tools,
+.screen-panel:hover .screen-name,
+.screen-panel:has(:focus-visible) .screen-tools,
+.screen-panel:has(:focus-visible) .screen-name {
   opacity: 1;
 }
 
+/* Até a primeira imagem chegar, a miniatura continua à vista. */
 .screen-picture {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   width: 100%;
   height: 100%;
+  background: #0d1011;
+}
+
+.screen-panel .screen-picture:has(> canvas[width="0"]) {
+  background: transparent;
 }
 
 .screen-image {
@@ -379,45 +528,36 @@
   display: block;
 }
 
-.screen-full.is-idle {
+/* O título é só para o leitor de tela. */
+.screen-full header {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+.screen-full .screen-live {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  cursor: default;
+}
+
+.screen-full .screen-picture {
+  background: transparent;
+}
+
+.screen-full.is-idle .screen-live {
   cursor: none;
 }
 
-/* Os botões, embaixo e por cima da imagem: somem com o mouse parado. */
-.screen-full header {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  z-index: 1;
-  gap: 10px;
-  width: max-content;
-  max-width: calc(100% - 32px);
-  box-sizing: border-box;
-  margin: 0;
-  padding: 10px 12px 10px 18px;
-  border: 1px solid var(--wf-line);
-  border-radius: 12px;
-  background: var(--wf-panel);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
-  transform: translateX(-50%);
-  transition: opacity 0.2s;
-}
-
-.screen-full.is-idle header:not(:hover) {
-  opacity: 0;
-}
-
-.screen-full header h2 {
-  min-width: 0;
-  margin-right: 6px;
-  overflow: hidden;
-  font-size: 17px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.screen-full header .wf-postit {
-  flex: none;
+.screen-hint {
+  bottom: 40px;
 }
 
 /* Acima da barrinha da voz. */

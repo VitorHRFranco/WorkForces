@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canShareAt, encodeScreen, parseScreen, samePlace, SCREEN, SCREEN_MAX_MESSAGE, screenBitrate, screenPlaceAt, type DeskSpot, type MapRoom } from "../src/index.js";
+import { canShareAt, ClientToServer, encodeScreen, parseScreen, samePlace, SCREEN, SCREEN_MAX_MESSAGE, screenBitrate, screenPlaceAt, type DeskSpot, type MapRoom } from "../src/index.js";
 
 const desk = (id: string, x: number): DeskSpot => ({ id, zone: { x, y: 144, width: 120, height: 88 }, slots: [] });
 const rooms: MapRoom[] = [{ id: "reuniao", name: "Sala", zone: { x: 576, y: 320, width: 224, height: 256 } }];
@@ -40,6 +40,15 @@ describe("onde dá para compartilhar a tela (#118)", () => {
 describe("screenBitrate (#118)", () => {
   it("divide a internet de quem hospeda, com teto e piso por pessoa", () => {
     expect([0, 1, 6, 12, 100].map(screenBitrate)).toEqual([2_000_000, 2_000_000, 2_000_000, 1_000_000, 300_000]);
+  });
+});
+
+describe("a miniatura da tela (#118)", () => {
+  const accepts = (image: string) => ClientToServer.safeParse({ type: "screenPreview", id: 1, image }).success;
+
+  it("só um JPEG pequeno, dentro da própria mensagem", () => {
+    expect(accepts("data:image/jpeg;base64,/9j/4AAQ+w==")).toBe(true);
+    for (const image of ["", "https://exemplo.com/a.jpg", "data:image/svg+xml;base64,AAAA", "data:image/jpeg;base64,AA\"onload", `data:image/jpeg;base64,${"A".repeat(SCREEN.previewMaxChars)}`]) expect(accepts(image), image.slice(0, 40)).toBe(false);
   });
 });
 

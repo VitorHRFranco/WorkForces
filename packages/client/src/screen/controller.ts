@@ -6,6 +6,8 @@ import { SoundSender } from "./sound";
 
 const ANSWER_MS = 5_000;
 const WATCH_RETRY_MS = 1_000;
+/** Abrir a tela cheia pode piscar o foco da janela: só vale o que dura mais que isto. */
+const AWAY_MS = 300;
 
 /** Por que não começou: a recusa do servidor, a captura que falhou, ou a pessoa desistiu na escolha do sistema. */
 export type StartFailure = ScreenRefusal | "capture" | "cancelled";
@@ -18,6 +20,10 @@ export interface ScreenDeps {
   onEnded(reason: Exclude<ScreenEndReason, "stopped">, place: ScreenPlace, by: string | undefined): void;
   /** Onde a imagem é pintada: um só, que anda entre o painel pequeno e o ampliado sem perder o quadro de uma tela parada. */
   canvas: HTMLCanvasElement;
+  /** A cópia da sua própria tela: direto da captura, sem passar pela internet. */
+  copy: { element: HTMLElement; show(stream: MediaStream | null): void };
+  /** A miniatura do primeiro quadro; null: não deu. */
+  preview(frame: VideoFrame): string | null;
   /** Toca o som da tela a que você assiste. */
   sound: { play(seq: number, opus: Uint8Array): void; stop(): void };
   now?(): number;
@@ -25,7 +31,7 @@ export interface ScreenDeps {
   createSender?: typeof makeSender;
 }
 
-type SenderDeps = ConstructorParameters<typeof ScreenSender>[1] & { sendSound(data: Uint8Array): void };
+type SenderDeps = ConstructorParameters<typeof ScreenSender>[1] & { sendSound(data: Uint8Array): void; onFirst(frame: VideoFrame): void };
 
 /** A imagem, com o som do computador se ele foi marcado. */
 const makeSender = (source: FrameSource, deps: SenderDeps): Pick<ScreenSender, "setActive" | "tune" | "behind" | "stop"> => {
@@ -53,7 +59,15 @@ export class ScreenController {
   share: ScreenShare | null = null;
   /** Você pediu para assistir à tela de agora. Antes disso, nada chega. */
   watching = false;
-  private mine: { id: number; place: ScreenPlace; bitrate: number; sourceId: string | null; sound: boolean; sender: ReturnType<typeof makeSender> } | null = null;
+  private mine: { id: number; place: ScreenPlace; bitrate: number; sourceId: string | null; sound: boolean; stream: MediaStream; sender: ReturnType<typeof makeSender> } | null = null;
+  /** A cópia da sua tela: "auto" aparece sozinha, menos num espelho infinito; "on", a pessoa pediu; "off", ela desligou. */
+  private copy: "auto" | "on" | "off" = "auto";
+  private copying: MediaStream | null = null;
+  private mirror = false;
+  private mirrorAccepted = false;
+  /** O app está sem o foco. */
+  private away = false;
+  private awayTimer: ReturnType<typeof setTimeout> | undefined;
   /** A troca de tela em andamento. */
   private changing: object | null = null;
   /** Conta sem recomeçar na troca de tela: quem assiste descarta um número menor que o último. */
@@ -73,6 +87,7 @@ export class ScreenController {
   private readonly link: ScreenLink;
   private readonly receiver: ScreenReceiver;
   private readonly offStop: () => void;
+  private readonly offMirror: () => void;
   readonly canvas: HTMLCanvasElement;
   readonly counts = { sent: 0, received: 0, drawn: 0, heard: 0 };
 
@@ -99,6 +114,11 @@ export class ScreenController {
       this.stop();
       if (mine && !byPerson) deps.onEnded("connection", mine.place, undefined);
     });
+    this.offMirror = deps.bridge.onMirror((mirror) => {
+      this.mirror = mirror;
+      this.sync();
+      this.changed();
+    });
   }
 
   subscribe(listener: () => void): () => void {
@@ -124,6 +144,26 @@ export class ScreenController {
   /** Há uma tela de outra pessoa para ver. A sua ainda aparece aqui por um instante depois de você parar. */
   get others(): ScreenShare | null {
     return this.share !== null && !this.deps.isMe(this.share.userId) ? this.share : null;
+  }
+
+  /** De quem é a tela do quadro do canto: a sua, ou a de outra pessoa. */
+  get tile(): { own: boolean; name: string; preview: string | undefined } | null {
+    const own = this.mine !== null;
+    const share = own ? (this.share?.id === this.mine!.id ? this.share : null) : this.others;
+    return own || share ? { own, name: share?.name ?? "", preview: share?.preview } : null;
+  }
+
+  /** O quadro do canto: a miniatura com o convite, a imagem, ou o aviso do espelho infinito. */
+  get view(): "invite" | "playing" | "mirror" | null {
+    if (!this.mine) return this.others ? (this.watching ? "playing" : "invite") : null;
+    if (this.copy === "off" || this.away || this.windowHidden) return "invite";
+    if (!this.mirror || this.mirrorAccepted) return "playing";
+    return this.copy === "on" ? "mirror" : "invite";
+  }
+
+  /** Onde está a imagem do quadro. */
+  get picture(): HTMLElement {
+    return this.mine ? this.deps.copy.element : this.canvas;
   }
 
   /** `sourceId` null: o sistema pergunta o que mostrar. Devolve null quando começou. */
@@ -169,8 +209,11 @@ export class ScreenController {
     if ("reason" in answer) return fail(answer.reason);
     const { id } = answer;
     this.starting = false;
-    this.mine = { id, place, bitrate: SCREEN.maxBitrate, sourceId, sound, sender: this.senderOf(id, source) };
+    this.copy = "auto";
+    this.mirrorAccepted = false;
+    this.mine = { id, place, bitrate: SCREEN.maxBitrate, sourceId, sound, stream: source.stream, sender: this.senderOf(id, source) };
     this.tellViewers();
+    this.sync();
     this.changed();
     return null;
   }
@@ -200,7 +243,11 @@ export class ScreenController {
     mine.sender.tune(mine.bitrate, false);
     mine.sourceId = sourceId;
     mine.sound = sound;
+    mine.stream = source.stream;
+    if (this.copy !== "off") this.copy = "auto";
+    this.mirrorAccepted = false;
     this.tellViewers();
+    this.sync();
     this.changed();
     return null;
   }
@@ -223,10 +270,33 @@ export class ScreenController {
     if (this.others) this.deps.send({ type: "screenStop", id: this.others.id });
   }
 
+  /** Assistir à tela de outra pessoa, ou ver a cópia da sua. */
   setWatching(watching: boolean): void {
-    this.watching = watching;
+    if (this.mine) this.copy = watching ? "on" : "off";
+    else this.watching = watching;
     this.sync();
     this.changed();
+  }
+
+  /** Ver a cópia mesmo com o espelho infinito. */
+  acceptMirror(): void {
+    this.mirrorAccepted = true;
+    this.sync();
+    this.changed();
+  }
+
+  /** Fora do app, a cópia da sua tela para, para não gastar o computador; ela volta com ele. A tela de outra pessoa continua. */
+  setFocused(focused: boolean): void {
+    clearTimeout(this.awayTimer);
+    const apply = (away: boolean) => {
+      if (away === this.away) return;
+      if (this.view === "mirror") this.copy = "auto";
+      this.away = away;
+      this.sync();
+      this.changed();
+    };
+    if (focused) apply(false);
+    else this.awayTimer = setTimeout(() => apply(true), AWAY_MS);
   }
 
   /** Ocupado (#106): a sua tela sai do ar, e a dos outros para de chegar. */
@@ -240,6 +310,7 @@ export class ScreenController {
   setWindowHidden(hidden: boolean): void {
     this.windowHidden = hidden;
     this.sync();
+    this.changed();
   }
 
   apply(message: ServerToClient): void {
@@ -283,6 +354,8 @@ export class ScreenController {
     this.share = null;
     this.sync();
     this.offStop();
+    this.offMirror();
+    clearTimeout(this.awayTimer);
     clearTimeout(this.retry);
     this.link.dispose();
     this.listeners.clear();
@@ -308,6 +381,11 @@ export class ScreenController {
         this.link.send({ id, key, timeMs, data });
       },
       sendSound: (data) => this.link.send({ id, key: false, sound: true, timeMs: this.soundSeq++, data }),
+      onFirst: (frame) => {
+        if (this.mine?.id !== id) return;
+        const image = this.deps.preview(frame);
+        if (image) this.deps.send({ type: "screenPreview", id, image });
+      },
       onEnd: () => {
         if (this.mine?.id === id) this.stop();
       },
@@ -324,6 +402,11 @@ export class ScreenController {
   /** Assiste ao que deve assistir, e só mantém a conexão com uso. */
   private sync(): void {
     const { others } = this;
+    const copying = this.mine && this.view === "playing" ? this.mine.stream : null;
+    if (copying !== this.copying) {
+      this.copying = copying;
+      this.deps.copy.show(copying);
+    }
     const wanted = others && this.watching && !this.busy && !this.windowHidden ? others.id : null;
     if (wanted !== this.receiving) {
       if (this.receiving !== null && this.share?.id === this.receiving) this.deps.send({ type: "screenWatch", id: this.receiving, active: false });

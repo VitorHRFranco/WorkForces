@@ -21,12 +21,16 @@ export interface FrameSource {
   /** null: a captura acabou (a janela fechou). */
   next(): Promise<VideoFrame | null>;
   stop(): void;
+  /** A imagem ao vivo, para a cópia de quem compartilha. */
+  stream: MediaStream;
   /** O som do computador, se a pessoa o marcou. */
   sound?: SoundSource;
 }
 
 export interface SenderDeps {
   send(key: boolean, timeMs: number, data: Uint8Array): void;
+  /** O primeiro quadro chegou. */
+  onFirst?(frame: VideoFrame): void;
   /** A captura acabou sozinha, ou não dá para comprimir. */
   onEnd(): void;
   now(): number;
@@ -50,7 +54,7 @@ export class ScreenSender {
   private stopped = false;
 
   constructor(
-    private readonly source: FrameSource,
+    private readonly source: Pick<FrameSource, "next" | "stop">,
     private readonly deps: SenderDeps,
   ) {
     void this.run();
@@ -92,6 +96,7 @@ export class ScreenSender {
       const frame = await this.source.next().catch(() => null);
       if (this.stopped) return frame?.close();
       if (!frame) return this.finish();
+      if (!this.last) this.deps.onFirst?.(frame);
       this.last?.close();
       this.last = frame;
       this.encodeLast();
@@ -195,5 +200,6 @@ const SOUND_BUFFERS = 20;
 export async function captureScreen(sound: boolean): Promise<FrameSource> {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: SCREEN.fps }, width: { max: SCREEN.maxWidth }, height: { max: SCREEN.maxHeight } }, audio: sound && COMPUTER_SOUND });
   const [heard] = stream.getAudioTracks();
-  return { ...trackSource<VideoFrame>(stream.getVideoTracks()[0]!, 1), ...(heard ? { sound: trackSource<AudioData>(heard, SOUND_BUFFERS) } : {}) };
+  const video = stream.getVideoTracks()[0]!;
+  return { ...trackSource<VideoFrame>(video, 1), stream: new MediaStream([video]), ...(heard ? { sound: trackSource<AudioData>(heard, SOUND_BUFFERS) } : {}) };
 }

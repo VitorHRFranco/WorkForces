@@ -14,6 +14,7 @@ import {
   Notification,
   protocol,
   safeStorage,
+  screen,
   session,
   shell,
   Tray,
@@ -57,6 +58,7 @@ import { SocketRelay } from "./net/office-socket.js";
 import { SCREEN_LINK, SideSocket, VOICE_LINK } from "./net/side-socket.js";
 import { ScreenCapture } from "./screen/capture.js";
 import { CaptureGrant } from "./screen/grant.js";
+import { isMirror } from "./screen/mirror.js";
 import { SharingWindow } from "./screen/sharing-window.js";
 import { asksSystem, hasSound, listSources, THUMBNAIL } from "./screen/sources.js";
 import { allowPermission } from "./page/permissions.js";
@@ -372,13 +374,23 @@ async function start(): Promise<void> {
     },
     stopPage: (byPerson) => sendToPage("screen:stop", byPerson),
   });
+  let mirrored = false;
+  /** `always`: uma captura nova, também quando nada mudou (a página pode ter recarregado). */
+  const tellMirror = (always: boolean): void => {
+    if (!window || window.isDestroyed() || (!always && screenCapture.shown === null)) return;
+    const mirror = isMirror(screenCapture.shown, String(screen.getDisplayMatching(window.getBounds()).id));
+    if (mirror === mirrored && !always) return;
+    mirrored = mirror;
+    sendToPage("screen:mirror", mirror);
+  };
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
     const deny = (): void => callback(null as unknown as Electron.Streams);
     const asked = request.frame === null || !request.frame.url.startsWith(PAGE_PREFIX) ? null : screenCapture.begin();
     // O som só vai se a pessoa marcou.
     if (asked === null || (request.audioRequested && !asked.sound)) return deny();
     const go = ({ id, name }: { id: string; name: string }, display: string | null): void => {
-      if (!screenCapture.started(asked.turn, display)) return deny();
+      if (!screenCapture.started(asked.turn, { whole: id.startsWith("screen:"), display })) return deny();
+      tellMirror(true);
       callback({ video: { id, name }, ...(request.audioRequested ? { audio: "loopback" } : {}) });
     };
     if (asked.choice !== "system") return go(asked.choice, asked.choice.display);
@@ -998,6 +1010,9 @@ async function start(): Promise<void> {
   win.on("restore", windowHidden);
   win.on("show", windowHidden);
   for (const event of ["move", "resize", "minimize", "hide", "restore", "show"] as const) win.on(event as "move", () => sharingWindow.appMoved());
+  for (const event of ["move", "restore", "show"] as const) win.on(event as "move", () => tellMirror(false));
+  win.on("focus", () => sendToPage("app:windowFocus", true));
+  win.on("blur", () => sendToPage("app:windowFocus", false));
   win.on("close", (event) => {
     if (quitting) return;
     event.preventDefault();

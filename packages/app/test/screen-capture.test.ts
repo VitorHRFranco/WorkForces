@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { allowPermission } from "../src/page/permissions.js";
 import { ScreenCapture } from "../src/screen/capture.js";
 import { CaptureGrant, GRANT_MS } from "../src/screen/grant.js";
+import { isMirror } from "../src/screen/mirror.js";
 import { asksSystem, hasSound, listSources } from "../src/screen/sources.js";
 
 const EDITOR = { id: "window:10:0", name: "editor", display: null };
@@ -21,7 +22,7 @@ function setup() {
   /** A pessoa escolheu, e a captura foi liberada. */
   const go = () => {
     grant.arm(EDITOR);
-    return capture.started(capture.begin()!.turn, null);
+    return capture.started(capture.begin()!.turn, { whole: false, display: null });
   };
   return { clock, calls, grant, capture, go };
 }
@@ -143,14 +144,14 @@ describe("a escolha do sistema que responde tarde (Wayland, #118)", () => {
       const old = capture.begin()!.turn;
       capture[end]();
       calls.length = 0;
-      expect(capture.started(old, null), end).toBe(false);
+      expect(capture.started(old, { whole: false, display: null }), end).toBe(false);
       expect(calls, end).toEqual([]);
     }
     const { grant, capture, go } = setup();
     grant.arm("system");
     const old = capture.begin()!.turn;
     expect(go()).toBe(true);
-    expect(capture.started(old, null)).toBe(false);
+    expect(capture.started(old, { whole: false, display: null })).toBe(false);
   });
 
   it("o fim também derruba uma escolha ainda não usada", () => {
@@ -180,5 +181,26 @@ describe("o que dá para mostrar (#118)", () => {
     expect(asksSystem("linux", { WAYLAND_DISPLAY: "wayland-0" })).toBe(true);
     expect(asksSystem("linux", { XDG_SESSION_TYPE: "x11", WAYLAND_DISPLAY: "wayland-0" })).toBe(false);
     expect(asksSystem("linux", {})).toBe(false);
+  });
+});
+
+describe("espelho infinito (#118)", () => {
+  it("só com o app no monitor mostrado inteiro; sem saber qual é, melhor avisar", () => {
+    expect(isMirror(null, "1")).toBe(false);
+    expect(isMirror({ whole: false, display: null }, "1")).toBe(false);
+    expect(isMirror({ whole: true, display: "1" }, "1")).toBe(true);
+    expect(isMirror({ whole: true, display: "2" }, "1")).toBe(false);
+    expect(isMirror({ whole: true, display: null }, "1")).toBe(true);
+  });
+
+  it("o que está no ar é o da última troca, e nada depois do fim", () => {
+    const { grant, capture, go } = setup();
+    expect(capture.shown).toBeNull();
+    go();
+    grant.arm(EDITOR);
+    capture.started(capture.begin()!.turn, { whole: true, display: "2" });
+    expect(capture.shown).toEqual({ whole: true, display: "2" });
+    capture.ended();
+    expect(capture.shown).toBeNull();
   });
 });

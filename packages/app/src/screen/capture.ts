@@ -1,5 +1,6 @@
 import type { ForwardTarget } from "../state.js";
 import type { CaptureChoice, CaptureGrant } from "./grant.js";
+import type { Shown } from "./mirror.js";
 
 export interface CaptureDeps {
   grant: CaptureGrant;
@@ -21,6 +22,8 @@ const CLAIM_MS = 3_000;
  */
 export class ScreenCapture {
   private live = false;
+  /** O que está no ar; null: nada. */
+  shown: Shown | null = null;
   /** Muda a cada pedido e a cada fim: a escolha do sistema (Wayland) pode responder depois de tudo ter acabado. */
   private turn = 0;
   private unclaimed: ReturnType<typeof setTimeout> | undefined;
@@ -51,10 +54,11 @@ export class ScreenCapture {
   }
 
   /** Pode liberar a captura? Daqui em diante a página manda imagem, com a faixa aberta. False: o pedido já não vale. */
-  started(turn: number, display: string | null): boolean {
+  started(turn: number, shown: Shown): boolean {
     if (turn !== this.turn) return false;
     this.live = true;
-    this.deps.strip.open(display);
+    this.shown = shown;
+    this.deps.strip.open(shown.display);
     return true;
   }
 
@@ -91,6 +95,7 @@ export class ScreenCapture {
 
   private over(): void {
     this.live = false;
+    this.shown = null;
     this.turn++;
     this.deps.grant.revoke();
   }

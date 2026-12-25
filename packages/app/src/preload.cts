@@ -53,6 +53,7 @@ const bridge: AppBridge = {
         : Promise.reject(new Error("argumento inválido")),
     sharing: (viewers) => ipcRenderer.send("screen:sharing", viewers),
     onStop: (listener) => subscribe<[boolean]>("screen:stop", listener),
+    onMirror: (listener) => subscribe<[boolean]>("screen:mirror", listener),
     open: (id) => ipcRenderer.send("screen:open", id),
     send: (id, packet) => ipcRenderer.send("screen:send", id, packet),
     close: (id) => ipcRenderer.send("screen:close", id),
@@ -72,7 +73,10 @@ const bridge: AppBridge = {
     knock: (name) => ipcRenderer.invoke("app:knocked", name),
     schedule: (alert) => ipcRenderer.invoke("app:scheduleAlert", alert),
   },
-  windowState: { onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener) },
+  windowState: {
+    onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener),
+    onFocus: (listener) => subscribe<[boolean]>("app:windowFocus", listener),
+  },
   prefs: {
     agentAlerts: {
       get: () => ipcRenderer.invoke("app:agentAlertsGet"),

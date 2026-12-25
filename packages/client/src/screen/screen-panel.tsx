@@ -1,8 +1,10 @@
-import type { ScreenShare } from "@workforces/protocol";
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { Modal } from "../office/modal";
+import { Toast, useToast } from "../office/toast";
+import { Icon } from "../theme/icon";
+import type { IconName } from "../theme/icons";
 import { PostIt } from "../theme/postit";
 import type { ScreenController } from "./controller";
 import "./screen.css";
@@ -10,9 +12,12 @@ import "./screen.css";
 /** A imagem é uma só: quem está na frente a pega emprestada. */
 function Picture({ screen }: { screen: ScreenController }) {
   const box = useRef<HTMLSpanElement>(null);
+  const { picture } = screen;
   useLayoutEffect(() => {
-    box.current?.append(screen.canvas);
-  }, [screen]);
+    box.current?.replaceChildren(picture);
+    // Fora da página por um instante, o vídeo pausa.
+    if (picture instanceof HTMLVideoElement && picture.srcObject) void picture.play().catch(() => {});
+  }, [picture]);
   return <span class="screen-picture" ref={box} />;
 }
 
@@ -24,38 +29,75 @@ function Small({ label, paper = "escuro-2", onClick, children }: { label: string
   );
 }
 
-/** O quadro do canto (#118): cinza até a pessoa pedir para assistir; depois, só a imagem, e dois cliques abrem a tela cheia. */
-export function ScreenPanel({ screen, share, width, right, onOpenFull }: { screen: ScreenController; share: ScreenShare; width: number; right: number | null; onOpenFull: () => void }) {
-  const { watching } = screen;
-  /** Os dois cliques de quem começou a assistir não abrem também a tela cheia. */
-  const justStarted = useRef(false);
-  const label = watching ? t("screen.openFull") : t("screen.watch", { name: share.name });
+/** Um botão dentro do quadro: só o desenho, com o nome ao passar o mouse. */
+function Tool({ icon, label, danger = false, onClick }: { icon: IconName; label: string; danger?: boolean; onClick: () => void }) {
   return (
-    <section class={right === null ? "screen-panel" : "screen-panel is-beside"} aria-label={t("screen.of", { name: share.name })} style={{ width: `${width}px`, ...(right === null ? {} : { right: `${right}px` }) }}>
-      <button
-        type="button"
-        class={watching ? "screen-frame" : "screen-frame is-off"}
-        aria-label={label}
-        title={watching ? label : undefined}
-        onClick={(event) => {
-          if (!watching) {
-            justStarted.current = event.detail > 0;
-            screen.setWatching(true);
-          } else if (event.detail === 0) onOpenFull(); // pelo teclado
-          else if (event.detail === 1) justStarted.current = false;
-        }}
-        onDblClick={() => {
-          if (watching && !justStarted.current) onOpenFull();
-        }}
-      >
-        {watching ? <Picture screen={screen} /> : <span class="screen-invite">{label}</span>}
-      </button>
+    <button type="button" class={danger ? "screen-tool is-danger" : "screen-tool"} aria-label={label} onClick={onClick}>
+      <Icon name={icon} size={18} />
+      <span class="screen-tip" aria-hidden="true">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+/** O quadro do canto (#118): a miniatura desfocada até a pessoa pedir para assistir; depois a imagem, com os botões dentro. Quem compartilha vê ali a própria cópia. */
+export function ScreenPanel({ screen, width, right, canStop, onOpenFull }: { screen: ScreenController; width: number; right: number | null; canStop: boolean; onOpenFull: () => void }) {
+  /** Dois cliques no convite só começam a assistir: para abrir a tela cheia, o primeiro já tem de ser na imagem. */
+  const onPicture = useRef(false);
+  const { tile, view } = screen;
+  if (!tile) return null;
+  const { own, name, preview } = tile;
+  return (
+    <section
+      class={right === null ? "screen-panel" : "screen-panel is-beside"}
+      aria-label={own ? t("screen.own") : t("screen.of", { name })}
+      style={{ width: `${width}px`, ...(right === null ? {} : { right: `${right}px` }) }}
+      onClickCapture={(event) => {
+        if (event.detail === 1) onPicture.current = view === "playing";
+      }}
+    >
+      {preview && <img class="screen-blur" src={preview} alt="" draggable={false} />}
+      {view === "playing" ? (
+        <div key="live" class="screen-live" onDblClick={() => onPicture.current && onOpenFull()}>
+          <Picture screen={screen} />
+        </div>
+      ) : view === "mirror" ? (
+        <div key="mirror" class="screen-mirror" role="alert">
+          <p>{t("screen.mirror")}</p>
+          <div>
+            <Small label={t("screen.mirrorGo")} onClick={() => screen.acceptMirror()}>
+              {t("screen.mirrorGo")}
+            </Small>
+            <Small label={t("screen.stopSharing")} paper="vermelho" onClick={() => screen.stop()}>
+              {t("app.sharing.stop")}
+            </Small>
+          </div>
+          <Tool icon="fechar" label={t("common.close")} onClick={() => screen.setWatching(false)} />
+        </div>
+      ) : (
+        <button type="button" class="screen-invite" onClick={() => screen.setWatching(true)}>
+          <span>{t(own ? "screen.watchOwn" : "screen.watch")}</span>
+        </button>
+      )}
+      {!own && <span class={view === "playing" ? "screen-name is-quiet" : "screen-name"}>{name}</span>}
+      {view !== "mirror" && (
+        <div key="tools" class="screen-tools">
+          {canStop && !own && <Tool icon="monitorBarrado" label={t("screen.stopOther", { name })} danger onClick={() => screen.stopOther()} />}
+          {view === "playing" && (
+            <>
+              <Tool icon="olhoBarrado" label={t("screen.stopWatching")} onClick={() => screen.setWatching(false)} />
+              <Tool icon="expandir" label={t("screen.openFull")} onClick={onOpenFull} />
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
-/** Sem o mouse mexer por este tempo, os botões da tela cheia somem. */
-const BAR_MS = 3_000;
+/** Na tela cheia, o ponteiro parado por este tempo some. */
+const IDLE_MS = 3_000;
 
 function useIdle(ms: number): boolean {
   const [idle, setIdle] = useState(false);
@@ -103,39 +145,20 @@ function useFullscreen(onLeave: () => void): void {
   }, []);
 }
 
-/** A tela cheia: só a imagem, com os botões embaixo. Esc é o mesmo que "Minimizar". */
-export function ScreenFull({ screen, share, canStop, onClose }: { screen: ScreenController; share: ScreenShare; canStop: boolean; onClose: () => void }) {
-  const idle = useIdle(BAR_MS);
+/** A tela cheia: só a imagem. Dois cliques, ou Esc, voltam ao quadro. */
+export function ScreenFull({ screen, onClose }: { screen: ScreenController; onClose: () => void }) {
+  const idle = useIdle(IDLE_MS);
+  const { toast, show } = useToast();
   useFullscreen(onClose);
+  useEffect(() => show(t("screen.leaveFull")), [show]);
+  const { tile } = screen;
   return (
-    <Modal
-      title={t("screen.of", { name: share.name })}
-      class={idle ? "screen-full is-idle" : "screen-full"}
-      onClose={onClose}
-      actions={
-        <>
-          {/* O primeiro botão recebe o foco ao abrir: o que não perde nada. */}
-          <Small label={t("screen.minimize")} paper="azul" onClick={onClose}>
-            {t("screen.minimize")}
-          </Small>
-          <Small
-            label={t("screen.stopWatching")}
-            onClick={() => {
-              screen.setWatching(false);
-              onClose();
-            }}
-          >
-            {t("screen.stopWatching")}
-          </Small>
-          {canStop && (
-            <Small label={t("screen.stopOther", { name: share.name })} paper="vermelho" onClick={() => screen.stopOther()}>
-              {t("screen.stopOther", { name: share.name })}
-            </Small>
-          )}
-        </>
-      }
-    >
-      <Picture screen={screen} />
+    <Modal title={tile && !tile.own ? t("screen.of", { name: tile.name }) : t("screen.own")} class={idle ? "screen-full is-idle" : "screen-full"} onClose={onClose} actions={<></>}>
+      {/* Pelo teclado, Enter também volta. */}
+      <button type="button" class="screen-live" aria-label={t("screen.minimize")} onDblClick={onClose} onClick={(event) => event.detail === 0 && onClose()}>
+        <Picture screen={screen} />
+      </button>
+      <Toast toast={toast} class="screen-hint" />
     </Modal>
   );
 }

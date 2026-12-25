@@ -27,10 +27,40 @@ const button = (page: Page, name: string) => page.getByRole("group", { name: "Vo
 /** O botão verde, com a própria tela no ar. */
 const LIVE = "Trocar ou parar a tela";
 const panel = (page: Page) => page.getByRole("region", { name: "Tela de ana" });
-/** O quadro cinza do canto, antes de a pessoa assistir. */
-const invite = (page: Page) => panel(page).getByRole("button", { name: "Assistir à transmissão de ana" });
+/** O convite por cima da miniatura desfocada, antes de a pessoa assistir. */
+const invite = (page: Page) => panel(page).getByRole("button", { name: "Assistir transmissão" });
 const watch = (page: Page) => invite(page).click();
-const picture = (page: Page) => panel(page).getByRole("button", { name: "Clique duas vezes para abrir em tela cheia" });
+const picture = (page: Page) => panel(page).locator(".screen-live");
+/** A cópia que quem compartilha vê da própria tela. */
+const own = (page: Page) => page.getByRole("region", { name: "A sua tela" });
+const ownInvite = (page: Page) => own(page).getByRole("button", { name: "Ver a sua transmissão" });
+const ownPlays = (page: Page) => own(page).locator("video").evaluate((video: HTMLVideoElement) => video.videoWidth > 0 && !video.paused);
+/** A janela do app ganha ou perde o foco, sem mexer no de quem roda os testes. */
+const setFocus = (page: Page, focused: boolean) =>
+  office.appFor(page).evaluate(({ BrowserWindow }, focused) => void BrowserWindow.getAllWindows().find((one) => !one.webContents.getURL().includes("sharing.html"))!.emit(focused ? "focus" : "blur"), focused);
+/** O aviso do espelho infinito, que ana aceita. */
+const acceptMirror = async (page: Page) => {
+  const mirror = own(page).getByRole("alert");
+  await ownInvite(page).click();
+  await expect(mirror).toContainText("Vai dar espelho infinito");
+  await mirror.getByRole("button", { name: "Fechar" }).click();
+  await ownInvite(page).click();
+  await page.screenshot({ path: "test-results/tela-espelho.png" });
+  await mirror.getByRole("button", { name: "Ver mesmo assim" }).click();
+};
+/** Quanto da miniatura tem a cor da janela de brinquedo, e o tamanho dela. */
+const blurred = (page: Page) =>
+  panel(page).locator("img.screen-blur").evaluate((image: HTMLImageElement, [r, g, b]) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let same = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]! - r) + Math.abs(data[i + 1]! - g) + Math.abs(data[i + 2]! - b) < 60) same++;
+    return { width: canvas.width, color: same / (data.length / 4) };
+  }, TOY_COLOR);
 const isFull = (page: Page) => page.evaluate(() => document.fullscreenElement !== null);
 
 /** O getUserMedia antigo do Chromium também captura a tela, e sem abrir a faixa. */
@@ -94,7 +124,7 @@ async function strip(page: Page): Promise<Page> {
   return find()!;
 }
 
-test("na sala: quem entra depois pede para assistir, abre em tela cheia, para, e a tela some quando ana para ou sai (#118)", async () => {
+test("na sala: quem entra depois vê a miniatura, pede para assistir, abre em tela cheia, para, e a tela some quando ana para ou sai (#118)", async () => {
   const anaPage = await office.login(await office.account("ana"));
   const biaPage = await office.login(await office.account("bia"));
   const toy = await openToyWindow(office, anaPage);
@@ -125,15 +155,23 @@ test("na sala: quem entra depois pede para assistir, abre em tela cheia, para, e
     expect(await counts(biaPage)).toEqual({ sent: 0, received: 0, drawn: 0, heard: 0 });
     expect((await counts(anaPage)).sent).toBe(0);
 
-    // Na sala, bia vê só o quadro cinza, e o convite aparece com o mouse em cima.
+    // Ana vê a própria cópia, que para com o app fora de foco e volta com ele. Com a tela inteira no ar, só depois do aviso.
+    await setFocus(anaPage, true);
+    if (toy.wholeScreen) await acceptMirror(anaPage);
+    await expect.poll(() => ownPlays(anaPage)).toBe(true);
+    await anaPage.screenshot({ path: "test-results/tela-propria.png" });
+    await setFocus(anaPage, false);
+    await expect(ownInvite(anaPage)).toBeVisible();
+    await setFocus(anaPage, true);
+    await expect.poll(() => ownPlays(anaPage)).toBe(true);
+
+    // Na sala, bia vê só a miniatura desfocada, e ainda não conta como vendo.
     await enterMeetingRoom(biaPage, 850);
     await expect(invite(biaPage)).toBeVisible();
-    await expect(invite(biaPage).locator(".screen-invite")).toHaveCSS("opacity", "0");
+    await expect.poll(() => blurred(biaPage).then(({ color }) => color)).toBeGreaterThan(0.1);
+    expect((await blurred(biaPage)).width).toBeLessThanOrEqual(128);
     await stays(async () => (await counts(biaPage)).received, 0);
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
-    await biaPage.screenshot({ path: "test-results/tela-cinza.png" });
-    await invite(biaPage).hover();
-    await expect(invite(biaPage).locator(".screen-invite")).toHaveCSS("opacity", "1");
     await biaPage.screenshot({ path: "test-results/tela-convite.png" });
     // Dois cliques aqui só começam a assistir.
     await invite(biaPage).dblclick();
@@ -146,18 +184,27 @@ test("na sala: quem entra depois pede para assistir, abre em tela cheia, para, e
     await expect(button(biaPage, "ana já está compartilhando")).toHaveAttribute("aria-disabled", "true");
     await biaPage.screenshot({ path: "test-results/tela-pequena.png" });
 
+    // Os botões ficam dentro do quadro, e só aparecem com o mouse em cima.
+    const tools = panel(biaPage).locator(".screen-tools");
+    await biaPage.mouse.move(300, 400);
+    await expect(tools).toHaveCSS("opacity", "0");
+    await panel(biaPage).getByRole("button", { name: "Tela cheia" }).hover();
+    await expect(tools).toHaveCSS("opacity", "1");
+    await biaPage.screenshot({ path: "test-results/tela-botoes.png" });
+
     await picture(biaPage).dblclick();
     const full = biaPage.getByRole("dialog", { name: "Tela de ana" });
     await expect(full).toBeVisible();
     await expect.poll(() => isFull(biaPage)).toBe(true);
     // A imagem parada continua lá, sem esperar outro quadro.
     expect(await toyColor(biaPage)).toBeGreaterThan(0.1);
+    await expect(full).toHaveCSS("opacity", "1");
     await biaPage.screenshot({ path: "test-results/tela-cheia.png" });
-    // Com o mouse parado os botões somem; mexer os traz de volta.
+    // Com o mouse parado o ponteiro some; mexer o traz de volta.
     await expect(full).toHaveClass(/is-idle/, { timeout: 8_000 });
     await biaPage.mouse.move(300, 200);
     await expect(full).not.toHaveClass(/is-idle/);
-    // Esc, "Minimizar" e sair da tela cheia por fora voltam ao quadro, ainda assistindo.
+    // Esc, dois cliques e sair da tela cheia por fora voltam ao quadro, ainda assistindo.
     const small = async () => {
       await expect(full).toBeHidden();
       await expect.poll(() => isFull(biaPage)).toBe(false);
@@ -168,20 +215,17 @@ test("na sala: quem entra depois pede para assistir, abre em tela cheia, para, e
     await small();
     // O mesmo Esc não abre a pausa.
     await stays(() => biaPage.getByRole("dialog").count(), 0);
-    await picture(biaPage).dblclick();
+    await panel(biaPage).getByRole("button", { name: "Tela cheia" }).click();
     await expect.poll(() => isFull(biaPage)).toBe(true);
-    await full.getByRole("button", { name: "Minimizar" }).click();
+    await full.locator(".screen-live").dblclick();
     await small();
     await picture(biaPage).dblclick();
     await expect.poll(() => isFull(biaPage)).toBe(true);
     await biaPage.evaluate(() => document.exitFullscreen());
     await small();
 
-    await picture(biaPage).dblclick();
-    await expect.poll(() => isFull(biaPage)).toBe(true);
-    await full.getByRole("button", { name: "Parar de assistir" }).click();
+    await panel(biaPage).getByRole("button", { name: "Parar de assistir" }).click();
     await expect(invite(biaPage)).toBeVisible();
-    await expect.poll(() => isFull(biaPage)).toBe(false);
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
     // A imagem de antes continua pintada: o que prova a volta são quadros novos.
     const { drawn, heard } = await counts(biaPage);
@@ -210,7 +254,7 @@ test("na sala: quem entra depois pede para assistir, abre em tela cheia, para, e
     await expect(biaPage.getByRole("alert")).toHaveCount(0);
     await expect(button(anaPage, LIVE)).toBeVisible();
 
-    // Outra transmissão volta ao quadro cinza. Desta vez ana sai pela porta.
+    // Outra transmissão volta ao convite. Desta vez ana sai pela porta.
     await watch(biaPage);
     await seesToy(biaPage);
     await walkTo(anaPage, { x: 992, y: 262 }, ["x"]);
@@ -218,22 +262,25 @@ test("na sala: quem entra depois pede para assistir, abre em tela cheia, para, e
     await expect(anaPage.getByText("O compartilhamento parou: você saiu da sala.")).toBeVisible();
     await expect(panel(biaPage)).toHaveCount(0);
 
-    // Ao contrário: ana, dona do escritório, para a tela de bia pela tela cheia, que fecha junto.
+    // Ao contrário: ana assiste em tela cheia, e ela fecha quando bia para.
     await share(biaPage, toy);
     await walkTo(anaPage, { x: 992, y: 262 }, ["y"]);
     const biaScreen = anaPage.getByRole("region", { name: "Tela de bia" });
-    await biaScreen.getByRole("button", { name: "Assistir à transmissão de bia" }).click();
-    await biaScreen.getByRole("button").dblclick();
+    await biaScreen.getByRole("button", { name: "Assistir transmissão" }).click();
+    await biaScreen.getByRole("button", { name: "Tela cheia" }).click();
     await expect.poll(() => isFull(anaPage)).toBe(true);
-    const title = anaPage.getByRole("heading", { name: "Tela de bia" });
-    expect(await title.evaluate((heading) => heading.scrollWidth <= heading.clientWidth)).toBe(true);
-    await expect(anaPage.getByRole("dialog")).toHaveCSS("opacity", "1");
-    await anaPage.screenshot({ path: "test-results/tela-cheia-dona.png" });
-    await anaPage.getByRole("button", { name: "Parar a tela de bia" }).click();
-    await expect(biaPage.getByText("ana parou a sua tela.")).toBeVisible();
-    await expect(biaScreen).toHaveCount(0);
+    const biaStrip = await strip(biaPage);
+    await Promise.all([biaStrip.waitForEvent("close"), biaStrip.locator("#parar").click().catch(() => {})]);
     await expect(anaPage.getByRole("dialog")).toHaveCount(0);
     await expect.poll(() => isFull(anaPage)).toBe(false);
+    // A dona do escritório para a tela de bia sem precisar assistir.
+    await share(biaPage, toy);
+    await biaScreen.hover();
+    await anaPage.screenshot({ path: "test-results/tela-dona.png" });
+    await biaScreen.getByRole("button", { name: "Parar a tela de bia" }).click();
+    await expect(biaPage.getByText("ana parou a sua tela.")).toBeVisible();
+    await expect(biaScreen).toHaveCount(0);
+    await expect(own(biaPage)).toHaveCount(0);
 
     // Uma captura por fora da nossa janela não dura: a página recarrega.
     await anaPage.evaluate(() => void Object.assign(window, { __antes: true }));
@@ -258,6 +305,15 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
     await anaPage.getByRole("button", { name: "Cancelar" }).click();
     await share(anaPage, toy);
     await expect(panel(biaPage)).toHaveCount(0);
+
+    // O app no monitor mostrado inteiro: a cópia para, e só volta se ana aceitar o espelho infinito.
+    await setFocus(anaPage, true);
+    if (!toy.wholeScreen) {
+      await expect.poll(() => ownPlays(anaPage)).toBe(true);
+      await office.appFor(anaPage).evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((one) => !one.webContents.getURL().includes("sharing.html"))!.webContents.send("screen:mirror", true));
+    }
+    await acceptMirror(anaPage);
+    await expect.poll(() => ownPlays(anaPage)).toBe(true);
 
     await toy.animate();
     await walkTo(biaPage, inside);
