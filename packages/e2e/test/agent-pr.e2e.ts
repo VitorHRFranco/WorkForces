@@ -210,5 +210,5 @@ test("sem o gh, a opção de mostrar os PRs fica travada, com o aviso ao lado; o
   await page.screenshot({ path: "test-results/pr-sem-gh.png" });
   const links = await openedLinks(page);
   await help.click();
-  await expect.poll(links).toEqual(["https://cli.github.com"]);
+  await expect.poll(links).toEqual(["https://cli.github.com/"]);
 });
