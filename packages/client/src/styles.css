@@ -853,6 +853,20 @@ button.person-row:focus-visible {
   color: var(--wf-vermelho);
 }
 
+.agent-context .is-warning {
+  color: var(--wf-amarelo);
+}
+
+.agent-context-detail {
+  display: block;
+  max-height: 90px;
+  margin-top: 4px;
+  overflow-y: auto;
+  color: var(--wf-text-3);
+  font-family: monospace;
+  font-size: 12px;
+}
+
 .agent-context form {
   display: flex;
   gap: 6px;
@@ -3173,8 +3187,62 @@ button.launcher-link:hover {
   font-size: 17px;
 }
 
-label.pause-row {
+label.pause-row,
+.pause-row > label {
   cursor: pointer;
+}
+
+/* Sem o `gh`, ou sem conta nele (#120): a chave não muda, e o "?" ao lado dela diz por quê. */
+.pause-row.is-sem-gh {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.pause-row.is-sem-gh > label {
+  flex: 1;
+  cursor: default;
+}
+
+.pause-row.is-sem-gh > input.wf-chave.wf-chave {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.wf-postit.pause-gh {
+  position: relative;
+  flex: none;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 18px;
+}
+
+.pause-gh .wf-postit-face {
+  padding: 2px 9px 5px;
+}
+
+.pause-gh-balao {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--wf-ink);
+  color: var(--wf-text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.pause-gh:hover .pause-gh-balao,
+.pause-gh:focus-visible .pause-gh-balao {
+  visibility: visible;
+  opacity: 1;
 }
 
 .pause-group small {

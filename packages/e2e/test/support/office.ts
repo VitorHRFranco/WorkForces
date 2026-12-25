@@ -428,7 +428,7 @@ export class Office {
       throw new Error(`o agente ${label} não recebeu o start pelo canal local (${status}):${EOL}${output}`, { cause: error });
     }
     const dataDir = this.appData.get(account.name);
-    if (dataDir !== undefined) await recordAgent(dataDir, { channelId, agentId, office: this.url, user: account.name, at: Date.now() });
+    if (dataDir !== undefined) await recordAgent(dataDir, { channelId, agentId, office: this.url, user: account.name, at: Date.now(), folder: project });
     return { write: (data) => agent.write(data), output: () => output };
   }
 
@@ -692,7 +692,7 @@ function sendStart(path: string, start: LocalStart, timeoutMs: number): Promise<
  * `scan`: a gravação passa por um temporário de nome único e um `rename` (com novas tentativas, como no app), e ele nunca
  * lê um arquivo pela metade.
  */
-async function recordAgent(dataDir: string, record: { channelId: string; agentId: string; office: string; user: string; at: number }): Promise<void> {
+async function recordAgent(dataDir: string, record: { channelId: string; agentId: string; office: string; user: string; at: number; folder: string }): Promise<void> {
   const file = join(dataDir, "local-agents.json");
   let agents: unknown[] = [];
   try {

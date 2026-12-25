@@ -96,6 +96,13 @@ describe("ProfileStore — aceleração por GPU (#94)", () => {
 });
 
 describe("ProfileStore — avisos dos agentes (#72)", () => {
+  it("mostrar os PRs aos colegas é desligado por padrão (#120)", () => {
+    const store = new ProfileStore(file);
+    expect(store.sharePrs()).toBe(false);
+    store.setSharePrs(true);
+    expect(new ProfileStore(file).sharePrs()).toBe(true);
+  });
+
   it("ligados por padrão; desligar fica gravado sem apagar o resto", () => {
     const store = new ProfileStore(file);
     expect(store.agentAlerts()).toBe(true);

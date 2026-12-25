@@ -7,6 +7,7 @@ import { LocalChannel, channelDir, type LocalChannelHandlers } from "@workforces
 import type { AiId, LocalAgentEvent, LocalQuota, LocalStart } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentChannelClient, MAX_AGENT_LINE_BYTES, ProtocolRefused } from "../src/agents/channel-client.js";
+import type { PrRead, ReadPullRequest } from "../src/agents/gh.js";
 import { LocalAgents } from "../src/agents/local-agents.js";
 import { AgentRecordStore } from "../src/agents/records.js";
 
@@ -150,6 +151,38 @@ describe("LocalAgents: renomear e encerrar (#83)", () => {
     expect([app.rename(agentId, "Vitrine"), app.stop(agentId)]).toEqual([false, false]);
     expect(calls.stops).toBe(0);
     expect(app.list(OFFICE, USER)).toHaveLength(1);
+  });
+});
+
+describe("LocalAgents: o PR do agente (#120)", () => {
+  it("lê na pasta do registro, avisa a página, entra na lista e olha de novo quando o agente termina", async () => {
+    const { id, channel, agentId } = await openChannel();
+    const events: LocalAgentEvent[] = [];
+    const folders: string[] = [];
+    const ends: string[] = [];
+    const pr: ReadPullRequest = { number: 12, url: "https://github.com/ana/loja/pull/12", title: "Vitrine", head: "a".repeat(40), draft: false, ci: "running", end: null };
+    let read: PrRead = "none";
+    const app = new LocalAgents({ dir, prefix: PREFIX, records: newRecords(), emit: (event) => events.push(event), log: () => {}, readPr: async (folder) => (folders.push(folder), read), onCiEnd: (ids, { number }, end) => ends.push(`${ids.join()} ${number} ${end}`), prWaits: { soon: 10, open: 60_000, none: 60_000, confirm: 10 } });
+    apps.push(app);
+    await app.deliver(id, START, { ...OWNER, folder: "/loja" });
+    await waitUntil(() => events.some((event) => event.type === "pr" && event.pr === null), "sem PR");
+    read = pr;
+    channel.send({ type: "status", state: "working" });
+    channel.send({ type: "status", state: "idle" });
+    await waitUntil(() => events.some((event) => event.type === "pr" && event.agentId === agentId && event.pr?.number === 12), "o PR");
+    expect(app.list(OFFICE, USER)[0]?.pr).toEqual(pr);
+    read = { ...pr, ci: "passed", end: "passed" };
+    await waitUntil(() => ends.length > 0, "o fim do CI");
+    expect(ends).toEqual([`${agentId} 12 passed`]);
+    expect(new Set(folders)).toEqual(new Set(["/loja"]));
+  });
+
+  it("um agente sem pasta no registro não mostra PR", async () => {
+    const { id } = await openChannel();
+    const app = new LocalAgents({ dir, prefix: PREFIX, records: newRecords(), emit: () => {}, log: () => {}, readPr: () => Promise.reject(new Error("não devia ler")) });
+    apps.push(app);
+    await app.deliver(id, START, OWNER);
+    expect(app.list(OFFICE, USER)[0]).not.toHaveProperty("pr");
   });
 });
 

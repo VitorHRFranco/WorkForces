@@ -1,6 +1,6 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { FEATURE_SCHEDULE, LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type BusySlot, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type KnockOutcome, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type Reaction, type ScheduleAlertKind, type ScheduleOutcome, type SchedulePerson, type ScheduledMeeting, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
+import { FEATURE_SCHEDULE, LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type BusySlot, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type KnockOutcome, type LocalPullRequest, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type PullRequest, type Reaction, type ScheduleAlertKind, type ScheduleOutcome, type SchedulePerson, type ScheduledMeeting, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -15,6 +15,8 @@ export class OfficeState {
   readonly agents = new Map<string, AgentInfo>();
   /** O aviso dos seus agentes (#72): vem do app, não do escritório; só quem é dono sabe. */
   readonly attention = new Map<string, "done" | "waiting">();
+  /** O PR dos seus agentes neste computador (#120): vem do app; null sem PR aberto. */
+  readonly prs = new Map<string, LocalPullRequest | null>();
   readonly desks = new Map<string, DeskInfo>();
   chat: ChatEntry[] = [];
   /** A sala em que o servidor diz que você está (#78), pelo último `roomHistory`; null fora de uma sala. */
@@ -491,6 +493,19 @@ export class OfficeState {
     else this.attention.set(agentId, kind);
     this.version++;
     for (const listener of this.listeners) listener();
+  }
+
+  /** undefined: o agente não está (mais) neste computador, ou o app ainda não sabe. */
+  setPr(agentId: string, pr: LocalPullRequest | null | undefined): void {
+    if (pr === undefined) this.prs.delete(agentId);
+    else this.prs.set(agentId, pr);
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** O PR que você vê neste robô (#120): o lido pelo seu app ou, num agente que não está aqui, o que o dono mostra. */
+  prOf(agent: AgentInfo): PullRequest | LocalPullRequest | null {
+    return this.prs.get(agent.id) ?? (this.prs.has(agent.id) ? null : (agent.pr ?? null));
   }
 
   /** Atualiza o próprio status na hora (o servidor não devolve `playerStatus` para quem mudou, #60). */

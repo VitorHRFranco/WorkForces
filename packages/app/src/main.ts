@@ -23,12 +23,13 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { AgentLabel, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
+import { AgentLabel, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest } from "@workforces/protocol";
 import { boardImageFilename, validateBoardPng } from "./board-save.js";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
 import { AgentLauncher } from "./agents/launcher.js";
+import { findGh, Gh } from "./agents/gh.js";
 import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
@@ -474,9 +475,21 @@ async function start(): Promise<void> {
   });
   // Quadros e estados só dos agentes da conta aberta (#18): os de outra conta, ou de antes de trocar de conta, não chegam à
   // página, e um agente assistido que deixou de ser da conta para de mandar quadros.
+  // O PR dos agentes (#120), pelo `gh` da pessoa; no Windows, com o PATH de agora (ela pode ter instalado com o app aberto).
+  const gh = new Gh(async () => {
+    const found = findGh(process.env, process.platform);
+    if (found !== null || process.platform !== "win32") return found;
+    await (await import("./win/system-path.js")).refreshPath();
+    return findGh(process.env, process.platform);
+  });
+  /** Só o E2E apressa a leitura. */
+  const prPollMs = Number(process.env.WF_E2E_PR_MS ?? 0);
   const agents: LocalAgents = new LocalAgents({
     dir: channelDir(),
     records,
+    readPr: (folder) => gh.read(folder),
+    onCiEnd: (agentIds, pr, end) => notifyCi(agentIds, pr, end),
+    ...(prPollMs > 0 ? { prWaits: { soon: prPollMs, open: prPollMs, none: prPollMs, confirm: prPollMs } } : {}),
     onState: (agentId, alias, folder, agentState, owner) => history.record(agentId, alias, folder, agentState, owner),
     emit: (event) => {
       if (event.type !== "changed" && !knownAgent(event.agentId)) {
@@ -512,6 +525,14 @@ async function start(): Promise<void> {
       sendToPage("agents:event", { type: "focus", agentId });
     };
     showNotification(body, click);
+  };
+  /** O CI do PR acabou (#120): uma notificação por PR, não por agente, só para chamar. O resultado aparece na página, ao entrar nela. */
+  const notifyCi = (agentIds: string[], pr: LocalPullRequest, end: CiEnd): void => {
+    const agentId = agentIds.find(knownAgent);
+    if (agentId === undefined || personBusy || !profile.agentAlerts()) return;
+    if (window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+    sendToPage("agents:event", { type: "ciEnd", agentId, number: pr.number, end });
+    showNotification({ title: tr("pr.ciEnded", { number: pr.number }), body: `${cleanNotificationText(pr.title, 100)}\n${tr("nudge.body")}` }, showWindow);
   };
   const showNotification = (body: { title: string; body: string }, click: () => void): void => {
     if (recordNotifications) {
@@ -970,6 +991,20 @@ async function start(): Promise<void> {
     return knownAgent(agentId) ? agents.quota(agentId) : null;
   });
   handle("agents:stop", (agentId) => knownAgent(agentId) && agents.stop(agentId));
+  handle("agents:ghState", () => gh.state());
+  // Juntar e aprovar (#120): a página já confirmou com a pessoa. Aqui, só vale o PR que o app leu, no commit que ela viu.
+  handle("agents:mergePr", async (agentId, url, head) => {
+    if (!knownAgent(agentId)) return { ok: false, reason: "changed" };
+    const pr = agents.pr(agentId);
+    if (!pr || pr.url !== url || pr.head !== head || pr.draft) return { ok: false, reason: "changed" };
+    const result = await gh.merge(pr.url, pr.head);
+    agents.refreshPr(agentId);
+    return result;
+  });
+  handle("agents:approvePr", (url) => {
+    if (typeof url !== "string" || parsePrUrl(url) === null) throw new Error("argumento inválido");
+    return gh.approve(url);
+  });
   on("agents:input", (agentId, data, paste) => {
     if (!knownAgent(agentId) || !isInput(data)) return;
     // Parte de uma colagem (#19): só os quatro valores conhecidos; outro valor é digitação comum.
@@ -1068,6 +1103,11 @@ async function start(): Promise<void> {
   handle("app:agentAlertsSet", (on) => {
     if (typeof on !== "boolean") throw new Error("argumento inválido");
     profile.setAgentAlerts(on);
+  });
+  handle("app:sharePrsGet", () => profile.sharePrs());
+  handle("app:sharePrsSet", (on) => {
+    if (typeof on !== "boolean") throw new Error("argumento inválido");
+    profile.setSharePrs(on);
   });
   handle("app:animationsGet", () => profile.animations());
   handle("app:animationsSet", (on) => {
