@@ -153,7 +153,7 @@ test("na sala: quem entra depois vê a miniatura, pede para assistir, abre em te
     expect(spot.below).toBeGreaterThanOrEqual(0);
     expect(spot.below).toBeLessThan(30);
     // Fora da sala, bia só vê o selo ao lado do nome de ana; e sem ninguém vendo, nada é mandado.
-    for (const page of [anaPage, biaPage]) await expect.poll(() => anaBadge(page)).toBe("Ao vivo");
+    for (const page of [anaPage, biaPage]) await expect.poll(() => anaBadge(page)).toBe("AO VIVO");
     await stays(() => panel(biaPage).count(), 0);
     expect(await counts(biaPage)).toEqual({ sent: 0, received: 0, drawn: 0, heard: 0 });
     expect((await counts(anaPage)).sent).toBe(0);
