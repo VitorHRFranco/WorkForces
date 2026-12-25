@@ -188,7 +188,10 @@ test("sem o gh, a opção de mostrar os PRs fica travada, com o aviso ao lado; o
   const owner = await office.login(caio, undefined, gh.env);
   const page = await office.login(await office.account("duda"), undefined, { PATH: empty });
   await office.startAgent(caio);
+  await expect.poll(async () => (await robot(owner, "caio")) !== undefined, { timeout: 15_000 }).toBe(true);
+  await owner.getByRole("button", { name: "Meus agentes" }).click();
   await expect.poll(() => states(owner, "caio"), { timeout: 15_000 }).toEqual(["#12 passed"]);
+  await owner.getByRole("button", { name: "Meus agentes" }).click();
   await owner.keyboard.press("Escape");
   await owner.getByRole("button", { name: "Configurações" }).click();
   await owner.getByRole("checkbox", { name: /Mostrar meus PRs/ }).click();
