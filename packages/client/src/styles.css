@@ -2653,7 +2653,7 @@ button.launcher-link:hover {
 }
 
 /* A troca de idioma no rodapé da tela inicial: o idioma de agora fica em destaque. */
-/* O pé do menu inicial (#40): Idioma, que abre as bandeiras ao lado, e Créditos. */
+/* O pé do menu inicial (#40): Idioma, que abre as bandeiras ao lado, Novidades e Créditos. */
 .menu-extras {
   display: flex;
   flex-wrap: wrap;

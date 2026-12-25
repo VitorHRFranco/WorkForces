@@ -75,7 +75,7 @@ export function HomeMenu(props: {
   onCustomize: () => void;
   onCreate: () => void;
   addressForm: ComponentChildren;
-  /** Idioma e Créditos, no pé do menu nos dois estados. */
+  /** Idioma, Novidades e Créditos, no pé do menu nos dois estados. */
   extras: ComponentChildren;
 }) {
   const [form, setForm] = useState(false);
