@@ -209,7 +209,6 @@ test("o CI inteiro termina: uma notificação só, e o resultado aparece no app 
 
   // O commit seguinte tem o CI dele. Com o app escondido, o resultado espera a pessoa entrar pela notificação.
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.hide());
-  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
   gh.show(pr(passed, { headRefOid: "b".repeat(40) }));
   await expect.poll(async () => (await notifications()).length).toBe(2);
   await page.waitForTimeout(500);

@@ -403,22 +403,31 @@ export function OfficePage() {
   useEffect(() => () => voice.dispose(), [voice]);
   // Como o CI do PR acabou (#120): aparece com a pessoa na janela, ou quando ela volta, pela notificação ou não.
   useEffect(() => {
-    let text: string | null = null;
+    let here = document.hasFocus();
+    /** Número do PR → como o CI dele acabou. */
+    const ended = new Map<number, string>();
     const show = () => {
-      if (text === null || !document.hasFocus()) return;
-      showChatToast(text);
-      text = null;
+      if (ended.size === 0 || !here) return;
+      showChatToast([...ended.values()].join("; "));
+      ended.clear();
     };
     const off = bridge?.agents?.onEvent((event) => {
       if (event.type !== "ciEnd" || busyRef.current) return;
       uiSound.play("bloop");
-      text = t(CI_ENDED[event.end], { number: event.number });
+      ended.set(event.number, t(CI_ENDED[event.end], { number: event.number }));
       show();
     });
-    addEventListener("focus", show);
+    const offFocus = bridge?.windowState?.onFocus((focused) => {
+      here = focused;
+      show();
+    });
+    const offHidden = bridge?.windowState?.onHidden((hidden) => {
+      if (hidden) here = false;
+    });
     return () => {
       off?.();
-      removeEventListener("focus", show);
+      offFocus?.();
+      offHidden?.();
     };
   }, [showChatToast]);
   const screenToast = useToast();
