@@ -271,6 +271,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "prefs.sharePrsHint": "Quem está no escritório vê o número, o link e o CI dos PRs dos seus agentes. O link mostra o nome do repositório.",
   "prefs.computersOpen": "Ver",
   "prefs.computersView": "Ver computadores",
+  "zoom.reset": "Voltar ao normal (0)",
   "voice.title": "Voz",
   "voice.mute": "Mutar todos",
   "voice.unmute": "Desmutar todos",

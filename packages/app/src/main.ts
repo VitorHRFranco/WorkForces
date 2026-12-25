@@ -1103,6 +1103,11 @@ async function start(): Promise<void> {
     if (typeof on !== "boolean") throw new Error("argumento inválido");
     profile.setAnimations(on);
   });
+  handle("app:zoomGet", () => profile.zoom());
+  handle("app:zoomSet", (zoom) => {
+    if (typeof zoom !== "number" || !Number.isFinite(zoom)) throw new Error("argumento inválido");
+    profile.setZoom(zoom);
+  });
   handle("app:gpuGet", () => profile.gpu());
   handle("app:gpuSet", (on) => {
     if (typeof on !== "boolean") throw new Error("argumento inválido");

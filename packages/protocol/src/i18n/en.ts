@@ -269,6 +269,7 @@ export const en = {
   "prefs.sharePrsHint": "Everyone in the office sees the number, link and CI of your agents' PRs. The link shows the repository name.",
   "prefs.computersOpen": "View",
   "prefs.computersView": "View computers",
+  "zoom.reset": "Back to normal (0)",
   "voice.title": "Voice",
   "voice.mute": "Mute everyone",
   "voice.unmute": "Unmute everyone",

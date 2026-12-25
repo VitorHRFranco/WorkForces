@@ -251,6 +251,13 @@ test("na sala: quem entra depois vê a miniatura, pede para assistir, abre em te
     await share(anaPage, toy, { sound: true });
     await choosing.getByRole("button", { name: "Compartilhar", exact: true }).click();
     await expect(biaPage.getByRole("alert")).toHaveText("ana já está compartilhando");
+    // Mexendo no zoom com o aviso na tela, a plaquinha não fica embaixo dele (#138).
+    await biaPage.keyboard.press("+");
+    const zoomNote = biaPage.locator(".zoom-note");
+    await expect(zoomNote).toBeVisible();
+    const [toastBox, noteBox] = await Promise.all([biaPage.getByRole("alert").boundingBox(), zoomNote.boundingBox()]);
+    expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(noteBox!.y);
+    await biaPage.keyboard.press("0");
     await expect(choosing).toBeHidden();
     await biaPage.screenshot({ path: "test-results/tela-ocupada.png" });
     await expect(biaPage.getByRole("alert")).toHaveCount(0);

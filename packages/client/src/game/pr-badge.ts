@@ -1,7 +1,7 @@
 import type { PrCi, PullRequest } from "@workforces/protocol";
 import Phaser from "phaser";
 
-export const PR_BADGE_HEIGHT = 9;
+const PR_BADGE_HEIGHT = 9;
 const FONT_SIZE = 6.5;
 /** O desenho é maior que no mapa: com o zoom, continua nítido. */
 const DETAIL = 4;

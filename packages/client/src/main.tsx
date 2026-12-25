@@ -10,6 +10,7 @@ import { setFlash } from "./flash";
 import { bumpGeneration } from "./generation";
 import { initLanguage, t } from "./i18n";
 import { loadAnimations } from "./motion";
+import { loadZoom } from "./game/zoom-pref";
 import { navigate, routePath } from "./router";
 
 const root = document.getElementById("app")!;
@@ -54,7 +55,7 @@ if (!hasBridge()) {
   reportErrors();
   bridge.onRoute(go);
   // O idioma vem antes de tudo: nenhuma tela (nem o aviso de erro da subida) aparece num idioma e muda em seguida.
-  void Promise.all([initLanguage(bridge.language), loadAnimations()])
+  void Promise.all([initLanguage(bridge.language), loadAnimations(), loadZoom()])
     .then(() => bridge.startup())
     .catch((): AppRoute => ({ page: "launcher", notice: t("common.officesUnreadable") }))
     .then((route) => {
