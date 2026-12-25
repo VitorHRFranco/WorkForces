@@ -12,7 +12,7 @@ import { deskNotes } from "./desk-note";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraCorner, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
-import { layoutDesks, robotAccessoryKey, robotLook, robotTextureKey } from "./desk-layout";
+import { layoutDesks, liftClear, robotAccessoryKey, robotLook, robotTextureKey, type Box } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
 import { decoBase, deskPropOf, deskSprites, desksFrame } from "./desk-style-view";
 import type { MoveState } from "./move-sender";
@@ -93,6 +93,8 @@ const NOTE_INK = "#1d2027";
 const NOTE_TEXT_WIDTH = 92;
 /** O nome do dono (7 px, com o contorno) e uma folga: o post-it fica acima dele. */
 const PLATE_HEIGHT = 12;
+/** A folga embaixo das letras do nome na mesa. */
+const PLATE_FOOT = 2;
 
 /** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), ou um quadro na parede (#119). */
 export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string };
@@ -1521,7 +1523,8 @@ export class OfficeScene extends Phaser.Scene {
       const name = this.smallText(0, 0, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2");
       this.deskLabel(view.plate, view.closed ? [name, ...this.closedSign(CLOSED_SIGN_BELOW)] : [name]);
       const note = notes.get(view.deskId);
-      if (note !== undefined) this.notePaper(view.plate, note);
+      const paper = note === undefined ? null : this.notePaper(view.plate, note);
+      const badges: { at: Point; image: Phaser.GameObjects.Image }[] = [];
       for (const { agent, at } of view.robots) {
         const look = robotLook(agent, state.attention.get(agent.id) ?? null, view.robotStyle);
         const robot = this.add
@@ -1566,6 +1569,7 @@ export class OfficeScene extends Phaser.Scene {
         if (pr) {
           const image = prBadge(this, 0, -LABEL_HEIGHT, pr);
           this.prBadges.push({ agent, pr, image });
+          badges.push({ at: { x: at.x, y: at.y - ROBOT_SIZE.height }, image });
           above.push(image);
           alertAt = { x: -image.displayWidth / 2 - 4, y: -2 };
         }
@@ -1574,6 +1578,24 @@ export class OfficeScene extends Phaser.Scene {
           above.push(this.add.text(alertAt.x, alertAt.y, "!", { fontFamily: "monospace", fontSize: "14px", fontStyle: "bold", color: "#f4b41b", resolution: 4, ...OUTLINE }).setOrigin(0.5, 1));
         }
         this.deskLabel({ x: at.x, y: at.y - ROBOT_SIZE.height }, above);
+      }
+      if (badges.length > 0) {
+        // De longe os nomes crescem, e o do dono da mesa alcança a plaquinha do PR (#120): ela sobe para cima dele.
+        const place = () => {
+          const size = this.labelSize;
+          const half = (name.width / 2) * size;
+          const taken = [{ left: view.plate.x - half, right: view.plate.x + half, top: view.plate.y - PLATE_HEIGHT * size, bottom: view.plate.y - PLATE_FOOT * size }];
+          if (paper) taken.push(paper());
+          for (const { at, image } of badges) {
+            const reach = (image.displayWidth / 2) * size;
+            const bottom = at.y - LABEL_HEIGHT * size;
+            const box = liftClear({ left: at.x - reach, right: at.x + reach, top: bottom - image.displayHeight * size, bottom }, taken);
+            image.y = -LABEL_HEIGHT - (bottom - box.bottom) / size;
+            taken.push(box);
+          }
+        };
+        place();
+        this.deskLabels.push(place);
       }
       if (view.extra > 0) this.deskLabel(view.extraAt, [this.smallText(0, 0, `+${view.extra}`, "#f4b41b")]);
     }
@@ -1650,8 +1672,8 @@ export class OfficeScene extends Phaser.Scene {
     return [board, text];
   }
 
-  /** O recado do dono (#105): um post-it acima do nome na mesa (`plate`), sem sair do mapa. */
-  private notePaper(plate: Point, note: string): void {
+  /** O recado do dono (#105): um post-it acima do nome na mesa (`plate`), sem sair do mapa. Dá o lugar dele no mapa, no zoom de agora. */
+  private notePaper(plate: Point, note: string): () => Box {
     const text = this.add
       .text(0, 0, note, {
         fontFamily: "monospace",
@@ -1682,6 +1704,7 @@ export class OfficeScene extends Phaser.Scene {
     place();
     this.deskObjects.push(group);
     this.deskLabels.push(place);
+    return () => ({ left: group.x, right: group.x + width * group.scale, top: group.y, bottom: group.y + height * group.scale });
   }
 
   private smallText(x: number, y: number, text: string, color: string): Phaser.GameObjects.Text {

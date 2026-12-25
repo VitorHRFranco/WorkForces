@@ -1,6 +1,6 @@
 import type { AgentInfo, DeskInfo, OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { layoutDesks, robotLook } from "../src/game/desk-layout";
+import { layoutDesks, liftClear, robotLook } from "../src/game/desk-layout";
 import { setLang } from "../src/i18n";
 
 // Os textos esperados aqui estão em português.
@@ -39,6 +39,23 @@ const agent = (ownerId: number, label: string, extra: Partial<AgentInfo> = {}): 
   connected: true,
   ownerAway: false,
   ...extra,
+});
+
+describe("liftClear", () => {
+  const box = (left: number, top: number, width = 30, height = 10) => ({ left, top, right: left + width, bottom: top + height });
+  const badge = box(10, 40);
+
+  it("sem nada por baixo, ou só encostando, fica no lugar", () => {
+    expect(liftClear(badge, [])).toEqual(badge);
+    expect(liftClear(badge, [box(10, 30), box(40, 40), box(60, 40)])).toEqual(badge);
+  });
+
+  it("sobe para cima do que cobriria, e do que houver em cima dele", () => {
+    const name = box(0, 35);
+    expect(liftClear(badge, [name])).toEqual(box(10, 25));
+    // O post-it, em qualquer ordem.
+    expect(liftClear(badge, [box(0, 12, 30, 20), name])).toEqual(box(10, 2));
+  });
 });
 
 describe("layoutDesks", () => {

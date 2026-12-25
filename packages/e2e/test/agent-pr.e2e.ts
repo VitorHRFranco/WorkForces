@@ -195,6 +195,20 @@ test("o CI inteiro termina: uma notificação só, e o resultado aparece no app 
   await page.getByRole("button", { name: "Meus agentes" }).click();
   await expect.poll(() => states(page, "fabi"), { timeout: 15_000 }).toEqual(["#12 running"]);
 
+  // De longe (#138), o nome do dono da mesa cresce, e a plaquinha sobe para não o cobrir.
+  const overDesk = () =>
+    page.evaluate(() => {
+      const hook = (window as unknown as { __workforces: Hook["__workforces"] & { myDeskId(): string; deskScreenZone(id: string): { y0: number } } }).__workforces;
+      return hook.deskScreenZone(hook.myDeskId()).y0 - hook.prBadgesOf("fabi")[0]!.y;
+    });
+  await page.getByRole("button", { name: "Meus agentes" }).click();
+  const near = await overDesk();
+  await page.keyboard.press("-");
+  // Em 1×, o nome ocupa 24 pixels a partir de 2 acima da mesa, e a plaquinha tem 18 de altura.
+  await expect.poll(overDesk).toBeGreaterThanOrEqual(2 + 24 + 9 - 1);
+  await page.keyboard.press("0");
+  await expect.poll(overDesk).toBeCloseTo(near, 0);
+
   // Um teste falhou, mas o outro ainda roda.
   const other = { name: "e2e", workflowName: "CI" };
   gh.show(pr(failed, { statusCheckRollup: [{ name: "testes", workflowName: "CI", ...failed }, { ...other, ...running }] }));

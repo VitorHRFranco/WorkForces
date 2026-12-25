@@ -23,6 +23,23 @@ export interface DeskView {
   extraAt: Point;
 }
 
+export interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** A caixa, subida só o bastante para não cobrir nenhuma das outras. */
+export function liftClear(box: Box, others: readonly Box[]): Box {
+  let now = box;
+  for (;;) {
+    const hit = others.find((other) => now.left < other.right && other.left < now.right && now.top < other.bottom && other.top < now.bottom);
+    if (!hit) return now;
+    now = { ...now, top: hit.top - (now.bottom - now.top), bottom: hit.top };
+  }
+}
+
 /** Onde cada robô aparece (spec 8): nas posições da mesa do dono, na ordem do rótulo; o resto vira "+N". */
 export function layoutDesks(map: OfficeMap, desks: ReadonlyMap<string, DeskInfo>, agents: Iterable<AgentInfo>): DeskView[] {
   const byOwner = new Map<number, AgentInfo[]>();
