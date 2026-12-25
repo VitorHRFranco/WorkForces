@@ -3406,7 +3406,6 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   outline: 2px solid var(--wf-amarelo, #ffd84d);
 }
 
-/* A barrinha da voz (#89): headset e microfone, embaixo no meio do mapa. */
 /* O zoom do mapa (#138), logo acima da barrinha da voz. */
 .zoom-note {
   position: absolute;
@@ -3453,6 +3452,7 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   color: var(--wf-amarelo);
 }
 
+/* A barrinha da voz (#89): headset e microfone, embaixo no meio do mapa. */
 .voice-bar {
   position: absolute;
   bottom: 16px;

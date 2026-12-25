@@ -565,3 +565,8 @@
   bottom: 92px;
   z-index: 4;
 }
+
+/* Com a plaquinha do zoom à vista (#138), o aviso fica acima dela. */
+.zoom-note.is-shown + .screen-toast {
+  bottom: 130px;
+}
