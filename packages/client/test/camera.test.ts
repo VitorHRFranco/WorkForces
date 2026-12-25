@@ -49,12 +49,13 @@ describe("câmera com o painel do terminal", () => {
     expect(voiceBarCenter(800, true, false, true) + 85).toBeLessThanOrEqual(800 - 492);
   });
 
-  it("o painel da tela (#118) fica no alto do mapa à vista; sem espaço ao lado dos avisos, embaixo deles", () => {
-    expect(screenPanelSpot(1280, false)).toEqual({ right: 12, width: 340, beside: true });
-    expect(screenPanelSpot(800, false)).toEqual({ right: 12, width: 340, beside: true });
-    expect(screenPanelSpot(1600, true)).toEqual({ right: 784, width: 340, beside: true });
-    expect(screenPanelSpot(1040, true)).toMatchObject({ width: 340, beside: false });
-    expect(screenPanelSpot(800, true)).toMatchObject({ width: 284, beside: false });
+  it("o quadro da tela (#118) tem um quarto da largura e fica no alto do mapa à vista; sem espaço ao lado dos avisos, embaixo deles", () => {
+    expect(screenPanelSpot(1280, false)).toEqual({ right: 12, width: 320, beside: true });
+    expect(screenPanelSpot(800, false)).toEqual({ right: 12, width: 240, beside: true });
+    expect(screenPanelSpot(2560, false)).toEqual({ right: 12, width: 420, beside: true });
+    expect(screenPanelSpot(1600, true)).toEqual({ right: 784, width: 400, beside: true });
+    expect(screenPanelSpot(1040, true)).toMatchObject({ width: 260, beside: false });
+    expect(screenPanelSpot(800, true)).toMatchObject({ width: 240, beside: false });
   });
 
   it("os avisos do alto não passam por cima do painel aberto", () => {

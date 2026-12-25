@@ -12,6 +12,11 @@ describe("permissões da página (#89)", () => {
     for (const permission of ["notifications", "geolocation", "display-capture", "clipboard-read", "openExternal", "midi"]) expect(allowPermission(permission, undefined, true), permission).toBe(false);
   });
 
+  it("tela cheia, só da página do app (#118)", () => {
+    expect(allowPermission("fullscreen", undefined, true)).toBe(true);
+    expect(allowPermission("fullscreen", undefined, false)).toBe(false);
+  });
+
   it("a tela só depois de a pessoa escolher o que mostrar, e nunca a câmera junto (#118)", () => {
     expect(allowPermission("media", [], true, () => true)).toBe(true);
     expect(allowPermission("display-capture", undefined, true, () => true)).toBe(true);

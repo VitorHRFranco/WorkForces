@@ -656,6 +656,45 @@ button.person-row:focus-visible {
   transform: translate(-50%, 0);
 }
 
+/* O aviso que nasce embaixo e some aos poucos (o do quadro branco, o de quem já compartilha a tela). */
+.wf-toast {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  /* A duração vem do Toast. */
+  animation: wf-toast linear forwards;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 7px 16px 8px;
+  border-radius: 10px;
+  background: rgba(31, 35, 36, 0.94);
+  color: var(--wf-amarelo);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  text-align: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+
+@keyframes wf-toast {
+  0% {
+    opacity: 0;
+  }
+
+  5%,
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
 /* Os avisos curtos (Chamar agente, menção…): rótulos escuros no alto do palco, que somem sozinhos, um embaixo do outro. */
 .wf-avisos {
   position: fixed;

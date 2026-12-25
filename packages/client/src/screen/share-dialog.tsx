@@ -30,7 +30,7 @@ function Warning() {
 }
 
 /** Escolher o que mostrar (#118): um monitor inteiro, ou a janela de um aplicativo. Com a sua tela no ar, troca ou para. */
-export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { bridge: AppBridge["screen"]; screen: ScreenController; place: ScreenPlace; deskOpen: boolean; onClose: () => void }) {
+export function ShareDialog({ bridge, screen, place, deskOpen, onTaken, onClose }: { bridge: AppBridge["screen"]; screen: ScreenController; place: ScreenPlace; deskOpen: boolean; /** Outra pessoa começou antes. */ onTaken: () => void; onClose: () => void }) {
   const [listing, setListing] = useState<Listing>("loading");
   // Começa nos aplicativos: mostrar só uma janela é o mais seguro.
   const [tab, setTab] = useState<Tab>("window");
@@ -40,7 +40,7 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
   const [hasSound, setHasSound] = useState<boolean | null>(null);
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
-  const [failure, setFailure] = useState<Exclude<StartFailure, "cancelled"> | null>(null);
+  const [failure, setFailure] = useState<Exclude<StartFailure, "cancelled" | "busy"> | null>(null);
   const [starting, setStarting] = useState(false);
   const open = useRef(true);
   const load = useCallback(async () => {
@@ -80,6 +80,7 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
     if (!open.current) return;
     setStarting(false);
     if (result === null) return onClose();
+    if (result === "busy") return onTaken();
     if (result !== "cancelled") setFailure(result);
     // A lista vale para uma escolha só, e a janela pode ter fechado.
     if (listing !== "system") void load();
@@ -168,7 +169,7 @@ export function ShareDialog({ bridge, screen, place, deskOpen, onClose }: { brid
       )}
       {failure !== null && (
         <p class="share-failure" role="alert">
-          {t(failure === "capture" ? (sound ? "screen.failedSound" : "screen.failed") : failure === "notHere" ? "screen.onlyHere" : failure === "busy" ? "screen.busy" : "screen.noConnection")}
+          {t(failure === "capture" ? (sound ? "screen.failedSound" : "screen.failed") : failure === "notHere" ? "screen.onlyHere" : "screen.noConnection")}
         </p>
       )}
       <div class="share-foot">

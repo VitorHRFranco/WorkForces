@@ -4,7 +4,7 @@ import { deskSpot, enterMeetingRoom, openToyWindow, startOffice, stays, TOY_COLO
 
 let office: Office;
 test.beforeEach(async () => {
-  office = await startOffice();
+  office = await startOffice({ admins: ["ana"] });
 });
 test.afterEach(async () => {
   await office?.stop();
@@ -27,6 +27,11 @@ const button = (page: Page, name: string) => page.getByRole("group", { name: "Vo
 /** O botão verde, com a própria tela no ar. */
 const LIVE = "Trocar ou parar a tela";
 const panel = (page: Page) => page.getByRole("region", { name: "Tela de ana" });
+/** O quadro cinza do canto, antes de a pessoa assistir. */
+const invite = (page: Page) => panel(page).getByRole("button", { name: "Assistir à transmissão de ana" });
+const watch = (page: Page) => invite(page).click();
+const picture = (page: Page) => panel(page).getByRole("button", { name: "Clique duas vezes para abrir em tela cheia" });
+const isFull = (page: Page) => page.evaluate(() => document.fullscreenElement !== null);
 
 /** O getUserMedia antigo do Chromium também captura a tela, e sem abrir a faixa. */
 const captureAround = (page: Page) =>
@@ -89,7 +94,7 @@ async function strip(page: Page): Promise<Page> {
   return find()!;
 }
 
-test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some quando ana para ou sai (#118)", async () => {
+test("na sala: quem entra depois pede para assistir, abre em tela cheia, para, e a tela some quando ana para ou sai (#118)", async () => {
   const anaPage = await office.login(await office.account("ana"));
   const biaPage = await office.login(await office.account("bia"));
   const toy = await openToyWindow(office, anaPage);
@@ -120,9 +125,20 @@ test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some 
     expect(await counts(biaPage)).toEqual({ sent: 0, received: 0, drawn: 0, heard: 0 });
     expect((await counts(anaPage)).sent).toBe(0);
 
+    // Na sala, bia vê só o quadro cinza, e o convite aparece com o mouse em cima.
     await enterMeetingRoom(biaPage, 850);
-    await expect(panel(biaPage)).toBeVisible();
+    await expect(invite(biaPage)).toBeVisible();
+    await expect(invite(biaPage).locator(".screen-invite")).toHaveCSS("opacity", "0");
+    await stays(async () => (await counts(biaPage)).received, 0);
+    await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
+    await biaPage.screenshot({ path: "test-results/tela-cinza.png" });
+    await invite(biaPage).hover();
+    await expect(invite(biaPage).locator(".screen-invite")).toHaveCSS("opacity", "1");
+    await biaPage.screenshot({ path: "test-results/tela-convite.png" });
+    // Dois cliques aqui só começam a assistir.
+    await invite(biaPage).dblclick();
     await seesToy(biaPage);
+    expect(await isFull(biaPage)).toBe(false);
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: 1 pessoa vendo");
     // O som vem junto, e toca em bia.
     await expect.poll(async () => (await counts(biaPage)).heard).toBeGreaterThan(50);
@@ -130,44 +146,91 @@ test("na sala: quem entra depois vê a tela parada, amplia, esconde, e ela some 
     await expect(button(biaPage, "ana já está compartilhando")).toHaveAttribute("aria-disabled", "true");
     await biaPage.screenshot({ path: "test-results/tela-pequena.png" });
 
-    await panel(biaPage).getByRole("button", { name: "Ampliar" }).click();
-    const large = biaPage.getByRole("dialog", { name: "Tela de ana" });
-    await expect(large).toBeVisible();
+    await picture(biaPage).dblclick();
+    const full = biaPage.getByRole("dialog", { name: "Tela de ana" });
+    await expect(full).toBeVisible();
+    await expect.poll(() => isFull(biaPage)).toBe(true);
     // A imagem parada continua lá, sem esperar outro quadro.
     expect(await toyColor(biaPage)).toBeGreaterThan(0.1);
-    await biaPage.screenshot({ path: "test-results/tela-ampliada.png" });
-    await large.getByRole("button", { name: "Tamanho real" }).click();
-    await expect(large.getByRole("button", { name: "Caber na janela" })).toBeVisible();
-    // Numa janela baixa a imagem não cabe em tamanho real: a seta para baixo a move.
-    await office.appFor(biaPage).evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 420));
-    const scrolled = () => large.locator(".screen-frame").evaluate((frame) => frame.scrollTop);
-    await expect.poll(async () => (await biaPage.keyboard.press("ArrowDown"), scrolled())).toBeGreaterThan(0);
-    await office.appFor(biaPage).evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 640));
+    await biaPage.screenshot({ path: "test-results/tela-cheia.png" });
+    // Com o mouse parado os botões somem; mexer os traz de volta.
+    await expect(full).toHaveClass(/is-idle/, { timeout: 8_000 });
+    await biaPage.mouse.move(300, 200);
+    await expect(full).not.toHaveClass(/is-idle/);
+    // Esc, "Minimizar" e sair da tela cheia por fora voltam ao quadro, ainda assistindo.
+    const small = async () => {
+      await expect(full).toBeHidden();
+      await expect.poll(() => isFull(biaPage)).toBe(false);
+      await expect(picture(biaPage)).toBeVisible();
+      expect(await toyColor(biaPage)).toBeGreaterThan(0.1);
+    };
     await biaPage.keyboard.press("Escape");
-    await expect(large).toBeHidden();
-    await expect(panel(biaPage)).toBeVisible();
+    await small();
+    // O mesmo Esc não abre a pausa.
+    await stays(() => biaPage.getByRole("dialog").count(), 0);
+    await picture(biaPage).dblclick();
+    await expect.poll(() => isFull(biaPage)).toBe(true);
+    await full.getByRole("button", { name: "Minimizar" }).click();
+    await small();
+    await picture(biaPage).dblclick();
+    await expect.poll(() => isFull(biaPage)).toBe(true);
+    await biaPage.evaluate(() => document.exitFullscreen());
+    await small();
 
-    await panel(biaPage).getByRole("button", { name: "Esconder" }).click();
+    await picture(biaPage).dblclick();
+    await expect.poll(() => isFull(biaPage)).toBe(true);
+    await full.getByRole("button", { name: "Parar de assistir" }).click();
+    await expect(invite(biaPage)).toBeVisible();
+    await expect.poll(() => isFull(biaPage)).toBe(false);
     await expect(anaStrip.locator("#texto")).toHaveText("Você está compartilhando: ninguém vendo");
     // A imagem de antes continua pintada: o que prova a volta são quadros novos.
     const { drawn, heard } = await counts(biaPage);
     await stays(async () => (await counts(biaPage)).heard, heard);
-    await biaPage.getByRole("button", { name: "Ver a tela de ana" }).click();
+    await watch(biaPage);
     await expect.poll(async () => (await counts(biaPage)).drawn).toBeGreaterThan(drawn);
     await seesToy(biaPage);
 
-    await anaStrip.locator("#parar").click();
+    // A faixa fecha no próprio clique, às vezes antes de o Playwright o dar por terminado.
+    await Promise.all([anaStrip.waitForEvent("close"), anaStrip.locator("#parar").click().catch(() => {})]);
     await expect(panel(biaPage)).toHaveCount(0);
     await expect(button(anaPage, "Compartilhar tela")).toBeVisible();
     await expect.poll(() => office.appFor(anaPage).windows().length).toBe(1);
 
-    // De novo, com o som de verdade onde dá, e desta vez ana sai pela porta.
+    // As duas abrem a janela, e ana começa antes: a de bia fecha, com um aviso que some.
+    const choosing = biaPage.getByRole("dialog", { name: "Compartilhar a tela" });
+    await button(biaPage, "Compartilhar tela").click();
+    await choosing.getByRole("tab", { name: toy.wholeScreen ? "Tela inteira" : "Aplicativos" }).click();
+    await choosing.getByRole("button", { name: toy.choice }).click();
+    // De novo, com o som de verdade onde dá.
     await share(anaPage, toy, { sound: true });
+    await choosing.getByRole("button", { name: "Compartilhar", exact: true }).click();
+    await expect(biaPage.getByRole("alert")).toHaveText("ana já está compartilhando");
+    await expect(choosing).toBeHidden();
+    await biaPage.screenshot({ path: "test-results/tela-ocupada.png" });
+    await expect(biaPage.getByRole("alert")).toHaveCount(0);
+    await expect(button(anaPage, LIVE)).toBeVisible();
+
+    // Outra transmissão volta ao quadro cinza. Desta vez ana sai pela porta.
+    await watch(biaPage);
     await seesToy(biaPage);
     await walkTo(anaPage, { x: 992, y: 262 }, ["x"]);
     await walkTo(anaPage, { x: 992, y: 416 }, ["y"]);
     await expect(anaPage.getByText("O compartilhamento parou: você saiu da sala.")).toBeVisible();
     await expect(panel(biaPage)).toHaveCount(0);
+
+    // Ao contrário: ana, dona do escritório, para a tela de bia pela tela cheia, que fecha junto.
+    await share(biaPage, toy);
+    await walkTo(anaPage, { x: 992, y: 262 }, ["y"]);
+    const biaScreen = anaPage.getByRole("region", { name: "Tela de bia" });
+    await biaScreen.getByRole("button", { name: "Assistir à transmissão de bia" }).click();
+    await biaScreen.getByRole("button").dblclick();
+    await expect.poll(() => isFull(anaPage)).toBe(true);
+    await anaPage.screenshot({ path: "test-results/tela-cheia-dona.png" });
+    await anaPage.getByRole("button", { name: "Parar a tela de bia" }).click();
+    await expect(biaPage.getByText("ana parou a sua tela.")).toBeVisible();
+    await expect(biaScreen).toHaveCount(0);
+    await expect(anaPage.getByRole("dialog")).toHaveCount(0);
+    await expect.poll(() => isFull(anaPage)).toBe(false);
 
     // Uma captura por fora da nossa janela não dura: a página recarrega.
     await anaPage.evaluate(() => void Object.assign(window, { __antes: true }));
@@ -195,6 +258,7 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
 
     await toy.animate();
     await walkTo(biaPage, inside);
+    await watch(biaPage);
     await seesToy(biaPage);
     const before = (await counts(anaPage)).sent;
     await expect.poll(async () => (await counts(anaPage)).sent).toBeGreaterThan(before + 10);
@@ -218,6 +282,7 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
       const other = await openToyWindow(office, anaPage, { color: "rgb(200,0,80)" });
       try {
         await walkTo(biaPage, inside);
+        await watch(biaPage);
         await seesToy(biaPage);
         await anaPage.keyboard.press("Escape");
         await button(anaPage, LIVE).click();

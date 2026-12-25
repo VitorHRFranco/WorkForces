@@ -51,8 +51,8 @@ const makeSender = (source: FrameSource, deps: SenderDeps): Pick<ScreenSender, "
 export class ScreenController {
   /** A tela no ar onde você está, sua ou de outra pessoa. */
   share: ScreenShare | null = null;
-  /** Você escondeu a tela de agora: a imagem para de chegar. */
-  hidden = false;
+  /** Você pediu para assistir à tela de agora. Antes disso, nada chega. */
+  watching = false;
   private mine: { id: number; place: ScreenPlace; bitrate: number; sourceId: string | null; sound: boolean; sender: ReturnType<typeof makeSender> } | null = null;
   /** A troca de tela em andamento. */
   private changing: object | null = null;
@@ -63,7 +63,7 @@ export class ScreenController {
   private starting = false;
   private answer: ((message: { id: number } | { reason: ScreenRefusal } | null) => void) | null = null;
   /** Assistindo agora: o servidor sabe, e a conexão está de pé. */
-  private watching: number | null = null;
+  private receiving: number | null = null;
   /** De qual tela é a imagem pintada agora. */
   private shown: number | null = null;
   private busy = false;
@@ -80,7 +80,7 @@ export class ScreenController {
     this.canvas = deps.canvas;
     this.link = new ScreenLink(deps.bridge, {
       onPacket: ({ id, key, timeMs, data, sound }) => {
-        if (id !== this.watching) return;
+        if (id !== this.receiving) return;
         if (sound) {
           this.counts.heard++;
           return deps.sound.play(timeMs & 0xffff, data);
@@ -129,6 +129,7 @@ export class ScreenController {
   /** `sourceId` null: o sistema pergunta o que mostrar. Devolve null quando começou. */
   async start(place: ScreenPlace, sourceId: string | null, sound = false): Promise<StartFailure | null> {
     if (this.live) return "cancelled";
+    if (this.others) return "busy";
     const attempt = ++this.attempt;
     this.starting = true;
     this.changed();
@@ -222,8 +223,8 @@ export class ScreenController {
     if (this.others) this.deps.send({ type: "screenStop", id: this.others.id });
   }
 
-  setHidden(hidden: boolean): void {
-    this.hidden = hidden;
+  setWatching(watching: boolean): void {
+    this.watching = watching;
     this.sync();
     this.changed();
   }
@@ -257,7 +258,7 @@ export class ScreenController {
       this.release();
       if (message.reason !== "stopped") this.deps.onEnded(message.reason, place, message.by);
     } else if (message.type === "screenState") {
-      if (message.share?.id !== this.share?.id) this.hidden = false;
+      if (message.share?.id !== this.share?.id) this.watching = false;
       this.share = message.share;
       this.tellViewers();
       this.sync();
@@ -323,10 +324,10 @@ export class ScreenController {
   /** Assiste ao que deve assistir, e só mantém a conexão com uso. */
   private sync(): void {
     const { others } = this;
-    const wanted = others && !this.hidden && !this.busy && !this.windowHidden ? others.id : null;
-    if (wanted !== this.watching) {
-      if (this.watching !== null && this.share?.id === this.watching) this.deps.send({ type: "screenWatch", id: this.watching, active: false });
-      this.watching = wanted;
+    const wanted = others && this.watching && !this.busy && !this.windowHidden ? others.id : null;
+    if (wanted !== this.receiving) {
+      if (this.receiving !== null && this.share?.id === this.receiving) this.deps.send({ type: "screenWatch", id: this.receiving, active: false });
+      this.receiving = wanted;
       this.receiver.reset();
       this.deps.sound.stop();
       if (wanted !== null) {
@@ -343,7 +344,7 @@ export class ScreenController {
   /** Pede a imagem, de um quadro inteiro. Se o limite de mensagens por segundo segurou, tenta de novo: ela não pode ficar parada. */
   private ask(): void {
     clearTimeout(this.retry);
-    if (this.watching === null || this.deps.send({ type: "screenWatch", id: this.watching, active: true })) return;
+    if (this.receiving === null || this.deps.send({ type: "screenWatch", id: this.receiving, active: true })) return;
     this.retry = setTimeout(() => this.ask(), WATCH_RETRY_MS);
   }
 

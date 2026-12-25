@@ -289,58 +289,69 @@
 }
 
 .screen-panel {
-  box-sizing: border-box;
   max-width: 100%;
-  padding: 8px;
-  border: 1px solid var(--wf-line);
-  border-radius: 10px;
-  background: var(--wf-panel);
-  color: var(--wf-text);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 /* z 1, como os avisos do alto: abaixo do painel do terminal e da pilha do canto. */
-.screen-panel.is-beside,
-.screen-hidden.is-beside {
+.screen-panel.is-beside {
   position: absolute;
   top: 12px;
   z-index: 1;
 }
 
-.screen-panel header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
+.screen-frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border: 2px solid var(--wf-line);
+  border-radius: 8px;
+  background: #0d1011;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  cursor: pointer;
 }
 
-.screen-panel h2 {
-  flex: 1;
-  min-width: 90px;
-  margin: 0;
-  overflow: hidden;
+.screen-frame:focus-visible {
+  outline: 3px solid var(--wf-text);
+  outline-offset: 2px;
+}
+
+.screen-frame.is-off {
+  background: #5d6467;
+}
+
+.screen-frame.is-off:hover {
+  border-color: var(--wf-text-2);
+}
+
+.screen-invite {
+  display: block;
+  padding: 0 12px;
+  color: #fff;
   font-family: var(--wf-font-titulo);
   font-weight: 600;
-  font-size: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 17px;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  transition: opacity 0.12s;
 }
 
-.screen-panel .is-crowded h2 {
-  flex-basis: 100%;
+.screen-frame:hover .screen-invite,
+.screen-frame:focus-visible .screen-invite {
+  opacity: 1;
 }
 
-.screen-frame {
+.screen-picture {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  border-radius: 6px;
-  background: #0d1011;
-  overflow: hidden;
-}
-
-.screen-panel .screen-frame {
-  aspect-ratio: 16 / 9;
+  width: 100%;
+  height: 100%;
 }
 
 .screen-image {
@@ -351,44 +362,65 @@
   min-height: 0;
 }
 
-.modal.wide.screen-large {
-  display: flex;
-  flex-direction: column;
-  width: calc(100vw - 32px);
-  max-width: none;
-  height: calc(100vh - 32px);
-  max-height: none;
+.modal.screen-full {
+  position: relative;
   box-sizing: border-box;
-}
-
-.screen-large header {
-  gap: 8px;
-}
-
-.screen-large header h2 {
-  flex: 1;
-}
-
-.screen-large .screen-frame {
-  flex: 1;
-  min-height: 0;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
-
-.screen-large .screen-frame.is-real {
-  display: block;
-  overflow: auto;
-  cursor: grab;
-  touch-action: none;
-}
-
-.screen-large .screen-frame.is-real:active {
-  cursor: grabbing;
-}
-
-.screen-frame.is-real .screen-image {
-  max-width: none;
+  width: 100%;
+  height: 100%;
   max-height: none;
-  margin: auto;
-  zoom: var(--screen-zoom);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  overflow: hidden;
+}
+
+.modal-backdrop:has(> .screen-full) {
+  display: block;
+}
+
+.screen-full.is-idle {
+  cursor: none;
+}
+
+/* Os botões, embaixo e por cima da imagem: somem com o mouse parado. */
+.screen-full header {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  z-index: 1;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  background: var(--wf-panel);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  transform: translateX(-50%);
+  transition: opacity 0.2s;
+}
+
+.screen-full.is-idle header:not(:hover) {
+  opacity: 0;
+}
+
+.screen-full header h2 {
+  min-width: 0;
+  margin-right: 6px;
+  overflow: hidden;
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-full header .wf-postit {
+  flex: none;
+}
+
+/* Acima da barrinha da voz. */
+.screen-toast {
+  bottom: 92px;
+  z-index: 4;
 }

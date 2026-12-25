@@ -47,7 +47,7 @@ import { minutesUntil } from "../office/schedule-time";
 import { VoiceBar } from "../office/voice-bar";
 import { createScreen, useScreenVersion } from "../screen";
 import { ScreenButton } from "../screen/screen-button";
-import { OwnShareNotice, ScreenHidden, ScreenLarge, ScreenPanel } from "../screen/screen-panel";
+import { OwnShareNotice, ScreenFull, ScreenPanel } from "../screen/screen-panel";
 import { placeKey, shareButtonState } from "../screen/share-button";
 import { ShareDialog } from "../screen/share-dialog";
 import { PeopleVoicePanel } from "../office/people-voice-panel";
@@ -62,6 +62,7 @@ import { appearanceOf } from "../game/people";
 import { sendProfileAppearance, sendProfileDeskStyle, sendProfileRobotStyle } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
 import { tabAction } from "../office/tab-key";
+import { Toast, useToast } from "../office/toast";
 import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
 import { Logo } from "../theme/logo";
@@ -383,6 +384,7 @@ export function OfficePage() {
   );
   useEffect(() => () => screen.dispose(), [screen]);
   useScreenVersion(screen);
+  const screenToast = useToast();
   /** Muda quando você entra ou sai de um lugar onde se compartilha a tela: o botão muda junto. */
   const [, setShareSpot] = useState("");
   const [systemPicks, setSystemPicks] = useState(false);
@@ -830,7 +832,7 @@ export function OfficePage() {
 
   /** As teclas do jogo: desligadas com um campo, um terminal ou um modal na frente. */
   const gameKeys = !busy && !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
-  /** Falar por tecla também funciona com a tela de alguém ampliada (#118) e com o quadro branco aberto, menos enquanto a pessoa escreve num post-it (#119). */
+  /** Falar por tecla também funciona com a tela de alguém em tela cheia (#118) e com o quadro branco aberto, menos enquanto a pessoa escreve num post-it (#119). */
   const pttKeys = !busy && !typing && !ownFocused && !deskFocused && (modal === null || modal === "board" || modal === "screen") && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
   usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && pttKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
 
@@ -839,8 +841,8 @@ export function OfficePage() {
   const sharePlace = hasScreen && office && at ? screenPlaceAt(office.map, state.desks, at) : null;
   const canShare = state.me !== null && canShareAt(sharePlace, state.desks, state.me.id);
   const watchedScreen = hasScreen ? screen.others : null;
-  // A tela acabou, ou a mesa deixou de ser sua, com a janela dela na frente.
-  const orphanModal = (modal === "screen" && watchedScreen === null) || (modal === "share" && !canShare);
+  // A tela acabou, ou a mesa deixou de ser sua, com a janela dela na frente. Uma tela nova espera a pessoa pedir para assistir.
+  const orphanModal = (modal === "screen" && !(watchedScreen && screen.watching)) || (modal === "share" && !canShare);
   useEffect(() => {
     if (!orphanModal) return;
     if (modal === "share") screen.stop();
@@ -1159,16 +1161,13 @@ export function OfficePage() {
   const beside = showsScreen && spot.beside;
   const canStopScreen = watchedScreen !== null && (isAdmin || (watchedScreen.place.kind === "room" && hosted?.room === watchedScreen.place.id));
   const screenView =
-    !showsScreen ? null : screen.hidden ? (
-      <ScreenHidden screen={screen} share={watchedScreen} right={beside ? spot.right : null} />
-    ) : modal === "screen" ? null : (
+    !showsScreen || modal === "screen" ? null : (
       <ScreenPanel
         screen={screen}
         share={watchedScreen}
         width={spot.width}
         right={beside ? spot.right : null}
-        canStop={canStopScreen}
-        onEnlarge={() => {
+        onOpenFull={() => {
           uiSound.play("open");
           setMenu(null);
           setPeopleOpen(false);
@@ -1497,6 +1496,7 @@ export function OfficePage() {
             />
           </>
         )}
+        {!busy && <Toast toast={screenToast.toast} class="screen-toast" style={{ left: `${voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)}px` }} />}
         {/* Os avisos vão direto no body: em Ocupado (#106), ficariam à vista atrás da camada. */}
         {!busy && mentionToast && (
           <Aviso>{mentionToast}</Aviso>
@@ -1565,10 +1565,14 @@ export function OfficePage() {
           screen={screen}
           place={sharePlace}
           deskOpen={sharePlace.kind === "desk" && state.desks.get(sharePlace.id)?.closed !== true}
+          onTaken={() => {
+            closeModal();
+            screenToast.show(screen.others ? t("screen.taken", { name: screen.others.name }) : t("screen.busy"));
+          }}
           onClose={closeModal}
         />
       )}
-      {modal === "screen" && watchedScreen && <ScreenLarge screen={screen} share={watchedScreen} canStop={canStopScreen} onClose={closeModal} />}
+      {modal === "screen" && watchedScreen && <ScreenFull screen={screen} share={watchedScreen} canStop={canStopScreen} onClose={closeModal} />}
       {/* Rebaixada com a confirmação aberta: ela some junto com os botões. */}
       {adminConfirm !== null && isAdmin && (
         <ConfirmAdminModal

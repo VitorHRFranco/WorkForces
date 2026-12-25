@@ -6,6 +6,7 @@ import { t } from "../i18n";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import { nextFocusIndex } from "../office/focus-trap";
+import { Toast, useToast } from "../office/toast";
 import { boardImage, loadNoteFont } from "./board-image";
 import { STROKE_FLUSH_MS, type BoardNotice, type BoardState } from "./board-state";
 import type { NoteValues } from "./board-undo";
@@ -16,7 +17,6 @@ import "./board.css";
 
 type BoardTool = "move" | "pen" | "eraser";
 
-const TOAST_MS = 3_500;
 const EDIT_FLUSH_MS = 500;
 const FOCUSABLE = 'button:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]), [role="button"][tabindex="0"]';
 
@@ -54,8 +54,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
   const [saving, setSaving] = useState(false);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => void loadNoteFont().then(() => setFontReady(true)), []);
-  const [toast, setToast] = useState<{ text: string; key: number } | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { toast, show: showToast } = useToast();
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -72,19 +71,9 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
   const carriedNote = useRef<HTMLDivElement>(null);
   const dragInitial = useRef<Map<number, NoteValues>>(new Map());
 
-  const showToast = useCallback((text: string) => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast((current) => ({ text, key: (current?.key ?? 0) + 1 }));
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
-  }, []);
-
   useEffect(() => {
     if (notice) showToast(notice.text);
   }, [notice, showToast]);
-
-  useEffect(() => () => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-  }, []);
 
   const carry = useCallback((color: NoteColor | null) => {
     setCarrying(color);
@@ -557,12 +546,7 @@ export function BoardModal({ board, meId, notice, onClose }: BoardModalProps) {
             </div>
             <CursorLayer cursors={board.cursors} />
             {carrying && <CarriedNote color={carrying} at={null} innerRef={carriedNote} />}
-            {toast && (
-              // Chave nova a cada aviso: a animação recomeça.
-              <div key={toast.key} class="board-toast" role="alert" style={{ animationDuration: `${TOAST_MS}ms` }}>
-                {toast.text}
-              </div>
-            )}
+            <Toast toast={toast} class="board-toast" />
           </div>
         </div>
 

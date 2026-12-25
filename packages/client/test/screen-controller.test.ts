@@ -104,6 +104,13 @@ describe("compartilhar (#118)", () => {
     expect(refused.log).toMatchObject({ source: 1, strip: [null] });
     expect(refused.controller.live).toBe(false);
 
+    // Outra pessoa já no ar: nem chega a capturar.
+    const late = setup();
+    late.controller.apply({ type: "screenState", share: share(3) });
+    expect(await late.controller.start(ROOM, "x")).toBe("busy");
+    expect(late.log).toMatchObject({ source: 0, strip: [], sounds: [], sent: [] });
+    expect(late.controller.live).toBe(false);
+
     const offline = setup();
     offline.world.autoOpen = false;
     const waiting = offline.controller.start(ROOM, "x");
@@ -185,9 +192,12 @@ describe("compartilhar (#118)", () => {
 describe("assistir (#118)", () => {
   const packet = (id: number) => ({ type: "packet", data: encodeScreen({ id, key: false, timeMs: 1, data: new Uint8Array([1]) }) }) as const;
 
-  it("a tela que aparece abre sozinha, e só valem os pacotes dela", async () => {
+  it("nada chega antes de a pessoa pedir para assistir; daí só valem os pacotes daquela tela", async () => {
     const { controller, log, event } = setup();
     controller.apply({ type: "screenState", share: share(3) });
+    expect(controller.watching).toBe(false);
+    expect(log).toMatchObject({ sent: [], opened: [] });
+    controller.setWatching(true);
     expect(log.sent).toEqual([{ type: "screenWatch", id: 3, active: true }]);
     await settle();
     event(packet(2));
@@ -198,49 +208,60 @@ describe("assistir (#118)", () => {
     expect(controller.others).toBeNull();
   });
 
-  it("esconder, minimizar e ficar Ocupado param de receber; a próxima tela não nasce escondida", () => {
+  it("parar de assistir, minimizar e ficar Ocupado param de receber; a próxima tela espera o pedido", () => {
     const { controller, log } = setup();
     controller.apply({ type: "screenState", share: share(3) });
-    controller.setHidden(true);
+    controller.setWatching(true);
+    controller.setWatching(false);
     expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 3, active: false });
     expect(log.closed).toEqual(log.opened);
     controller.setWindowHidden(true);
-    controller.setHidden(false);
+    controller.setWatching(true);
     expect(log.sent).toHaveLength(2);
     controller.setWindowHidden(false);
     expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 3, active: true });
     controller.setBusy(true);
     expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 3, active: false });
     controller.setBusy(false);
-    controller.setHidden(true);
+    expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 3, active: true });
+    const before = log.sent.length;
     controller.apply({ type: "screenState", share: share(4) });
-    expect(controller.hidden).toBe(false);
-    expect(log.sent.at(-1)).toEqual({ type: "screenWatch", id: 4, active: true });
+    expect(controller.watching).toBe(false);
+    expect(log.sent.slice(before)).toEqual([]);
+    // Quem sai do lugar e volta também recomeça sem ver.
+    controller.setWatching(true);
+    controller.apply({ type: "screenState", share: null });
+    controller.apply({ type: "screenState", share: share(4) });
+    expect(controller.watching).toBe(false);
   });
 
   it("o pedido que não coube no limite sai de novo", async () => {
     const { controller, log, world } = setup();
     world.sends = false;
     controller.apply({ type: "screenState", share: share(3) });
+    controller.setWatching(true);
     world.sends = true;
     await vi.advanceTimersByTimeAsync(1_000);
     expect(log.sent).toEqual([{ type: "screenWatch", id: 3, active: true }]);
   });
 
-  it("a tela nova não mostra a imagem da anterior; ampliar, esconder e voltar não apagam", () => {
+  it("a tela nova não mostra a imagem da anterior; parar de assistir e voltar não apagam", () => {
     const { controller } = setup();
     controller.apply({ type: "screenState", share: share(3) });
+    controller.setWatching(true);
     controller.canvas.width = 640;
     controller.apply({ type: "screenState", share: share(3, 1) });
-    controller.setHidden(true);
-    controller.setHidden(false);
+    controller.setWatching(false);
+    controller.setWatching(true);
     expect(controller.canvas.width).toBe(640);
     controller.apply({ type: "screenState", share: share(4) });
+    controller.setWatching(true);
     expect(controller.canvas.width).toBe(0);
     // Outro escritório, ou o mesmo reiniciado: o número repetido é de outra tela.
     controller.canvas.width = 640;
     controller.disconnected();
     controller.apply({ type: "screenState", share: share(4) });
+    controller.setWatching(true);
     expect(controller.canvas.width).toBe(0);
   });
 
@@ -260,6 +281,7 @@ describe("assistir (#118)", () => {
   it("a conexão da tela caiu: religa sozinha, cada vez com mais espera", async () => {
     const { controller, log, event, world } = setup();
     controller.apply({ type: "screenState", share: share(3) });
+    controller.setWatching(true);
     await settle();
     world.autoOpen = false;
     event({ type: "close" });
@@ -336,17 +358,18 @@ describe("o som do computador (#118)", () => {
     expect(log.sounds.filter((one) => one.startsWith("escolha"))).toEqual(["escolha true", "escolha false"]);
   });
 
-  it("toca só o da tela a que você assiste, e cala quando ela some ou é escondida", async () => {
+  it("toca só o da tela a que você assiste, e cala quando ela some ou você para de assistir", async () => {
     const { controller, log, event } = setup();
     const sound = (id: number, seq: number) => event({ type: "packet", data: encodeScreen({ id, key: false, sound: true, timeMs: seq, data: new Uint8Array([5]) }) });
     controller.apply({ type: "screenState", share: share(3) });
+    controller.setWatching(true);
     await settle();
     log.sounds.length = 0;
     sound(3, 0x1_0002);
     sound(4, 9);
     expect(log.sounds).toEqual(["toca 2 5"]);
     expect(controller.counts).toMatchObject({ heard: 1, received: 0 });
-    controller.setHidden(true);
+    controller.setWatching(false);
     expect(log.sounds.at(-1)).toBe("cala");
     sound(3, 0x1_0003);
     expect(log.sounds.at(-1)).toBe("cala");

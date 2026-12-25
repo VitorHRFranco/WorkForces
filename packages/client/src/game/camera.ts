@@ -52,17 +52,17 @@ export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen:
   return Math.round(Math.max(min, Math.min(visible / 2, stackLeft - half)));
 }
 
-const SCREEN_PANEL_MAX = 340;
-const SCREEN_PANEL_MIN = 260;
+const SCREEN_PANEL_MAX = 420;
+const SCREEN_PANEL_MIN = 240;
 
 /**
- * O painel de quem assiste a uma tela (#118), no alto à direita do mapa à vista. `beside: false`: não cabe ao lado dos avisos
+ * O quadro de quem assiste a uma tela (#118): um quarto da largura, no alto à direita do mapa à vista. `beside: false`: não cabe ao lado dos avisos
  * do alto, e entra embaixo deles.
  */
 export function screenPanelSpot(stageWidth: number, panelOpen: boolean): { right: number; width: number; beside: boolean } {
   const right = panelOpen ? panelWidth(stageWidth) + 2 * PANEL_MARGIN : PANEL_MARGIN;
   const free = stageWidth - right - PANEL_MARGIN;
-  const width = Math.max(SCREEN_PANEL_MIN, Math.min(SCREEN_PANEL_MAX, free));
+  const width = Math.max(SCREEN_PANEL_MIN, Math.min(SCREEN_PANEL_MAX, Math.round(stageWidth / 4), free));
   return { right, width, beside: free - width - PANEL_MARGIN >= TOP_BESIDE_MIN };
 }
 
