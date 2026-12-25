@@ -1,4 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { PNG } from "pngjs";
 import { enterMeetingRoom, startOffice, stays, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
@@ -196,5 +201,53 @@ test("arrastar move a câmera sem abrir nada, andar a traz de volta, e em qualqu
     await expect(page.locator(".agent-context")).toHaveCount(0);
     await page.keyboard.press("0");
     await expect.poll(() => view(page)).toMatchObject({ zoom: 2, following: true });
+  }
+});
+
+test("num tamanho quebrado, nenhum risco aparece nas emendas do piso (#138)", async () => {
+  // O mesmo mapa com o piso todo de um bloco só, de uma cor, e os vizinhos dele na folha em preto: o que não for da cor é um risco,
+  // do bloco vizinho ou do fundo.
+  const COLOR = [200, 60, 180];
+  const TILE = { size: 32, column: 1, row: 1 };
+  const maps = fileURLToPath(new URL("../../../assets/map/", import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), "wf-e2e-mapa-"));
+  const tiles = PNG.sync.read(readFileSync(join(maps, "office.png")));
+  for (let y = 0; y < tiles.height; y++) {
+    for (let x = 0; x < tiles.width; x++) {
+      const painted = Math.floor(x / TILE.size) === TILE.column && Math.floor(y / TILE.size) === TILE.row;
+      tiles.data.set([...(painted ? COLOR : [0, 0, 0]), 255], (y * tiles.width + x) * 4);
+    }
+  }
+  const map = JSON.parse(readFileSync(join(maps, "office.tmj"), "utf8")) as { layers: { name: string; data?: number[] }[] };
+  const ground = map.layers.find((layer) => layer.name === "floor")!;
+  ground.data = ground.data!.map(() => 1 + TILE.row * (tiles.width / TILE.size) + TILE.column);
+  writeFileSync(join(dir, "office.tmj"), JSON.stringify(map));
+  writeFileSync(join(dir, "office.png"), PNG.sync.write(tiles));
+  let plain: Office | undefined;
+  try {
+    plain = await startOffice({ mapFile: join(dir, "office.tmj") });
+    const page = await plain.login(await plain.account("gil"), { width: 1100, height: 640 });
+    // Piso sem móveis, com quatro emendas de pé e uma deitada, longe do boneco (que nasce em 288, 284).
+    const floor = { x0: 410, y0: 240, x1: 530, y1: 280 };
+    const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const start = await view(page);
+    await drag(page, { x: (start.x - (floor.x0 + floor.x1) / 2) * start.zoom, y: 0 });
+    for (const target of [2, 1.5, 2.5, 2.7, 3.3]) {
+      await wheelTo(page, target);
+      await page.waitForTimeout(300);
+      const at = await view(page);
+      const toScreen = (x: number, y: number) => ({ x: size.width / 2 + (x - at.x) * at.zoom, y: size.height / 2 + (y - at.y) * at.zoom });
+      const from = toScreen(floor.x0, floor.y0);
+      const to = toScreen(floor.x1, floor.y1);
+      const clip = { x: Math.ceil(from.x), y: Math.ceil(from.y), width: Math.floor(to.x - from.x) - 1, height: Math.floor(to.y - from.y) - 1 };
+      expect(clip.x + clip.width, "o pedaço de piso saiu da tela").toBeLessThan(size.width);
+      const { data } = PNG.sync.read(await page.screenshot({ clip, scale: "css" }));
+      let off = 0;
+      for (let i = 0; i < data.length; i += 4) if (COLOR.some((value, channel) => Math.abs(value - data[i + channel]!) > 3)) off++;
+      expect(off, `pixels de outra cor em ${target}×`).toBe(0);
+    }
+  } finally {
+    await plain?.stop();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

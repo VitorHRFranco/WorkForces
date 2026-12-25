@@ -143,13 +143,13 @@ export interface Presence {
   chat(text: string): void;
 }
 
-/** Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. `admins`: os donos (WF_ADMINS, #71). */
-export async function startOffice(options: { admins?: string[] } = {}): Promise<Office> {
+/** Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. `admins`: os donos (WF_ADMINS, #71). `mapFile`: outro mapa (WF_MAP). */
+export async function startOffice(options: { admins?: string[]; mapFile?: string } = {}): Promise<Office> {
   const dir = mkdtempSync(join(tmpdir(), "wf-e2e-"));
   const port = await freePort();
   const url = `http://localhost:${port}`;
   const server = spawn(process.execPath, [SERVER_CLI, "start"], {
-    env: { ...process.env, WF_PORT: String(port), WF_PUBLIC_URL: url, WF_DATA_DIR: join(dir, "dados"), WF_ADMINS: (options.admins ?? []).join(",") },
+    env: { ...process.env, WF_PORT: String(port), WF_PUBLIC_URL: url, WF_DATA_DIR: join(dir, "dados"), WF_ADMINS: (options.admins ?? []).join(","), ...(options.mapFile ? { WF_MAP: options.mapFile } : {}) },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const abort = () => {
@@ -235,7 +235,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
-    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream", ...(process.env.WF_E2E_SOUND ? [] : ["--mute-audio"]), ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
+    args: [...(options.executablePath ? [] : [APP_DIR]), ...(process.env.ZZ_ARGS ? process.env.ZZ_ARGS.split(" ") : []), "--password-store=basic", "--use-fake-device-for-media-stream", ...(process.env.WF_E2E_SOUND ? [] : ["--mute-audio"]), ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
     // O passo do Firewall da primeira abertura (#40) nunca roda nos testes: a pergunta do Windows travaria o runner.
     env: {
       ...env,

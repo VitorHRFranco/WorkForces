@@ -347,6 +347,8 @@ export class OfficeScene extends Phaser.Scene {
     this.createAnimations();
     this.createAiBadges();
     this.createVoiceMarks();
+    // Sem WebGL, a suavização é a do canvas: em cada bloco do mapa ela mistura o bloco vizinho na folha, e um risco aparece nas emendas (#138).
+    if (this.plainCanvas()) (this.game.renderer as Phaser.Renderer.Canvas.CanvasRenderer).antialias = false;
     const walls = this.createTilemap();
     this.createProps();
     this.createDoors();
@@ -388,7 +390,8 @@ export class OfficeScene extends Phaser.Scene {
     });
 
     this.zoom = this.targetZoom = this.deps.zoom();
-    this.cameras.main.setRoundPixels(true);
+    // Sem WebGL, arredondar é ao pixel do mapa, e não ao da tela: o boneco tremeria contra o chão, que já para num pixel da tela.
+    this.cameras.main.setRoundPixels(!this.plainCanvas());
 
     const keyboard = this.input.keyboard!;
     // Só as setas são capturadas: Espaço e Shift continuam livres para os botões da página.
@@ -1169,10 +1172,10 @@ export class OfficeScene extends Phaser.Scene {
       const frame = desksFrame(map, CHOOSE_PADDING, CHOOSE_PADDING_TOP);
       const zoom = Math.min(this.scale.width / frame.width, this.scale.height / frame.height);
       camera.setZoom(zoom).centerOn(frame.x + frame.width / 2, frame.y + frame.height / 2);
-      this.setSmooth(!Number.isInteger(zoom));
+      this.setSmooth(zoom);
       return;
     }
-    this.setSmooth(!Number.isInteger(this.zoom));
+    this.setSmooth(this.zoom);
     const inset = panelInset(this.scale.width, this.panelOpen);
     const corner = cameraCorner({ width: map.widthPx, height: map.heightPx }, this.scale, inset, this.zoom, this.away ?? { x: this.snap(this.player.x), y: this.snap(this.player.y) });
     // Arrastar além da borda não acumula: voltando o mouse, o mapa volta na hora.
@@ -1198,12 +1201,19 @@ export class OfficeScene extends Phaser.Scene {
 
   /**
    * Num zoom quebrado, um pixel da arte não cabe num número inteiro de pixels da tela: o modo suave o mantém quadrado e do tamanho dos
-   * outros, e só amacia a borda. Num zoom inteiro ele não faz falta, e pesa sem placa de vídeo.
+   * outros, e só amacia a borda. Num zoom inteiro ele não faz falta, e pesa sem placa de vídeo. Sem WebGL ele não existe: ali, ligá-lo
+   * só borraria a arte.
    */
-  private setSmooth(smooth: boolean): void {
+  private setSmooth(zoom: number): void {
+    const smooth = !Number.isInteger(zoom) && !this.plainCanvas();
     if (smooth === this.smooth) return;
     this.smooth = smooth;
     for (const key of this.pixelArt) this.smoothen(key);
+  }
+
+  /** O computador não tem WebGL (comum no Linux sem placa de vídeo), e o Phaser desenha num canvas comum. */
+  private plainCanvas(): boolean {
+    return this.game.renderer.type === Phaser.CANVAS;
   }
 
   private smoothen(key: string): void {
