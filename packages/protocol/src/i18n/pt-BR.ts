@@ -243,6 +243,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "prefs.agentAlertsHint": "Um “!” no robô e uma notificação quando um agente seu termina ou espera você.",
   "prefs.computersOpen": "Ver",
   "prefs.computersView": "Ver computadores",
+  "zoom.reset": "Voltar ao normal (0)",
   "voice.title": "Voz",
   "voice.mute": "Mutar todos",
   "voice.unmute": "Desmutar todos",

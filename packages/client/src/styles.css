@@ -3405,6 +3405,52 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 }
 
 /* A barrinha da voz (#89): headset e microfone, embaixo no meio do mapa. */
+/* O zoom do mapa (#138), logo acima da barrinha da voz. */
+.zoom-note {
+  position: absolute;
+  bottom: 84px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  border: 1px solid var(--wf-line);
+  border-radius: 10px;
+  background: var(--wf-panel);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 180ms ease, visibility 180ms, left 180ms ease;
+}
+
+.zoom-note.is-shown {
+  visibility: visible;
+  opacity: 1;
+}
+
+.zoom-note span {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-note button {
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--wf-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.zoom-note button:hover {
+  color: var(--wf-amarelo);
+}
+
 .voice-bar {
   position: absolute;
   bottom: 16px;

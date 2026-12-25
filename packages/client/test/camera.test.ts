@@ -15,8 +15,22 @@ describe("câmera com o painel do terminal", () => {
   });
 
   it("com o painel aberto, o avatar vai para o meio do que sobra e o limite cresce à direita", () => {
-    expect(cameraFrame(832, 0, 2)).toEqual({ boundsWidth: 832, offsetX: 0 });
-    expect(cameraFrame(832, 772, 2)).toEqual({ boundsWidth: 1218, offsetX: -193 });
+    const map = { width: 832, height: 480 };
+    expect(cameraFrame(map, { width: 1600, height: 900 }, 0, 2)).toEqual({ x: 0, y: 0, width: 832, height: 480, offsetX: 0 });
+    expect(cameraFrame(map, { width: 1600, height: 900 }, 772, 2)).toEqual({ x: 0, y: 0, width: 1218, height: 480, offsetX: -193 });
+  });
+
+  it("o mapa que cabe à vista fica no meio, em cada eixo, também com o painel aberto (#138)", () => {
+    const map = { width: 1088, height: 480 };
+    const view = { width: 1900, height: 1000 };
+    // De longe: sobra dos quatro lados.
+    expect(cameraFrame(map, view, 0, 1)).toEqual({ x: -406, y: -260, width: 1900, height: 1000, offsetX: 0 });
+    // No tamanho normal, a janela alta mostra o mapa inteiro só na altura.
+    expect(cameraFrame(map, view, 0, 2)).toEqual({ x: 0, y: -10, width: 1088, height: 500, offsetX: 0 });
+    // Com o painel, o meio é o do que sobra à esquerda dele.
+    const frame = cameraFrame(map, view, 772, 1);
+    expect(frame.x + (view.width - 772) / 2).toBe(map.width / 2);
+    expect(frame.width).toBe(view.width);
   });
 
   it("a pilha de botões encosta na borda do painel; sem painel, ou numa janela estreita, volta ao canto", () => {

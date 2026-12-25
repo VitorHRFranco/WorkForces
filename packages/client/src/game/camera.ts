@@ -66,12 +66,23 @@ export function screenPanelSpot(stageWidth: number, panelOpen: boolean): { right
   return { right, width, beside: free - width - PANEL_MARGIN >= TOP_BESIDE_MIN };
 }
 
+type Size = { width: number; height: number };
+
 /**
- * Enquadramento com o painel aberto: o avatar fica no meio da parte visível do mapa (deslocamento negativo
- * no `followOffset` do Phaser) e o limite da câmera cresce à direita, para isso valer também perto da borda.
+ * Os limites da câmera, em pixels do mapa, e o deslocamento do boneco (o `followOffset` do Phaser). Com o painel aberto, o boneco fica no
+ * meio da parte visível, e o limite cresce à direita para isso valer também perto da borda. O mapa que cabe à vista fica no meio (#138).
  */
-export function cameraFrame(mapWidthPx: number, insetPx: number, zoom: number): { boundsWidth: number; offsetX: number } {
-  return { boundsWidth: mapWidthPx + insetPx / zoom, offsetX: insetPx === 0 ? 0 : -insetPx / (2 * zoom) };
+export function cameraFrame(map: Size, view: Size, insetPx: number, zoom: number): Size & { x: number; y: number; offsetX: number } {
+  const inset = insetPx / zoom;
+  const marginX = Math.max(0, (view.width / zoom - inset - map.width) / 2);
+  const marginY = Math.max(0, (view.height / zoom - map.height) / 2);
+  return {
+    x: 0 - marginX,
+    y: 0 - marginY,
+    width: map.width + 2 * marginX + inset,
+    height: map.height + 2 * marginY,
+    offsetX: 0 - inset / 2,
+  };
 }
 
 /** Largura máxima da coluna do alto (status e avisos): não passa da borda do painel aberto. */

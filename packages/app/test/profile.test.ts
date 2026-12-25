@@ -67,6 +67,22 @@ describe("ProfileStore — animações (#81)", () => {
   });
 });
 
+describe("ProfileStore — zoom do escritório (#138)", () => {
+  it("2 por padrão; guarda qualquer tamanho de 1 a 4 sem apagar o resto, e um valor estranho volta a 2", () => {
+    const store = new ProfileStore(file);
+    expect(store.zoom()).toBe(2);
+    store.setAppearance(LEGACY[1]!);
+    store.setZoom(1.4641);
+    const again = new ProfileStore(file);
+    expect(again.zoom()).toBe(1.46);
+    expect(again.appearance()).toEqual(LEGACY[1]);
+    for (const strange of [0, 9, "3", null]) {
+      writeFileSync(file, JSON.stringify({ zoom: strange }));
+      expect(new ProfileStore(file).zoom()).toBe(2);
+    }
+  });
+});
+
 describe("ProfileStore — aceleração por GPU (#94)", () => {
   it("ligada por padrão; desligar fica gravado sem apagar o resto", () => {
     const store = new ProfileStore(file);

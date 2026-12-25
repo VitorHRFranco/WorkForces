@@ -241,6 +241,7 @@ export const en = {
   "prefs.agentAlertsHint": "A “!” on the robot and a notification when one of your agents finishes or is waiting for you.",
   "prefs.computersOpen": "View",
   "prefs.computersView": "View computers",
+  "zoom.reset": "Back to normal (0)",
   "voice.title": "Voice",
   "voice.mute": "Mute everyone",
   "voice.unmute": "Unmute everyone",
