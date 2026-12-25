@@ -1,15 +1,16 @@
 import type { Appearance } from "@workforces/protocol";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "./bridge";
 import { CustomizeScreen } from "./customize/customize-screen";
 import { randomAppearance } from "./customize/options";
 import { HostPage } from "./pages/host-page";
+import { NewsModal } from "./news/news-modal";
 import { InOffice } from "./office/modal";
 import { LauncherPage } from "./pages/launcher-page";
 import { LoginPage } from "./pages/login-page";
 import { OfficePage } from "./pages/office-page";
 import { UpdateBanner } from "./pages/update-banner";
-import { useLang } from "./i18n";
+import { t, useLang } from "./i18n";
 import { useGeneration, usePath } from "./router";
 
 function Routes() {
@@ -26,14 +27,26 @@ function Routes() {
   return <LauncherPage key={generation} />;
 }
 
-/** A faixa de atualização fica fora das telas: quem a fecha ou troca de tela não a vê nascer de novo. */
-export function App() {
+/**
+ * A faixa de atualização fica fora das telas: quem a fecha ou troca de tela não a vê nascer de novo. `news`: as novidades por
+ * ver (#137), sobre a tela inicial; fechadas, `onNewsClosed` leva o app para onde ele iria.
+ */
+export function App({ news, onNewsClosed }: { news: { since: string; current: string } | null; onNewsClosed: () => Promise<void> }) {
   // Redesenha tudo quando o idioma muda (os componentes leem o texto com t()).
   useLang();
+  const [newsOpen, setNewsOpen] = useState(news !== null);
+  const closing = useRef(false);
+  const closeNews = () => {
+    // O popup só sai com a próxima tela já escolhida: um segundo clique no meio não abre o escritório de novo.
+    if (closing.current) return;
+    closing.current = true;
+    void onNewsClosed().then(() => setNewsOpen(false));
+  };
   return (
     <>
       <UpdateBanner />
       <Screens />
+      {news && newsOpen && <NewsModal since={news.since} current={news.current} action={t("launcher.continue")} onClose={closeNews} />}
     </>
   );
 }

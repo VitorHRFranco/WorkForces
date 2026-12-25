@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { isLang, parseAppearance, parseDeskStyle, parseRobotStyle, parseVoicePrefs, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs, type VoicePrefs } from "@workforces/protocol";
+import { compareVersions, isLang, parseAppearance, parseDeskStyle, parseRobotStyle, parseVoicePrefs, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs, type VoicePrefs } from "@workforces/protocol";
 import { writeFileAtomic } from "./atomic-write.js";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
+const VERSION = /^\d+\.\d+\.\d+(-|$)/;
 
 /** O perfil local do app: uma aparência e um nome, que valem para todos os escritórios, e o idioma escolhido (#39). */
 export class ProfileStore {
@@ -19,7 +20,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu" | "sharePrs", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu" | "zoom" | "newsSeen" | "sharePrs", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -96,6 +97,16 @@ export class ProfileStore {
     this.write("gpu", on);
   }
 
+  /** O zoom do escritório (#138): de 1 a 4; ausente ou estranho, 2, o normal. */
+  zoom(): number {
+    const zoom = this.read().zoom;
+    return typeof zoom === "number" && zoom >= 1 && zoom <= 4 ? zoom : 2;
+  }
+
+  setZoom(zoom: number): void {
+    this.write("zoom", Math.round(zoom * 100) / 100);
+  }
+
   /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
   sounds(): SoundPrefs {
     const value = this.read().sounds;
@@ -138,5 +149,17 @@ export class ProfileStore {
 
   setFirewallAskedFor(node: string): void {
     this.write("firewallAskedFor", node);
+  }
+
+  /** A última versão cujas novidades a pessoa fechou (#137); ausente ou estranha, null. */
+  newsSeen(): string | null {
+    const value = this.read().newsSeen;
+    return typeof value === "string" && VERSION.test(value) ? value : null;
+  }
+
+  /** Nunca diminui: voltar para uma versão antiga não faz as novidades aparecerem de novo. */
+  setNewsSeen(version: string): void {
+    const seen = this.newsSeen();
+    if (seen === null || compareVersions(version, seen) > 0) this.write("newsSeen", version);
   }
 }

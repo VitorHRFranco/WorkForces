@@ -95,9 +95,9 @@ export class BubbleView {
     });
   }
 
-  /** `nameTop` é o topo do nome da pessoa: a ponta da bolha fica logo acima. */
-  setPosition(x: number, nameTop: number): void {
-    this.container.setPosition(Math.round(x), Math.round(nameTop - GAP));
+  /** `nameTop` é o topo do nome da pessoa: a ponta da bolha fica logo acima, e ela cresce junto com ele. */
+  setPosition(x: number, nameTop: number, size: number): void {
+    this.container.setScale(size).setPosition(Math.round(x), Math.round(nameTop - GAP));
   }
 
   destroy(): void {

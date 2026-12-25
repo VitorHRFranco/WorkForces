@@ -84,6 +84,11 @@ export interface LaunchOptions {
    * com um personagem gravado (`profile` não nulo nem "broken").
    */
   name?: string;
+  /**
+   * A versão cujas novidades o perfil já viu (#137), gravada junto com o personagem. Padrão: "999.0.0", para nenhum teste abrir no
+   * popup das novidades quando a versão do app subir.
+   */
+  newsSeen?: string;
   /** Tamanho da área da página (padrão: 960 × 640). */
   size?: Size;
   /** O executável de um app instalado (o WorkForces.exe), no lugar do Electron do repositório abrindo o app do build. */
@@ -143,13 +148,13 @@ export interface Presence {
   chat(text: string): void;
 }
 
-/** Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. `admins`: os donos (WF_ADMINS, #71). */
-export async function startOffice(options: { admins?: string[] } = {}): Promise<Office> {
+/** Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. `admins`: os donos (WF_ADMINS, #71). `mapFile`: outro mapa (WF_MAP). */
+export async function startOffice(options: { admins?: string[]; mapFile?: string } = {}): Promise<Office> {
   const dir = mkdtempSync(join(tmpdir(), "wf-e2e-"));
   const port = await freePort();
   const url = `http://localhost:${port}`;
   const server = spawn(process.execPath, [SERVER_CLI, "start"], {
-    env: { ...process.env, WF_PORT: String(port), WF_PUBLIC_URL: url, WF_DATA_DIR: join(dir, "dados"), WF_ADMINS: (options.admins ?? []).join(",") },
+    env: { ...process.env, WF_PORT: String(port), WF_PUBLIC_URL: url, WF_DATA_DIR: join(dir, "dados"), WF_ADMINS: (options.admins ?? []).join(","), ...(options.mapFile ? { WF_MAP: options.mapFile } : {}) },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const abort = () => {
@@ -226,7 +231,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
     // A redução de ruído (#89) calaria o apito do microfone de mentira: só fica ligada com um som de voz.
     const profile = options.profile === undefined ? LEGACY[launched % LEGACY.length]! : options.profile;
     if (profile === "broken") mkdirSync(join(dataDir, "profile.json"));
-    else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste", voice: { noiseReduction: options.micFile !== undefined } }));
+    else if (profile !== null) writeFileSync(join(dataDir, "profile.json"), JSON.stringify({ appearance: profile, name: options.name ?? "teste", voice: { noiseReduction: options.micFile !== undefined }, newsSeen: options.newsSeen ?? "999.0.0" }));
   }
   launched++;
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== "WF_LANG"));
@@ -235,7 +240,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
-    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream", ...(process.env.WF_E2E_SOUND ? [] : ["--mute-audio"]), ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
+    args: [...(options.executablePath ? [] : [APP_DIR]), ...(process.env.ZZ_ARGS ? process.env.ZZ_ARGS.split(" ") : []), "--password-store=basic", "--use-fake-device-for-media-stream", ...(process.env.WF_E2E_SOUND ? [] : ["--mute-audio"]), ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
     // O passo do Firewall da primeira abertura (#40) nunca roda nos testes: a pergunta do Windows travaria o runner.
     env: {
       ...env,

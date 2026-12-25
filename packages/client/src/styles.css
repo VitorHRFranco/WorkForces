@@ -1098,6 +1098,8 @@ button.person-row:focus-visible {
 
 .game canvas {
   display: block;
+  /* Com a escala do Windows acima de 100%, o navegador aumenta o jogo pronto: sem borrar os pixels. */
+  image-rendering: pixelated;
 }
 
 .desk-panel {
@@ -2667,7 +2669,7 @@ button.launcher-link:hover {
 }
 
 /* A troca de idioma no rodapé da tela inicial: o idioma de agora fica em destaque. */
-/* O pé do menu inicial (#40): Idioma, que abre as bandeiras ao lado, e Créditos. */
+/* O pé do menu inicial (#40): Idioma, que abre as bandeiras ao lado, Novidades e Créditos. */
 .menu-extras {
   display: flex;
   flex-wrap: wrap;
@@ -3470,6 +3472,46 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 .allow-person:hover,
 .allow-person:focus-visible {
   outline: 2px solid var(--wf-amarelo, #ffd84d);
+}
+
+/* O zoom do mapa (#138), logo acima da barrinha da voz. */
+.zoom-note {
+  position: absolute;
+  left: var(--zoom-left);
+  bottom: 84px;
+  /* Abaixo do painel do terminal: a plaquinha nunca cobre o que se lê ali. */
+  z-index: 1;
+  min-width: 52px;
+  padding: 5px 12px;
+  border: 1px solid var(--wf-line);
+  border-radius: 10px;
+  background: var(--wf-panel);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 180ms ease, visibility 180ms, left 180ms ease;
+}
+
+.zoom-note.is-shown {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Numa janela estreita, o chat aberto chega à barrinha da voz: a plaquinha fica ao lado dele (465: repetido em game/camera.ts). */
+.chat ~ .zoom-note {
+  left: max(var(--zoom-left), 465px);
+}
+
+/* Sem espaço entre o chat e o painel do terminal, ela fica acima do chat, no meio dele. */
+.chat ~ .zoom-note.is-above-chat {
+  left: min(221px, 50%);
+  bottom: calc(106px + min(330px, 100% - 120px));
 }
 
 /* A barrinha da voz (#89): headset e microfone, embaixo no meio do mapa. */

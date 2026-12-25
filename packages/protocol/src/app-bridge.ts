@@ -194,6 +194,13 @@ export interface AppBridge {
     /** O "Atualizar" não conseguiu fechar o app no prazo: o app continua de pé, como antes. */
     onFailed(listener: () => void): () => void;
   };
+  /** As novidades da versão (#137), com o texto em `NEWS`. */
+  news: {
+    /** O que falta ver: as versões depois de `since`, até `current`. Null: nada. Vem antes do `startup`, que já abre o último escritório. */
+    pending(): Promise<{ since: string; current: string } | null>;
+    /** A pessoa fechou as novidades: não aparecem de novo nesta versão. */
+    seen(): Promise<void>;
+  };
   /** Pede atenção ao sistema com a janela fora de foco (ex.: menção no chat, #61). */
   attention: {
     request(): void;
@@ -282,6 +289,8 @@ export interface AppBridge {
     animations: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
     /** Aceleração por GPU do app inteiro (#94): ligada por padrão; a mudança vale na próxima abertura. */
     gpu: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
+    /** O zoom do escritório (#138): de 1 a 4, 2 por padrão. */
+    zoom: { get(): Promise<number>; set(zoom: number): Promise<void> };
     /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
     sounds: { get(): Promise<SoundPrefs>; set(prefs: SoundPrefs): Promise<void> };
     /** A conversa por voz (#89): apertar para falar com V e headset ligado por padrão. */

@@ -67,6 +67,22 @@ describe("ProfileStore — animações (#81)", () => {
   });
 });
 
+describe("ProfileStore: zoom do escritório (#138)", () => {
+  it("2 por padrão; guarda qualquer tamanho de 1 a 4 sem apagar o resto, e um valor estranho volta a 2", () => {
+    const store = new ProfileStore(file);
+    expect(store.zoom()).toBe(2);
+    store.setAppearance(LEGACY[1]!);
+    store.setZoom(1.4641);
+    const again = new ProfileStore(file);
+    expect(again.zoom()).toBe(1.46);
+    expect(again.appearance()).toEqual(LEGACY[1]);
+    for (const strange of [0, 9, "3", null]) {
+      writeFileSync(file, JSON.stringify({ zoom: strange }));
+      expect(new ProfileStore(file).zoom()).toBe(2);
+    }
+  });
+});
+
 describe("ProfileStore — aceleração por GPU (#94)", () => {
   it("ligada por padrão; desligar fica gravado sem apagar o resto", () => {
     const store = new ProfileStore(file);
@@ -95,5 +111,33 @@ describe("ProfileStore — avisos dos agentes (#72)", () => {
     const again = new ProfileStore(file);
     expect(again.agentAlerts()).toBe(false);
     expect(again.appearance()).toEqual(LEGACY[1]);
+  });
+});
+
+describe("ProfileStore: a versão cujas novidades a pessoa viu (#137)", () => {
+  it("sem nada gravado, null; gravada, volta sem apagar o resto", () => {
+    const store = new ProfileStore(file);
+    expect(store.newsSeen()).toBeNull();
+    store.setAppearance(LEGACY[1]!);
+    store.setNewsSeen("0.5.0");
+    const again = new ProfileStore(file);
+    expect(again.newsSeen()).toBe("0.5.0");
+    expect(again.appearance()).toEqual(LEGACY[1]);
+  });
+
+  it("voltar para uma versão antiga não diminui a vista", () => {
+    const store = new ProfileStore(file);
+    store.setNewsSeen("0.10.0");
+    store.setNewsSeen("0.9.0");
+    expect(store.newsSeen()).toBe("0.10.0");
+    store.setNewsSeen("0.10.1-ci");
+    expect(store.newsSeen()).toBe("0.10.1-ci");
+  });
+
+  it("valor estranho no arquivo conta como ausente", () => {
+    for (const newsSeen of ["", "nova", "0.5", "v0.5.0", 5, null, ["0.5.0"]]) {
+      writeFileSync(file, JSON.stringify({ newsSeen }));
+      expect(new ProfileStore(file).newsSeen(), JSON.stringify(newsSeen)).toBeNull();
+    }
   });
 });

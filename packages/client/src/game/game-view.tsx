@@ -36,7 +36,8 @@ export function GameView({
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: element,
-      pixelArt: true,
+      // A suavização por hardware pesa sem placa de vídeo, e a arte tem a dela (`setSmooth`, na cena).
+      antialiasGL: false,
       backgroundColor: deps.map.backgroundColor ?? "#000000",
       scale: { mode: Phaser.Scale.RESIZE, width: element.clientWidth, height: element.clientHeight },
       scene: [officeScene],
@@ -49,6 +50,11 @@ export function GameView({
       if (active instanceof HTMLElement && active !== document.body) active.blur();
     };
     element.addEventListener("pointerdown", releaseFocus);
+    // Arrastando o mapa (#138), o mouse continua dele por cima dos botões e fora da janela.
+    const hold = (event: PointerEvent) => {
+      if (event.button === 0 && event.target === game.canvas) game.canvas.setPointerCapture(event.pointerId);
+    };
+    element.addEventListener("pointerdown", hold);
     const onContext = (event: MouseEvent) => {
       const at = { x: event.clientX, y: event.clientY };
       const agent = officeScene.robotAt(at);
@@ -60,6 +66,7 @@ export function GameView({
     return () => {
       element.removeEventListener("contextmenu", onContext);
       element.removeEventListener("pointerdown", releaseFocus);
+      element.removeEventListener("pointerdown", hold);
       scene.current = null;
       if (sceneRef) sceneRef.current = null;
       game.destroy(true);

@@ -53,7 +53,7 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 
 ## Instalar
 
-1. Baixe o `WorkForces-Setup.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho.
+1. Baixe o `WorkForces-Setup.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho. Depois de atualizar, ele mostra o que mudou, uma vez só; "Novidades", na tela inicial, mostra de novo.
 2. Se o Windows avisar "O Windows protegeu o computador" (o instalador ainda não tem assinatura), clique em "Mais informações" e em "Executar assim mesmo".
 3. O app abre no idioma do Windows (português ou inglês); dá para trocar em "Idioma", na tela inicial. Na primeira abertura, o Windows pede para liberar o app no Firewall: libere, para outras pessoas entrarem num escritório que você hospedar. Se não estiver liberado, o app pede de novo (com o pedido de administrador do Windows) cada vez que você ligar o seu escritório; dá para negar e hospedar assim mesmo, mas talvez os outros não consigam entrar.
    - **Para todos os usuários** (o assistente oferece): pede administrador, instala em `C:\Program Files\WorkForces`, e cada atualização automática também pede administrador (é do Windows). Se o administrador for outra conta, o "Sim" do desinstalador para apagar os dados apaga os dessa conta, não os de quem usa o app (a pergunta mostra o caminho).
@@ -92,6 +92,7 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 - **"Escritório" → status** alterna entre Disponível e Ocupado; todos veem como uma bolinha ao lado do seu nome. **Ausente** é automático: minimizar o app, fechá-lo na bandeja ou ficar 5 minutos sem mexer nele deixa você Ausente, com o personagem esmaecido, até voltar. Ausente, você continua ouvindo quem chamar.
 - **Ocupado** é para reuniões: seu personagem para, ninguém ouve você nem consegue chamar, e as notificações ficam em silêncio. A tela desfoca e mostra só o botão "Voltar para Disponível". Na volta, a voz fica como estava e um aviso resume as menções e mensagens que chegaram. Seus agentes continuam trabalhando.
 - **"Escritório" → recado** guarda um recado curto (até 60 caracteres, como "almoçando, volto 14h"). Ele aparece num post-it na sua mesa enquanto você está Ausente ou Ocupado e some quando você volta. Fica guardado para a próxima vez, até você apagar ou sair do escritório.
+- **Zoom:** a roda do mouse, ou a pinça no touchpad, aproxima e afasta o mapa de 1× a 4×, sem pulos, e para onde você deixar; **+** e **−** pulam entre os tamanhos inteiros. Arraste o mapa para olhar em volta sem sair do lugar. **0** volta ao tamanho normal e ao seu personagem, e andar também traz a câmera de volta. O app lembra o tamanho.
 - **Teclas 1 a 5** no mapa (ou os cinco botões acima do campo do chat) mostram uma reação rápida em cima do seu personagem por alguns segundos: 👍 ❤️ 😂 🎉 ☕.
 - **"N online"**, no alto, ou a tecla Tab, abre e fecha quem está aqui: a miniatura de cada pessoa, quantos agentes ela tem e o status. Clique num nome e seu personagem anda sozinho até a mesa da pessoa, contornando paredes e móveis (ou até ela, se não tiver mesa); qualquer seta interrompe a caminhada.
 - **Cutucar:** passe o mouse numa pessoa no mapa e clique, ou use o botão da mão em "N online", para chamar alguém que está fora do app, mesmo com o som mutado: o ícone pisca na barra de tarefas e aparece uma notificação. Dá para cutucar cada pessoa uma vez a cada 30 segundos, e nunca quem está Ocupado.
@@ -123,7 +124,7 @@ pnpm app      # abre o app a partir do build
 
 - `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava a sessão de demonstração e `pnpm demo:gifs` monta com ela os GIFs deste README (precisa de Python com Pillow, NumPy e imageio-ffmpeg; melhor num computador com placa de vídeo).
 - A arte vem do [LPC Revised](https://github.com/ElizaWy/LPC) e é gerada por `tools/art/build_art.py`.
-- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
+- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, escreva as novidades em `packages/protocol/src/news.ts` (sem elas, um teste falha), faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
 
 ## Licença
 

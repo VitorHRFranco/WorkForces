@@ -10,6 +10,7 @@ import { setFlash } from "./flash";
 import { bumpGeneration } from "./generation";
 import { initLanguage, t } from "./i18n";
 import { loadAnimations } from "./motion";
+import { loadZoom } from "./game/zoom-pref";
 import { navigate, routePath } from "./router";
 
 const root = document.getElementById("app")!;
@@ -18,6 +19,11 @@ function go(route: AppRoute): void {
   if (route.page === "launcher" && route.notice) setFlash(route.notice);
   navigate(routePath(route), { replace: true });
   bumpGeneration();
+}
+
+/** Vai para a tela da abertura: o último escritório ou a tela inicial. */
+async function start(): Promise<void> {
+  go(await bridge.startup().catch((): AppRoute => ({ page: "launcher", notice: t("common.officesUnreadable") })));
 }
 
 /** O texto do erro com a pilha, quando há; nunca lança. */
@@ -54,11 +60,13 @@ if (!hasBridge()) {
   reportErrors();
   bridge.onRoute(go);
   // O idioma vem antes de tudo: nenhuma tela (nem o aviso de erro da subida) aparece num idioma e muda em seguida.
-  void Promise.all([initLanguage(bridge.language), loadAnimations()])
-    .then(() => bridge.startup())
-    .catch((): AppRoute => ({ page: "launcher", notice: t("common.officesUnreadable") }))
-    .then((route) => {
-      go(route);
-      render(<App />, root);
+  void Promise.all([initLanguage(bridge.language), loadAnimations(), loadZoom()])
+    .then(() => bridge.news.pending())
+    .catch(() => null)
+    .then(async (news) => {
+      // Com novidades por ver (#137), a tela inicial espera a pessoa fechá-las: o `startup` já abre o último escritório.
+      if (news) go({ page: "launcher" });
+      else await start();
+      render(<App news={news} onNewsClosed={() => bridge.news.seen().catch(() => {}).then(start)} />, root);
     });
 }

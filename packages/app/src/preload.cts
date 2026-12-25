@@ -65,6 +65,10 @@ const bridge: AppBridge = {
     restart: () => ipcRenderer.invoke("app:restartToUpdate"),
     onFailed: (listener) => subscribe<[]>("app:updateFailed", listener),
   },
+  news: {
+    pending: () => ipcRenderer.invoke("app:newsPending"),
+    seen: () => ipcRenderer.invoke("app:newsSeen"),
+  },
   attention: {
     request: () => ipcRenderer.send("app:attentionRequest"),
     setBusy: (busy) => ipcRenderer.send("app:attentionBusy", busy),
@@ -93,6 +97,10 @@ const bridge: AppBridge = {
     gpu: {
       get: () => ipcRenderer.invoke("app:gpuGet"),
       set: (on) => ipcRenderer.invoke("app:gpuSet", on),
+    },
+    zoom: {
+      get: () => ipcRenderer.invoke("app:zoomGet"),
+      set: (zoom) => ipcRenderer.invoke("app:zoomSet", zoom),
     },
     sounds: {
       get: () => ipcRenderer.invoke("app:soundsGet"),
