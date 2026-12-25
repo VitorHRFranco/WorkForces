@@ -280,6 +280,8 @@ export interface AppBridge {
     animations: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
     /** Aceleração por GPU do app inteiro (#94): ligada por padrão; a mudança vale na próxima abertura. */
     gpu: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
+    /** O zoom do escritório (#138): de 1 a 4, 2 por padrão. */
+    zoom: { get(): Promise<number>; set(zoom: number): Promise<void> };
     /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
     sounds: { get(): Promise<SoundPrefs>; set(prefs: SoundPrefs): Promise<void> };
     /** A conversa por voz (#89): apertar para falar com V e headset ligado por padrão. */

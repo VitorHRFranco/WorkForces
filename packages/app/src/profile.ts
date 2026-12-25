@@ -20,7 +20,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu" | "newsSeen", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu" | "zoom" | "newsSeen", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -86,6 +86,16 @@ export class ProfileStore {
 
   setGpu(on: boolean): void {
     this.write("gpu", on);
+  }
+
+  /** O zoom do escritório (#138): de 1 a 4; ausente ou estranho, 2, o normal. */
+  zoom(): number {
+    const zoom = this.read().zoom;
+    return typeof zoom === "number" && zoom >= 1 && zoom <= 4 ? zoom : 2;
+  }
+
+  setZoom(zoom: number): void {
+    this.write("zoom", Math.round(zoom * 100) / 100);
   }
 
   /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */

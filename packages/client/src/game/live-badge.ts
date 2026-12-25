@@ -39,14 +39,13 @@ export class LiveBadge {
     this.image = scene.add
       .image(0, 0, key)
       .setOrigin(0, 0.5)
-      .setScale(1 / DETAIL)
       .setDepth(depth)
       .setVisible(false);
   }
 
-  /** `left`: onde o selo começa; `middle`: o meio do nome. */
-  show(left: number, middle: number): void {
-    this.image.setPosition(left, middle).setVisible(true);
+  /** `left`: onde o selo começa; `middle`: o meio do nome; `size`: quanto ele cresce com o nome. */
+  show(left: number, middle: number, size: number): void {
+    this.image.setScale(size / DETAIL).setPosition(left, middle).setVisible(true);
   }
 
   hide(): void {

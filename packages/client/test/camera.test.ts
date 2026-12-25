@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraFrame, cornerRight, panelInset, screenPanelSpot, topWidth, voiceBarCenter } from "../src/game/camera";
+import { cameraCorner, cornerRight, panelInset, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../src/game/camera";
 
 describe("câmera com o painel do terminal", () => {
   it("o painel cobre a direita do canvas; a câmera só desvia se sobrar mapa à vista", () => {
@@ -14,9 +14,23 @@ describe("câmera com o painel do terminal", () => {
     expect(panelInset(600, true)).toBe(0);
   });
 
-  it("com o painel aberto, o avatar vai para o meio do que sobra e o limite cresce à direita", () => {
-    expect(cameraFrame(832, 0, 2)).toEqual({ boundsWidth: 832, offsetX: 0 });
-    expect(cameraFrame(832, 772, 2)).toEqual({ boundsWidth: 1218, offsetX: -193 });
+  it("o boneco fica sempre no meio do que o painel deixa à vista, também na borda do mapa (#138)", () => {
+    const map = { width: 1088, height: 960 };
+    const view = { width: 1600, height: 900 };
+    expect(cameraCorner(map, view, 0, 2, { x: 500, y: 400 })).toEqual({ x: 100, y: 175 });
+    // 828 px à vista com o painel: 207 px do mapa de cada lado do boneco.
+    expect(cameraCorner(map, view, 772, 2, { x: 500, y: 400 })).toEqual({ x: 293, y: 175 });
+    expect(cameraCorner(map, view, 0, 2, { x: 40, y: 30 })).toEqual({ x: -360, y: -195 });
+    expect(cameraCorner(map, view, 772, 2, { x: 1088, y: 960 })).toEqual({ x: 881, y: 735 });
+    // Também quando o mapa inteiro caberia na tela.
+    expect(cameraCorner(map, view, 0, 0.5, { x: 40, y: 30 })).toEqual({ x: -1560, y: -870 });
+  });
+
+  it("arrastando, o meio da tela não sai do mapa (#138)", () => {
+    const map = { width: 1088, height: 480 };
+    const view = { width: 1000, height: 600 };
+    expect(cameraCorner(map, view, 0, 2, { x: -300, y: -1 })).toEqual({ x: -250, y: -150 });
+    expect(cameraCorner(map, view, 0, 2, { x: 5000, y: 481 })).toEqual({ x: 838, y: 330 });
   });
 
   it("a pilha de botões encosta na borda do painel; sem painel, ou numa janela estreita, volta ao canto", () => {
@@ -47,6 +61,15 @@ describe("câmera com o painel do terminal", () => {
     expect(voiceBarCenter(800, false, true, true) + 85).toBeLessThanOrEqual(800 - 380);
     expect(voiceBarCenter(800, true, false, true) - 85).toBeGreaterThanOrEqual(80);
     expect(voiceBarCenter(800, true, false, true) + 85).toBeLessThanOrEqual(800 - 492);
+  });
+
+  it("a plaquinha do zoom (#138) só fica ao lado do chat aberto se couber antes do painel do terminal", () => {
+    expect(zoomNoteBesideChat(800, false)).toBe(true);
+    expect(zoomNoteBesideChat(1600, true)).toBe(true);
+    // O painel começa em 392 (960) e em 508 (1280), e a plaquinha vai de 430 a 500.
+    expect(zoomNoteBesideChat(960, true)).toBe(false);
+    expect(zoomNoteBesideChat(1280, true)).toBe(true);
+    expect(zoomNoteBesideChat(480, false)).toBe(false);
   });
 
   it("o quadro da tela (#118) tem um quarto da largura e fica no alto do mapa à vista; sem espaço ao lado dos avisos, embaixo deles", () => {

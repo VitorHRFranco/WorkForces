@@ -10,7 +10,7 @@ import { nudgeTarget, type MapPerson } from "./person-click";
 import { HOVER_BODY, hoverTarget } from "../office/hover-tip";
 import { deskNotes } from "./desk-note";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
-import { cameraFrame, panelInset } from "./camera";
+import { cameraCorner, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, robotAccessoryKey, robotLook, robotTextureKey } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
@@ -30,6 +30,7 @@ import { statusAlpha, statusColor } from "./status-dot";
 import { ICON_PATHS, type VoiceMark } from "./voice-mark";
 import { Track, WALK_SPEED } from "./track";
 import { WalkGrid, deskTarget, findPath, personTarget } from "./walk-grid";
+import { DRAG_PX, NORMAL_ZOOM, glide, keyZoom, labelScale, wheelZoom, zoomKey } from "./zoom";
 import { lang, onLangChange, t } from "../i18n";
 
 const TILES_KEY = "tiles";
@@ -54,7 +55,6 @@ const ROBOT_SIZE = { width: 24, height: 28 };
 const ROBOT_TIP_GAP = 11;
 /** Pixels por segundo: a mesma com que o boneco dos outros segue o caminho (#58). */
 const SPEED = WALK_SPEED;
-const ZOOM = 2;
 /** Sprites ficam acima das camadas do mapa e se sobrepõem pela altura dos pés (y). */
 const SPRITE_DEPTH = 100;
 /** A folga em volta das mesas na câmera da escolha (#68), em pixels do mapa: deixa ver as plaquinhas e as cadeiras. */
@@ -126,6 +126,10 @@ export interface OfficeSceneDeps {
   voiceMark(playerId: number): VoiceMark | null;
   /** A cota da IA deste agente, para a dica do robô (#92); null quando não é um agente seu neste computador. */
   quotaTip(agent: AgentInfo): string | null;
+  /** O zoom com que o mapa abre (#138). */
+  zoom(): number;
+  /** O zoom mudou (aqui já vem o de chegada, antes do deslize), ou a câmera se soltou do boneco ou voltou para ele. */
+  onView(zoom: number): void;
 }
 
 interface Remote {
@@ -148,6 +152,8 @@ interface Remote {
 
 /** Leituras da cena para os testes E2E. */
 export interface WorkforcesHook {
+  /** O zoom na tela, o ponto do mapa no meio dela, e se a câmera segue o seu avatar (#138). */
+  view(): Point & { zoom: number; following: boolean };
   /** A posição do seu avatar. */
   position(): Point;
   /** O `appearanceKey` da aparência que a cena mostra para a pessoa com esse nome (você ou outro); null se ela não está na cena. */
@@ -233,12 +239,28 @@ export class OfficeScene extends Phaser.Scene {
   private zone: string | null = null;
   private room: string | null = null;
   /** As portas do mapa (#121): a imagem, em que passo cada uma está e a placa de sala fechada (#122). */
-  private doors: { image: Phaser.GameObjects.Image; cap: Phaser.GameObjects.Image; step: number; way: DoorWay; sign: { lang: string; parts: Phaser.GameObjects.GameObject[] } | null }[] = [];
+  private doors: { image: Phaser.GameObjects.Image; cap: Phaser.GameObjects.Image; step: number; way: DoorWay; sign: { lang: string; board: Phaser.GameObjects.Container } | null }[] = [];
   /** A sala fechada em que você está batendo agora (#122), para avisar uma vez só. */
   private bumped: string | null = null;
   private doorsShown: DoorView[] = [];
   private keyboardWanted = true;
   private panelOpen = false;
+  /** O zoom de agora, e aquele até onde a roda está deslizando (#138). */
+  private zoom = NORMAL_ZOOM;
+  private targetZoom = NORMAL_ZOOM;
+  /** O ponto do mapa em que a pessoa deixou a câmera; null seguindo o avatar. */
+  private away: Point | null = null;
+  /** O ponto da tela que fica parado enquanto o zoom muda com a câmera solta. */
+  private zoomAt: Point = { x: 0, y: 0 };
+  /** O botão apertado no mapa: o clique que ele vale ao soltar, ou o arraste em curso (com o último ponto da tela). */
+  private press: { x: number; y: number; dragging: boolean; click: () => void } | null = null;
+  private moving = false;
+  /** As texturas em pixel-art, e se estão no modo suave (o zoom de agora não é inteiro). */
+  private readonly pixelArt = new Set<string>();
+  private smooth = false;
+  /** Quanto os nomes e avisos crescem para serem lidos de longe, e o que refazer nas mesas quando isso muda. */
+  private labelSize = 1;
+  private deskLabels: (() => void)[] = [];
   /** O create já rodou: a câmera e o avatar existem. */
   private ready = false;
   /** O "ir até a pessoa" pedido antes de a cena ficar pronta (#67). */
@@ -318,9 +340,15 @@ export class OfficeScene extends Phaser.Scene {
       register: (key, sheet) => this.registerPerson(key, sheet),
       unregister: (key) => this.unregisterPerson(key),
     });
+    for (const key of [TILES_KEY, PROPS_KEY, DOORS_KEY, ...ROBOT_COLORS.map(robotTextureKey), ...ROBOT_ACCESSORIES.flatMap((accessory) => robotAccessoryKey(accessory) ?? [])]) {
+      this.pixelArt.add(key);
+      this.smoothen(key);
+    }
     this.createAnimations();
     this.createAiBadges();
     this.createVoiceMarks();
+    // Sem WebGL, a suavização é a do canvas: em cada bloco do mapa ela mistura o bloco vizinho na folha, e um risco aparece nas emendas (#138).
+    if (this.plainCanvas()) (this.game.renderer as Phaser.Renderer.Canvas.CanvasRenderer).antialias = false;
     const walls = this.createTilemap();
     this.createProps();
     this.createDoors();
@@ -349,7 +377,7 @@ export class OfficeScene extends Phaser.Scene {
       .setDepth(BUBBLE_DEPTH + 1)
       .setVisible(false);
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => {
-      this.nameTag.setPosition(this.player.x, this.player.y - NAME_ABOVE_FEET);
+      this.placeOnPixel(this.player, this.nameTag);
       // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.
       const meId = this.deps.state.me?.id;
       const mePlayer = meId !== undefined ? this.deps.state.players.get(meId) : undefined;
@@ -358,11 +386,12 @@ export class OfficeScene extends Phaser.Scene {
       this.placeLiveBadge(this.myLiveBadge, this.nameTag, this.myVoiceMark, mePlayer?.sharing);
       this.player.setAlpha(this.alphaFor(mePlayer?.status));
       if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag);
+      this.placeCamera();
     });
 
-    this.cameras.main.setZoom(ZOOM).setRoundPixels(true).startFollow(this.player, true);
-    const onResize = () => this.applyCamera();
-    this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
+    this.zoom = this.targetZoom = this.deps.zoom();
+    // Sem WebGL, arredondar é ao pixel do mapa, e não ao da tela: o boneco tremeria contra o chão, que já para num pixel da tela.
+    this.cameras.main.setRoundPixels(!this.plainCanvas());
 
     const keyboard = this.input.keyboard!;
     // Só as setas são capturadas: Espaço e Shift continuam livres para os botões da página.
@@ -377,6 +406,7 @@ export class OfficeScene extends Phaser.Scene {
       if (this.walk && this.input.keyboard?.enabled === true && stopsWalk(event.code)) this.stopWalk();
       const reaction = reactionForKey(event.key, event.code, event.repeat, this.input.keyboard?.enabled === true);
       if (reaction) this.deps.onReact(reaction);
+      if (this.input.keyboard?.enabled === true) this.onZoomKey(event.key);
     };
     // Direto no documento, e não pelo `keydown` do Phaser: o dele sai de uma fila processada por quadro e, com teclas
     // rápidas, chegou a entregar a mesma tecla duas vezes (1, 2, 3 viravam duas reações "thumbs").
@@ -384,23 +414,35 @@ export class OfficeScene extends Phaser.Scene {
     this.setKeyboardEnabled(this.keyboardWanted);
 
     // O clique só avisa a página (abrir "Meus agentes" na própria mesa): não anda, e não tira o foco de nenhum campo.
-    // Só o botão principal: o direito e o do meio não abrem nada.
+    // Só o botão principal: o direito e o do meio não abrem nada. Vale ao soltar, no que estava sob o mouse ao apertar: até lá, pode
+    // ser o começo de um arraste (#138).
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      if (pointer.button !== 0) return;
-      const at = { x: pointer.worldX, y: pointer.worldY };
-      const target = this.nudgeTargetAt(at);
-      const door = this.knockDoorAt(at);
-      if (target !== null) this.deps.onPersonClick(target);
-      else if (door) this.deps.onDoorClick(door.id);
-      else if (this.boardAt(at)) this.clickBoard(this.boardAt(at)!);
-      else this.deps.onDeskClick(at);
+      if (pointer.button === 0) this.press = { x: pointer.x, y: pointer.y, dragging: false, click: this.clickAt({ x: pointer.worldX, y: pointer.worldY }) };
     });
+    const onRelease = (pointer: Phaser.Input.Pointer) => {
+      if (pointer.button !== 0) return;
+      const press = this.press;
+      this.press = null;
+      if (press && !press.dragging) press.click();
+    };
+    this.input.on(Phaser.Input.Events.POINTER_UP, onRelease);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onRelease);
+    // Direto no canvas: o Phaser junta os eventos por quadro, e a pinça precisa do `preventDefault` para não dar zoom na página.
+    const canvas = this.game.canvas;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      if (!this.choosingShown) this.zoomTo(wheelZoom(this.targetZoom, event), { x: event.offsetX, y: event.offsetY });
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     // O contorno da mesa livre (#68): no chão, abaixo de móveis e pessoas.
     this.deskAreas = this.add.graphics().setDepth(SPRITE_DEPTH - 2);
     this.deskHighlight = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
     this.input.on(Phaser.Input.Events.GAME_OVER, () => (this.pointerInside = true));
     this.input.on(Phaser.Input.Events.GAME_OUT, () => (this.pointerInside = false));
-    this.input.on(Phaser.Input.Events.POINTER_MOVE, () => (this.pointerInside = true));
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
+      this.pointerInside = true;
+      this.drag(pointer);
+    });
 
     const unsubscribe = state.subscribe(() => this.sync());
     const offLiveChat = state.onLiveChat((entry) => this.bubbles.showMessage(entry.fromId, entry.text, performance.now()));
@@ -410,6 +452,7 @@ export class OfficeScene extends Phaser.Scene {
     const offLang = onLangChange(() => this.sync());
     // Para os testes E2E: só lê o que já vai para todo mundo (a posição, pelo `move`) ou está na tela (a aparência).
     const hook: WorkforcesHook = {
+      view: () => ({ x: this.cameras.main.midPoint.x, y: this.cameras.main.midPoint.y, zoom: this.cameras.main.zoom, following: this.away === null }),
       position: () => ({ x: this.player.x, y: this.player.y }),
       appearanceKeyOf: (name) => this.appearanceKeyOf(name),
       positionOf: (name) => this.positionOf(name),
@@ -475,14 +518,13 @@ export class OfficeScene extends Phaser.Scene {
       offPushedBack();
       offLang();
       document.removeEventListener("keydown", onKeyDown);
-      this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
+      canvas.removeEventListener("wheel", onWheel);
       if ((window as WindowWithHook).__workforces === hook) delete (window as WindowWithHook).__workforces;
     };
     // game.destroy() destrói a cena sem passar por SHUTDOWN: escuta os dois.
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
     this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
     this.ready = true;
-    this.applyCamera();
     this.sync();
     const early = this.walkGate.ready();
     if (early && !this.tryWalk(early.target)) early.onFailed?.();
@@ -542,7 +584,6 @@ export class OfficeScene extends Phaser.Scene {
   /** O painel do terminal cobre a direita do canvas: a câmera leva o avatar para o meio do que sobra. */
   setPanelOpen(open: boolean): void {
     this.panelOpen = open;
-    this.applyCamera();
   }
 
   /** Mostra a própria reação na hora, sem esperar o servidor (ele não devolve `playerReacted` a quem reagiu, #59). */
@@ -700,6 +741,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    this.setZoom(this.animated() ? glide(this.zoom, this.targetZoom, delta) : this.targetZoom);
     this.updateDeskHighlight();
     // Escolhendo a mesa (#68): o próprio personagem não está no escritório (não anda, não senta, não manda posição).
     if (!this.choosingShown) this.updateMe(time, delta);
@@ -721,7 +763,7 @@ export class OfficeScene extends Phaser.Scene {
     const people = [...this.remotes.values()].map(({ sprite }) => ({ point: { x: sprite.x, y: sprite.y }, me: false }));
     if (this.player && !this.choosingShown) people.push({ point: { x: this.player.x, y: this.player.y }, me: true });
     this.doorsShown = doorViews(map, people, new Set([...state.meetings.values()].filter((meeting) => meeting.closed).map((meeting) => meeting.room)), (room) => !state.isShut(room));
-    const animated = !document.documentElement.classList.contains("sem-animacao");
+    const animated = this.animated();
     for (const [index, door] of this.doors.entries()) {
       const { open, closed, covers, way } = this.doorsShown[index]!;
       // O lado se escolhe com a porta encostada: quem atravessa não a faz virar no meio do caminho.
@@ -729,10 +771,11 @@ export class OfficeScene extends Phaser.Scene {
       door.step = nextDoorStep(door.step, open, delta, animated);
       const signed = closed && !open ? lang() : null;
       if (signed !== (door.sign?.lang ?? null)) {
-        for (const part of door.sign?.parts ?? []) part.destroy();
+        door.sign?.board.destroy();
         const middle = doorSignAt(map.doors[index]!);
-        door.sign = signed === null ? null : { lang: signed, parts: this.closedSign(middle.x, middle.y) };
+        door.sign = signed === null ? null : { lang: signed, board: this.labelGroup(middle, this.closedSign(0)) };
       }
+      door.sign?.board.setScale(this.labelSize);
       const { x, y, frame, base } = doorImage(map.doors[index]!, Math.round(door.step), door.way, closed);
       door.image.setPosition(x, y).setFrame(frame).setDepth(SPRITE_DEPTH + base);
       door.cap.setPosition(x, y).setDepth(SPRITE_DEPTH + base).setAlpha(nextCapAlpha(door.cap.alpha, covers, delta, animated));
@@ -796,8 +839,7 @@ export class OfficeScene extends Phaser.Scene {
   /** A dica do mouse: "Cutucar Fulano" (#110) ou a cota do robô (#92); nunca durante a escolha da mesa (#68). */
   private updateHoverTip(): void {
     const { state } = this.deps;
-    const pointer = this.input.activePointer;
-    const at = this.pointerInside && !this.choosingShown ? { x: pointer.worldX, y: pointer.worldY } : null;
+    const at = this.choosingShown ? null : this.hoverPoint();
     const nudged = this.nudgeId === null ? undefined : this.remotes.get(this.nudgeId);
     if (nudged && this.nudgeId !== null) {
       const name = state.players.get(this.nudgeId)?.name ?? "";
@@ -810,7 +852,7 @@ export class OfficeScene extends Phaser.Scene {
       const person = hoverTarget(this.peopleOnMap(), at);
       const quota = person === null || entry.robot.y > person.y ? this.deps.quotaTip(entry.agent) : null;
       if (quota !== null) {
-        this.showTip(quota, entry.robot, entry.robot.y - ROBOT_SIZE.height - ROBOT_TIP_GAP);
+        this.showTip(quota, entry.robot, entry.robot.y - ROBOT_SIZE.height - ROBOT_TIP_GAP * this.labelSize);
         return;
       }
     }
@@ -830,6 +872,7 @@ export class OfficeScene extends Phaser.Scene {
   /** A dica com a base em `above`, sem sair da tela: sem espaço em cima, ela vai para baixo dos pés do robô ou da pessoa. */
   private showTip(text: string, target: Point, above: number): void {
     if (this.tip.text !== text) this.tip.setText(text);
+    this.tip.setScale(this.labelSize);
     const view = this.cameras.main.worldView;
     const half = this.tip.displayWidth / 2;
     const x = Math.max(view.x + half, Math.min(target.x, view.right - half));
@@ -885,7 +928,11 @@ export class OfficeScene extends Phaser.Scene {
       }
     }
     const moving = vx !== 0 || vy !== 0 || auto !== null;
+    this.moving = moving;
     if (moving) {
+      // Andar traz a câmera de volta, e larga o mapa que estava sendo arrastado (#138).
+      if (this.press?.dragging) this.press = null;
+      if (this.away) this.moveAway(null);
       if (this.seat) this.standUp();
       this.stillSince = time;
       const dx = auto ? auto.x : vx;
@@ -942,7 +989,7 @@ export class OfficeScene extends Phaser.Scene {
         .setPosition(at.x, at.y)
         .setDepth(SPRITE_DEPTH + at.y)
         .play(animKey(remote.textureKey, poseOf(at.walking, at.dir ?? player.dir, seat?.dir ?? null)), true);
-      remote.name.setPosition(at.x, at.y - NAME_ABOVE_FEET);
+      this.placeOnPixel(remote.sprite, remote.name);
       this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available");
       this.placeVoiceMark(remote.voiceMark, remote.name, id);
       this.placeLiveBadge(remote.liveBadge, remote.name, remote.voiceMark, player.sharing);
@@ -956,7 +1003,7 @@ export class OfficeScene extends Phaser.Scene {
     const now = performance.now();
     const content = this.bubbles.content(playerId, typing, now);
     if (content === null) return view.hide();
-    view.setPosition(x, name.y - name.displayHeight);
+    view.setPosition(x, name.y - name.displayHeight, this.labelSize);
     view.show(content, now);
   }
 
@@ -985,18 +1032,19 @@ export class OfficeScene extends Phaser.Scene {
   /** Contorno branco na mesa livre sob o ponteiro (#68), só num servidor que deixa trocar de mesa; o cursor vira a mãozinha. */
   private updateDeskHighlight(): void {
     const { state, map } = this.deps;
-    const pointer = this.input.activePointer;
-    pointer.updateWorldPoint(this.cameras.main);
+    this.input.activePointer.updateWorldPoint(this.cameras.main);
+    const at = this.hoverPoint();
     // Com alguém para cutucar sob o mouse (#110), o clique é dele: a mesa livre não se acende.
-    this.nudgeId = this.nudgeTargetAt(this.pointerInside ? { x: pointer.worldX, y: pointer.worldY } : null);
-    this.knockDoor = this.nudgeId === null && this.pointerInside ? this.knockDoorAt({ x: pointer.worldX, y: pointer.worldY }) : null;
-    this.hoverBoard = this.nudgeId === null && !this.knockDoor && this.pointerInside ? this.boardAt({ x: pointer.worldX, y: pointer.worldY }) : null;
-    const zone = this.pointerInside && this.nudgeId === null && !this.knockDoor && !this.hoverBoard ? highlightedDesk(map, state.desks, { x: pointer.worldX, y: pointer.worldY }, state.features.includes(FEATURE_CLAIM_DESK)) : null;
-    const key = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.nudgeId !== null ? "pessoa" : this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : "";
+    this.nudgeId = this.nudgeTargetAt(at);
+    this.knockDoor = this.nudgeId === null ? this.knockDoorAt(at) : null;
+    this.hoverBoard = this.nudgeId === null && !this.knockDoor ? this.boardAt(at) : null;
+    const zone = at && this.nudgeId === null && !this.knockDoor && !this.hoverBoard ? highlightedDesk(map, state.desks, at, state.features.includes(FEATURE_CLAIM_DESK)) : null;
+    const target = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.nudgeId !== null ? "pessoa" : this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : "";
+    const key = this.press?.dragging ? "arraste" : target;
     if (key === this.highlightKey) return;
     this.highlightKey = key;
     this.deskHighlight.clear();
-    this.input.setDefaultCursor(key ? "pointer" : "default");
+    this.input.setDefaultCursor(key === "arraste" ? "grabbing" : key ? "pointer" : "default");
     if (!zone) return;
     this.deskHighlight.fillStyle(0xffffff, 0.2).fillRect(zone.x, zone.y, zone.width, zone.height);
     this.deskHighlight.lineStyle(2, 0xffffff, 1).strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2);
@@ -1019,25 +1067,176 @@ export class OfficeScene extends Phaser.Scene {
       this.walk = null;
       const mine = state.me ? state.players.get(state.me.id) : undefined;
       if (mine) this.player.setPosition(mine.x, mine.y);
-      this.cameras.main.setZoom(ZOOM).startFollow(this.player, true);
-    } else {
-      this.cameras.main.stopFollow();
+      this.moveAway(null);
     }
-    this.applyCamera();
   }
 
-  private applyCamera(): void {
-    if (!this.ready) return;
-    const { widthPx, heightPx } = this.deps.map;
-    if (this.choosingShown) {
-      // Só a parte das mesas, cabendo na tela e centrada (sem os limites, que prenderiam a câmera num canto).
-      const frame = desksFrame(this.deps.map, CHOOSE_PADDING, CHOOSE_PADDING_TOP);
-      const zoom = Math.min(this.scale.width / frame.width, this.scale.height / frame.height);
-      this.cameras.main.removeBounds().setZoom(zoom).centerOn(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  private animated(): boolean {
+    return !document.documentElement.classList.contains("sem-animacao");
+  }
+
+  /** O ponto do mapa sob o mouse; null com ele fora do jogo ou arrastando o mapa. */
+  private hoverPoint(): Point | null {
+    const { worldX, worldY } = this.input.activePointer;
+    return this.pointerInside && !this.press?.dragging ? { x: worldX, y: worldY } : null;
+  }
+
+  /** O que o clique neste ponto do mapa faz: cutucar, bater na porta, abrir o quadro, ou deixar a página ver se é numa mesa. */
+  private clickAt(at: Point): () => void {
+    const target = this.nudgeTargetAt(at);
+    const door = this.knockDoorAt(at);
+    const board = this.boardAt(at);
+    if (target !== null) return () => this.deps.onPersonClick(target);
+    if (door) return () => this.deps.onDoorClick(door.id);
+    return board ? () => this.clickBoard(board) : () => this.deps.onDeskClick(at);
+  }
+
+  /** O mapa vai junto com o mouse (#138). Andando, não: a câmera é do avatar. */
+  private drag(pointer: Phaser.Input.Pointer): void {
+    const press = this.press;
+    if (!press || this.choosingShown) return;
+    // O botão foi solto onde o app não viu (a janela perdeu a vez no meio do arraste).
+    if ((pointer.event as MouseEvent).buttons === 0) {
+      this.press = null;
       return;
     }
-    const frame = cameraFrame(widthPx, panelInset(this.scale.width, this.panelOpen), ZOOM);
-    this.cameras.main.setBounds(0, 0, frame.boundsWidth, heightPx).setFollowOffset(frame.offsetX, 0);
+    if (!press.dragging) {
+      if (this.moving || Math.hypot(pointer.x - press.x, pointer.y - press.y) <= DRAG_PX) return;
+      press.dragging = true;
+    }
+    const from = this.away ?? this.focus();
+    this.moveAway({ x: from.x - (pointer.x - press.x) / this.zoom, y: from.y - (pointer.y - press.y) / this.zoom });
+    press.x = pointer.x;
+    press.y = pointer.y;
+  }
+
+  private onZoomKey(key: string): void {
+    const action = this.choosingShown ? null : zoomKey(key);
+    if (action === "reset") this.resetView();
+    else if (action !== null) {
+      this.zoomTo(keyZoom(this.targetZoom, action === "in" ? 1 : -1), this.middle());
+      this.setZoom(this.targetZoom);
+    }
+  }
+
+  /** Volta ao tamanho normal e ao avatar (#138). */
+  private resetView(): void {
+    this.press = null;
+    this.away = null;
+    this.zoom = this.targetZoom = NORMAL_ZOOM;
+    this.deps.onView(NORMAL_ZOOM);
+  }
+
+  private zoomTo(target: number, at: Point): void {
+    this.zoomAt = at;
+    if (target === this.targetZoom) return;
+    this.targetZoom = target;
+    this.deps.onView(target);
+  }
+
+  private setZoom(zoom: number): void {
+    // Solta, a câmera guarda o ponto sob o mouse; seguindo o avatar, o meio é ele.
+    if (this.away) {
+      const middle = this.middle();
+      const grown = 1 / this.zoom - 1 / zoom;
+      this.away = { x: this.away.x + (this.zoomAt.x - middle.x) * grown, y: this.away.y + (this.zoomAt.y - middle.y) * grown };
+    }
+    this.zoom = zoom;
+  }
+
+  private moveAway(away: Point | null): void {
+    const changed = (away === null) !== (this.away === null);
+    this.away = away;
+    if (changed) this.deps.onView(this.targetZoom);
+  }
+
+  /** O meio do que o painel do terminal deixa à vista, na tela. */
+  private middle(): Point {
+    return { x: (this.scale.width - panelInset(this.scale.width, this.panelOpen)) / 2, y: this.scale.height / 2 };
+  }
+
+  /** O ponto do mapa que está nesse meio. */
+  private focus(): Point {
+    const { x, y } = this.cameras.main.worldView;
+    const middle = this.middle();
+    return { x: x + middle.x / this.zoom, y: y + middle.y / this.zoom };
+  }
+
+  /** A cada quadro, depois de tudo andar: a janela, o painel e o zoom mudam a qualquer hora. */
+  private placeCamera(): void {
+    const { map } = this.deps;
+    const camera = this.cameras.main;
+    this.setLabelSize(this.choosingShown ? 1 : labelScale(this.zoom));
+    if (this.choosingShown) {
+      // Só a parte das mesas, cabendo na tela e centrada.
+      const frame = desksFrame(map, CHOOSE_PADDING, CHOOSE_PADDING_TOP);
+      const zoom = Math.min(this.scale.width / frame.width, this.scale.height / frame.height);
+      camera.setZoom(zoom).centerOn(frame.x + frame.width / 2, frame.y + frame.height / 2);
+      this.setSmooth(zoom);
+      return;
+    }
+    this.setSmooth(this.zoom);
+    const inset = panelInset(this.scale.width, this.panelOpen);
+    const corner = cameraCorner({ width: map.widthPx, height: map.heightPx }, this.scale, inset, this.zoom, this.away ?? { x: this.snap(this.player.x), y: this.snap(this.player.y) });
+    // Arrastar além do limite não acumula: voltando o mouse, o mapa volta na hora.
+    if (this.away) this.away = { x: corner.x + (this.scale.width - inset) / 2 / this.zoom, y: corner.y + this.scale.height / 2 / this.zoom };
+    camera.setZoom(this.zoom).centerOn(this.snap(corner.x) + this.scale.width / 2 / this.zoom, this.snap(corner.y) + this.scale.height / 2 / this.zoom);
+  }
+
+  /**
+   * O ponto do mapa mais perto que cai num pixel inteiro da tela: a arte não borra parada, e o boneco e o chão não tremem um contra o
+   * outro. No meio do deslize do zoom, o encaixe é que faria tremer.
+   */
+  private snap(at: number): number {
+    return this.zoom === this.targetZoom ? Math.round(at * this.zoom) / this.zoom : at;
+  }
+
+  /** Desenha a pessoa e o nome dela num pixel inteiro, sem mexer em onde ela está. */
+  private placeOnPixel(person: Phaser.GameObjects.Sprite, name: Phaser.GameObjects.Text): void {
+    const x = this.snap(person.x);
+    const y = this.snap(person.y);
+    person.setDisplayOrigin(PERSON_FRAME / 2 + person.x - x, FOOT_Y + person.y - y);
+    name.setScale(this.labelSize).setPosition(x, y - NAME_ABOVE_FEET);
+  }
+
+  /**
+   * Num zoom quebrado, um pixel da arte não cabe num número inteiro de pixels da tela: o modo suave o mantém quadrado e do tamanho dos
+   * outros, e só amacia a borda. Num zoom inteiro ele não faz falta, e pesa sem placa de vídeo. Sem WebGL ele não existe: ali, ligá-lo
+   * só borraria a arte.
+   */
+  private setSmooth(zoom: number): void {
+    const smooth = !Number.isInteger(zoom) && !this.plainCanvas();
+    if (smooth === this.smooth) return;
+    this.smooth = smooth;
+    for (const key of this.pixelArt) this.smoothen(key);
+  }
+
+  /** O computador não tem WebGL (comum no Linux sem placa de vídeo), e o Phaser desenha num canvas comum. */
+  private plainCanvas(): boolean {
+    return this.game.renderer.type === Phaser.CANVAS;
+  }
+
+  private smoothen(key: string): void {
+    const texture = this.textures.get(key);
+    texture.setSmoothPixelArt(this.smooth);
+    if (!this.smooth) texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  private setLabelSize(size: number): void {
+    if (size === this.labelSize) return;
+    this.labelSize = size;
+    for (const place of this.deskLabels) place();
+  }
+
+  /** Um conjunto que cresce a partir de um ponto só: de longe, o nome da mesa e a placa dela não se desencontram. */
+  private labelGroup(at: Point, parts: Phaser.GameObjects.GameObject[]): Phaser.GameObjects.Container {
+    return this.add.container(at.x, at.y, parts).setDepth(SMALL_TEXT_DEPTH).setScale(this.labelSize);
+  }
+
+  private deskLabel(at: Point, parts: Phaser.GameObjects.GameObject[]): void {
+    const group = this.labelGroup(at, parts);
+    this.deskObjects.push(group);
+    this.deskLabels.push(() => group.setScale(this.labelSize));
   }
 
   /** Os pixels de uma peça carregada, lidos do canvas uma vez. */
@@ -1074,6 +1273,8 @@ export class OfficeScene extends Phaser.Scene {
   /** Registra a folha como textura recortada em quadros de 64x64 (numerados linha a linha) e cria as animações das 12 poses. */
   private registerPerson(key: string, sheet: HTMLCanvasElement): void {
     const texture = this.textures.addCanvas(key, sheet)!;
+    this.pixelArt.add(key);
+    this.smoothen(key);
     const columns = sheet.width / PERSON_FRAME;
     const rows = sheet.height / PERSON_FRAME;
     for (let frame = 0; frame < columns * rows; frame++) {
@@ -1097,6 +1298,7 @@ export class OfficeScene extends Phaser.Scene {
     for (const dir of DIRECTIONS) {
       for (const kind of POSES) this.anims.remove(animKey(key, { kind, dir }));
     }
+    this.pixelArt.delete(key);
     this.textures.remove(key);
   }
 
@@ -1274,16 +1476,17 @@ export class OfficeScene extends Phaser.Scene {
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
     this.deskObjects = [];
+    this.deskLabels = [];
     this.robotSprites = [];
     this.shownNotes = notes;
 
     this.applyDeskStyles();
 
     for (const view of layoutDesks(map, state.desks, state.agents.values())) {
-      this.deskObjects.push(this.smallText(view.plate.x, view.plate.y, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2"));
+      const name = this.smallText(0, 0, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2");
+      this.deskLabel(view.plate, view.closed ? [name, ...this.closedSign(CLOSED_SIGN_BELOW)] : [name]);
       const note = notes.get(view.deskId);
-      if (note !== undefined) this.deskObjects.push(...this.notePaper(view.plate.x, view.plate.y - PLATE_HEIGHT, note));
-      if (view.closed) this.deskObjects.push(...this.closedSign(view.plate.x, view.plate.y + CLOSED_SIGN_BELOW));
+      if (note !== undefined) this.notePaper(view.plate, note);
       for (const { agent, at } of view.robots) {
         const look = robotLook(agent, state.attention.get(agent.id) ?? null, view.robotStyle);
         const robot = this.add
@@ -1319,19 +1522,16 @@ export class OfficeScene extends Phaser.Scene {
           .setDisplaySize(AI_BADGE_SIZE, AI_BADGE_SIZE)
           .setAlpha(look.alpha)
           .setDepth(SMALL_TEXT_DEPTH);
-        this.deskObjects.push(robot, dot, badge, this.smallText(at.x, at.y - ROBOT_SIZE.height - 1, agent.label.slice(0, 14), "#e6e8ec"));
-        if (look.note) this.deskObjects.push(this.smallText(at.x, at.y + 9, look.note, "#f4b41b"));
+        this.deskObjects.push(robot, dot, badge);
+        const above = [this.smallText(0, -1, agent.label.slice(0, 14), "#e6e8ec")];
+        if (look.note) this.deskLabel(at, [this.smallText(0, 9, look.note, "#f4b41b")]);
         // O aviso (#72): um "!" amarelo acima do rótulo, para o dono ver de longe.
         if (look.alert) {
-          this.deskObjects.push(
-            this.add
-              .text(at.x, at.y - ROBOT_SIZE.height - 9, "!", { fontFamily: "monospace", fontSize: "14px", fontStyle: "bold", color: "#f4b41b", resolution: 4, ...OUTLINE })
-              .setOrigin(0.5, 1)
-              .setDepth(SMALL_TEXT_DEPTH),
-          );
+          above.push(this.add.text(0, -9, "!", { fontFamily: "monospace", fontSize: "14px", fontStyle: "bold", color: "#f4b41b", resolution: 4, ...OUTLINE }).setOrigin(0.5, 1));
         }
+        this.deskLabel({ x: at.x, y: at.y - ROBOT_SIZE.height }, above);
       }
-      if (view.extra > 0) this.deskObjects.push(this.smallText(view.extraAt.x, view.extraAt.y, `+${view.extra}`, "#f4b41b"));
+      if (view.extra > 0) this.deskLabel(view.extraAt, [this.smallText(0, 0, `+${view.extra}`, "#f4b41b")]);
     }
   }
 
@@ -1388,28 +1588,26 @@ export class OfficeScene extends Phaser.Scene {
     }
   }
 
-  /** Placa de mesa fechada (spec 8): "fechada" num retângulo vermelho, logo abaixo do nome do dono. */
-  private closedSign(x: number, y: number): Phaser.GameObjects.GameObject[] {
+  /** Placa de mesa fechada (spec 8): "fechada" num retângulo vermelho, com a base em `y` no conjunto dela. */
+  private closedSign(y: number): Phaser.GameObjects.GameObject[] {
     const text = this.add
-      .text(x, y, t("map.closed"), { fontFamily: "monospace", fontSize: "7px", color: "#ffffff", resolution: 4 })
-      .setOrigin(0.5, 1)
-      .setDepth(SMALL_TEXT_DEPTH + 1);
+      .text(0, y, t("map.closed"), { fontFamily: "monospace", fontSize: "7px", color: "#ffffff", resolution: 4 })
+      .setOrigin(0.5, 1);
     const width = Math.ceil(text.width) + 6;
     const height = Math.ceil(text.height) + 2;
-    const left = Math.round(x - width / 2);
+    const left = Math.round(-width / 2);
     const top = Math.round(y - height + 1);
     const board = this.add
       .graphics()
       .fillStyle(CLOSED_SIGN_COLOR, 1)
       .fillRect(left, top, width, height)
       .lineStyle(1, CLOSED_SIGN_BORDER, 1)
-      .strokeRect(left, top, width, height)
-      .setDepth(SMALL_TEXT_DEPTH);
+      .strokeRect(left, top, width, height);
     return [board, text];
   }
 
-  /** O recado do dono (#105): um post-it acima do nome na mesa, centrado em `x`, com a base em `bottom` ou dentro do mapa. */
-  private notePaper(x: number, bottom: number, note: string): Phaser.GameObjects.GameObject[] {
+  /** O recado do dono (#105): um post-it acima do nome na mesa (`plate`), sem sair do mapa. */
+  private notePaper(plate: Point, note: string): void {
     const text = this.add
       .text(0, 0, note, {
         fontFamily: "monospace",
@@ -1420,28 +1618,32 @@ export class OfficeScene extends Phaser.Scene {
         // O avançado quebra também uma palavra só, maior que a linha.
         wordWrap: { width: NOTE_TEXT_WIDTH, useAdvancedWrap: true },
       })
-      .setOrigin(0.5, 0)
-      .setDepth(SMALL_TEXT_DEPTH + 2);
+      .setOrigin(0.5, 0);
     const width = Math.ceil(text.width) + 8;
     const height = Math.ceil(text.height) + 6;
-    const left = Math.round(Math.max(0, Math.min(x - width / 2, this.deps.map.widthPx - width)));
-    const top = Math.round(Math.max(0, bottom - height));
-    text.setPosition(left + width / 2, top + 3);
+    text.setPosition(width / 2, 3);
     const paper = this.add
       .graphics()
       .fillStyle(NOTE_PAPER, 1)
-      .fillRect(left, top, width, height)
+      .fillRect(0, 0, width, height)
       .lineStyle(1, CLOSED_SIGN_BORDER, 1)
-      .strokeRect(left, top, width, height)
-      .setDepth(SMALL_TEXT_DEPTH + 1);
-    return [paper, text];
+      .strokeRect(0, 0, width, height);
+    const group = this.labelGroup(plate, [paper, text]).setDepth(SMALL_TEXT_DEPTH + 1);
+    const place = () => {
+      const size = this.labelSize;
+      const left = Math.max(0, Math.min(plate.x - (width / 2) * size, this.deps.map.widthPx - width * size));
+      const top = Math.max(0, plate.y - (PLATE_HEIGHT + height) * size);
+      group.setScale(size).setPosition(Math.round(left), Math.round(top));
+    };
+    place();
+    this.deskObjects.push(group);
+    this.deskLabels.push(place);
   }
 
   private smallText(x: number, y: number, text: string, color: string): Phaser.GameObjects.Text {
     return this.add
       .text(x, y, text, { fontFamily: "monospace", fontSize: "7px", color, resolution: 4, ...OUTLINE })
-      .setOrigin(0.5, 1)
-      .setDepth(SMALL_TEXT_DEPTH);
+      .setOrigin(0.5, 1);
   }
 
   private label(text: string): Phaser.GameObjects.Text {
@@ -1466,13 +1668,17 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     if (image.texture.key !== voiceMarkKey(mark)) image.setTexture(voiceMarkKey(mark));
-    image.setPosition(name.x + name.displayWidth / 2 + VOICE_MARK_SIZE / 2 + 1, name.y - name.displayHeight / 2).setVisible(true);
+    const size = this.labelSize;
+    image
+      .setDisplaySize(VOICE_MARK_SIZE * size, VOICE_MARK_SIZE * size)
+      .setPosition(name.x + name.displayWidth / 2 + (VOICE_MARK_SIZE / 2 + 1) * size, name.y - name.displayHeight / 2)
+      .setVisible(true);
   }
 
   private placeLiveBadge(badge: LiveBadge, name: Phaser.GameObjects.Text, mark: Phaser.GameObjects.Image, sharing: boolean | undefined): void {
     if (!sharing) return badge.hide();
     const taken = mark.visible ? VOICE_MARK_SIZE + 1 : 0;
-    badge.show(name.x + name.displayWidth / 2 + taken + 2, name.y - name.displayHeight / 2);
+    badge.show(name.x + name.displayWidth / 2 + (taken + 2) * this.labelSize, name.y - name.displayHeight / 2, this.labelSize);
   }
 
   /** Ausente fica meio transparente (#60); num servidor sem `FEATURE_STATUS`, todo mundo normal. */
@@ -1487,6 +1693,7 @@ export class OfficeScene extends Phaser.Scene {
       dot.setVisible(false);
       return;
     }
-    dot.setFillStyle(color).setPosition(name.x - name.displayWidth / 2 - 4, name.y - name.displayHeight / 2).setVisible(true);
+    const size = this.labelSize;
+    dot.setFillStyle(color).setScale(size).setPosition(name.x - name.displayWidth / 2 - 4 * size, name.y - name.displayHeight / 2).setVisible(true);
   }
 }

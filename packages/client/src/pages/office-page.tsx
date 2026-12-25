@@ -6,7 +6,9 @@ import { uiSound } from "../audio/ui-sound";
 import { BoardModal, noticeText as boardNoticeText } from "../board/board-modal";
 import { BoardState } from "../board/board-state";
 import { bridge } from "../bridge";
-import { cornerRight, screenPanelSpot, topWidth, voiceBarCenter } from "../game/camera";
+import { cornerRight, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../game/camera";
+import { ZoomNote } from "../game/zoom-note";
+import { savedZoom, saveZoom } from "../game/zoom-pref";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
 import { Aviso } from "../office/aviso";
 import { ClaimDeskModal } from "../office/claim-desk-modal";
@@ -97,6 +99,7 @@ export function OfficePage() {
   const [scheduleNow, setScheduleNow] = useState(() => Date.now());
   /** O menu do botão direito num agente seu (#83). */
   const [agentMenu, setAgentMenu] = useState<AgentMenuTarget | null>(null);
+  const [zoom, setZoom] = useState(savedZoom);
   /** Menu de pausa no Esc (#80): fechado, nos itens ou nas configurações. */
   const [pause, setPause] = useState<PauseView>(null);
   const pauseRef = useRef(pause);
@@ -788,6 +791,13 @@ export function OfficePage() {
         voiceMark: (playerId) =>
           voiceMark(state.players.get(playerId)?.voice, playerId === state.me?.id ? voice.controller.talking : voice.controller.isSpeaking(playerId)),
         quotaTip: (agent) => (agent.ownerId === state.me?.id && quotaTip ? quotaTip.text(agent.id) : null),
+        zoom: savedZoom,
+        onView: (next) => {
+          saveZoom(next);
+          setZoom(next);
+          // O menu do robô ficaria longe dele.
+          setAgentMenu(null);
+        },
         onZone: setZone,
         onRoom: (room) => {
           // A conversa só some com o roomLeft do servidor; aqui a aba se esconde (fora) ou é escolhida (ao entrar).
@@ -1498,6 +1508,7 @@ export function OfficePage() {
             />
           </>
         )}
+        {!busy && !state.choosing && <ZoomNote zoom={zoom} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} />}
         {!busy && <Toast toast={screenToast.toast} class="screen-toast" style={{ left: `${voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)}px` }} />}
         {/* Os avisos vão direto no body: em Ocupado (#106), ficariam à vista atrás da camada. */}
         {!busy && mentionToast && (

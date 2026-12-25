@@ -1,3 +1,5 @@
+import type { Point } from "@workforces/protocol";
+
 /**
  * Medidas do .desk-panel em styles.css: `right: 12px` e
  * `width: min(760px, max(480px, calc(100% - 404px)), calc(100% - 24px))` (404 = as duas margens + CORNER_ROW_WIDTH).
@@ -52,6 +54,16 @@ export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen:
   return Math.round(Math.max(min, Math.min(visible / 2, stackLeft - half)));
 }
 
+/** A plaquinha do zoom (#138) ao lado do chat aberto: o meio dela (`.chat ~ .zoom-note`, em styles.css), e metade da largura, com folga. */
+const ZOOM_NOTE_BESIDE_CHAT = 465;
+const ZOOM_NOTE_HALF = 35;
+
+/** Se a plaquinha do zoom cabe entre o chat aberto e o painel do terminal (ou a borda da janela). Não cabendo, ela fica acima do chat. */
+export function zoomNoteBesideChat(stageWidth: number, panelOpen: boolean): boolean {
+  const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
+  return ZOOM_NOTE_BESIDE_CHAT + ZOOM_NOTE_HALF <= visible;
+}
+
 const SCREEN_PANEL_MAX = 420;
 const SCREEN_PANEL_MIN = 240;
 
@@ -66,12 +78,15 @@ export function screenPanelSpot(stageWidth: number, panelOpen: boolean): { right
   return { right, width, beside: free - width - PANEL_MARGIN >= TOP_BESIDE_MIN };
 }
 
+type Size = { width: number; height: number };
+
 /**
- * Enquadramento com o painel aberto: o avatar fica no meio da parte visível do mapa (deslocamento negativo
- * no `followOffset` do Phaser) e o limite da câmera cresce à direita, para isso valer também perto da borda.
+ * O ponto do mapa no canto de cima à esquerda da tela, com `focus` no meio do que o painel deixa à vista (#138). A borda do mapa não
+ * segura a câmera: perto dela, o lado de fora aparece. Só o `focus` não sai do mapa, para ninguém o perder de vista arrastando.
  */
-export function cameraFrame(mapWidthPx: number, insetPx: number, zoom: number): { boundsWidth: number; offsetX: number } {
-  return { boundsWidth: mapWidthPx + insetPx / zoom, offsetX: insetPx === 0 ? 0 : -insetPx / (2 * zoom) };
+export function cameraCorner(map: Size, view: Size, insetPx: number, zoom: number, focus: Point): Point {
+  const along = (length: number, visible: number, at: number): number => Math.max(0, Math.min(at, length)) - visible / 2;
+  return { x: along(map.width, (view.width - insetPx) / zoom, focus.x), y: along(map.height, view.height / zoom, focus.y) };
 }
 
 /** Largura máxima da coluna do alto (status e avisos): não passa da borda do painel aberto. */

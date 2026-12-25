@@ -268,7 +268,8 @@ def build_doors(tileset):
         frames = [front_door(colors, angle, way) for way, angles in DOOR_ANGLES.items() for angle in angles]
         for column, frame in enumerate(frames):
             sheet.paste(frame, (column * width, row * height))
-    for left in (0, T):
+    # Passa 1 px de cada lado do vão (as colunas são iguais): sem isso, num zoom quebrado, o chão aparece num risco entre ele e a parede.
+    for left in (-1, T - 1, T + 1):
         sheet.paste(wall_top, (DOOR_MARGIN + left, len(DOOR_COLORS) * height))
     return sheet
 
