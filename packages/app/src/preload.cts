@@ -1,6 +1,6 @@
 import electron = require("electron");
 const { contextBridge, ipcRenderer } = electron;
-import type { AppBridge, AppRoute, HostStatus, LocalAgentEvent, SocketEvent, Lang, VoiceSocketEvent } from "@workforces/protocol";
+import type { AppBridge, AppRoute, HostStatus, LocalAgentEvent, SideSocketEvent, SocketEvent, Lang, VoiceSocketEvent } from "@workforces/protocol";
 
 // Preload com sandbox: só "electron" pode ser importado; os canais repetem os literais do main.ts.
 const subscribe = <T extends unknown[]>(channel: string, listener: (...args: T) => void) => {
@@ -42,6 +42,23 @@ const bridge: AppBridge = {
     onEvent: (listener) => subscribe<[number, VoiceSocketEvent]>("voice:event", listener),
     ...(process.platform === "win32" ? { openMicSettings: () => ipcRenderer.send("voice:micSettings") } : {}),
   },
+  screen: {
+    picker: () => ipcRenderer.invoke("screen:picker"),
+    sources: () => ipcRenderer.invoke("screen:sources"),
+    hasSound: () => ipcRenderer.invoke("screen:hasSound"),
+    // Só por um clique (ou tecla) de verdade na página, como o seletor de pastas.
+    choose: (id, sound) =>
+      (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive
+        ? ipcRenderer.invoke("screen:choose", id, sound)
+        : Promise.reject(new Error("argumento inválido")),
+    sharing: (viewers) => ipcRenderer.send("screen:sharing", viewers),
+    onStop: (listener) => subscribe<[boolean]>("screen:stop", listener),
+    onMirror: (listener) => subscribe<[boolean]>("screen:mirror", listener),
+    open: (id) => ipcRenderer.send("screen:open", id),
+    send: (id, packet) => ipcRenderer.send("screen:send", id, packet),
+    close: (id) => ipcRenderer.send("screen:close", id),
+    onEvent: (listener) => subscribe<[number, SideSocketEvent]>("screen:event", listener),
+  },
   update: {
     current: () => ipcRenderer.invoke("app:updateCurrent"),
     onReady: (listener) => subscribe<[string]>("app:update", listener),
@@ -56,7 +73,10 @@ const bridge: AppBridge = {
     knock: (name) => ipcRenderer.invoke("app:knocked", name),
     schedule: (alert) => ipcRenderer.invoke("app:scheduleAlert", alert),
   },
-  windowState: { onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener) },
+  windowState: {
+    onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener),
+    onFocus: (listener) => subscribe<[boolean]>("app:windowFocus", listener),
+  },
   prefs: {
     agentAlerts: {
       get: () => ipcRenderer.invoke("app:agentAlertsGet"),

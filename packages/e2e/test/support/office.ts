@@ -231,10 +231,11 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   launched++;
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== "WF_LANG"));
   // Microfone de mentira (#89), que apita: nenhum teste abre o microfone de verdade da máquina.
+  // Nada sai nas caixas de som de quem roda os testes: o som é medido antes da saída. WF_E2E_SOUND=1 o deixa tocar.
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
-    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream", ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
+    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream", ...(process.env.WF_E2E_SOUND ? [] : ["--mute-audio"]), ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
     // O passo do Firewall da primeira abertura (#40) nunca roda nos testes: a pergunta do Windows travaria o runner.
     env: {
       ...env,
@@ -785,6 +786,40 @@ async function pickDesk(page: Page): Promise<void> {
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => page.evaluate(() => (window as unknown as ChoosingHook).__workforces.myDeskId())).toBe(deskId);
   await expect.poll(() => page.evaluate(() => (window as unknown as ChoosingHook).__workforces.choosing())).toBe(false);
+}
+
+const TOY_WINDOW = fileURLToPath(new URL("./toy-window.mjs", import.meta.url));
+/** A cor da janela de brinquedo. */
+export const TOY_COLOR = [0, 200, 80] as const;
+
+/**
+ * Abre a janela de brinquedo para compartilhar (#118) e deixa a lista de `page` só com ela: as janelas e a tela de quem roda
+ * os testes não chegam nem às miniaturas. No CI, sem gerenciador de janelas, o que se compartilha é a tela virtual inteira.
+ */
+export async function openToyWindow(office: Office, page: Page, options: { color?: string } = {}): Promise<{ choice: RegExp; wholeScreen: boolean; animate(): Promise<void>; only(): Promise<void>; close(): Promise<void> }> {
+  const title = `brinquedo-${randomUUID().slice(0, 8)}`;
+  const toy = await _electron.launch({ executablePath: ELECTRON, args: [TOY_WINDOW, title] });
+  const toyPage = await toy.firstWindow();
+  if (options.color) await toyPage.evaluate((color) => (document.body.style.background = color), options.color);
+  const wholeScreen = process.platform === "linux" && process.env.CI !== undefined;
+  /** Daqui em diante, a lista do app só tem esta janela. */
+  const only = () =>
+    office.appFor(page).evaluate(
+      ({ desktopCapturer }, { only, screens }) => {
+        const kept = globalThis as unknown as { __allSources?: typeof desktopCapturer.getSources };
+        const all = (kept.__allSources ??= desktopCapturer.getSources.bind(desktopCapturer));
+        desktopCapturer.getSources = async (options) => (await all(options)).filter(({ id, name }) => (screens ? id.startsWith("screen:") : name === only));
+      },
+      { only: title, screens: wholeScreen },
+    );
+  await only();
+  /** Um cantinho que pisca: daí em diante há sempre quadro novo para mandar. */
+  const animate = () =>
+    toyPage.evaluate(() => {
+      const dot = document.querySelector<HTMLElement>("i")!;
+      setInterval(() => (dot.style.background = dot.style.background === "black" ? "white" : "black"), 50);
+    }).then(() => undefined);
+  return { choice: wholeScreen ? /^Monitor 1$/ : new RegExp(title), wholeScreen, animate, only, close: async () => void (await closeApp(toy)) };
 }
 
 /** Do salão ao corredor, na frente da porta da sala de reunião. */

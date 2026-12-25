@@ -7,6 +7,7 @@ import { DESK_ID_PATTERN } from "./map.js";
 import { Knock, KnockAnswer, Knocked, KnockResult, MeetingClose, MeetingDecline, MeetingEnd, MeetingInfo, MeetingInvite, MeetingInvited, MeetingInviteResult, MeetingStart, MeetingUpdated } from "./meeting.js";
 import { BoardClear, BoardClose, BoardClosed, BoardCursorAt, BoardCursorMove, BoardErase, BoardNoteAdd, BoardNoteDrop, BoardNoteGone, BoardNoteHold, BoardNoteRemove, BoardNoteSet, BoardNoteUpdated, BoardOpen, BoardResult, BoardSnapshot, BoardStrokeGone, BoardStrokePart, BoardStrokeSend } from "./board.js";
 import { ScheduleAlert, ScheduleCancel, ScheduleCreate, ScheduleDecline, ScheduleList, ScheduleOpen, ScheduleResult } from "./schedule.js";
+import { ScreenAccepted, ScreenEnded, ScreenPreview, ScreenRefused, ScreenStart, ScreenState, ScreenStop, ScreenTune, ScreenWatch } from "./screen.js";
 import { PlayerVoice, SetVoice, VoiceState } from "./voice.js";
 
 export const AgentInfo = z.object({
@@ -87,6 +88,8 @@ export const PlayerInfo = z.object({
   statusNote: z.string().max(400).optional(),
   /** O headset e o microfone dela (#89); ausente = sem voz (um app antigo). */
   voice: VoiceState.optional(),
+  /** Está compartilhando a tela (#118); ausente = não. */
+  sharing: z.boolean().optional(),
 });
 export type PlayerInfo = z.infer<typeof PlayerInfo>;
 
@@ -229,7 +232,7 @@ export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.stri
 export const AgentInput = z.object({ type: z.literal("agentInput"), agentId: z.uuid(), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
 export type AgentInput = z.infer<typeof AgentInput>;
 
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice, Nudge, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd, Knock, KnockAnswer, ScheduleOpen, ScheduleCreate, ScheduleCancel, ScheduleDecline, BoardOpen, BoardClose, BoardNoteAdd, BoardNoteHold, BoardNoteDrop, BoardNoteSet, BoardNoteRemove, BoardStrokeSend, BoardErase, BoardClear, BoardCursorMove]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice, Nudge, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd, Knock, KnockAnswer, ScheduleOpen, ScheduleCreate, ScheduleCancel, ScheduleDecline, BoardOpen, BoardClose, BoardNoteAdd, BoardNoteHold, BoardNoteDrop, BoardNoteSet, BoardNoteRemove, BoardStrokeSend, BoardErase, BoardClear, BoardCursorMove, ScreenStart, ScreenStop, ScreenWatch, ScreenPreview]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -279,6 +282,9 @@ export const PlayerTyping = z.object({ type: z.literal("playerTyping"), playerId
 /** O status de um jogador mudou (#60). Um cliente antigo ignora. */
 export const PlayerStatusChanged = z.object({ type: z.literal("playerStatus"), playerId: z.number().int().min(1), status: PlayerStatus });
 
+/** Um jogador começou ou parou de compartilhar a tela (#118): todos sabem, mas só quem está no lugar pode ver. Um cliente antigo ignora. */
+export const PlayerSharing = z.object({ type: z.literal("playerSharing"), playerId: z.number().int().min(1), active: z.boolean() });
+
 /** Um jogador mandou uma reação rápida (#59). Um cliente antigo ignora. */
 export const PlayerReacted = z.object({ type: z.literal("playerReacted"), playerId: z.number().int().min(1), reaction: Reaction });
 
@@ -299,5 +305,5 @@ export const NudgeResult = z.object({ type: z.literal("nudgeResult"), toId: z.nu
 /** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
 export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft, Nudged, NudgeResult, MeetingUpdated, MeetingInvited, MeetingInviteResult, Knocked, KnockResult, ScheduleList, ScheduleResult, ScheduleAlert, BoardSnapshot, BoardNoteUpdated, BoardNoteGone, BoardStrokePart, BoardStrokeGone, BoardResult, BoardClosed, BoardCursorAt]);
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerSharing, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft, Nudged, NudgeResult, MeetingUpdated, MeetingInvited, MeetingInviteResult, Knocked, KnockResult, ScheduleList, ScheduleResult, ScheduleAlert, BoardSnapshot, BoardNoteUpdated, BoardNoteGone, BoardStrokePart, BoardStrokeGone, BoardResult, BoardClosed, BoardCursorAt, ScreenState, ScreenAccepted, ScreenRefused, ScreenTune, ScreenEnded]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

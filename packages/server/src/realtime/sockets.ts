@@ -22,6 +22,8 @@ import {
   FEATURE_MEETING,
   FEATURE_SCHEDULE,
   FEATURE_BOARD,
+  FEATURE_SCREEN,
+  SCREEN_MAX_MESSAGE,
   atDoorOf,
   ClientToServer,
   LIMITS,
@@ -54,6 +56,7 @@ import { PrivateLog } from "./private-log.js";
 import { ByteBudget, MessageRate } from "./rate.js";
 import { RoomLog } from "./room-log.js";
 import type { Schedule } from "./schedule.js";
+import { ScreenRelay } from "./screen.js";
 import { TypingTracker } from "./typing.js";
 import { VoiceRelay } from "./voice.js";
 import type { Person, World } from "./world.js";
@@ -73,6 +76,8 @@ export interface SocketOptions {
   heartbeatMs?: number;
   /** De quanto em quanto tempo o servidor confere quem parou de digitar sem avisar (#57). */
   typingSweepMs?: number;
+  /** De quanto em quanto tempo o servidor confere as telas compartilhadas (#118). */
+  screenTickMs?: number;
 }
 
 const HEARTBEAT_MS = 30_000;
@@ -108,6 +113,8 @@ const BOARD_MESSAGES_PER_SECOND = 30;
 const BOARD_CURSORS_PER_SECOND = 12;
 /** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
 const VOICE_STATES_PER_SECOND = 10;
+/** Começar, parar, ver e esconder uma tela (#118), somados; o excesso é descartado sem derrubar. */
+const SCREEN_REQUESTS_PER_SECOND = 10;
 const CONNECTIONS_PER_MINUTE = 20;
 /** Conversas privadas paradas há mais tempo que isto somem da memória (#76). */
 const PRIVATE_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -149,6 +156,17 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   const clientServer = new WebSocketServer({ noServer: true, maxPayload: CLIENT_MAX_PAYLOAD });
   const voiceServer = new WebSocketServer({ noServer: true, maxPayload: VOICE_MAX_PAYLOAD });
   const voice = new VoiceRelay(world, ctx.now);
+  const screenServer = new WebSocketServer({ noServer: true, maxPayload: SCREEN_MAX_MESSAGE });
+  const screens = new ScreenRelay(
+    world,
+    ctx.now,
+    (userId, message) => clients.get(userId)?.link.send(message),
+    (userId, active) => {
+      world.setSharing(userId, active);
+      hub.broadcast({ type: "playerSharing", playerId: userId, active });
+    },
+  );
+  world.deskChanged = () => screens.recheck();
   const bridges = new Set<BridgeConnection>();
   /** Conexão que não responde ao ping (notebook dormindo, rede trocada) cai: sem isso, avatar fantasma e "dono ausente" errado. */
   const alive = new WeakMap<WebSocket, boolean>();
@@ -173,7 +191,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget }>();
   const nudges = new NudgeGate();
   /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
   const invites = new NudgeGate();
@@ -429,6 +447,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
         voiceConnect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
+        screen: new MessageRate(SCREEN_REQUESTS_PER_SECOND, 1000, ctx.now),
+        screenConnect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
       };
       ratesByUser.set(userId, rates);
     }
@@ -446,7 +466,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     try {
       if (path === "/ws/bridge") bridgeServer.handleUpgrade(request, socket, head, (ws) => onBridge(ws, request));
       else if (path === "/ws/client") clientServer.handleUpgrade(request, socket, head, (ws) => onClient(ws, request));
-      else if (path === "/ws/voice") voiceServer.handleUpgrade(request, socket, head, (ws) => onVoice(ws, request));
+      else if (path === "/ws/voice") voiceServer.handleUpgrade(request, socket, head, (ws) => onSide(ws, request, "voiceConnect", voice));
+      else if (path === "/ws/screen") screenServer.handleUpgrade(request, socket, head, (ws) => onSide(ws, request, "screenConnect", screens));
       else socket.destroy();
     } catch (error) {
       // Erro do servidor ao abrir a conexão (banco fora do ar, por exemplo): registra e derruba só esta conexão.
@@ -575,10 +596,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   }
 
   /**
-   * A voz (#89) é uma segunda conexão de quem já está no escritório, com a mesma sessão. Ela não abre nada sozinha e cai
-   * junto com a conexão principal.
+   * A voz (#89) e a tela (#118) são conexões a mais de quem já está no escritório, com a mesma sessão. Elas não abrem nada
+   * sozinhas e caem junto com a conexão principal.
    */
-  function onVoice(ws: WebSocket, request: IncomingMessage): void {
+  function onSide(ws: WebSocket, request: IncomingMessage, quota: "voiceConnect" | "screenConnect", relay: { attach(userId: number, ws: WebSocket): void }): void {
     ws.on("error", () => {});
     trackAlive(ws);
     if (!originAllowed(request.headers, origin)) return ws.close(CLOSE_CODES.originNotAllowed, "origin not allowed");
@@ -586,8 +607,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     const user = accounts.sessions.lookup(sessionId, { renew: false });
     if (!user) return ws.close(CLOSE_CODES.unauthorized, "log in");
     if (clients.get(user.id)?.sessionId !== sessionId || !world.isOnline(user.id)) return ws.close(CLOSE_CODES.unauthorized, "enter the office first");
-    if (!ratesFor(user.id).voiceConnect.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many connections");
-    voice.attach(user.id, ws);
+    if (!ratesFor(user.id)[quota].allow()) return ws.close(CLOSE_CODES.rateLimited, "too many connections");
+    relay.attach(user.id, ws);
   }
 
   function onClient(ws: WebSocket, request: IncomingMessage): void {
@@ -629,6 +650,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       closeBoardFor(user.id, false);
       hub.removeClient(previous.link);
       voice.drop(user.id);
+      screens.drop(user.id);
       // O app que entra no lugar conta a própria voz; um antigo, sem ela, não conta nada, e de fato não ouve.
       const silent = { hearing: false, mic: false };
       if (world.voiceOf(user.id) && world.setVoice(user.id, silent)) hub.broadcast({ type: "playerVoice", playerId: user.id, state: silent }, link);
@@ -644,7 +666,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN],
         meetings: meetings.rooms().map((room) => meetingFor(user.id, room)!),
         ...(choosing ? { choosing: true } : {}),
       });
@@ -662,6 +684,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       } else roomByUser.delete(user.id);
       return () => {
         if (room !== null) link.send({ type: "roomHistory", room, chat: roomLog.history(room) });
+        screens.recheck(user.id);
         if (firstTab) hub.broadcast({ type: "playerJoined", player }, link);
         if (autoStartedRoom !== null) {
           sendMeeting(autoStartedRoom);
@@ -692,7 +715,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, cursor: cursorRate, voice: voiceRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -713,6 +736,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
           // Recusado na porta de uma mesa fechada (#109): quem andou também recebe, para voltar à posição que vale.
           hub.broadcast({ type: "playerMoved", playerId, x, y, dir, moving }, moved.refused ? undefined : link);
           onRoomChange(user.id, link);
+          screens.recheck(user.id);
         }
         hub.recheckWatch(link);
         return;
@@ -990,6 +1014,23 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         hub.broadcast({ type: "playerReacted", playerId: user.id, reaction: message.reaction }, link);
         return;
       }
+      if (message.type === "screenStart" || message.type === "screenStop" || message.type === "screenWatch" || message.type === "screenPreview") {
+        if (!screenRate.allow()) return;
+        if (message.type === "screenWatch") return screens.watch(user.id, message.id, message.active);
+        if (message.type === "screenPreview") return screens.preview(user.id, message.id, message.image);
+        if (message.type === "screenStart") {
+          const result = screens.start(user.id, message.place);
+          if (typeof result === "string") link.send({ type: "screenRefused", reason: result });
+          return;
+        }
+        const share = screens.find(message.id);
+        if (!share) return;
+        if (share.userId === user.id) return screens.stop(message.id, "stopped");
+        // A tela de outra pessoa (#118): quem conduz a reunião, de dentro da sala, o dono e os admins do escritório.
+        const hosting = share.place.kind === "room" && meetings.isHost(user.id, share.place.id) && world.screenPlaceOf(user.id)?.id === share.place.id;
+        if (hosting || isAdminUser(user.id)) screens.stop(message.id, "byHost", world.nameOf(user));
+        return;
+      }
       if (message.type === "agentInput") {
         // O colega liberado digitando (#73): o excesso (mais de 4096 bytes, mais de 16 KB/s) se perde sem derrubar.
         const bytes = Buffer.byteLength(message.data, "utf8");
@@ -1011,6 +1052,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (clients.get(user.id) !== connection) return; // trocado por outra aba: a pessoa continua no mapa
       clients.delete(user.id);
       voice.drop(user.id);
+      screens.drop(user.id);
       // Saiu ainda escolhendo a mesa: não há o que avisar, a não ser que a pessoa já estivesse no mapa por uma aba
       // anterior (sem mesa, pelo app antigo num escritório lotado), que esta substituiu.
       if (!entered && !world.isOnline(user.id)) return;
@@ -1036,6 +1078,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
           broadcastScheduleList(schedule.affectedByGuest(client.link.userId, ctx.now()));
         }
         voice.drop(client.link.userId);
+        screens.drop(client.link.userId);
         client.ws.close(CLOSE_CODES.unauthorized, "session ended");
       }
     }
@@ -1076,8 +1119,11 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   }, options.typingSweepMs ?? 1000);
   typingSweep.unref();
 
+  const screenTick = setInterval(() => screens.tick(), options.screenTickMs ?? 1000);
+  screenTick.unref();
+
   const heartbeat = setInterval(() => {
-    for (const ws of [...bridgeServer.clients, ...clientServer.clients, ...voiceServer.clients]) {
+    for (const ws of [...bridgeServer.clients, ...clientServer.clients, ...voiceServer.clients, ...screenServer.clients]) {
       if (ws.readyState !== ws.OPEN) continue;
       if (alive.get(ws) === false) {
         ws.terminate(); // 1006: o navegador sai do mapa; a ponte fica "reconectando" e some depois do prazo
@@ -1093,11 +1139,13 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     clearInterval(sweep);
     clearInterval(heartbeat);
     clearInterval(typingSweep);
+    clearInterval(screenTick);
     boards.flush();
-    for (const ws of [...bridgeServer.clients, ...clientServer.clients, ...voiceServer.clients]) ws.terminate();
+    for (const ws of [...bridgeServer.clients, ...clientServer.clients, ...voiceServer.clients, ...screenServer.clients]) ws.terminate();
     bridgeServer.close();
     clientServer.close();
     voiceServer.close();
+    screenServer.close();
   });
 
   return {
@@ -1108,6 +1156,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         // Sai do mapa agora, sem esperar o fechamento: o `close` da aba vê que ela já não é a da pessoa e não repete.
         clients.delete(userId);
         voice.drop(userId);
+        screens.drop(userId);
         if (world.isOnline(userId)) {
           world.leave(userId);
           typing.stop(userId);

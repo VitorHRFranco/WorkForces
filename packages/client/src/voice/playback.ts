@@ -24,9 +24,9 @@ export class VoicePlayback {
   /** O som mais alto tocado desde o último `clearPeak`, para os testes. */
   private loudest = 0;
 
-  play(playerId: number, seq: number, opus: Uint8Array, gain: number): void {
+  play(playerId: number, seq: number, opus: Uint8Array, gain: number, channels: 1 | 2 = 1): void {
     const context = this.ensureContext();
-    const speaker = this.speakers.get(playerId) ?? this.addSpeaker(context, playerId);
+    const speaker = this.speakers.get(playerId) ?? this.addSpeaker(context, playerId, channels);
     if (!speaker.playout.accept(seq, performance.now())) return;
     speaker.gain.gain.setTargetAtTime(gain, context.currentTime, RAMP_S);
     if (speaker.decoder.state !== "configured") return this.remove(playerId);
@@ -111,7 +111,7 @@ export class VoicePlayback {
     return this.context;
   }
 
-  private addSpeaker(context: SinkContext, playerId: number): Speaker {
+  private addSpeaker(context: SinkContext, playerId: number, channels: 1 | 2): Speaker {
     const gain = context.createGain();
     gain.gain.value = 0;
     gain.connect(this.master!);
@@ -119,9 +119,9 @@ export class VoicePlayback {
     const decoder = new AudioDecoder({
       output: (data) => {
         if (this.speakers.get(playerId)?.decoder !== decoder) return data.close();
-        const buffer = context.createBuffer(1, data.numberOfFrames, data.sampleRate);
+        const buffer = context.createBuffer(data.numberOfChannels, data.numberOfFrames, data.sampleRate);
+        for (let plane = 0; plane < data.numberOfChannels; plane++) data.copyTo(buffer.getChannelData(plane), { planeIndex: plane, format: "f32-planar" });
         const samples = buffer.getChannelData(0);
-        data.copyTo(samples, { planeIndex: 0, format: "f32-planar" });
         data.close();
         const at = playout.schedule(context.currentTime, buffer.duration);
         if (at === null) return;
@@ -136,7 +136,7 @@ export class VoicePlayback {
         if (this.speakers.get(playerId)?.decoder === decoder) this.remove(playerId);
       },
     });
-    decoder.configure({ codec: "opus", sampleRate: VOICE.sampleRate, numberOfChannels: 1 });
+    decoder.configure({ codec: "opus", sampleRate: VOICE.sampleRate, numberOfChannels: channels });
     const speaker = { playout, decoder, gain };
     this.speakers.set(playerId, speaker);
     return speaker;

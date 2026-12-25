@@ -29,6 +29,9 @@ export function Modal({
   look,
   onBack,
   quietFocus = false,
+  class: extra,
+  badge,
+  actions,
 }: {
   title: string;
   onClose: () => void;
@@ -44,6 +47,11 @@ export function Modal({
   onBack?: () => void;
   /** Sem o anel de foco, até a pessoa usar o teclado para andar (o menu do Esc, #82). */
   quietFocus?: boolean;
+  class?: string;
+  /** Logo depois do título. */
+  badge?: ComponentChildren;
+  /** Os botões do cabeçalho, no lugar do "Fechar". */
+  actions?: ComponentChildren;
 }) {
   // Só fecha pelo fundo se o botão desceu e subiu no fundo: selecionar um token arrastando e soltar fora não fecha.
   const pressedOnBackdrop = useRef(false);
@@ -106,7 +114,7 @@ export function Modal({
         pressedOnBackdrop.current = false;
       }}
     >
-      <div class={["modal", wide ? "wide" : "", look ? `is-${look}` : "", quietFocus ? "is-foco-calmo" : ""].filter(Boolean).join(" ")} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
+      <div class={["modal", wide ? "wide" : "", look ? `is-${look}` : "", quietFocus ? "is-foco-calmo" : "", extra ?? ""].filter(Boolean).join(" ")} role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
         <header>
           {onBack && (
             <PostIt paper="amarelo" size="pequeno" class="modal-back" label={t("pause.back")} onClick={onBack}>
@@ -114,7 +122,9 @@ export function Modal({
             </PostIt>
           )}
           <h2 id={titleId} class="wf-titulo">{title}</h2>
-          {look === undefined && (
+          {badge}
+          {actions}
+          {look === undefined && actions === undefined && (
             <PostIt paper="escuro-2" size="pequeno" class="modal-close" label={t("modal.close")} disabled={locked} onClick={onClose}>
               <Icon name="fechar" size={18} />
             </PostIt>

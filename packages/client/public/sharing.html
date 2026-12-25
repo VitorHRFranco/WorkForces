@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>WorkForces</title>
+    <style>
+      @font-face {
+        font-family: "Fredoka";
+        font-weight: 600;
+        src: url("/fonts/fredoka-600.woff2") format("woff2");
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font: 600 15px "Fredoka", system-ui, sans-serif;
+        user-select: none;
+      }
+      body {
+        display: grid;
+        place-items: center;
+      }
+      #faixa {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        box-sizing: border-box;
+        height: 52px;
+        padding: 0 10px 0 16px;
+        border: 2px solid #ffe24a;
+        border-radius: 12px;
+        background: #23272a;
+        color: #f4f2e8;
+        white-space: nowrap;
+        -webkit-app-region: drag;
+      }
+      #ponto {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #ff7a70;
+      }
+      #parar {
+        height: 34px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 4px;
+        background: #ffe24a;
+        color: #1f2324;
+        font: inherit;
+        cursor: pointer;
+        -webkit-app-region: no-drag;
+      }
+      #parar:hover {
+        background: #fff08c;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="faixa">
+      <span id="ponto"></span>
+      <span id="texto" role="status"></span>
+      <button id="parar" type="button"></button>
+    </div>
+  </body>
+</html>

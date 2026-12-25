@@ -188,7 +188,7 @@ async function main(): Promise<void> {
   // App: o main.js em arquivo único, as telas e o koffi (módulo nativo, fica fora do arquivo).
   const optional = ["bufferutil", "utf-8-validate"];
   await bundle(join(appDir, "dist", "main.js"), join(appOut, "main.js"), ["electron", "koffi", ...optional]);
-  cpSync(join(appDir, "dist", "preload.cjs"), join(appOut, "preload.cjs"));
+  for (const preload of ["preload.cjs", "sharing-preload.cjs"]) cpSync(join(appDir, "dist", preload), join(appOut, preload));
   cpSync(join(repo, "packages", "client", "dist"), join(appOut, "client"), { recursive: true });
   const koffi = packageDir(appManifest, "koffi");
   const koffiVersion = (JSON.parse(readFileSync(join(koffi, "package.json"), "utf8")) as { version: string }).version;

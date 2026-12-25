@@ -37,17 +37,33 @@ export function cornerRight(stageWidth: number, panelOpen: boolean): number {
   return inset + PANEL_MARGIN;
 }
 
-/** Metade da barrinha da voz (#89), com folga. */
+/** Metade da barrinha da voz (#89), com folga; com o botão da tela (#118), mais larga. */
 const VOICE_BAR_HALF = 64;
+const VOICE_BAR_SCREEN_HALF = 91;
 /** O post-it do chat no canto esquerdo: 16 de margem e 64 de largura. */
 const CHAT_BUTTON_RIGHT = 80;
 
 /** O meio da barrinha da voz (#89): no meio do mapa à vista, sem passar por cima do chat, da pilha do canto nem do painel. */
-export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen: boolean): number {
+export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen: boolean, withScreen = false): number {
+  const half = withScreen ? VOICE_BAR_SCREEN_HALF : VOICE_BAR_HALF;
   const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
   const stackLeft = stageWidth - cornerRight(stageWidth, panelOpen) - (menuOpen ? CORNER_ROW_WIDTH - PANEL_MARGIN : 64);
-  const min = CHAT_BUTTON_RIGHT + VOICE_BAR_HALF;
-  return Math.round(Math.max(min, Math.min(visible / 2, stackLeft - VOICE_BAR_HALF)));
+  const min = CHAT_BUTTON_RIGHT + half;
+  return Math.round(Math.max(min, Math.min(visible / 2, stackLeft - half)));
+}
+
+const SCREEN_PANEL_MAX = 420;
+const SCREEN_PANEL_MIN = 240;
+
+/**
+ * O quadro de quem assiste a uma tela (#118): um quarto da largura, no alto à direita do mapa à vista. `beside: false`: não cabe ao lado dos avisos
+ * do alto, e entra embaixo deles.
+ */
+export function screenPanelSpot(stageWidth: number, panelOpen: boolean): { right: number; width: number; beside: boolean } {
+  const right = panelOpen ? panelWidth(stageWidth) + 2 * PANEL_MARGIN : PANEL_MARGIN;
+  const free = stageWidth - right - PANEL_MARGIN;
+  const width = Math.max(SCREEN_PANEL_MIN, Math.min(SCREEN_PANEL_MAX, Math.round(stageWidth / 4), free));
+  return { right, width, beside: free - width - PANEL_MARGIN >= TOP_BESIDE_MIN };
 }
 
 /**
@@ -63,6 +79,8 @@ const TOP_MAX_WIDTH = 560;
 
 /** Abaixo disso os avisos não cabem antes do painel: passam por baixo dele (z-index menor). */
 const TOP_MIN_WIDTH = 160;
+/** Com menos que isto ao lado do painel da tela, os avisos ficariam espremidos. */
+const TOP_BESIDE_MIN = 300;
 
 export function topWidth(stageWidth: number, panelOpen: boolean): number {
   if (stageWidth <= 0) return TOP_MAX_WIDTH; // antes da primeira medida do palco

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { Icon } from "../theme/icon";
@@ -15,7 +16,7 @@ export function micErrorText(error: MicError): string {
 }
 
 /** A barrinha da voz (#89), embaixo no meio: o headset muta o que você ouve, e o microfone, a sua voz. */
-export function VoiceBar({ voice, left, onMicSettings }: { voice: VoiceController; left: number; onMicSettings?: () => void }) {
+export function VoiceBar({ voice, left, onMicSettings, children }: { voice: VoiceController; left: number; onMicSettings?: () => void; children?: ComponentChildren }) {
   useVoiceVersion(voice);
   const { error, micOn, prefs } = voice;
   /** O aviso some sozinho; a mesma falha numa tentativa nova aparece de novo, porque tentar limpa o erro. */
@@ -59,6 +60,7 @@ export function VoiceBar({ voice, left, onMicSettings }: { voice: VoiceControlle
           </span>
         )}
       </button>
+      {children}
     </div>
   );
 }

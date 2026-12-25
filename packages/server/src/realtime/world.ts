@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inZone, roomAt, roomRefuses, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inZone, roomAt, roomRefuses, canShareAt, screenPlaceAt, type ScreenPlace, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -16,6 +16,8 @@ export class World {
   private readonly notes = new Map<number, string>();
   /** O headset e o microfone de quem está online (#89); quem não mandou nada (app antigo) não tem voz. */
   private readonly voices = new Map<number, VoiceState>();
+  /** Quem está compartilhando a tela (#118). */
+  private readonly sharing = new Set<number>();
   /** Onde cada um estava ao sair (só enquanto o servidor estiver no ar). */
   private readonly lastSeen = new Map<number, PlayerInfo>();
   private readonly chatLog: ChatEntry[] = [];
@@ -38,6 +40,8 @@ export class World {
 
   /** A sala está fechada para esta pessoa (#122)? Quem sabe das reuniões responde. */
   roomShut: (userId: number, room: string) => boolean = () => false;
+  /** Uma mesa mudou de dono: quem depende do lugar das pessoas (#118) confere de novo. */
+  deskChanged: () => void = () => {};
 
   constructor(
     readonly map: OfficeMap,
@@ -119,6 +123,7 @@ export class World {
       this.deskByOwner.set(person.id, deskId);
       changed.push(this.deskInfo(deskId));
     }
+    this.deskChanged();
     return changed;
   }
 
@@ -224,6 +229,12 @@ export class World {
     return this.voices.get(userId) ?? null;
   }
 
+  /** Começou ou parou de compartilhar a tela (#118). */
+  setSharing(userId: number, active: boolean): void {
+    if (active) this.sharing.add(userId);
+    else this.sharing.delete(userId);
+  }
+
   /** A voz de um alcança o outro (#89): as paredes da sala isolam, e a mesa com dono contém a voz (#109). */
   canHear(speakerId: number, listenerId: number): boolean {
     const from = this.position(speakerId);
@@ -240,6 +251,7 @@ export class World {
     this.statuses.delete(userId);
     this.notes.delete(userId);
     this.voices.delete(userId);
+    this.sharing.delete(userId);
   }
 
   /**
@@ -265,12 +277,12 @@ export class World {
     return [...this.players.values()].map((player) => this.withStatus(player, viewerId));
   }
 
-  /** O jogador com o status, o recado e a voz de agora (#60, #77, #89). */
+  /** O jogador com o status, o recado, a voz e a tela de agora (#60, #77, #89, #118). */
   private withStatus(player: PlayerInfo, viewerId?: number): PlayerInfo {
     const status = this.statuses.get(player.id);
     const statusNote = (player.id === viewerId ? this.notes.get(player.id) : this.visibleNote(player.id)) ?? undefined;
     const voice = this.voices.get(player.id);
-    return { ...player, ...(status ? { status } : {}), ...(statusNote !== undefined ? { statusNote } : {}), ...(voice ? { voice } : {}) };
+    return { ...player, ...(status ? { status } : {}), ...(statusNote !== undefined ? { statusNote } : {}), ...(voice ? { voice } : {}), ...(this.sharing.has(player.id) ? { sharing: true } : {}) };
   }
 
   position(userId: number): Point | null {
@@ -282,6 +294,16 @@ export class World {
   roomOf(userId: number): string | null {
     const pos = this.position(userId);
     return pos ? roomAt(this.map, pos) : null;
+  }
+
+  /** Onde uma tela compartilhada alcança a pessoa (#118); null se ela não está na sala nem numa mesa com dono. */
+  screenPlaceOf(userId: number): ScreenPlace | null {
+    const pos = this.position(userId);
+    return pos ? screenPlaceAt(this.map, this.deskStates, pos) : null;
+  }
+
+  canShareScreen(userId: number, place: ScreenPlace): boolean {
+    return canShareAt(place, this.deskStates, userId);
   }
 
   /** Ids de quem está online e dentro desta sala (#78). */

@@ -314,6 +314,12 @@ export class OfficeState {
         this.players.set(player.id, { ...player, voice: message.state });
         break;
       }
+      case "playerSharing": {
+        const player = this.players.get(message.playerId);
+        if (!player) return;
+        this.players.set(player.id, { ...player, sharing: message.active });
+        break;
+      }
       case "playerStatusNote": {
         const player = this.players.get(message.playerId);
         if (!player) return;
