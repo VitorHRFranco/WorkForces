@@ -1,0 +1,70 @@
+/* As novidades da versão (#137): a folha das Configurações, mais larga. Só a lista rola; o título e o botão ficam à vista. */
+.modal.is-ficha.news {
+  width: min(520px, 92vw);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.news-list {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a59d87 transparent;
+  padding-right: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.news-list ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.news-list strong,
+.news-list h3 {
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.news-list strong {
+  display: block;
+}
+
+.news-list section {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 2px dashed #b9b19c;
+}
+
+.news-list h3 {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+
+.news-list p {
+  margin: 14px 0 0;
+}
+
+.news-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.news-foot a {
+  color: var(--wf-ink);
+  font-size: 14px;
+}
+
+.wf-postit.news-close {
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+}

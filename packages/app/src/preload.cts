@@ -65,6 +65,10 @@ const bridge: AppBridge = {
     restart: () => ipcRenderer.invoke("app:restartToUpdate"),
     onFailed: (listener) => subscribe<[]>("app:updateFailed", listener),
   },
+  news: {
+    pending: () => ipcRenderer.invoke("app:newsPending"),
+    seen: () => ipcRenderer.invoke("app:newsSeen"),
+  },
   attention: {
     request: () => ipcRenderer.send("app:attentionRequest"),
     setBusy: (busy) => ipcRenderer.send("app:attentionBusy", busy),
