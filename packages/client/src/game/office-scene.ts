@@ -10,7 +10,7 @@ import { nudgeTarget, type MapPerson } from "./person-click";
 import { HOVER_BODY, hoverTarget } from "../office/hover-tip";
 import { deskNotes } from "./desk-note";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
-import { cameraFrame, panelInset } from "./camera";
+import { cameraCorner, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, robotAccessoryKey, robotLook, robotTextureKey } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
@@ -248,10 +248,10 @@ export class OfficeScene extends Phaser.Scene {
   /** O zoom de agora, e aquele até onde a roda está deslizando (#138). */
   private zoom = NORMAL_ZOOM;
   private targetZoom = NORMAL_ZOOM;
+  /** O ponto do mapa em que a pessoa deixou a câmera; null seguindo o avatar. */
+  private away: Point | null = null;
   /** O ponto da tela que fica parado enquanto o zoom muda com a câmera solta. */
   private zoomAt: Point = { x: 0, y: 0 };
-  /** A câmera segue o avatar; solta, fica onde a pessoa a deixou. */
-  private following = true;
   /** O botão apertado no mapa: o clique que ele vale ao soltar, ou o arraste em curso (com o último ponto da tela). */
   private press: { x: number; y: number; dragging: boolean; click: () => void } | null = null;
   private moving = false;
@@ -377,16 +377,11 @@ export class OfficeScene extends Phaser.Scene {
       this.placeLiveBadge(this.myLiveBadge, this.nameTag, this.myVoiceMark, mePlayer?.sharing);
       this.player.setAlpha(this.alphaFor(mePlayer?.status));
       if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag);
+      this.placeCamera();
     });
 
     this.zoom = this.targetZoom = this.deps.zoom();
-    this.cameras.main.startFollow(this.player, true);
-    const onResize = () => {
-      const { x, y } = this.cameras.main.midPoint;
-      if (!this.following) this.cameras.main.centerOn(x, y);
-      this.applyCamera();
-    };
-    this.scale.on(Phaser.Scale.Events.RESIZE, onResize);
+    this.cameras.main.setRoundPixels(true);
 
     const keyboard = this.input.keyboard!;
     // Só as setas são capturadas: Espaço e Shift continuam livres para os botões da página.
@@ -447,7 +442,7 @@ export class OfficeScene extends Phaser.Scene {
     const offLang = onLangChange(() => this.sync());
     // Para os testes E2E: só lê o que já vai para todo mundo (a posição, pelo `move`) ou está na tela (a aparência).
     const hook: WorkforcesHook = {
-      view: () => ({ x: this.cameras.main.midPoint.x, y: this.cameras.main.midPoint.y, zoom: this.cameras.main.zoom, following: this.following }),
+      view: () => ({ x: this.cameras.main.midPoint.x, y: this.cameras.main.midPoint.y, zoom: this.cameras.main.zoom, following: this.away === null }),
       position: () => ({ x: this.player.x, y: this.player.y }),
       appearanceKeyOf: (name) => this.appearanceKeyOf(name),
       positionOf: (name) => this.positionOf(name),
@@ -514,14 +509,12 @@ export class OfficeScene extends Phaser.Scene {
       offLang();
       document.removeEventListener("keydown", onKeyDown);
       canvas.removeEventListener("wheel", onWheel);
-      this.scale.off(Phaser.Scale.Events.RESIZE, onResize);
       if ((window as WindowWithHook).__workforces === hook) delete (window as WindowWithHook).__workforces;
     };
     // game.destroy() destrói a cena sem passar por SHUTDOWN: escuta os dois.
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
     this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
     this.ready = true;
-    this.applyCamera();
     this.sync();
     const early = this.walkGate.ready();
     if (early && !this.tryWalk(early.target)) early.onFailed?.();
@@ -581,7 +574,6 @@ export class OfficeScene extends Phaser.Scene {
   /** O painel do terminal cobre a direita do canvas: a câmera leva o avatar para o meio do que sobra. */
   setPanelOpen(open: boolean): void {
     this.panelOpen = open;
-    this.applyCamera();
   }
 
   /** Mostra a própria reação na hora, sem esperar o servidor (ele não devolve `playerReacted` a quem reagiu, #59). */
@@ -739,7 +731,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
-    if (this.zoom !== this.targetZoom) this.setZoom(this.animated() ? glide(this.zoom, this.targetZoom, delta) : this.targetZoom);
+    this.setZoom(this.animated() ? glide(this.zoom, this.targetZoom, delta) : this.targetZoom);
     this.updateDeskHighlight();
     // Escolhendo a mesa (#68): o próprio personagem não está no escritório (não anda, não senta, não manda posição).
     if (!this.choosingShown) this.updateMe(time, delta);
@@ -930,7 +922,7 @@ export class OfficeScene extends Phaser.Scene {
     if (moving) {
       // Andar traz a câmera de volta, e larga o mapa que estava sendo arrastado (#138).
       if (this.press?.dragging) this.press = null;
-      if (!this.following) this.follow(true);
+      if (this.away) this.moveAway(null);
       if (this.seat) this.standUp();
       this.stillSince = time;
       const dx = auto ? auto.x : vx;
@@ -1065,10 +1057,7 @@ export class OfficeScene extends Phaser.Scene {
       this.walk = null;
       const mine = state.me ? state.players.get(state.me.id) : undefined;
       if (mine) this.player.setPosition(mine.x, mine.y);
-      this.follow(true);
-    } else {
-      this.cameras.main.stopFollow();
-      this.applyCamera();
+      this.moveAway(null);
     }
   }
 
@@ -1104,10 +1093,9 @@ export class OfficeScene extends Phaser.Scene {
     if (!press.dragging) {
       if (this.moving || Math.hypot(pointer.x - press.x, pointer.y - press.y) <= DRAG_PX) return;
       press.dragging = true;
-      if (this.following) this.follow(false);
     }
-    const camera = this.cameras.main;
-    camera.setScroll(camera.scrollX - (pointer.x - press.x) / this.zoom, camera.scrollY - (pointer.y - press.y) / this.zoom);
+    const from = this.away ?? this.focus();
+    this.moveAway({ x: from.x - (pointer.x - press.x) / this.zoom, y: from.y - (pointer.y - press.y) / this.zoom });
     press.x = pointer.x;
     press.y = pointer.y;
   }
@@ -1116,8 +1104,7 @@ export class OfficeScene extends Phaser.Scene {
     const action = zoomKey(key);
     if (action === "reset") this.resetView();
     else if (action !== null) {
-      const visible = this.scale.width - panelInset(this.scale.width, this.panelOpen);
-      this.zoomTo(keyZoom(this.targetZoom, action === "in" ? 1 : -1), { x: visible / 2, y: this.scale.height / 2 });
+      this.zoomTo(keyZoom(this.targetZoom, action === "in" ? 1 : -1), this.middle());
       this.setZoom(this.targetZoom);
     }
   }
@@ -1127,48 +1114,63 @@ export class OfficeScene extends Phaser.Scene {
     if (!this.ready || this.choosingShown) return;
     this.press = null;
     this.zoom = this.targetZoom = NORMAL_ZOOM;
-    this.follow(true);
+    this.moveAway(null);
   }
 
   private zoomTo(target: number, at: Point): void {
     this.zoomAt = at;
     if (target === this.targetZoom) return;
     this.targetZoom = target;
-    this.deps.onView(target, this.following);
+    this.deps.onView(target, this.away === null);
   }
 
   private setZoom(zoom: number): void {
     // Solta, a câmera guarda o ponto sob o mouse; seguindo o avatar, o meio é ele.
-    if (!this.following) {
-      const camera = this.cameras.main;
+    if (this.away) {
+      const middle = this.middle();
       const grown = 1 / this.zoom - 1 / zoom;
-      camera.setScroll(camera.scrollX + (this.zoomAt.x - camera.width / 2) * grown, camera.scrollY + (this.zoomAt.y - camera.height / 2) * grown);
+      this.away = { x: this.away.x + (this.zoomAt.x - middle.x) * grown, y: this.away.y + (this.zoomAt.y - middle.y) * grown };
     }
     this.zoom = zoom;
-    this.applyCamera();
   }
 
-  private follow(following: boolean): void {
-    this.following = following;
-    if (following) this.cameras.main.startFollow(this.player, true);
-    else this.cameras.main.stopFollow();
-    this.applyCamera();
-    this.deps.onView(this.targetZoom, following);
+  private moveAway(away: Point | null): void {
+    const changed = (away === null) !== (this.away === null);
+    this.away = away;
+    if (changed) this.deps.onView(this.targetZoom, away === null);
   }
 
-  private applyCamera(): void {
-    if (!this.ready) return;
+  /** O meio do que o painel do terminal deixa à vista, na tela. */
+  private middle(): Point {
+    return { x: (this.scale.width - panelInset(this.scale.width, this.panelOpen)) / 2, y: this.scale.height / 2 };
+  }
+
+  /** O ponto do mapa que está nesse meio. */
+  private focus(): Point {
+    const { x, y } = this.cameras.main.worldView;
+    const middle = this.middle();
+    return { x: x + middle.x / this.zoom, y: y + middle.y / this.zoom };
+  }
+
+  /** A cada quadro, depois de tudo andar: a janela, o painel e o zoom mudam a qualquer hora. */
+  private placeCamera(): void {
     const { map } = this.deps;
+    const camera = this.cameras.main;
     this.setLabelSize(this.choosingShown ? 1 : labelScale(this.zoom));
     if (this.choosingShown) {
-      // Só a parte das mesas, cabendo na tela e centrada (sem os limites, que prenderiam a câmera num canto).
+      // Só a parte das mesas, cabendo na tela e centrada.
       const frame = desksFrame(map, CHOOSE_PADDING, CHOOSE_PADDING_TOP);
       const zoom = Math.min(this.scale.width / frame.width, this.scale.height / frame.height);
-      this.cameras.main.removeBounds().setZoom(zoom).centerOn(frame.x + frame.width / 2, frame.y + frame.height / 2);
+      camera.setZoom(zoom).centerOn(frame.x + frame.width / 2, frame.y + frame.height / 2);
       return;
     }
-    const { x, y, width, height, offsetX } = cameraFrame({ width: map.widthPx, height: map.heightPx }, this.scale, panelInset(this.scale.width, this.panelOpen), this.zoom);
-    this.cameras.main.setZoom(this.zoom).setBounds(x, y, width, height).setFollowOffset(offsetX, 0);
+    const inset = panelInset(this.scale.width, this.panelOpen);
+    const corner = cameraCorner({ width: map.widthPx, height: map.heightPx }, this.scale, inset, this.zoom, this.away ?? this.player);
+    // Arrastar além da borda não acumula: voltando o mouse, o mapa volta na hora.
+    if (this.away) this.away = { x: corner.x + (this.scale.width - inset) / 2 / this.zoom, y: corner.y + this.scale.height / 2 / this.zoom };
+    // Num pixel inteiro da tela, a arte não borra parada nem treme andando; no meio do deslize do zoom, o encaixe é que tremeria.
+    const snap = (at: number) => (this.zoom === this.targetZoom ? Math.round(at * this.zoom) / this.zoom : at);
+    camera.setZoom(this.zoom).centerOn(snap(corner.x) + this.scale.width / 2 / this.zoom, snap(corner.y) + this.scale.height / 2 / this.zoom);
   }
 
   private setLabelSize(size: number): void {

@@ -1,3 +1,5 @@
+import type { Point } from "@workforces/protocol";
+
 /**
  * Medidas do .desk-panel em styles.css: `right: 12px` e
  * `width: min(760px, max(480px, calc(100% - 404px)), calc(100% - 24px))` (404 = as duas margens + CORNER_ROW_WIDTH).
@@ -69,20 +71,15 @@ export function screenPanelSpot(stageWidth: number, panelOpen: boolean): { right
 type Size = { width: number; height: number };
 
 /**
- * Os limites da câmera, em pixels do mapa, e o deslocamento do boneco (o `followOffset` do Phaser). Com o painel aberto, o boneco fica no
- * meio da parte visível, e o limite cresce à direita para isso valer também perto da borda. O mapa que cabe à vista fica no meio (#138).
+ * O ponto do mapa no canto de cima à esquerda da tela, com `focus` no meio do que o painel deixa à vista e sem passar da borda do
+ * mapa. Quando o mapa cabe à vista, ele fica no meio (#138).
  */
-export function cameraFrame(map: Size, view: Size, insetPx: number, zoom: number): Size & { x: number; y: number; offsetX: number } {
-  const inset = insetPx / zoom;
-  const marginX = Math.max(0, (view.width / zoom - inset - map.width) / 2);
-  const marginY = Math.max(0, (view.height / zoom - map.height) / 2);
-  return {
-    x: 0 - marginX,
-    y: 0 - marginY,
-    width: map.width + 2 * marginX + inset,
-    height: map.height + 2 * marginY,
-    offsetX: 0 - inset / 2,
+export function cameraCorner(map: Size, view: Size, insetPx: number, zoom: number, focus: Point): Point {
+  const along = (length: number, visible: number, at: number): number => {
+    const hidden = length - visible;
+    return hidden <= 0 ? hidden / 2 : Math.max(0, Math.min(at - visible / 2, hidden));
   };
+  return { x: along(map.width, (view.width - insetPx) / zoom, focus.x), y: along(map.height, view.height / zoom, focus.y) };
 }
 
 /** Largura máxima da coluna do alto (status e avisos): não passa da borda do painel aberto. */

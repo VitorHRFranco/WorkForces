@@ -1084,6 +1084,8 @@ button.person-row:focus-visible {
 
 .game canvas {
   display: block;
+  /* Com a escala do Windows acima de 100%, o navegador aumenta o jogo pronto: sem borrar os pixels. */
+  image-rendering: pixelated;
 }
 
 .desk-panel {
