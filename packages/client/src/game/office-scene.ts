@@ -90,6 +90,9 @@ const NOTE_TEXT_WIDTH = 92;
 /** O nome do dono (7 px, com o contorno) e uma folga: o post-it fica acima dele. */
 const PLATE_HEIGHT = 12;
 
+/** Os pixels da arte continuam quadrados e iguais em qualquer zoom (#138): só a borda entre eles se suaviza. */
+const keepSquare = (texture: Phaser.Textures.Texture): void => texture.setSmoothPixelArt(true);
+
 /** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), ou um quadro na parede (#119). */
 export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string };
 
@@ -337,6 +340,9 @@ export class OfficeScene extends Phaser.Scene {
       register: (key, sheet) => this.registerPerson(key, sheet),
       unregister: (key) => this.unregisterPerson(key),
     });
+    for (const key of [TILES_KEY, PROPS_KEY, DOORS_KEY, ...ROBOT_COLORS.map(robotTextureKey), ...ROBOT_ACCESSORIES.flatMap((accessory) => robotAccessoryKey(accessory) ?? [])]) {
+      keepSquare(this.textures.get(key));
+    }
     this.createAnimations();
     this.createAiBadges();
     this.createVoiceMarks();
@@ -1238,6 +1244,7 @@ export class OfficeScene extends Phaser.Scene {
   /** Registra a folha como textura recortada em quadros de 64x64 (numerados linha a linha) e cria as animações das 12 poses. */
   private registerPerson(key: string, sheet: HTMLCanvasElement): void {
     const texture = this.textures.addCanvas(key, sheet)!;
+    keepSquare(texture);
     const columns = sheet.width / PERSON_FRAME;
     const rows = sheet.height / PERSON_FRAME;
     for (let frame = 0; frame < columns * rows; frame++) {
