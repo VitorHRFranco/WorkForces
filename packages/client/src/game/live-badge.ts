@@ -2,22 +2,21 @@ import Phaser from "phaser";
 import { t } from "../i18n";
 
 const COLOR = "#e02b2b";
-const FONT_SIZE = 6;
-/** Em alturas de letra: a folga de cada lado, e a altura do selo. */
-const SIDE = 1;
-const HEIGHT = 2.6;
+const FONT_SIZE = 4.5;
+/** A altura das letras do nome, com o contorno. */
+const HEIGHT = 7;
 /** O desenho é maior que no mapa: com o zoom, as pontas redondas continuam lisas. */
 const DETAIL = 4;
 
-/** Uma pílula vermelha com o texto em branco. */
+/** Uma pílula vermelha com o texto em branco; de cada lado, a folga de uma letra de altura. */
 function draw(text: string): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d")!;
   const font = `bold ${FONT_SIZE * DETAIL}px Arial, sans-serif`;
   context.font = font;
   const { width, actualBoundingBoxAscent: letter } = context.measureText(text);
-  canvas.width = Math.ceil(width + letter * SIDE * 2);
-  canvas.height = Math.ceil(letter * HEIGHT);
+  canvas.width = Math.ceil(width + letter * 2);
+  canvas.height = HEIGHT * DETAIL;
   // Trocar o tamanho apaga o resto.
   context.font = font;
   context.fillStyle = COLOR;
