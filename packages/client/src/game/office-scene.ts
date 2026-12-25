@@ -368,7 +368,7 @@ export class OfficeScene extends Phaser.Scene {
       .setDepth(BUBBLE_DEPTH + 1)
       .setVisible(false);
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => {
-      this.nameTag.setScale(this.labelSize).setPosition(this.player.x, this.player.y - NAME_ABOVE_FEET);
+      this.placeOnPixel(this.player, this.nameTag);
       // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.
       const meId = this.deps.state.me?.id;
       const mePlayer = meId !== undefined ? this.deps.state.players.get(meId) : undefined;
@@ -979,7 +979,7 @@ export class OfficeScene extends Phaser.Scene {
         .setPosition(at.x, at.y)
         .setDepth(SPRITE_DEPTH + at.y)
         .play(animKey(remote.textureKey, poseOf(at.walking, at.dir ?? player.dir, seat?.dir ?? null)), true);
-      remote.name.setScale(this.labelSize).setPosition(at.x, at.y - NAME_ABOVE_FEET);
+      this.placeOnPixel(remote.sprite, remote.name);
       this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available");
       this.placeVoiceMark(remote.voiceMark, remote.name, id);
       this.placeLiveBadge(remote.liveBadge, remote.name, remote.voiceMark, player.sharing);
@@ -1165,12 +1165,26 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     const inset = panelInset(this.scale.width, this.panelOpen);
-    const corner = cameraCorner({ width: map.widthPx, height: map.heightPx }, this.scale, inset, this.zoom, this.away ?? this.player);
+    const corner = cameraCorner({ width: map.widthPx, height: map.heightPx }, this.scale, inset, this.zoom, this.away ?? { x: this.snap(this.player.x), y: this.snap(this.player.y) });
     // Arrastar além da borda não acumula: voltando o mouse, o mapa volta na hora.
     if (this.away) this.away = { x: corner.x + (this.scale.width - inset) / 2 / this.zoom, y: corner.y + this.scale.height / 2 / this.zoom };
-    // Num pixel inteiro da tela, a arte não borra parada nem treme andando; no meio do deslize do zoom, o encaixe é que tremeria.
-    const snap = (at: number) => (this.zoom === this.targetZoom ? Math.round(at * this.zoom) / this.zoom : at);
-    camera.setZoom(this.zoom).centerOn(snap(corner.x) + this.scale.width / 2 / this.zoom, snap(corner.y) + this.scale.height / 2 / this.zoom);
+    camera.setZoom(this.zoom).centerOn(this.snap(corner.x) + this.scale.width / 2 / this.zoom, this.snap(corner.y) + this.scale.height / 2 / this.zoom);
+  }
+
+  /**
+   * O ponto do mapa mais perto que cai num pixel inteiro da tela: a arte não borra parada, e o boneco e o chão não tremem um contra o
+   * outro. No meio do deslize do zoom, o encaixe é que faria tremer.
+   */
+  private snap(at: number): number {
+    return this.zoom === this.targetZoom ? Math.round(at * this.zoom) / this.zoom : at;
+  }
+
+  /** Desenha a pessoa e o nome dela num pixel inteiro, sem mexer em onde ela está. */
+  private placeOnPixel(person: Phaser.GameObjects.Sprite, name: Phaser.GameObjects.Text): void {
+    const x = this.snap(person.x);
+    const y = this.snap(person.y);
+    person.setDisplayOrigin(PERSON_FRAME / 2 + person.x - x, FOOT_Y + person.y - y);
+    name.setScale(this.labelSize).setPosition(x, y - NAME_ABOVE_FEET);
   }
 
   private setLabelSize(size: number): void {
