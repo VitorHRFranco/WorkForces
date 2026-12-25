@@ -36,7 +36,7 @@ export function GameView({
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: element,
-      // A suavização por hardware pesa sem placa de vídeo, e a arte tem a dela (`PIXEL_ART`, na cena).
+      // A suavização por hardware pesa sem placa de vídeo, e a arte tem a dela (`setSmooth`, na cena).
       antialiasGL: false,
       backgroundColor: deps.map.backgroundColor ?? "#000000",
       scale: { mode: Phaser.Scale.RESIZE, width: element.clientWidth, height: element.clientHeight },

@@ -90,9 +90,6 @@ const NOTE_TEXT_WIDTH = 92;
 /** O nome do dono (7 px, com o contorno) e uma folga: o post-it fica acima dele. */
 const PLATE_HEIGHT = 12;
 
-/** Os pixels da arte continuam quadrados e iguais em qualquer zoom (#138): só a borda entre eles se suaviza. */
-const keepSquare = (texture: Phaser.Textures.Texture): void => texture.setSmoothPixelArt(true);
-
 /** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), ou um quadro na parede (#119). */
 export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string };
 
@@ -258,6 +255,9 @@ export class OfficeScene extends Phaser.Scene {
   /** O botão apertado no mapa: o clique que ele vale ao soltar, ou o arraste em curso (com o último ponto da tela). */
   private press: { x: number; y: number; dragging: boolean; click: () => void } | null = null;
   private moving = false;
+  /** As texturas em pixel-art, e se estão no modo suave (o zoom de agora não é inteiro). */
+  private readonly pixelArt = new Set<string>();
+  private smooth = false;
   /** Quanto os nomes e avisos crescem para serem lidos de longe, e o que refazer nas mesas quando isso muda. */
   private labelSize = 1;
   private deskLabels: (() => void)[] = [];
@@ -341,7 +341,8 @@ export class OfficeScene extends Phaser.Scene {
       unregister: (key) => this.unregisterPerson(key),
     });
     for (const key of [TILES_KEY, PROPS_KEY, DOORS_KEY, ...ROBOT_COLORS.map(robotTextureKey), ...ROBOT_ACCESSORIES.flatMap((accessory) => robotAccessoryKey(accessory) ?? [])]) {
-      keepSquare(this.textures.get(key));
+      this.pixelArt.add(key);
+      this.smoothen(key);
     }
     this.createAnimations();
     this.createAiBadges();
@@ -1168,8 +1169,10 @@ export class OfficeScene extends Phaser.Scene {
       const frame = desksFrame(map, CHOOSE_PADDING, CHOOSE_PADDING_TOP);
       const zoom = Math.min(this.scale.width / frame.width, this.scale.height / frame.height);
       camera.setZoom(zoom).centerOn(frame.x + frame.width / 2, frame.y + frame.height / 2);
+      this.setSmooth(!Number.isInteger(zoom));
       return;
     }
+    this.setSmooth(!Number.isInteger(this.zoom));
     const inset = panelInset(this.scale.width, this.panelOpen);
     const corner = cameraCorner({ width: map.widthPx, height: map.heightPx }, this.scale, inset, this.zoom, this.away ?? { x: this.snap(this.player.x), y: this.snap(this.player.y) });
     // Arrastar além da borda não acumula: voltando o mouse, o mapa volta na hora.
@@ -1191,6 +1194,22 @@ export class OfficeScene extends Phaser.Scene {
     const y = this.snap(person.y);
     person.setDisplayOrigin(PERSON_FRAME / 2 + person.x - x, FOOT_Y + person.y - y);
     name.setScale(this.labelSize).setPosition(x, y - NAME_ABOVE_FEET);
+  }
+
+  /**
+   * Num zoom quebrado, um pixel da arte não cabe num número inteiro de pixels da tela: o modo suave o mantém quadrado e do tamanho dos
+   * outros, e só amacia a borda. Num zoom inteiro ele não faz falta, e pesa sem placa de vídeo.
+   */
+  private setSmooth(smooth: boolean): void {
+    if (smooth === this.smooth) return;
+    this.smooth = smooth;
+    for (const key of this.pixelArt) this.smoothen(key);
+  }
+
+  private smoothen(key: string): void {
+    const texture = this.textures.get(key);
+    texture.setSmoothPixelArt(this.smooth);
+    if (!this.smooth) texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
   private setLabelSize(size: number): void {
@@ -1244,7 +1263,8 @@ export class OfficeScene extends Phaser.Scene {
   /** Registra a folha como textura recortada em quadros de 64x64 (numerados linha a linha) e cria as animações das 12 poses. */
   private registerPerson(key: string, sheet: HTMLCanvasElement): void {
     const texture = this.textures.addCanvas(key, sheet)!;
-    keepSquare(texture);
+    this.pixelArt.add(key);
+    this.smoothen(key);
     const columns = sheet.width / PERSON_FRAME;
     const rows = sheet.height / PERSON_FRAME;
     for (let frame = 0; frame < columns * rows; frame++) {
@@ -1268,6 +1288,7 @@ export class OfficeScene extends Phaser.Scene {
     for (const dir of DIRECTIONS) {
       for (const kind of POSES) this.anims.remove(animKey(key, { kind, dir }));
     }
+    this.pixelArt.delete(key);
     this.textures.remove(key);
   }
 
