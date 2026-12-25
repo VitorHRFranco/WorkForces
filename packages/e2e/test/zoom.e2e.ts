@@ -85,17 +85,17 @@ test("a roda para onde a pessoa deixar, as teclas pulam, o 0 volta, e o tamanho 
 
   await wheelTo(page, 1.4);
   await page.keyboard.press("+");
-  expect(await zoom(page)).toBe(2);
+  await expect.poll(() => zoom(page)).toBe(2);
   await page.keyboard.press("+");
-  expect(await zoom(page)).toBe(3);
+  await expect.poll(() => zoom(page)).toBe(3);
   await page.keyboard.press("-");
-  expect(await zoom(page)).toBe(2);
+  await expect.poll(() => zoom(page)).toBe(2);
   // No tamanho normal e com o boneco no meio, não há para onde voltar.
   await expect(note).toHaveText("2×");
   await page.keyboard.press("NumpadAdd");
-  expect(await zoom(page)).toBe(3);
+  await expect.poll(() => zoom(page)).toBe(3);
   await page.keyboard.press("0");
-  expect(await zoom(page)).toBe(2);
+  await expect.poll(() => zoom(page)).toBe(2);
   await page.keyboard.press("-");
   await button(page, "Voltar ao normal (0)").click();
   await expect.poll(() => zoom(page)).toBe(2);
@@ -106,7 +106,7 @@ test("a roda para onde a pessoa deixar, as teclas pulam, o 0 volta, e o tamanho 
   const field = page.getByRole("combobox", { name: "Mensagem" });
   await field.pressSequentially("-0+");
   await expect(field).toHaveValue("-0+");
-  expect(await zoom(page)).toBe(2);
+  await stays(() => zoom(page), 2, 300);
   await page.keyboard.press("Escape");
   await expect(field).toBeHidden();
 
