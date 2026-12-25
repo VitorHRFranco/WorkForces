@@ -1,15 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { compareVersions, NEWS, NEWS_LIMIT, newsSince, type NewsRelease } from "../src/index.js";
+import { compareVersions, NEWS, NEWS_LIMIT, latestNews, type NewsRelease } from "../src/index.js";
 
 const APP_VERSION = (JSON.parse(readFileSync(new URL("../../app/package.json", import.meta.url), "utf8")) as { version: string }).version;
 
 const release = (version: string): NewsRelease => ({ version, items: [] });
 const LIST = ["0.10.0", "0.9.0", "0.8.1", "0.8.0", "0.6.0", "0.5.0"].map(release);
-const since = (from: string | null, current: string) => {
-  const { shown, more } = newsSince(LIST, from, current);
-  return { shown: shown.map((entry) => entry.version), more };
-};
+const latest = (current: string) => latestNews(LIST, current).map((entry) => entry.version);
 
 describe("compareVersions", () => {
   it("compara número a número, e não como texto", () => {
@@ -25,31 +22,16 @@ describe("compareVersions", () => {
   });
 });
 
-describe("newsSince", () => {
-  it("a mesma versão, ou uma mais nova já vista, não mostra nada", () => {
-    expect(since("0.10.0", "0.10.0")).toEqual({ shown: [], more: false });
-    expect(since("999.0.0", "0.10.0")).toEqual({ shown: [], more: false });
+describe("latestNews", () => {
+  it("a atual e as anteriores, da mais nova para a mais antiga, no máximo cinco", () => {
+    expect(NEWS_LIMIT).toBe(5);
+    expect(latest("0.10.0")).toEqual(["0.10.0", "0.9.0", "0.8.1", "0.8.0", "0.6.0"]);
+    expect(latest("0.8.0")).toEqual(["0.8.0", "0.6.0", "0.5.0"]);
   });
 
-  it("quem pulou versões vê a atual e até duas anteriores, da mais nova para a mais antiga", () => {
-    expect(since("0.9.0", "0.10.0")).toEqual({ shown: ["0.10.0"], more: false });
-    expect(since("0.8.1", "0.10.0")).toEqual({ shown: ["0.10.0", "0.9.0"], more: false });
-    expect(since("0.8.0", "0.10.0")).toEqual({ shown: ["0.10.0", "0.9.0", "0.8.1"], more: false });
-    expect(since("0.5.0", "0.10.0")).toEqual({ shown: ["0.10.0", "0.9.0", "0.8.1"], more: true });
-  });
-
-  it("uma versão sem texto no meio não aparece nem conta", () => {
-    expect(since("0.6.0", "0.8.0")).toEqual({ shown: ["0.8.0"], more: false }); // não há texto da 0.7.0
-    expect(since("0.7.0", "0.8.0")).toEqual({ shown: ["0.8.0"], more: false });
-  });
-
-  it("sem mínimo, as últimas; nunca uma mais nova que a atual", () => {
-    expect(since(null, "0.10.0")).toEqual({ shown: ["0.10.0", "0.9.0", "0.8.1"], more: true });
-    expect(since(null, "0.6.0")).toEqual({ shown: ["0.6.0", "0.5.0"], more: false });
-  });
-
-  it("a versão inventada do CI, que não tem texto, não mostra nada", () => {
-    expect(since("0.10.0", "0.10.1-ci")).toEqual({ shown: [], more: false });
+  it("nunca uma mais nova que a atual, e uma versão sem texto não conta", () => {
+    expect(latest("0.7.0")).toEqual(["0.6.0", "0.5.0"]);
+    expect(latest("0.4.0")).toEqual([]);
   });
 });
 

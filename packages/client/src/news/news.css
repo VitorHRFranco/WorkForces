@@ -1,53 +1,134 @@
-/* As novidades da versão (#137): a folha das Configurações, mais larga. Só a lista rola; o título e o botão ficam à vista. */
-.modal.is-ficha.news {
-  width: min(520px, 92vw);
+/*
+ * As novidades da versão (#137): do roxo escuro ao preto, com os botões das versões presos na lateral esquerda. A altura é a do
+ * conteúdo, até o limite de todo modal; passando dele, só a lista rola. O alto fica parado: a folha cresce para baixo, e os botões
+ * não fogem do mouse.
+ */
+.modal.news {
+  --news-tab: 76px;
+  --news-top: max(7.5vh, 50vh - 300px);
+  position: relative;
+  align-self: start;
+  width: min(520px, 100vw - var(--news-tab) - 32px);
+  /* Os botões das versões nunca passam do pé da folha. */
+  min-height: min(272px, 85vh);
+  max-height: min(85vh, 100vh - var(--news-top) - 16px);
+  margin: var(--news-top) 0 0 var(--news-tab);
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
+  background: linear-gradient(165deg, #38205f 0%, #1f1236 42%, #09060f 100%);
+  color: #ddd5ec;
+  border: 1px solid #523a80;
+  border-top-left-radius: 4px;
+}
+
+.modal.news h2 {
+  color: #fff;
+}
+
+.modal.news :focus-visible {
+  outline: 3px solid var(--wf-lilas);
+  outline-offset: 2px;
+}
+
+.modal.news.is-foco-calmo :focus-visible {
+  outline: none;
+}
+
+.news-versions {
+  position: absolute;
+  top: 18px;
+  right: 100%;
+  width: var(--news-tab);
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+
+.news-version {
+  position: relative;
+  width: calc(100% - 8px);
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #3b2a5e;
+  border-right: 0;
+  border-radius: 9px 0 0 9px;
+  background: #170e28;
+  color: #b9a8d8;
+  font-family: var(--wf-font-titulo);
+  font-weight: 500;
+  font-size: 15px;
+  text-align: center;
+  transition: width 160ms ease, background 160ms ease, color 160ms ease;
+}
+
+.news-version:hover {
+  background: #2a1a49;
+  color: #fff;
+}
+
+.news-version[aria-selected="true"] {
+  width: 100%;
+  background: #5a3a96;
+  border-color: #7653b8;
+  color: #fff;
+}
+
+.news-version.is-unseen::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--wf-amarelo);
 }
 
 .news-list {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #a59d87 transparent;
+  scrollbar-color: #6b4fa0 transparent;
   padding-right: 8px;
   font-size: 14px;
   line-height: 1.5;
+  animation: news-in 0.2s ease-out both;
+}
+
+/* No deslize da altura, a barra de rolagem piscaria. */
+.is-sizing > .news-list {
+  overflow: hidden;
+}
+
+@keyframes news-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.sem-animacao .news-list {
+  animation: none;
+}
+
+.sem-animacao .news-version {
+  transition: none;
 }
 
 .news-list ul {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.news-list strong,
-.news-list h3 {
+.news-list strong {
+  display: block;
+  color: var(--wf-lilas);
   font-family: var(--wf-font-titulo);
   font-weight: 600;
   font-size: 16px;
-}
-
-.news-list strong {
-  display: block;
-}
-
-.news-list section {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 2px dashed #b9b19c;
-}
-
-.news-list h3 {
-  margin: 0 0 6px;
-  font-size: 17px;
-}
-
-.news-list p {
-  margin: 14px 0 0;
 }
 
 .news-foot {
@@ -56,11 +137,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin-top: 16px;
+  margin-top: auto;
+  padding-top: 16px;
 }
 
 .news-foot a {
-  color: var(--wf-ink);
+  color: var(--wf-lilas);
   font-size: 14px;
 }
 

@@ -95,10 +95,90 @@ export const NEWS: readonly NewsRelease[] = [
       },
     ],
   },
+  {
+    version: "0.3.0",
+    items: [
+      {
+        title: { "pt-BR": "Voz", en: "Voice" },
+        text: {
+          "pt-BR": "Chegue perto de alguém e segure V para falar. O som cai com a distância, e a voz nunca é gravada.",
+          en: "Walk up to someone and hold V to talk. The sound fades with distance, and voice is never recorded.",
+        },
+      },
+      {
+        title: { "pt-BR": "Redução de ruído", en: "Noise reduction" },
+        text: {
+          "pt-BR": "Diminui o barulho de fundo do seu microfone, como o de um ventilador. Vem ligada e roda no seu computador.",
+          en: "Lowers the background noise in your microphone, such as a fan. It is on by default and runs on your computer.",
+        },
+      },
+      {
+        title: { "pt-BR": "Cota da IA no robô", en: "AI quota on the robot" },
+        text: {
+          "pt-BR": "Passe o mouse num robô seu para ver quanto resta da cota do Claude, do Codex ou do Gemini. Só você vê.",
+          en: "Hover over one of your robots to see how much is left of your Claude, Codex or Gemini quota. Only you can see it.",
+        },
+      },
+      {
+        title: { "pt-BR": "Terminal mais rápido", en: "Faster terminal" },
+        text: {
+          "pt-BR": "Em “Meus agentes”, a letra aparece logo depois da tecla, e a tela rola com mais fluidez.",
+          en: "In “My agents”, letters show up right after you press the key, and the screen scrolls more smoothly.",
+        },
+      },
+      {
+        title: { "pt-BR": "Cores no chat", en: "Chat colors" },
+        text: {
+          "pt-BR": "Cada pessoa tem a sua cor, e as menções ficaram em lilás.",
+          en: "Each person has their own color, and mentions are now lilac.",
+        },
+      },
+      {
+        title: { "pt-BR": "Configurações em abas", en: "Settings in tabs" },
+        text: {
+          "pt-BR": "Geral, Gráficos e Sons, cada um na sua aba.",
+          en: "General, Graphics and Sounds, each in its own tab.",
+        },
+      },
+    ],
+  },
+  {
+    version: "0.2.0",
+    items: [
+      {
+        title: { "pt-BR": "Permitir uso de IA", en: "Allow AI use" },
+        text: {
+          "pt-BR": "Em “Meus agentes”, um clique deixa quem está na sua mesa digitar naquele agente. Outro clique tira.",
+          en: "In “My agents”, one click lets someone at your desk type in that agent. Another click takes it back.",
+        },
+      },
+      {
+        title: { "pt-BR": "Terminal do tamanho certo", en: "A terminal that fits" },
+        text: {
+          "pt-BR": "A tela do agente enche o painel com uma letra legível, também em janelas pequenas.",
+          en: "The agent's screen fills the panel with readable text, in small windows too.",
+        },
+      },
+      {
+        title: { "pt-BR": "Tela mais fluida", en: "Smoother screen" },
+        text: {
+          "pt-BR": "A tela do agente acompanha o que ele escreve, mesmo quando ele não para de escrever.",
+          en: "The agent's screen keeps up with what it writes, even when it never stops writing.",
+        },
+      },
+      {
+        title: { "pt-BR": "“Chamar agente” corrigido", en: "“Call agent” fixed" },
+        text: {
+          "pt-BR": "Ele não recusa mais dizendo que há 5 agentes abertos quando são só 2 ou 3.",
+          en: "It no longer refuses by saying 5 agents are open when there are only 2 or 3.",
+        },
+      },
+    ],
+  },
 ];
 
-/** Quantas versões cabem no popup, contando a atual. */
-export const NEWS_LIMIT = 3;
+/** Quantas versões o popup oferece, contando a atual: um botão para cada. */
+export const NEWS_LIMIT = 5;
 
 /** A última versão que não guardava no perfil a versão vista: quem já tem perfil e não tem esse campo vem dela. */
 export const NEWS_BEFORE = "0.4.1";
@@ -109,8 +189,7 @@ export function compareVersions(a: string, b: string): number {
   return x![0]! - y![0]! || x![1]! - y![1]! || x![2]! - y![2]!;
 }
 
-/** As maiores que `since` (null: sem mínimo) e até `current`, no máximo NEWS_LIMIT. `more`: ficou alguma de fora. */
-export function newsSince(list: readonly NewsRelease[], since: string | null, current: string): { shown: NewsRelease[]; more: boolean } {
-  const fresh = list.filter(({ version }) => compareVersions(version, current) <= 0 && (since === null || compareVersions(version, since) > 0));
-  return { shown: fresh.slice(0, NEWS_LIMIT), more: fresh.length > NEWS_LIMIT };
+/** As últimas até `current`, da mais nova para a mais antiga, no máximo NEWS_LIMIT. */
+export function latestNews(list: readonly NewsRelease[], current: string): NewsRelease[] {
+  return list.filter(({ version }) => compareVersions(version, current) <= 0).slice(0, NEWS_LIMIT);
 }
