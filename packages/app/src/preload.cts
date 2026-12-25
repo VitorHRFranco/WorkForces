@@ -142,6 +142,7 @@ const bridge: AppBridge = {
     rename: (agentId, label) => ipcRenderer.invoke("agents:rename", agentId, label),
     quota: (agentId) => ipcRenderer.invoke("agents:quota", agentId),
     stop: (agentId) => ipcRenderer.invoke("agents:stop", agentId),
+    hasGh: () => ipcRenderer.invoke("agents:hasGh"),
     // Mexem no GitHub em nome da pessoa (#120): só por um clique de verdade na página, como o seletor de pastas.
     mergePr: (agentId, pr) =>
       (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive

@@ -18,6 +18,14 @@ describe("achar o gh (#120)", () => {
     expect(look({ PATH: ":.:/usr/bin" }, "linux", "/usr/bin/gh")).toBe("/usr/bin/gh");
     expect(look({}, "linux", "/usr/bin/gh")).toBeNull();
   });
+
+  it("diz se ele está instalado, olhando de novo a cada pergunta", async () => {
+    let file: string | null = null;
+    const gh = new Gh(() => file);
+    expect(await gh.installed()).toBe(false);
+    file = "/usr/bin/gh";
+    expect(await gh.installed()).toBe(true);
+  });
 });
 
 describe("o CI do PR (#120)", () => {

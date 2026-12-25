@@ -264,6 +264,8 @@ export interface AppBridge {
     quota(agentId: string): Promise<QuotaAnswer | null>;
     /** Encerra o agente: a IA para e a janela dele fecha (#83). False como no `rename`. */
     stop(agentId: string): Promise<boolean>;
+    /** O `gh` está instalado neste computador? Sem ele, nenhum PR é lido (#120). */
+    hasGh(): Promise<boolean>;
     /** Junta o PR do agente (#120) pelo `gh` da pessoa. Só o PR e o commit que ela viu: senão, "changed". */
     mergePr(agentId: string, pr: Pick<LocalPullRequest, "url" | "head">): Promise<PrActionResult>;
     /** Aprova o PR do agente de um colega (#120), pelo `gh` de quem aprova. */

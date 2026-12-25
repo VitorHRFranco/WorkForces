@@ -266,6 +266,7 @@ export const en = {
   "prefs.agentAlerts": "Agent alerts",
   "prefs.agentAlertsHint": "A “!” on the robot and a notification when one of your agents finishes or is waiting for you.",
   "prefs.sharePrs": "Show my PRs to coworkers",
+  "prefs.noGh": "gh not installed",
   "prefs.sharePrsHint": "Everyone in the office sees the number, link and CI of your agents' PRs. The link shows the repository name.",
   "prefs.computersOpen": "View",
   "prefs.computersView": "View computers",

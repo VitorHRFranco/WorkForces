@@ -116,6 +116,8 @@ test("o PR e o CI aparecem em cima do robô; o dono abre e junta, e o colega só
     return page.getByRole("checkbox", { name: /Mostrar meus PRs/ });
   };
   const share = await settings();
+  await expect(share).toBeEnabled();
+  await expect(page.getByRole("button", { name: "gh não instalado" })).toHaveCount(0);
   await expect(share).not.toBeChecked();
   await share.click();
   await expect.poll(() => states(other, "ana")).toEqual(["#12 failed"]);
@@ -175,4 +177,35 @@ test("o PR e o CI aparecem em cima do robô; o dono abre e junta, e o colega só
   await expect.poll(() => states(page, "ana"), { timeout: 15_000 }).toEqual(["#12 passed"]);
   badge = (await badges(page, "ana"))[0]!;
   expect(badge.label).toBe("projeto-ana");
+});
+
+test("sem o gh, a opção de mostrar os PRs fica travada, com o aviso ao lado; o colega vê sem precisar dele (#120)", async () => {
+  const empty = join(dir, "sem-gh");
+  mkdirSync(empty);
+  const gh = fakeGh("caio");
+  gh.show(pr(passed));
+  const caio = await office.account("caio");
+  const owner = await office.login(caio, undefined, gh.env);
+  const page = await office.login(await office.account("duda"), undefined, { PATH: empty });
+  await office.startAgent(caio);
+  await expect.poll(() => states(owner, "caio"), { timeout: 15_000 }).toEqual(["#12 passed"]);
+  await owner.keyboard.press("Escape");
+  await owner.getByRole("button", { name: "Configurações" }).click();
+  await owner.getByRole("checkbox", { name: /Mostrar meus PRs/ }).click();
+  await expect.poll(() => states(page, "caio")).toEqual(["#12 passed"]);
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Configurações" }).click();
+  await expect(page.getByRole("checkbox", { name: /Mostrar meus PRs/ })).toBeDisabled();
+  const help = page.getByRole("button", { name: "gh não instalado" });
+  const balloon = help.locator(".pause-gh-balao");
+  await expect(balloon).toBeHidden();
+  await help.hover();
+  await expect(balloon).toBeVisible();
+  await expect(balloon).toHaveText("gh não instalado");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "test-results/pr-sem-gh.png" });
+  const links = await openedLinks(page);
+  await help.click();
+  await expect.poll(links).toEqual(["https://cli.github.com"]);
 });

@@ -90,6 +90,10 @@ interface Ran {
 export class Gh {
   constructor(private readonly find: () => string | null | Promise<string | null>) {}
 
+  async installed(): Promise<boolean> {
+    return (await this.find()) !== null;
+  }
+
   /** O PR aberto do ramo em que a pasta está. */
   async read(folder: string): Promise<PrRead> {
     const ran = await this.run(["pr", "view", "--json", "number,url,state,isDraft,title,headRefOid,statusCheckRollup"], folder, READ_TIMEOUT_MS);

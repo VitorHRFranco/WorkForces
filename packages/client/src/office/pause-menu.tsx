@@ -13,6 +13,7 @@ import { SettingsTabs } from "./settings-tabs";
 import { VoiceSettings, VoiceVolume } from "./voice-settings";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
+const GH_URL = "https://cli.github.com";
 const FIRST_CONTROL = "input:not([disabled]), button:not([disabled])";
 
 /**
@@ -71,6 +72,8 @@ export function PauseMenu({
   if (agentAlerts !== null) agentAlertsRef.current = agentAlerts;
   /** null: ainda lendo do app. */
   const [sharePrs, setSharePrs] = useState<boolean | null>(null);
+  /** O `gh`, de onde vêm os PRs, está instalado (#120)? null: ainda perguntando ao app. */
+  const [hasGh, setHasGh] = useState<boolean | null>(null);
   const [animations, setAnimations] = useState<boolean | null>(null);
   const animationsRef = useRef<boolean>(true);
   if (animations !== null) animationsRef.current = animations;
@@ -131,6 +134,10 @@ export function PauseMenu({
     void bridge?.prefs?.sharePrs?.get().then(
       (on) => active && setSharePrs(on),
       () => {},
+    );
+    void bridge?.agents?.hasGh().then(
+      (found) => active && setHasGh(found),
+      () => active && setHasGh(true),
     );
     const alertsPref = bridge?.prefs?.agentAlerts;
     if (!alertsPref) {
@@ -311,17 +318,23 @@ export function PauseMenu({
                 </div>
                 {onSharePrsChange && (
                   <div class="pause-group">
-                    <label class="pause-row">
-                      <span>{t("prefs.sharePrs")}</span>
+                    <div class={hasGh === false ? "pause-row is-sem-gh" : "pause-row"}>
+                      <label for="pause-prs">{t("prefs.sharePrs")}</label>
+                      {hasGh === false && (
+                        <PostIt paper="amarelo" size="pequeno" class="pause-gh" label={t("prefs.noGh")} hint={null} onClick={() => window.open(GH_URL)}>
+                          ?<span class="pause-gh-balao">{t("prefs.noGh")}</span>
+                        </PostIt>
+                      )}
                       <input
+                        id="pause-prs"
                         type="checkbox"
                         class="wf-chave"
                         aria-describedby="pause-prs-hint"
                         checked={sharePrs ?? false}
-                        disabled={sharePrs === null}
+                        disabled={sharePrs === null || hasGh !== true}
                         onChange={(event) => updateSharePrs(event.currentTarget.checked)}
                       />
-                    </label>
+                    </div>
                     <small id="pause-prs-hint">{t("prefs.sharePrsHint")}</small>
                   </div>
                 )}
