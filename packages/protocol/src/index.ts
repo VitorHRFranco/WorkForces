@@ -27,3 +27,4 @@ export * from "./desk-style.js";
 export * from "./robot-style.js";
 export * from "./i18n/index.js";
 export * from "./i18n/retranslate.js";
+export * from "./news.js";

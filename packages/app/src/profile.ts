@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { isLang, parseAppearance, parseDeskStyle, parseRobotStyle, parseVoicePrefs, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs, type VoicePrefs } from "@workforces/protocol";
+import { compareVersions, isLang, parseAppearance, parseDeskStyle, parseRobotStyle, parseVoicePrefs, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs, type VoicePrefs } from "@workforces/protocol";
 import { writeFileAtomic } from "./atomic-write.js";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
+const VERSION = /^\d+\.\d+\.\d+(-|$)/;
 
 /** O perfil local do app: uma aparência e um nome, que valem para todos os escritórios, e o idioma escolhido (#39). */
 export class ProfileStore {
@@ -19,7 +20,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu" | "sharePrs" | "zoom", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu" | "sharePrs" | "zoom" | "newsSeen", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -148,5 +149,17 @@ export class ProfileStore {
 
   setFirewallAskedFor(node: string): void {
     this.write("firewallAskedFor", node);
+  }
+
+  /** A última versão cujas novidades a pessoa fechou (#137); ausente ou estranha, null. */
+  newsSeen(): string | null {
+    const value = this.read().newsSeen;
+    return typeof value === "string" && VERSION.test(value) ? value : null;
+  }
+
+  /** Nunca diminui: voltar para uma versão antiga não faz as novidades aparecerem de novo. */
+  setNewsSeen(version: string): void {
+    const seen = this.newsSeen();
+    if (seen === null || compareVersions(version, seen) > 0) this.write("newsSeen", version);
   }
 }

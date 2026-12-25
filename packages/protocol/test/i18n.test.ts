@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CATALOGS, isLang, pickLanguage, translate, type MessageKey } from "../src/i18n/index.js";
+import { NEWS } from "../src/news.js";
 
 const vars = (text: string): string[] => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!).sort();
 
@@ -22,7 +23,11 @@ describe("o catálogo de mensagens", () => {
 
 describe("as regras de escrita (#93)", () => {
   const each = (check: (text: string, where: string) => void) => {
-    for (const lang of ["en", "pt-BR"] as const) for (const [key, text] of Object.entries(CATALOGS[lang])) check(text, `${lang} ${key}`);
+    for (const lang of ["en", "pt-BR"] as const) {
+      for (const [key, text] of Object.entries(CATALOGS[lang])) check(text, `${lang} ${key}`);
+      // As novidades de cada versão (#137) seguem as mesmas regras.
+      for (const { version, items } of NEWS) for (const { title, text } of items) for (const value of [title[lang], text[lang]]) check(value, `${lang} news@${version}`);
+    }
   };
 
   it("aspas curvas, sempre aos pares", () => {

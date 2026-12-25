@@ -194,6 +194,13 @@ export interface AppBridge {
     /** O "Atualizar" não conseguiu fechar o app no prazo: o app continua de pé, como antes. */
     onFailed(listener: () => void): () => void;
   };
+  /** As novidades da versão (#137), com o texto em `NEWS`. */
+  news: {
+    /** O que falta ver: as versões depois de `since`, até `current`. Null: nada. Vem antes do `startup`, que já abre o último escritório. */
+    pending(): Promise<{ since: string; current: string } | null>;
+    /** A pessoa fechou as novidades: não aparecem de novo nesta versão. */
+    seen(): Promise<void>;
+  };
   /** Pede atenção ao sistema com a janela fora de foco (ex.: menção no chat, #61). */
   attention: {
     request(): void;
