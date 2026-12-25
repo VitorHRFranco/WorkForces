@@ -1476,14 +1476,16 @@ export class OfficeScene extends Phaser.Scene {
         const dot = this.add
           .graphics()
           .fillStyle(look.dot, 1)
-          .fillCircle(11, 3, 2.5);
+          .fillCircle(at.x + 11, at.y - ROBOT_SIZE.height + 3, 2.5)
+          .setDepth(SMALL_TEXT_DEPTH);
         // Do lado oposto ao ponto de estado: de quem olha o mapa, qual IA é esse robô (#9).
         const badge = this.add
-          .image(-11, 3, aiBadgeKey(ai))
+          .image(at.x - 11, at.y - ROBOT_SIZE.height + 3, aiBadgeKey(ai))
           .setDisplaySize(AI_BADGE_SIZE, AI_BADGE_SIZE)
-          .setAlpha(look.alpha);
-        this.deskObjects.push(robot);
-        const above: Phaser.GameObjects.GameObject[] = [dot, badge, this.smallText(0, -1, agent.label.slice(0, 14), "#e6e8ec")];
+          .setAlpha(look.alpha)
+          .setDepth(SMALL_TEXT_DEPTH);
+        this.deskObjects.push(robot, dot, badge);
+        const above = [this.smallText(0, -1, agent.label.slice(0, 14), "#e6e8ec")];
         if (look.note) this.deskLabel(at, [this.smallText(0, 9, look.note, "#f4b41b")]);
         // O aviso (#72): um "!" amarelo acima do rótulo, para o dono ver de longe.
         if (look.alert) {
