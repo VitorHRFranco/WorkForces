@@ -355,5 +355,7 @@ export type LocalAgentEvent =
   | { type: "attention"; agentId: string; kind: AgentAttention }
   /** O PR do agente ou o CI dele mudou (#120). */
   | { type: "pr"; agentId: string; pr: LocalPullRequest | null }
+  /** Um aviso que o sistema não deixou sair como notificação (#120): a página o mostra. */
+  | { type: "notice"; agentId: string; text: string }
   /** A pessoa clicou na notificação do agente (#72): abrir "Meus agentes" nele. */
   | { type: "focus"; agentId: string };

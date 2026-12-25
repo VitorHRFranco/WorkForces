@@ -1,8 +1,11 @@
 import { samePr, type LocalPullRequest } from "@workforces/protocol";
-import type { PrRead } from "./gh.js";
+import type { CiEnd, PrRead, ReadPullRequest } from "./gh.js";
 
-/** De quanto em quanto tempo olhar de novo (#120): com o CI rodando ou logo depois de uma mudança, com PR aberto, e sem PR. */
-export const PR_WAITS = { soon: 30_000, open: 120_000, none: 300_000 };
+/**
+ * De quanto em quanto tempo olhar de novo (#120): com o CI rodando ou logo depois de uma mudança, com PR aberto, sem PR, e para
+ * confirmar que o CI acabou.
+ */
+export const PR_WAITS = { soon: 30_000, open: 120_000, none: 300_000, confirm: 10_000 };
 /** Um pedido na hora (o agente terminou) nunca vem colado na leitura anterior. */
 const GAP_MS = 5_000;
 /** Falhas seguidas (sem rede, por exemplo) até deixar de mostrar o último estado lido. */
@@ -11,13 +14,30 @@ const FAILS_TO_FORGET = 3;
 interface Folder {
   agents: Set<string>;
   /** undefined: ainda não leu. */
-  pr: LocalPullRequest | null | undefined;
+  pr: ReadPullRequest | null | undefined;
+  /** O fim do CI ainda vai ser avisado. */
+  ciAwaited: boolean;
   timer: ReturnType<typeof setTimeout> | null;
   readAt: number;
   reading: boolean;
   /** Pediram outra leitura no meio desta. */
   again: boolean;
   fails: number;
+}
+
+/**
+ * O fim do CI, uma vez só por CI. Vale na segunda leitura seguida com tudo terminado: entre um teste e o que depende dele, há uns
+ * segundos em que nada roda. Um PR que já aparece com o CI terminado (o app abriu, ou a pasta trocou de ramo) não é novidade.
+ */
+function ciJustEnded(folder: Folder, before: ReadPullRequest | null, now: ReadPullRequest | null): CiEnd | null {
+  if (!now) folder.ciAwaited = false;
+  else if (before?.url !== now.url) folder.ciAwaited = now.end === null;
+  else if (now.end === null || before.head !== now.head) folder.ciAwaited = true;
+  else if (folder.ciAwaited && before.end !== null) {
+    folder.ciAwaited = false;
+    return now.end;
+  }
+  return null;
 }
 
 /** O PR de cada pasta em que há agente aberto: agentes na mesma pasta dividem a leitura. */
@@ -27,6 +47,7 @@ export class PrWatch {
   constructor(
     private readonly read: (folder: string) => Promise<PrRead>,
     private readonly onChange: (agentIds: string[], pr: LocalPullRequest | null) => void,
+    private readonly onCiEnd: (agentIds: string[], pr: LocalPullRequest, end: CiEnd) => void,
     private readonly waits = PR_WAITS,
   ) {}
 
@@ -34,7 +55,7 @@ export class PrWatch {
     this.remove(agentId);
     let folder = this.folders.get(path);
     if (!folder) {
-      folder = { agents: new Set(), pr: undefined, timer: null, readAt: Number.NEGATIVE_INFINITY, reading: false, again: false, fails: 0 };
+      folder = { agents: new Set(), pr: undefined, ciAwaited: false, timer: null, readAt: Number.NEGATIVE_INFINITY, reading: false, again: false, fails: 0 };
       this.folders.set(path, folder);
       this.schedule(path, folder, 0);
     }
@@ -91,9 +112,17 @@ export class PrWatch {
     folder.pr = now;
     const changed = !samePr(before, now) || before?.head !== now?.head || before?.title !== now?.title;
     if (changed || first) this.onChange([...folder.agents], now);
+    const end = read === "error" ? null : ciJustEnded(folder, before, now);
+    if (now && end) this.onCiEnd([...folder.agents], now, end);
     const again = folder.again;
     folder.again = false;
+    this.schedule(path, folder, again ? Math.min(GAP_MS, this.waits.soon) : this.waitFor(folder, changed));
+  }
+
+  private waitFor({ pr, ciAwaited }: Folder, changed: boolean): number {
+    if (!pr) return this.waits.none;
+    if (ciAwaited && pr.end !== null) return this.waits.confirm;
     // Um PR ou commit novo ainda não tem o CI de pé: olha logo de novo.
-    this.schedule(path, folder, again ? Math.min(GAP_MS, this.waits.soon) : now?.ci === "running" || (changed && now) ? this.waits.soon : now ? this.waits.open : this.waits.none);
+    return changed || (pr.ci !== null && pr.end === null) ? this.waits.soon : this.waits.open;
   }
 }

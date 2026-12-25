@@ -23,13 +23,13 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { AgentLabel, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo } from "@workforces/protocol";
+import { AgentLabel, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest } from "@workforces/protocol";
 import { boardImageFilename, validateBoardPng } from "./board-save.js";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
 import { AgentLauncher } from "./agents/launcher.js";
-import { findGh, Gh } from "./agents/gh.js";
+import { findGh, Gh, type CiEnd } from "./agents/gh.js";
 import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
@@ -487,7 +487,8 @@ async function start(): Promise<void> {
     dir: channelDir(),
     records,
     readPr: (folder) => gh.read(folder),
-    ...(prPollMs > 0 ? { prWaits: { soon: prPollMs, open: prPollMs, none: prPollMs } } : {}),
+    onCiEnd: (agentIds, pr, end) => notifyCi(agentIds, pr, end),
+    ...(prPollMs > 0 ? { prWaits: { soon: prPollMs, open: prPollMs, none: prPollMs, confirm: prPollMs } } : {}),
     onState: (agentId, alias, folder, agentState, owner) => history.record(agentId, alias, folder, agentState, owner),
     emit: (event) => {
       if (event.type !== "changed" && !knownAgent(event.agentId)) {
@@ -524,13 +525,28 @@ async function start(): Promise<void> {
     };
     showNotification(body, click);
   };
-  const showNotification = (body: { title: string; body: string }, click: () => void): void => {
+  /** O CI do PR acabou (#120): uma notificação por PR, não por agente. Se o sistema não a mostra, o aviso sai na página. */
+  const notifyCi = (agentIds: string[], pr: LocalPullRequest, end: CiEnd): void => {
+    const agentId = agentIds.find(knownAgent);
+    if (agentId === undefined || personBusy || !profile.agentAlerts()) return;
+    const title = tr(end === "passed" ? "pr.ciPassed" : end === "failed" ? "pr.ciFailed" : "pr.ciCancelled", { number: pr.number });
+    showNotification(
+      { title, body: `${cleanNotificationText(pr.title, 100)}\n${tr("pr.alertBody")}` },
+      () => void shell.openExternal(pr.url),
+      () => {
+        if (window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
+        sendToPage("agents:event", { type: "notice", agentId, text: title });
+      },
+    );
+  };
+  /** `blocked`: o sistema não mostrou (no Windows, com as notificações desligadas). */
+  const showNotification = (body: { title: string; body: string }, click: () => void, blocked: () => void = () => {}): void => {
     if (recordNotifications) {
       const marks = globalThis as unknown as { __wfNotifications?: { title: string; click(): void }[] };
       (marks.__wfNotifications ??= []).push({ title: body.title, click });
       return;
     }
-    if (!Notification.isSupported()) return;
+    if (!Notification.isSupported()) return blocked();
     const notification = new Notification({ ...body, icon: nativeImage.createFromPath(join(clientDir, "brand", "logo-48.png")) });
     shown.add(notification);
     const forget = (): void => {
@@ -541,7 +557,10 @@ async function start(): Promise<void> {
       click();
     });
     notification.on("close", forget);
-    notification.on("failed", forget);
+    notification.on("failed", () => {
+      forget();
+      blocked();
+    });
     notification.show();
   };
   void agents.scan();

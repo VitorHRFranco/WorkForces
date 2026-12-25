@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Gh, ciOf, findGh, mergeFlag, parsePr } from "../src/agents/gh.js";
+import { Gh, ciEnd, ciOf, findGh, mergeFlag, parsePr } from "../src/agents/gh.js";
 
 const HEAD = "a".repeat(40);
 const URL = "https://github.com/ana/loja/pull/12";
@@ -35,6 +35,14 @@ describe("o CI do PR (#120)", () => {
     expect(ciOf([{ context: "deploy", state: "SUCCESS" }])).toBe("passed");
   });
 
+  it("só acaba com todos os testes terminados, mesmo que um já tenha falhado", () => {
+    expect(ciEnd([])).toBeNull();
+    expect(ciEnd([run("a", "FAILURE"), run("b", "")])).toBeNull();
+    expect(ciEnd([run("a", "FAILURE"), run("b", "SUCCESS"), run("c", "CANCELLED")])).toBe("failed");
+    expect(ciEnd([run("a", "SUCCESS"), run("b", "CANCELLED")])).toBe("cancelled");
+    expect(ciEnd([run("a", "SUCCESS"), run("b", "SKIPPED"), { context: "deploy", state: "SUCCESS" }])).toBe("passed");
+  });
+
   it("um teste refeito vale pelo mais novo, em qualquer ordem", () => {
     const old = run("testes", "FAILURE");
     const again = run("testes", "SUCCESS", { startedAt: "2026-12-25T11:00:00Z" });
@@ -45,7 +53,7 @@ describe("o CI do PR (#120)", () => {
 
 describe("a resposta do gh (#120)", () => {
   it("só um PR aberto do GitHub conta", () => {
-    expect(parsePr(JSON.stringify(open))).toEqual({ number: 12, url: URL, title: "Vitrine", head: HEAD, draft: false, ci: "passed" });
+    expect(parsePr(JSON.stringify(open))).toEqual({ number: 12, url: URL, title: "Vitrine", head: HEAD, draft: false, ci: "passed", end: "passed" });
     expect(parsePr(JSON.stringify({ ...open, state: "MERGED" }))).toBe("none");
     expect(parsePr(JSON.stringify({ ...open, url: "https://mal.com/ana/loja/pull/12" }))).toBe("error");
     expect(parsePr(JSON.stringify({ ...open, headRefOid: "--admin" }))).toBe("error");

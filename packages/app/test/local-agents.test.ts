@@ -4,10 +4,10 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalChannel, channelDir, type LocalChannelHandlers } from "@workforces/bridge/channel";
-import type { AiId, LocalAgentEvent, LocalPullRequest, LocalQuota, LocalStart } from "@workforces/protocol";
+import type { AiId, LocalAgentEvent, LocalQuota, LocalStart } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentChannelClient, MAX_AGENT_LINE_BYTES, ProtocolRefused } from "../src/agents/channel-client.js";
-import type { PrRead } from "../src/agents/gh.js";
+import type { PrRead, ReadPullRequest } from "../src/agents/gh.js";
 import { LocalAgents } from "../src/agents/local-agents.js";
 import { AgentRecordStore } from "../src/agents/records.js";
 
@@ -159,9 +159,10 @@ describe("LocalAgents: o PR do agente (#120)", () => {
     const { id, channel, agentId } = await openChannel();
     const events: LocalAgentEvent[] = [];
     const folders: string[] = [];
-    const pr: LocalPullRequest = { number: 12, url: "https://github.com/ana/loja/pull/12", title: "Vitrine", head: "a".repeat(40), draft: false, ci: "running" };
+    const ends: string[] = [];
+    const pr: ReadPullRequest = { number: 12, url: "https://github.com/ana/loja/pull/12", title: "Vitrine", head: "a".repeat(40), draft: false, ci: "running", end: null };
     let read: PrRead = "none";
-    const app = new LocalAgents({ dir, prefix: PREFIX, records: newRecords(), emit: (event) => events.push(event), log: () => {}, readPr: async (folder) => (folders.push(folder), read), prWaits: { soon: 10, open: 60_000, none: 60_000 } });
+    const app = new LocalAgents({ dir, prefix: PREFIX, records: newRecords(), emit: (event) => events.push(event), log: () => {}, readPr: async (folder) => (folders.push(folder), read), onCiEnd: (ids, { number }, end) => ends.push(`${ids.join()} ${number} ${end}`), prWaits: { soon: 10, open: 60_000, none: 60_000, confirm: 10 } });
     apps.push(app);
     await app.deliver(id, START, { ...OWNER, folder: "/loja" });
     await waitUntil(() => events.some((event) => event.type === "pr" && event.pr === null), "sem PR");
@@ -170,6 +171,9 @@ describe("LocalAgents: o PR do agente (#120)", () => {
     channel.send({ type: "status", state: "idle" });
     await waitUntil(() => events.some((event) => event.type === "pr" && event.agentId === agentId && event.pr?.number === 12), "o PR");
     expect(app.list(OFFICE, USER)[0]?.pr).toEqual(pr);
+    read = { ...pr, ci: "passed", end: "passed" };
+    await waitUntil(() => ends.length > 0, "o fim do CI");
+    expect(ends).toEqual([`${agentId} 12 passed`]);
     expect(new Set(folders)).toEqual(new Set(["/loja"]));
   });
 

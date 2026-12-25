@@ -399,6 +399,27 @@ export function OfficePage() {
     [],
   );
   useEffect(() => () => voice.dispose(), [voice]);
+  // Um aviso que o sistema não deixou sair como notificação (#120): aparece quando a pessoa está na janela, ou ao voltar para ela.
+  useEffect(() => {
+    let text: string | null = null;
+    const show = () => {
+      if (text === null || !document.hasFocus()) return;
+      showChatToast(text);
+      text = null;
+    };
+    const off = bridge?.agents?.onEvent((event) => {
+      if (event.type !== "notice" || busyRef.current) return;
+      uiSound.play("bloop");
+      text = event.text;
+      show();
+    });
+    addEventListener("focus", show);
+    return () => {
+      off?.();
+      removeEventListener("focus", show);
+    };
+  }, [showChatToast]);
+  const screenToast = useToast();
   // A tela compartilhada (#118): a sua, ou a de quem está no mesmo lugar.
   const screen = useMemo(
     () =>
@@ -420,7 +441,6 @@ export function OfficePage() {
   );
   useEffect(() => () => screen.dispose(), [screen]);
   useScreenVersion(screen);
-  const screenToast = useToast();
   /** Muda quando você entra ou sai de um lugar onde se compartilha a tela: o botão muda junto. */
   const [, setShareSpot] = useState("");
   const [systemPicks, setSystemPicks] = useState(false);

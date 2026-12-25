@@ -18,7 +18,7 @@ import {
   type QuotaAnswer,
 } from "@workforces/protocol";
 import { AgentChannelClient, ProtocolRefused } from "./channel-client.js";
-import type { PrRead } from "./gh.js";
+import type { CiEnd, PrRead } from "./gh.js";
 import { PrWatch, type PR_WAITS } from "./pr-watch.js";
 import { QuotaCache } from "./quota-cache.js";
 import type { AgentRecord, AgentRecordStore } from "./records.js";
@@ -42,6 +42,8 @@ export interface LocalAgentsDeps {
   /** Lê o PR do ramo em que a pasta está (#120); sem isto, nenhum agente mostra PR. */
   readPr?(folder: string): Promise<PrRead>;
   prWaits?: typeof PR_WAITS;
+  /** O CI do PR em que estes agentes trabalham acabou (#120). */
+  onCiEnd?(agentIds: string[], pr: LocalPullRequest, end: CiEnd): void;
 }
 
 /** De qual escritório e conta é o agente, para o histórico (#74) filtrar como o `list`. */
@@ -96,7 +98,12 @@ export class LocalAgents {
 
   constructor(private readonly deps: LocalAgentsDeps) {
     this.prs = deps.readPr
-      ? new PrWatch(deps.readPr, (agentIds, pr) => agentIds.forEach((agentId) => deps.emit({ type: "pr", agentId, pr })), deps.prWaits)
+      ? new PrWatch(
+          deps.readPr,
+          (agentIds, pr) => agentIds.forEach((agentId) => deps.emit({ type: "pr", agentId, pr })),
+          (agentIds, pr, end) => deps.onCiEnd?.(agentIds, pr, end),
+          deps.prWaits,
+        )
       : null;
   }
 

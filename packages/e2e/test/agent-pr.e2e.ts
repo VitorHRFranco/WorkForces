@@ -182,6 +182,43 @@ test("o PR e o CI aparecem em cima do robô; o dono abre e junta, e o colega só
   expect(badge.label).toBe("projeto-ana");
 });
 
+test("o CI inteiro termina: uma notificação só, que abre o PR; sem as do sistema, o aviso sai no app (#120)", async () => {
+  type Marks = { __wfNotifications?: { title: string; click(): void }[] };
+  const gh = fakeGh("fabi");
+  gh.show(pr(running));
+  const fabi = await office.account("fabi");
+  const page = await office.login(fabi, undefined, { ...gh.env, WF_E2E_NOTIFICATIONS: "1" });
+  const app = office.appFor(page);
+  const notifications = () => app.evaluate(() => ((globalThis as unknown as Marks).__wfNotifications ?? []).map((one) => one.title));
+  await office.startAgent(fabi);
+  await expect.poll(async () => (await robot(page, "fabi")) !== undefined, { timeout: 15_000 }).toBe(true);
+  await page.getByRole("button", { name: "Meus agentes" }).click();
+  await expect.poll(() => states(page, "fabi"), { timeout: 15_000 }).toEqual(["#12 running"]);
+
+  // Um teste falhou, mas o outro ainda roda.
+  const other = { name: "e2e", workflowName: "CI" };
+  gh.show(pr(failed, { statusCheckRollup: [{ name: "testes", workflowName: "CI", ...failed }, { ...other, ...running }] }));
+  await expect.poll(() => states(page, "fabi")).toEqual(["#12 failed"]);
+  await page.waitForTimeout(1_500);
+  expect(await notifications()).toEqual([]);
+  gh.show(pr(failed, { statusCheckRollup: [{ name: "testes", workflowName: "CI", ...failed }, { ...other, ...passed }] }));
+  await expect.poll(notifications).toEqual(["PR #12: o CI falhou"]);
+  await page.waitForTimeout(1_500);
+  expect(await notifications()).toHaveLength(1);
+  const links = await openedLinks(page);
+  await app.evaluate(() => (globalThis as unknown as Required<Marks>).__wfNotifications[0]!.click());
+  await expect.poll(links).toEqual([URL]);
+
+  // O commit seguinte tem o CI dele.
+  gh.show(pr(passed, { headRefOid: "b".repeat(40) }));
+  await expect.poll(notifications).toEqual(["PR #12: o CI falhou", "PR #12: o CI passou"]);
+
+  // Como o app faz quando o sistema recusa a notificação.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send("agents:event", { type: "notice", agentId: "x", text: "PR #12: o CI passou" }));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText("PR #12: o CI passou")).toBeVisible();
+});
+
 test("sem o gh, a opção de mostrar os PRs fica travada, com o aviso ao lado; o colega vê sem precisar dele (#120)", async () => {
   const empty = join(dir, "sem-gh");
   mkdirSync(empty);

@@ -4,8 +4,16 @@ import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
 import { parsePrUrl, type GhState, type LocalPullRequest, type PrActionResult, type PrCi } from "@workforces/protocol";
 
+/** Como o CI inteiro acabou. "cancelled": nada falhou, mas houve teste cancelado. */
+export type CiEnd = "passed" | "failed" | "cancelled";
+
+/** O PR como o `gh` o dá. `end`: null com algum teste ainda rodando (mesmo que outro já tenha falhado) ou sem CI. */
+export interface ReadPullRequest extends LocalPullRequest {
+  end: CiEnd | null;
+}
+
 /** O PR do ramo; "none": não há PR aberto; "error": não deu para saber (sem `gh`, sem conta, sem rede…). */
-export type PrRead = LocalPullRequest | "none" | "error";
+export type PrRead = ReadPullRequest | "none" | "error";
 
 const READ_TIMEOUT_MS = 20_000;
 const ACTION_TIMEOUT_MS = 60_000;
@@ -57,16 +65,29 @@ function checkCi(check: Check): PrCi {
   return PASSED.has(result) ? "passed" : PENDING.has(result) ? "running" : "failed";
 }
 
-/** O resumo do CI. Um teste refeito vale pelo mais novo; null sem teste nenhum. */
-export function ciOf(checks: readonly Check[]): PrCi | null {
+/** Um teste refeito vale pelo mais novo. */
+function latestChecks(checks: readonly Check[]): Check[] {
   const latest = new Map<string, Check>();
   for (const check of checks) {
     const key = check.context ?? `${check.workflowName ?? ""}/${check.name ?? ""}`;
     const other = latest.get(key);
     if (!other || (check.startedAt ?? "") >= (other.startedAt ?? "")) latest.set(key, check);
   }
-  const results = [...latest.values()].map(checkCi);
+  return [...latest.values()];
+}
+
+/** O resumo do CI, para a plaquinha: uma falha já aparece com o resto rodando; null sem teste nenhum. */
+export function ciOf(checks: readonly Check[]): PrCi | null {
+  const results = latestChecks(checks).map(checkCi);
   return (["failed", "running", "passed"] as const).find((ci) => results.includes(ci)) ?? null;
+}
+
+/** O resultado do CI, só com todos os testes terminados. */
+export function ciEnd(checks: readonly Check[]): CiEnd | null {
+  const latest = latestChecks(checks);
+  if (latest.length === 0 || latest.some((check) => checkCi(check) === "running")) return null;
+  const bad = latest.filter((check) => checkCi(check) === "failed");
+  return bad.length === 0 ? "passed" : bad.every((check) => check.conclusion === "CANCELLED") ? "cancelled" : "failed";
 }
 
 /** Lê a resposta do `gh pr view --json`. */
@@ -77,7 +98,7 @@ export function parsePr(json: string): PrRead {
     const { number, url, title, headRefOid, isDraft, statusCheckRollup } = pr;
     if (typeof url !== "string" || parsePrUrl(url)?.number !== number || typeof headRefOid !== "string" || !/^[0-9a-f]{40,64}$/.test(headRefOid)) return "error";
     const checks = Array.isArray(statusCheckRollup) ? (statusCheckRollup as Check[]) : [];
-    return { number: number as number, url, title: String(title ?? "").slice(0, TITLE_MAX), head: headRefOid, draft: isDraft === true, ci: ciOf(checks) };
+    return { number: number as number, url, title: String(title ?? "").slice(0, TITLE_MAX), head: headRefOid, draft: isDraft === true, ci: ciOf(checks), end: ciEnd(checks) };
   } catch {
     return "error";
   }
