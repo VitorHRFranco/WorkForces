@@ -21,6 +21,7 @@ import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type P
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { boardAt, boardSpot } from "./board-spot";
 import { DOOR_CAP_FRAME, DOOR_FRAME, DOOR_TOP, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
+import { LiveBadge } from "./live-badge";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
@@ -134,6 +135,8 @@ interface Remote {
   statusDot: Phaser.GameObjects.Arc;
   /** Falando, microfone mutado ou sem ouvir, à direita do nome (#89). */
   voiceMark: Phaser.GameObjects.Image;
+  /** Compartilhando a tela, depois do nome e da voz (#118). */
+  liveBadge: LiveBadge;
   /** A bolha do chat em cima dele (#57). */
   bubble: BubbleView;
   track: Track;
@@ -175,6 +178,8 @@ export interface WorkforcesHook {
   robotPointsOf(name: string): { label: string; x: number; y: number }[];
   /** A marca da voz ao lado do nome da pessoa (#89); null sem marca. */
   voiceMarkOf(name: string): string | null;
+  /** O selo de quem compartilha a tela, ao lado do nome da pessoa (#118); null sem selo. */
+  liveBadgeOf(name: string): string | null;
   /** O recado no post-it da mesa da pessoa com esse nome (#105); null sem post-it. */
   deskNoteOf(ownerName: string): string | null;
   /** As áreas de mesa demarcadas no chão agora (#109). */
@@ -203,6 +208,7 @@ export class OfficeScene extends Phaser.Scene {
   private nameTag!: Phaser.GameObjects.Text;
   private myStatusDot!: Phaser.GameObjects.Arc;
   private myVoiceMark!: Phaser.GameObjects.Image;
+  private myLiveBadge!: LiveBadge;
   private cursors!: ArrowKeys;
   private wasd!: WasdKeys;
   /** A folha da sua aparência. */
@@ -335,6 +341,7 @@ export class OfficeScene extends Phaser.Scene {
     this.nameTag = this.label(me.name);
     this.myStatusDot = this.createStatusDot();
     this.myVoiceMark = this.createVoiceMark();
+    this.myLiveBadge = new LiveBadge(this, LABEL_DEPTH);
     this.myBubble = new BubbleView(this, BUBBLE_DEPTH);
     this.tip = this.add
       .text(0, 0, "", { fontFamily: "monospace", fontSize: "8px", color: "#f4f1e8", backgroundColor: "#1d2027e0", padding: { x: 3, y: 1 }, resolution: 4 })
@@ -348,6 +355,7 @@ export class OfficeScene extends Phaser.Scene {
       const mePlayer = meId !== undefined ? this.deps.state.players.get(meId) : undefined;
       this.placeStatusDot(this.myStatusDot, this.nameTag, mePlayer ? (mePlayer.status ?? "available") : undefined);
       this.placeVoiceMark(this.myVoiceMark, this.nameTag, meId);
+      this.placeLiveBadge(this.myLiveBadge, this.nameTag, this.myVoiceMark, mePlayer?.sharing);
       this.player.setAlpha(this.alphaFor(mePlayer?.status));
       if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag);
     });
@@ -439,6 +447,11 @@ export class OfficeScene extends Phaser.Scene {
       voiceMarkOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
         return person ? this.deps.voiceMark(person.id) : null;
+      },
+      liveBadgeOf: (name) => {
+        const person = [...this.deps.state.players.values()].find((player) => player.name === name);
+        const badge = person?.id === this.deps.state.me?.id ? this.myLiveBadge : person && this.remotes.get(person.id)?.liveBadge;
+        return badge?.shown() ?? null;
       },
       deskNoteOf: (ownerName) => {
         const desk = [...this.deps.state.desks.values()].find((candidate) => candidate.ownerName === ownerName);
@@ -932,6 +945,7 @@ export class OfficeScene extends Phaser.Scene {
       remote.name.setPosition(at.x, at.y - NAME_ABOVE_FEET);
       this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available");
       this.placeVoiceMark(remote.voiceMark, remote.name, id);
+      this.placeLiveBadge(remote.liveBadge, remote.name, remote.voiceMark, player.sharing);
       remote.sprite.setAlpha(this.alphaFor(player.status));
       this.placeBubble(remote.bubble, id, state.typing.has(id), at.x, remote.name);
     }
@@ -1345,6 +1359,7 @@ export class OfficeScene extends Phaser.Scene {
           name: this.label(player.name),
           statusDot: this.createStatusDot(),
           voiceMark: this.createVoiceMark(),
+          liveBadge: new LiveBadge(this, LABEL_DEPTH),
           bubble: new BubbleView(this, BUBBLE_DEPTH),
           track: new Track(),
           textureKey,
@@ -1365,6 +1380,7 @@ export class OfficeScene extends Phaser.Scene {
       remote.name.destroy();
       remote.statusDot.destroy();
       remote.voiceMark.destroy();
+      remote.liveBadge.destroy();
       remote.bubble.destroy();
       this.bubbles.forget(id);
       this.people.release(remote.textureKey);
@@ -1451,6 +1467,12 @@ export class OfficeScene extends Phaser.Scene {
     }
     if (image.texture.key !== voiceMarkKey(mark)) image.setTexture(voiceMarkKey(mark));
     image.setPosition(name.x + name.displayWidth / 2 + VOICE_MARK_SIZE / 2 + 1, name.y - name.displayHeight / 2).setVisible(true);
+  }
+
+  private placeLiveBadge(badge: LiveBadge, name: Phaser.GameObjects.Text, mark: Phaser.GameObjects.Image, sharing: boolean | undefined): void {
+    if (!sharing) return badge.hide();
+    const taken = mark.visible ? VOICE_MARK_SIZE + 1 : 0;
+    badge.show(name.x + name.displayWidth / 2 + taken + 2, name.y - name.displayHeight / 2);
   }
 
   /** Ausente fica meio transparente (#60); num servidor sem `FEATURE_STATUS`, todo mundo normal. */

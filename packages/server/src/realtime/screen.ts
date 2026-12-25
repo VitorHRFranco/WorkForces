@@ -60,6 +60,8 @@ export class ScreenRelay {
     private readonly world: World,
     private readonly now: () => number,
     private readonly notify: (userId: number, message: ServerToClient) => void,
+    /** Alguém começou ou parou de mostrar a tela. */
+    private readonly live: (userId: number, active: boolean) => void,
   ) {}
 
   /** A conexão da tela, para mandar e para receber; a anterior, se houver, cai. */
@@ -104,6 +106,7 @@ export class ScreenRelay {
       if (samePlace(this.world.screenPlaceOf(player.id), place)) share.present.add(player.id);
     }
     this.notify(userId, { type: "screenAccepted", id });
+    this.live(userId, true);
     this.tell(share);
     this.retune();
     return id;
@@ -126,6 +129,7 @@ export class ScreenRelay {
     const share = this.shares.get(id);
     if (!share) return;
     this.shares.delete(id);
+    this.live(share.userId, false);
     this.notify(share.userId, { type: "screenEnded", id, reason, ...(by !== undefined ? { by } : {}) });
     for (const userId of share.present) this.notify(userId, { type: "screenState", share: null });
     this.retune();

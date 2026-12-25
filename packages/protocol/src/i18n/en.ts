@@ -606,6 +606,7 @@ export const en = {
   "computers.neverUsed": "never used",
   "map.free": "free",
   "map.closed": "closed",
+  "map.live": "Live",
   "spawn.no-office": "Join an office before calling an agent.",
   "spawn.office-down": "The office didn't respond. Check your connection and try again.",
   "spawn.unknown-alias": "Couldn't find that folder. Choose again.",

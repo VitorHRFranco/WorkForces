@@ -273,6 +273,21 @@ describe("OfficeState: papéis (#71)", () => {
   });
 });
 
+describe("OfficeState: quem está transmitindo (#118)", () => {
+  it("playerSharing liga e desliga; para id desconhecido não muda nada", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    state.apply({ type: "playerSharing", playerId: 1, active: true });
+    expect(state.players.get(1)?.sharing).toBe(true);
+    state.apply({ type: "playerSharing", playerId: 1, active: false });
+    expect(state.players.get(1)?.sharing).toBe(false);
+    const { version } = state;
+    state.apply({ type: "playerSharing", playerId: 99, active: true });
+    expect(state.players.has(99)).toBe(false);
+    expect(state.version).toBe(version);
+  });
+});
+
 describe("OfficeState: recado (#77)", () => {
   it("o welcome traz o recado, playerStatusNote troca e apaga, e myStatusNote é o seu", () => {
     const state = new OfficeState();

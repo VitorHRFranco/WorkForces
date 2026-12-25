@@ -157,7 +157,15 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   const voiceServer = new WebSocketServer({ noServer: true, maxPayload: VOICE_MAX_PAYLOAD });
   const voice = new VoiceRelay(world, ctx.now);
   const screenServer = new WebSocketServer({ noServer: true, maxPayload: SCREEN_MAX_MESSAGE });
-  const screens = new ScreenRelay(world, ctx.now, (userId, message) => clients.get(userId)?.link.send(message));
+  const screens = new ScreenRelay(
+    world,
+    ctx.now,
+    (userId, message) => clients.get(userId)?.link.send(message),
+    (userId, active) => {
+      world.setSharing(userId, active);
+      hub.broadcast({ type: "playerSharing", playerId: userId, active });
+    },
+  );
   world.deskChanged = () => screens.recheck();
   const bridges = new Set<BridgeConnection>();
   /** Conexão que não responde ao ping (notebook dormindo, rede trocada) cai: sem isso, avatar fantasma e "dono ausente" errado. */

@@ -122,6 +122,44 @@ describe("tela compartilhada na sala (#118)", () => {
     expect(shareOf(bia.tab)?.id).toBe(id);
   });
 
+  it("todo mundo sabe quem está transmitindo, até de fora e chegando depois; a tela, não", async () => {
+    const { enter } = await setup();
+    const ana = await enter("ana", IN_ROOM);
+    const caio = await enter("caio", HALL);
+    const id = (await ana.start(ROOM)).id as number;
+    await settle(caio.tab);
+    expect(last(caio.tab, "playerSharing")).toEqual({ type: "playerSharing", playerId: ana.id, active: true });
+    expect(last(ana.tab, "playerSharing")).toMatchObject({ active: true });
+    const duda = await enter("duda", HALL);
+    const sharing = () => (duda.tab.messages.find((m) => m.type === "welcome")!.players as { name: string; sharing?: boolean }[]).filter((player) => player.sharing).map((player) => player.name);
+    expect(sharing()).toEqual(["ana"]);
+    expect(last(duda.tab, "screenState")).toBeUndefined();
+    ana.tab.send({ type: "screenStop", id });
+    await settle(ana.tab);
+    await settle(duda.tab);
+    expect(last(duda.tab, "playerSharing")).toMatchObject({ playerId: ana.id, active: false });
+  });
+
+  it("sair da sala ou do escritório não deixa o aviso para trás", async () => {
+    const { enter } = await setup();
+    const ana = await enter("ana", IN_ROOM);
+    const bia = await enter("bia", IN_ROOM);
+    const caio = await enter("caio", HALL);
+    await ana.start(ROOM);
+    await ana.go(HALL);
+    await bia.start(ROOM);
+    await settle(caio.tab);
+    expect(caio.tab.messages.filter((m) => m.type === "playerSharing")).toMatchObject([
+      { playerId: ana.id, active: true },
+      { playerId: ana.id, active: false },
+      { playerId: bia.id, active: true },
+    ]);
+    bia.tab.ws.close();
+    await caio.tab.waitFor((m) => m.type === "playerLeft" && m.playerId === bia.id, "saída de bia");
+    expect(last(caio.tab, "playerSharing")).toMatchObject({ playerId: bia.id, active: false });
+    expect((await enter("eva", HALL)).tab.messages.find((m) => m.type === "welcome")!.players).not.toContainEqual(expect.objectContaining({ sharing: true }));
+  });
+
   it("uma por vez; quem só assiste não para a tela, e quem conduz a reunião ou é admin para", async () => {
     const { enter } = await setup({ config: { admins: new Set(["duda"]) } });
     const ana = await enter("ana", IN_ROOM);

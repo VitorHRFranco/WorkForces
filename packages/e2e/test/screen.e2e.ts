@@ -10,7 +10,7 @@ test.afterEach(async () => {
   await office?.stop();
 });
 
-type Hook = { __wfScreen: { sent: number; received: number; drawn: number; heard: number }; __wfVoice: { peak(): number }; __workforces: { myDeskId(): string | null } };
+type Hook = { __wfScreen: { sent: number; received: number; drawn: number; heard: number }; __wfVoice: { peak(): number }; __workforces: { myDeskId(): string | null; liveBadgeOf(name: string): string | null } };
 const counts = (page: Page) => page.evaluate(() => ({ ...(window as unknown as Hook).__wfScreen }));
 /** Quanto da imagem à vista tem a cor da janela de brinquedo, de 0 a 1. */
 const toyColor = (page: Page) =>
@@ -61,6 +61,8 @@ const blurred = (page: Page) =>
     for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]! - r) + Math.abs(data[i + 1]! - g) + Math.abs(data[i + 2]! - b) < 60) same++;
     return { width: canvas.width, color: same / (data.length / 4) };
   }, TOY_COLOR);
+/** O selo "Ao vivo" ao lado do nome de ana, no mapa. */
+const anaBadge = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.liveBadgeOf("ana"));
 const isFull = (page: Page) => page.evaluate(() => document.fullscreenElement !== null);
 
 /** O getUserMedia antigo do Chromium também captura a tela, e sem abrir a faixa. */
@@ -150,7 +152,8 @@ test("na sala: quem entra depois vê a miniatura, pede para assistir, abre em te
     expect(spot.off).toBeLessThan(3);
     expect(spot.below).toBeGreaterThanOrEqual(0);
     expect(spot.below).toBeLessThan(30);
-    // Fora da sala, bia nem fica sabendo; e sem ninguém vendo, nada é mandado.
+    // Fora da sala, bia só vê o selo ao lado do nome de ana; e sem ninguém vendo, nada é mandado.
+    for (const page of [anaPage, biaPage]) await expect.poll(() => anaBadge(page)).toBe("Ao vivo");
     await stays(() => panel(biaPage).count(), 0);
     expect(await counts(biaPage)).toEqual({ sent: 0, received: 0, drawn: 0, heard: 0 });
     expect((await counts(anaPage)).sent).toBe(0);

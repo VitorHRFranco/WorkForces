@@ -608,6 +608,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "computers.neverUsed": "nunca usado",
   "map.free": "livre",
   "map.closed": "fechada",
+  "map.live": "Ao vivo",
   "spawn.no-office": "Entre no escritório antes de chamar um agente.",
   "spawn.office-down": "O escritório não respondeu. Confira a conexão e tente de novo.",
   "spawn.unknown-alias": "Não achei essa pasta. Escolha de novo.",

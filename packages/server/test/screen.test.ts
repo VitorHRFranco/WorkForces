@@ -41,7 +41,7 @@ function setup(ids = [1, 2, 3]) {
     canShareScreen: (id: number, place: ScreenPlace) => place.kind === "room" || id === 1,
   } as unknown as World;
   const told: { to: number; message: ServerToClient }[] = [];
-  const relay = new ScreenRelay(world, () => clock.now, (to, message) => told.push({ to, message }));
+  const relay = new ScreenRelay(world, () => clock.now, (to, message) => told.push({ to, message }), () => {});
   const sockets = new Map<number, FakeSocket>();
   const link = (id: number) => {
     const socket = new FakeSocket();
