@@ -1,4 +1,4 @@
-import type { LocalPullRequest, PrActionResult } from "./pull-request.js";
+import type { GhState, LocalPullRequest, PrActionResult } from "./pull-request.js";
 import type { QuotaAnswer } from "./quota.js";
 import type { AiId } from "./ai.js";
 import type { Lang } from "./i18n/index.js";
@@ -264,8 +264,8 @@ export interface AppBridge {
     quota(agentId: string): Promise<QuotaAnswer | null>;
     /** Encerra o agente: a IA para e a janela dele fecha (#83). False como no `rename`. */
     stop(agentId: string): Promise<boolean>;
-    /** O `gh` está instalado neste computador? Sem ele, nenhum PR é lido (#120). */
-    hasGh(): Promise<boolean>;
+    /** Sem o `gh` pronto, nenhum PR é lido (#120). */
+    ghState(): Promise<GhState>;
     /** Junta o PR do agente (#120) pelo `gh` da pessoa. Só o PR e o commit que ela viu: senão, "changed". */
     mergePr(agentId: string, pr: Pick<LocalPullRequest, "url" | "head">): Promise<PrActionResult>;
     /** Aprova o PR do agente de um colega (#120), pelo `gh` de quem aprova. */

@@ -2,13 +2,16 @@ import { execFile } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
-import { parsePrUrl, type LocalPullRequest, type PrActionResult, type PrCi } from "@workforces/protocol";
+import { parsePrUrl, type GhState, type LocalPullRequest, type PrActionResult, type PrCi } from "@workforces/protocol";
 
 /** O PR do ramo; "none": não há PR aberto; "error": não deu para saber (sem `gh`, sem conta, sem rede…). */
 export type PrRead = LocalPullRequest | "none" | "error";
 
 const READ_TIMEOUT_MS = 20_000;
 const ACTION_TIMEOUT_MS = 60_000;
+const STATE_TIMEOUT_MS = 5_000;
+/** Sem rede, o `gh` também chama o login de inválido: só vale o "não há conta" dele, ou a recusa do próprio GitHub. */
+const NO_LOGIN = /not logged in|not found among authenticated|status code: 401|HTTP 401/i;
 const DETAIL_MAX = 300;
 const TITLE_MAX = 200;
 
@@ -90,8 +93,11 @@ interface Ran {
 export class Gh {
   constructor(private readonly find: () => string | null | Promise<string | null>) {}
 
-  async installed(): Promise<boolean> {
-    return (await this.find()) !== null;
+  /** Sem certeza (sem rede, por exemplo), "ready": a pessoa não fica travada à toa. */
+  async state(): Promise<GhState> {
+    const ran = await this.run(["auth", "status", "--hostname", "github.com"], homedir(), STATE_TIMEOUT_MS);
+    if (!ran) return "missing";
+    return !ran.ok && NO_LOGIN.test(ran.err) ? "noLogin" : "ready";
   }
 
   /** O PR aberto do ramo em que a pasta está. */

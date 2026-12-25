@@ -269,6 +269,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "prefs.agentAlertsHint": "Um “!” no robô e uma notificação quando um agente seu termina ou espera você.",
   "prefs.sharePrs": "Mostrar meus PRs aos colegas",
   "prefs.noGh": "gh não instalado",
+  "prefs.ghNoLogin": "gh sem login",
   "prefs.sharePrsHint": "Quem está no escritório vê o número, o link e o CI dos PRs dos seus agentes. O link mostra o nome do repositório.",
   "prefs.computersOpen": "Ver",
   "prefs.computersView": "Ver computadores",

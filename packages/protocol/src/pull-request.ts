@@ -13,6 +13,9 @@ export function parsePrUrl(url: string): { repo: string; number: number } | null
   return { repo: `${match[1]}/${match[2]}`, number: Number(match[3]) };
 }
 
+/** O `gh` deste computador: pronto, não instalado, ou instalado sem conta do GitHub. */
+export type GhState = "ready" | "missing" | "noLogin";
+
 /** O PR aberto por um agente, como os colegas o veem quando o dono deixa (#120): sem o título. */
 export const PullRequest = z.object({
   number: z.number().int().min(1),

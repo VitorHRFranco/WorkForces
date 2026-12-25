@@ -981,7 +981,7 @@ async function start(): Promise<void> {
     return knownAgent(agentId) ? agents.quota(agentId) : null;
   });
   handle("agents:stop", (agentId) => knownAgent(agentId) && agents.stop(agentId));
-  handle("agents:hasGh", () => gh.installed());
+  handle("agents:ghState", () => gh.state());
   // Juntar e aprovar (#120): a página já confirmou com a pessoa. Aqui, só vale o PR que o app leu, no commit que ela viu.
   handle("agents:mergePr", async (agentId, url, head) => {
     if (!knownAgent(agentId)) return { ok: false, reason: "changed" };

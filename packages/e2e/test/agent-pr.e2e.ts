@@ -44,6 +44,7 @@ function fakeGh(name: string) {
 cd "${home}"
 echo "$*" >> calls
 case "$1 $2" in
+  "auth status") [ -f logout ] && { echo "You are not logged into any GitHub hosts. To log in, run: gh auth login" >&2; exit 1; }; exit 0 ;;
   "repo view") echo '{"viewerDefaultMergeMethod":"SQUASH","squashMergeAllowed":true}' ;;
   "pr merge") [ -f refuse ] && { echo "Pull request is not mergeable" >&2; exit 1; }; echo '{"state":"MERGED"}' > pr.json ;;
   "pr review") ;;
@@ -55,6 +56,8 @@ esac
   return {
     show,
     refuse: (on: boolean) => (on ? writeFileSync(join(home, "refuse"), "") : rmSync(join(home, "refuse"))),
+    logout: () => writeFileSync(join(home, "logout"), ""),
+    login: () => rmSync(join(home, "logout")),
     calls: () => readFileSync(join(home, "calls"), "utf8").split("\n"),
     env: { PATH: `${home}:${process.env.PATH}`, WF_E2E_PR_MS: "300" },
   };
@@ -117,7 +120,7 @@ test("o PR e o CI aparecem em cima do robô; o dono abre e junta, e o colega só
   };
   const share = await settings();
   await expect(share).toBeEnabled();
-  await expect(page.getByRole("button", { name: "gh não instalado" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^gh / })).toHaveCount(0);
   await expect(share).not.toBeChecked();
   await share.click();
   await expect.poll(() => states(other, "ana")).toEqual(["#12 failed"]);
@@ -211,4 +214,31 @@ test("sem o gh, a opção de mostrar os PRs fica travada, com o aviso ao lado; o
   const links = await openedLinks(page);
   await help.click();
   await expect.poll(links).toEqual(["https://cli.github.com/"]);
+});
+
+test("com o gh sem login, a opção de mostrar os PRs também fica travada, e o aviso diz isso (#120)", async () => {
+  const gh = fakeGh("edu");
+  gh.logout();
+  const page = await office.login(await office.account("edu"), undefined, gh.env);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Configurações" }).click();
+  const help = page.getByRole("button", { name: "gh sem login" });
+  await help.hover();
+  await expect(help.locator(".pause-gh-balao")).toHaveText("gh sem login");
+  await expect(help.locator(".pause-gh-balao")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Mostrar meus PRs/ })).toBeDisabled();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "test-results/pr-sem-login.png" });
+  const links = await openedLinks(page);
+  await help.click();
+  await expect.poll(links).toEqual(["https://cli.github.com/manual/gh_auth_login"]);
+
+  // Depois de entrar na conta, basta abrir as Configurações de novo.
+  gh.login();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Configurações" }).click();
+  await expect(page.getByRole("checkbox", { name: /Mostrar meus PRs/ })).toBeEnabled();
+  await expect(help).toHaveCount(0);
 });

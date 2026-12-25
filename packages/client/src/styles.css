@@ -3190,7 +3190,7 @@ label.pause-row,
   cursor: pointer;
 }
 
-/* Sem o `gh` (#120): a chave não muda, e o "?" ao lado dela diz por quê. */
+/* Sem o `gh`, ou sem conta nele (#120): a chave não muda, e o "?" ao lado dela diz por quê. */
 .pause-row.is-sem-gh {
   flex-wrap: nowrap;
   gap: 10px;

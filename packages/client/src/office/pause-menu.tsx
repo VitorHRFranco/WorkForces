@@ -1,4 +1,4 @@
-import type { SoundPrefs } from "@workforces/protocol";
+import type { GhState, SoundPrefs } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { uiSound } from "../audio/ui-sound";
 import { bridge } from "../bridge";
@@ -13,7 +13,11 @@ import { SettingsTabs } from "./settings-tabs";
 import { VoiceSettings, VoiceVolume } from "./voice-settings";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
-const GH_URL = "https://cli.github.com";
+/** Por que o `gh` não serve (#120), e a página que resolve. */
+const GH_HELP = {
+  missing: { text: "prefs.noGh", url: "https://cli.github.com/" },
+  noLogin: { text: "prefs.ghNoLogin", url: "https://cli.github.com/manual/gh_auth_login" },
+} as const;
 const FIRST_CONTROL = "input:not([disabled]), button:not([disabled])";
 
 /**
@@ -72,8 +76,9 @@ export function PauseMenu({
   if (agentAlerts !== null) agentAlertsRef.current = agentAlerts;
   /** null: ainda lendo do app. */
   const [sharePrs, setSharePrs] = useState<boolean | null>(null);
-  /** O `gh`, de onde vêm os PRs, está instalado (#120)? null: ainda perguntando ao app. */
-  const [hasGh, setHasGh] = useState<boolean | null>(null);
+  /** O `gh`, de onde vêm os PRs (#120). null: ainda perguntando ao app. */
+  const [gh, setGh] = useState<GhState | null>(null);
+  const ghHelp = gh === null || gh === "ready" ? null : GH_HELP[gh];
   const [animations, setAnimations] = useState<boolean | null>(null);
   const animationsRef = useRef<boolean>(true);
   if (animations !== null) animationsRef.current = animations;
@@ -135,9 +140,9 @@ export function PauseMenu({
       (on) => active && setSharePrs(on),
       () => {},
     );
-    void bridge?.agents?.hasGh().then(
-      (found) => active && setHasGh(found),
-      () => active && setHasGh(true),
+    void bridge?.agents?.ghState().then(
+      (found) => active && setGh(found),
+      () => active && setGh("ready"),
     );
     const alertsPref = bridge?.prefs?.agentAlerts;
     if (!alertsPref) {
@@ -318,11 +323,11 @@ export function PauseMenu({
                 </div>
                 {onSharePrsChange && (
                   <div class="pause-group">
-                    <div class={hasGh === false ? "pause-row is-sem-gh" : "pause-row"}>
+                    <div class={ghHelp ? "pause-row is-sem-gh" : "pause-row"}>
                       <label for="pause-prs">{t("prefs.sharePrs")}</label>
-                      {hasGh === false && (
-                        <PostIt paper="amarelo" size="pequeno" class="pause-gh" label={t("prefs.noGh")} hint={null} onClick={() => window.open(GH_URL)}>
-                          ?<span class="pause-gh-balao">{t("prefs.noGh")}</span>
+                      {ghHelp && (
+                        <PostIt paper="amarelo" size="pequeno" class="pause-gh" label={t(ghHelp.text)} hint={null} onClick={() => window.open(ghHelp.url)}>
+                          ?<span class="pause-gh-balao">{t(ghHelp.text)}</span>
                         </PostIt>
                       )}
                       <input
@@ -331,7 +336,7 @@ export function PauseMenu({
                         class="wf-chave"
                         aria-describedby="pause-prs-hint"
                         checked={sharePrs ?? false}
-                        disabled={sharePrs === null || hasGh !== true}
+                        disabled={sharePrs === null || gh !== "ready"}
                         onChange={(event) => updateSharePrs(event.currentTarget.checked)}
                       />
                     </div>

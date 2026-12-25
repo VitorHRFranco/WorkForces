@@ -19,12 +19,8 @@ describe("achar o gh (#120)", () => {
     expect(look({}, "linux", "/usr/bin/gh")).toBeNull();
   });
 
-  it("diz se ele está instalado, olhando de novo a cada pergunta", async () => {
-    let file: string | null = null;
-    const gh = new Gh(() => file);
-    expect(await gh.installed()).toBe(false);
-    file = "/usr/bin/gh";
-    expect(await gh.installed()).toBe(true);
+  it("sem ele, o estado é \"missing\"", async () => {
+    expect(await new Gh(() => null).state()).toBe("missing");
   });
 });
 
@@ -88,6 +84,16 @@ describe.skipIf(process.platform === "win32")("rodar o gh (#120)", () => {
     expect(await fake("echo 'gh auth login' >&2; exit 4").read(dir)).toBe("error");
     expect(await fake("exit 0").read(join(dir, "sumiu"))).toBe("error");
     expect(await new Gh(() => null).read(dir)).toBe("error");
+  });
+
+  it("sem conta, ou com uma que o GitHub recusa, é \"noLogin\"; sem rede não dá para saber, e não trava", async () => {
+    const answer = (text: string) => fake(`echo '${text}' >&2; exit 1`).state();
+    expect(await answer("You are not logged into any GitHub hosts. To log in, run: gh auth login")).toBe("noLogin");
+    expect(await answer("  - The token in keyring is invalid.\n  - Error: non-200 OK status code: 401 Unauthorized")).toBe("noLogin");
+    // Sem rede, o `gh` também diz que o login é inválido.
+    expect(await answer("  - The token in keyring is invalid.\n  - Error: Get \"https://api.github.com/\": dial tcp: no such host")).toBe("ready");
+    expect(await fake("exit 0").state()).toBe("ready");
+    expect(calls()[0]).toMatch(/\|auth status --hostname github\.com$/);
   });
 
   it("junta só o commit visto, sem apagar o ramo nem passar por cima das regras, e confere se juntou", async () => {
