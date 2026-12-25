@@ -7,6 +7,7 @@ import { DESK_ID_PATTERN } from "./map.js";
 import { Knock, KnockAnswer, Knocked, KnockResult, MeetingClose, MeetingDecline, MeetingEnd, MeetingInfo, MeetingInvite, MeetingInvited, MeetingInviteResult, MeetingStart, MeetingUpdated } from "./meeting.js";
 import { BoardClear, BoardClose, BoardClosed, BoardCursorAt, BoardCursorMove, BoardErase, BoardNoteAdd, BoardNoteDrop, BoardNoteGone, BoardNoteHold, BoardNoteRemove, BoardNoteSet, BoardNoteUpdated, BoardOpen, BoardResult, BoardSnapshot, BoardStrokeGone, BoardStrokePart, BoardStrokeSend } from "./board.js";
 import { ScheduleAlert, ScheduleCancel, ScheduleCreate, ScheduleDecline, ScheduleList, ScheduleOpen, ScheduleResult } from "./schedule.js";
+import { PullRequest } from "./pull-request.js";
 import { ScreenAccepted, ScreenEnded, ScreenPreview, ScreenRefused, ScreenStart, ScreenState, ScreenStop, ScreenTune, ScreenWatch } from "./screen.js";
 import { PlayerVoice, SetVoice, VoiceState } from "./voice.js";
 
@@ -26,6 +27,8 @@ export const AgentInfo = z.object({
   sharedWith: z.number().int().min(1).nullable().optional(),
   /** Quem assiste este agente agora (#73), em ordem de id; só para uma ponte com `canShare` (o dono escolhe daqui quem libera). */
   watchers: z.array(z.number().int().min(1)).max(1000).optional(),
+  /** O PR aberto do agente (#120), só quando o dono deixou os colegas verem. */
+  pr: PullRequest.nullable().optional().catch(undefined),
 });
 export type AgentInfo = z.infer<typeof AgentInfo>;
 
@@ -166,6 +169,8 @@ export const FEATURE_SHARE = "share";
 export const FEATURE_AGENT_RENAME = "agentRename";
 /** O servidor entende o cutucar (#107): um servidor antigo derruba quem manda `nudge`. */
 export const FEATURE_NUDGE = "nudge";
+/** O servidor entende o PR do agente (#120): um servidor antigo derruba quem manda `setAgentPr`. */
+export const FEATURE_AGENT_PR = "agentPr";
 /** O servidor garante a bolha da mesa (#109): a voz contida e a mesa fechada sem entrada. Sem isto, o app não as aplica. */
 export const FEATURE_DESK_BUBBLE = "deskBubble";
 /** De quanto em quanto tempo a mesma pessoa pode cutucar a mesma pessoa (#107). */
@@ -181,6 +186,9 @@ export const PrivateSend = z.object({ type: z.literal("privateChat"), toId: z.nu
 
 /** Chama alguém que pode estar fora do app (#107). Só vai a um servidor que anunciou `FEATURE_NUDGE`. */
 export const Nudge = z.object({ type: z.literal("nudge"), toId: z.number().int().min(1) });
+
+/** O dono mostra aos colegas o PR de um agente seu, ou tira (null) (#120). Só vai a um servidor que anunciou `FEATURE_AGENT_PR`. */
+export const SetAgentPr = z.object({ type: z.literal("setAgentPr"), agentId: z.uuid(), pr: PullRequest.nullable() });
 
 /** A pessoa começou (ou continua) a digitar no chat, ou parou. Só vai a um servidor que anunciou `FEATURE_TYPING`. */
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean(), room: z.string().max(40).optional() });
@@ -232,7 +240,7 @@ export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.stri
 export const AgentInput = z.object({ type: z.literal("agentInput"), agentId: z.uuid(), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
 export type AgentInput = z.infer<typeof AgentInput>;
 
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice, Nudge, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd, Knock, KnockAnswer, ScheduleOpen, ScheduleCreate, ScheduleCancel, ScheduleDecline, BoardOpen, BoardClose, BoardNoteAdd, BoardNoteHold, BoardNoteDrop, BoardNoteSet, BoardNoteRemove, BoardStrokeSend, BoardErase, BoardClear, BoardCursorMove, ScreenStart, ScreenStop, ScreenWatch, ScreenPreview]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice, Nudge, SetAgentPr, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd, Knock, KnockAnswer, ScheduleOpen, ScheduleCreate, ScheduleCancel, ScheduleDecline, BoardOpen, BoardClose, BoardNoteAdd, BoardNoteHold, BoardNoteDrop, BoardNoteSet, BoardNoteRemove, BoardStrokeSend, BoardErase, BoardClear, BoardCursorMove, ScreenStart, ScreenStop, ScreenWatch, ScreenPreview]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({

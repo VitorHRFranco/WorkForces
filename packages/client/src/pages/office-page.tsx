@@ -1,4 +1,4 @@
-import { FEATURE_ADMIN, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
+import { FEATURE_ADMIN, FEATURE_AGENT_PR, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
   FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
@@ -38,6 +38,7 @@ import { OfficeCard } from "../office/office-card";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
+import { prsToSend } from "../office/pr";
 import { QuotaTip } from "../office/quota-text";
 import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
 import { usePushToTalk } from "../voice/push-to-talk";
@@ -266,6 +267,36 @@ export function OfficePage() {
     },
     [state],
   );
+  /** Os colegas veem os PRs dos seus agentes (#120)? null: ainda lendo do app, e nada sai daqui. */
+  const sharePrs = useRef<boolean | null>(null);
+  const sendPrs = useCallback(() => {
+    if (sharePrs.current === null || !state.me || !state.features.includes(FEATURE_AGENT_PR)) return;
+    for (const { agentId, pr } of prsToSend(state.agents.values(), state.me.id, state.prs, sharePrs.current)) connection.current?.setAgentPr(agentId, pr);
+  }, [state]);
+  const applySharePrs = useCallback(
+    (on: boolean) => {
+      sharePrs.current = on;
+      sendPrs();
+    },
+    [sendPrs],
+  );
+  const loadPrs = useCallback(() => {
+    void bridge?.agents
+      ?.list()
+      .then((list) => {
+        const open = new Map(list.map((agent) => [agent.agentId, agent.pr]));
+        for (const agentId of new Set([...state.prs.keys(), ...open.keys()])) state.setPr(agentId, open.get(agentId));
+        sendPrs();
+      })
+      .catch(() => {});
+  }, [state, sendPrs]);
+  useEffect(() => {
+    void bridge?.prefs?.sharePrs
+      ?.get()
+      .then(applySharePrs)
+      .catch(() => {});
+    loadPrs();
+  }, [applySharePrs, loadPrs]);
   const loadAgentAlerts = useCallback(() => {
     void bridge?.prefs?.agentAlerts
       .get()
@@ -288,9 +319,14 @@ export function OfficePage() {
         }
       } else if (event.type === "focus") {
         openAgent(event.agentId);
+      } else if (event.type === "pr") {
+        state.setPr(event.agentId, event.pr);
+        sendPrs();
+      } else if (event.type === "changed") {
+        loadPrs();
       }
     });
-  }, [state, loadAgentAlerts]);
+  }, [state, loadAgentAlerts, loadPrs, sendPrs]);
 
   // O recado (#77): o que a pessoa escolheu (o servidor esquece ao reconectar), enviado no mesmo ritmo do status.
   const noteKeeper = useMemo(() => new NoteKeeper(), []);
@@ -618,6 +654,7 @@ export function OfficePage() {
     const conn = new OfficeConnection({
       onMessage: (message) => {
         state.apply(message);
+        if (message.type === "welcome" || message.type === "agentAdded" || message.type === "agentUpdated") sendPrs();
         if (message.type === "welcome") {
           // Depois de reconectar, o servidor não sabe onde o avatar está: manda a posição antes de voltar a assistir.
           moves.resend();
@@ -788,6 +825,7 @@ export function OfficePage() {
         voiceMark: (playerId) =>
           voiceMark(state.players.get(playerId)?.voice, playerId === state.me?.id ? voice.controller.talking : voice.controller.isSpeaking(playerId)),
         quotaTip: (agent) => (agent.ownerId === state.me?.id && quotaTip ? quotaTip.text(agent.id) : null),
+        onPrClick: (pr) => void window.open(pr.url),
         onZone: setZone,
         onRoom: (room) => {
           // A conversa só some com o roomLeft do servidor; aqui a aba se esconde (fora) ou é escolhida (ao entrar).
@@ -1188,7 +1226,9 @@ export function OfficePage() {
           sceneRef={scene}
           walkTo={walkTo}
           onRobotMenu={(agent, at) => {
-            if (agent.ownerId === state.me?.id) setAgentMenu({ agentId: agent.id, label: agent.label, ...at });
+            const mine = agent.ownerId === state.me?.id;
+            const pr = state.prOf(agent);
+            if (mine || pr) setAgentMenu({ agentId: agent.id, label: agent.label, mine, pr, ...at });
           }}
           onWalkFailed={() => {
             if (noPathTimer.current) clearTimeout(noPathTimer.current);
@@ -1425,7 +1465,7 @@ export function OfficePage() {
                 onFocusChange={setOwnFocused}
                 focusAgent={focusAgent}
                 onViewing={onViewing}
-                onAgentMenu={setAgentMenu}
+                onAgentMenu={(target) => setAgentMenu({ ...target, mine: true, pr: state.prs.get(target.agentId) ?? null })}
                 share={
                   hasShare && bridge.agents.share
                     ? {
@@ -1516,6 +1556,7 @@ export function OfficePage() {
           key={`${agentMenu.agentId} ${agentMenu.x} ${agentMenu.y}`}
           target={agentMenu}
           canRename={state.features.includes(FEATURE_AGENT_RENAME)}
+          onDone={showChatToast}
           onClose={() => setAgentMenu(null)}
         />
       )}
@@ -1625,6 +1666,7 @@ export function OfficePage() {
           onViewChange={setPause}
           onClose={closePause}
           onAgentAlertsChange={(on) => void applyAgentAlerts(on)}
+          onSharePrsChange={state.features.includes(FEATURE_AGENT_PR) ? applySharePrs : undefined}
           computers={computerCount > 1}
           onComputers={() => {
             uiSound.play("open");

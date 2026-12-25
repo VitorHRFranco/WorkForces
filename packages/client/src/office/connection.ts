@@ -1,4 +1,4 @@
-import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus, type Reaction, type VoiceState } from "@workforces/protocol";
+import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus, type PullRequest, type Reaction, type VoiceState } from "@workforces/protocol";
 import { SendBudget, type SendKind } from "./send-budget";
 
 /** O que a conexão precisa de um socket; o app entrega um `IpcSocket`. */
@@ -101,6 +101,11 @@ export class OfficeConnection {
   /** Tela compartilhada (#118): só vai a um servidor que anunciou `FEATURE_SCREEN`. */
   screen(message: Extract<ClientToServer, { type: `screen${string}` }>): boolean {
     return this.send(message);
+  }
+
+  /** O PR do seu agente para os colegas (#120). Só vai a um servidor que anunciou `FEATURE_AGENT_PR`: quem chama confere. */
+  setAgentPr(agentId: string, pr: PullRequest | null): boolean {
+    return this.send({ type: "setAgentPr", agentId, pr });
   }
 
   nudge(toId: number): boolean {

@@ -12,6 +12,7 @@ import {
   FEATURE_STATUS_NOTE,
   FEATURE_CLAIM_DESK,
   FEATURE_NUDGE,
+  FEATURE_AGENT_PR,
   FEATURE_DESK_BUBBLE,
   PICK_DESK_PARAM,
   FEATURE_REACTIONS,
@@ -103,6 +104,8 @@ const REACTIONS_PER_SECOND = 2;
 const NOTES_PER_SECOND = STATUS_PER_SECOND;
 /** Pedidos de cutucar por segundo (#107), contando os recusados; o excesso é descartado sem derrubar. */
 const NUDGES_PER_SECOND = 2;
+/** PRs mostrados ou tirados por segundo (#120): folga para quem volta com vários agentes; o excesso é descartado sem derrubar. */
+const AGENT_PRS_PER_SECOND = 20;
 /** Pedidos da reunião por segundo (#122), somados; o excesso é descartado sem derrubar. */
 const MEETING_REQUESTS_PER_SECOND = 5;
 /** Pedidos da reunião marcada por segundo (#124), somados; o excesso é descartado sem derrubar. */
@@ -191,7 +194,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; agentPr: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget }>();
   const nudges = new NudgeGate();
   /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
   const invites = new NudgeGate();
@@ -440,6 +443,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         reaction: new MessageRate(REACTIONS_PER_SECOND, 1000, ctx.now),
         note: new MessageRate(NOTES_PER_SECOND, 1000, ctx.now),
         nudge: new MessageRate(NUDGES_PER_SECOND, 1000, ctx.now),
+        agentPr: new MessageRate(AGENT_PRS_PER_SECOND, 1000, ctx.now),
         meeting: new MessageRate(MEETING_REQUESTS_PER_SECOND, 1000, ctx.now),
         schedule: new MessageRate(SCHEDULE_REQUESTS_PER_SECOND, 1000, ctx.now),
         board: new MessageRate(BOARD_MESSAGES_PER_SECOND, 1000, ctx.now),
@@ -666,7 +670,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR],
         meetings: meetings.rooms().map((room) => meetingFor(user.id, room)!),
         ...(choosing ? { choosing: true } : {}),
       });
@@ -715,7 +719,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, agentPr: agentPrRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -827,6 +831,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         const result: NudgeOutcome = !target ? "offline" : world.statusOf(toId) === "busy" ? "busy" : nudges.allow(user.id, toId, ctx.now()) ? "sent" : "tooSoon";
         if (result === "sent") target?.link.send({ type: "nudged", fromId: user.id, name: world.nameOf(user) });
         link.send({ type: "nudgeResult", toId, result });
+        return;
+      }
+      if (message.type === "setAgentPr") {
+        if (agentPrRate.allow()) hub.setPr(user.id, message.agentId, message.pr);
         return;
       }
       if (message.type === "meetingStart" || message.type === "meetingInvite" || message.type === "meetingDecline" || message.type === "meetingClose" || message.type === "meetingEnd") {

@@ -1,3 +1,4 @@
+import type { LocalPullRequest, PrActionResult } from "./pull-request.js";
 import type { QuotaAnswer } from "./quota.js";
 import type { AiId } from "./ai.js";
 import type { Lang } from "./i18n/index.js";
@@ -263,12 +264,18 @@ export interface AppBridge {
     quota(agentId: string): Promise<QuotaAnswer | null>;
     /** Encerra o agente: a IA para e a janela dele fecha (#83). False como no `rename`. */
     stop(agentId: string): Promise<boolean>;
+    /** Junta o PR do agente (#120) pelo `gh` da pessoa. Só o PR e o commit que ela viu: senão, "changed". */
+    mergePr(agentId: string, pr: Pick<LocalPullRequest, "url" | "head">): Promise<PrActionResult>;
+    /** Aprova o PR do agente de um colega (#120), pelo `gh` de quem aprova. */
+    approvePr(url: string): Promise<PrActionResult>;
     onEvent(listener: (event: LocalAgentEvent) => void): () => void;
   };
   /** Preferências deste computador (#72, #65): valem na hora, sem o "Concluir" do Personalizar. */
   prefs: {
     /** Avisos dos agentes: o "!" no robô e a notificação do sistema; ligado por padrão. */
     agentAlerts: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
+    /** Mostrar aos colegas os PRs dos seus agentes (#120): desligado por padrão, o nome do repositório pode ser privado. */
+    sharePrs: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
     /** Animações da interface (#81): ligadas por padrão; independem do "reduzir movimento" do sistema. */
     animations: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
     /** Aceleração por GPU do app inteiro (#94): ligada por padrão; a mudança vale na próxima abertura. */
@@ -334,6 +341,8 @@ export interface LocalAgentInfo {
   sharedWith?: number | null;
   /** A ponte deste agente sabe mudar de nome e encerrar (#83); falso numa de versão anterior. */
   canManage: boolean;
+  /** O PR aberto do ramo em que ele trabalha (#120); null sem PR, ausente enquanto o app não sabe. */
+  pr?: LocalPullRequest | null;
 }
 
 export type LocalAgentEvent =
@@ -342,5 +351,7 @@ export type LocalAgentEvent =
   | { type: "status"; agentId: string; state: AgentState }
   /** O aviso do agente mudou (#72): o "!" no robô dele. */
   | { type: "attention"; agentId: string; kind: AgentAttention }
+  /** O PR do agente ou o CI dele mudou (#120). */
+  | { type: "pr"; agentId: string; pr: LocalPullRequest | null }
   /** A pessoa clicou na notificação do agente (#72): abrir "Meus agentes" nele. */
   | { type: "focus"; agentId: string };

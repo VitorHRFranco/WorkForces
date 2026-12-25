@@ -37,7 +37,7 @@ export function OwnPanel({
   /** O agente da aba aberta, ou null ao fechar: quem o está vendo já viu o aviso dele (#72). */
   onViewing?: (agentId: string | null) => void;
   /** O botão direito na aba de um agente (#83). */
-  onAgentMenu?: (target: AgentMenuTarget) => void;
+  onAgentMenu?: (target: Pick<AgentMenuTarget, "agentId" | "label" | "x" | "y">) => void;
   /** Deixar um colega digitar (#73): só num servidor com `FEATURE_SHARE`. */
   share?: {
     myId: number;

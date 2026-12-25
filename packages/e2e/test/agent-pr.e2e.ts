@@ -1,0 +1,178 @@
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { startOffice, type Office } from "./support/office.js";
+
+// O PR e o CI em cima da mesa (#120), com um `gh` de mentira no PATH: nada aqui fala com o GitHub.
+test.skip(process.platform === "win32", "no Windows o app só abre um gh.exe, e o de mentira é um script");
+
+const URL = "https://github.com/ana/loja/pull/12";
+let office: Office;
+let dir: string;
+test.beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), "wf-e2e-gh-"));
+  office = await startOffice();
+});
+test.afterAll(async () => {
+  await office?.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+interface Badge {
+  label: string;
+  number: number;
+  ci: string | null;
+  x: number;
+  y: number;
+}
+type Hook = { __workforces: { prBadgesOf(name: string): Badge[]; robotPointsOf(name: string): { x: number; y: number }[]; hoverTip(): string | null } };
+const badges = (page: Page, name: string) => page.evaluate((owner) => (window as unknown as Hook).__workforces.prBadgesOf(owner), name);
+const states = async (page: Page, name: string) => (await badges(page, name)).map(({ number, ci }) => `#${number} ${ci}`);
+const robot = async (page: Page, name: string) => (await page.evaluate((owner) => (window as unknown as Hook).__workforces.robotPointsOf(owner), name))[0]!;
+
+/** Um `gh` por pessoa: responde com o que o teste deixou em `pr.json` e anota o que pediram. */
+function fakeGh(name: string) {
+  const home = join(dir, name);
+  mkdirSync(home);
+  const show = (pr: object | null) => writeFileSync(join(home, "pr.json"), pr === null ? "" : JSON.stringify(pr));
+  show(null);
+  writeFileSync(join(home, "calls"), "");
+  writeFileSync(
+    join(home, "gh"),
+    `#!/bin/sh
+cd "${home}"
+echo "$*" >> calls
+case "$1 $2" in
+  "repo view") echo '{"viewerDefaultMergeMethod":"SQUASH","squashMergeAllowed":true}' ;;
+  "pr merge") [ -f refuse ] && { echo "Pull request is not mergeable" >&2; exit 1; }; echo '{"state":"MERGED"}' > pr.json ;;
+  "pr review") ;;
+  *) [ -s pr.json ] && cat pr.json || { echo 'no pull requests found for branch "x"' >&2; exit 1; } ;;
+esac
+`,
+  );
+  chmodSync(join(home, "gh"), 0o755);
+  return {
+    show,
+    refuse: (on: boolean) => (on ? writeFileSync(join(home, "refuse"), "") : rmSync(join(home, "refuse"))),
+    calls: () => readFileSync(join(home, "calls"), "utf8").split("\n"),
+    env: { PATH: `${home}:${process.env.PATH}`, WF_E2E_PR_MS: "300" },
+  };
+}
+const pr = (check: object, extra = {}) => ({ number: 12, url: URL, state: "OPEN", isDraft: false, title: "Vitrine nova", headRefOid: "a".repeat(40), statusCheckRollup: [{ name: "testes", workflowName: "CI", ...check }], ...extra });
+const running = { status: "IN_PROGRESS" };
+const failed = { status: "COMPLETED", conclusion: "FAILURE" };
+const passed = { status: "COMPLETED", conclusion: "SUCCESS" };
+
+/** Troca o que abre o navegador por uma lista. */
+async function openedLinks(page: Page): Promise<() => Promise<string[]>> {
+  const app = office.appFor(page);
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = ((globalThis as unknown as { opened: string[] }).opened = []);
+    shell.openExternal = async (url: string) => void opened.push(url);
+  });
+  return () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+}
+
+test("o PR e o CI aparecem em cima do robô; o dono abre e junta, e o colega só vê e aprova se o dono deixar (#120)", async () => {
+  const gh = fakeGh("ana");
+  const theirs = fakeGh("bia");
+  const ana = await office.account("ana");
+  const bia = await office.account("bia");
+  const page = await office.login(ana, undefined, gh.env);
+  const other = await office.login(bia, undefined, theirs.env);
+  await office.startAgent(ana);
+  await expect.poll(async () => (await robot(page, "ana")) !== undefined, { timeout: 15_000 }).toBe(true);
+  // O app acha o agente pelo registro quando a página pergunta: abrir "Meus agentes" faz isso.
+  await page.getByRole("button", { name: "Meus agentes" }).click();
+  await expect.poll(() => gh.calls().filter((call) => call.startsWith("pr view")).length, { timeout: 15_000 }).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Meus agentes" }).click();
+  expect(await badges(page, "ana")).toEqual([]);
+
+  gh.show(pr(running));
+  await expect.poll(() => states(page, "ana")).toEqual(["#12 running"]);
+  gh.show(pr(failed));
+  await expect.poll(() => states(page, "ana")).toEqual(["#12 failed"]);
+
+  // A mesa da ana começa debaixo do nome dela, no canto da tela: anda até ela sair de lá.
+  await page.keyboard.down("ArrowLeft");
+  await expect.poll(async () => (await badges(page, "ana"))[0]!.x).toBeGreaterThan(230);
+  await page.keyboard.up("ArrowLeft");
+  await page.waitForTimeout(300);
+
+  // Um clique abre no navegador.
+  const links = await openedLinks(page);
+  let badge = (await badges(page, "ana"))[0]!;
+  await page.mouse.move(badge.x, badge.y);
+  await expect.poll(() => page.evaluate(() => (window as unknown as Hook).__workforces.hoverTip())).toBe("PR #12: Vitrine nova\nCI falhou · clique para abrir");
+  await page.mouse.click(badge.x, badge.y);
+  await expect.poll(links).toEqual([URL]);
+
+  // Ninguém mais vê até o dono deixar; o título nunca sai.
+  expect(await badges(other, "ana")).toEqual([]);
+  const settings = async () => {
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Configurações" }).click();
+    return page.getByRole("checkbox", { name: /Mostrar meus PRs/ });
+  };
+  const share = await settings();
+  await expect(share).not.toBeChecked();
+  await share.click();
+  await expect.poll(() => states(other, "ana")).toEqual(["#12 failed"]);
+  expect((await other.evaluate(() => (window as unknown as { __e2eMessages: string[] }).__e2eMessages)).join("")).not.toContain("Vitrine nova");
+
+  // O colega aprova pelo gh dele, depois de confirmar.
+  const at = await robot(other, "ana");
+  await other.mouse.click(at.x, at.y, { button: "right" });
+  const theirMenu = other.getByRole("group", { name: "Opções de projeto-ana" });
+  await expect(theirMenu.getByRole("button", { name: "Renomear" })).toHaveCount(0);
+  await expect(theirMenu.getByRole("button", { name: /Juntar/ })).toHaveCount(0);
+  await theirMenu.getByRole("button", { name: "Aprovar PR #12…" }).click();
+  await expect(theirMenu).toContainText("Aprovar o PR #12 de ana/loja?");
+  expect(theirs.calls().join()).not.toContain("review");
+  await theirMenu.getByRole("button", { name: "Aprovar" }).click();
+  await expect(other.getByText("PR #12 aprovado.")).toBeVisible();
+  expect(theirs.calls()).toContain(`pr review ${URL} --approve`);
+
+  await share.click();
+  await expect.poll(() => badges(other, "ana")).toEqual([]);
+  await expect.poll(() => states(page, "ana")).toEqual(["#12 failed"]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(share).toHaveCount(0);
+
+  // Juntar: avisa do CI, mostra a recusa do GitHub e, quando dá certo, a plaquinha some.
+  gh.refuse(true);
+  const mine = await robot(page, "ana");
+  await page.mouse.click(mine.x, mine.y, { button: "right" });
+  const menu = page.getByRole("group", { name: "Opções de projeto-ana" });
+  // Um clique duplo, ou um Enter a mais, para na pergunta.
+  await menu.getByRole("button", { name: "Juntar PR #12…" }).dblclick();
+  await expect(menu.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  expect(gh.calls().join()).not.toContain("pr merge");
+  await expect(menu).toContainText("Juntar o PR #12 de ana/loja?");
+  await expect(menu).toContainText("O CI falhou.");
+  await menu.getByRole("button", { name: "Juntar", exact: true }).click();
+  await expect(menu.getByRole("alert")).toContainText("Pull request is not mergeable");
+  gh.refuse(false);
+  gh.show(pr(passed));
+  await expect.poll(() => states(page, "ana")).toEqual(["#12 passed"]);
+  await menu.getByRole("button", { name: "Juntar", exact: true }).click();
+  await expect(page.getByText("PR #12 juntado.")).toBeVisible();
+  expect(gh.calls()).toContain(`pr merge ${URL} --squash --match-head-commit ${"a".repeat(40)}`);
+  await expect.poll(() => badges(page, "ana")).toEqual([]);
+
+  // Um rascunho aparece, mas não dá para juntar.
+  gh.show(pr(passed, { isDraft: true }));
+  await expect.poll(() => states(page, "ana")).toEqual(["#12 passed"]);
+  await page.mouse.click(mine.x, mine.y, { button: "right" });
+  await expect(menu.getByRole("button", { name: "Juntar PR #12…" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  // Recarregar a página não perde o PR.
+  await page.reload();
+  await page.waitForFunction(() => "__workforces" in window);
+  await expect.poll(() => states(page, "ana"), { timeout: 15_000 }).toEqual(["#12 passed"]);
+  badge = (await badges(page, "ana"))[0]!;
+  expect(badge.label).toBe("projeto-ana");
+});
