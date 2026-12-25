@@ -3409,6 +3409,7 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 /* O zoom do mapa (#138), logo acima da barrinha da voz. */
 .zoom-note {
   position: absolute;
+  left: var(--zoom-left);
   bottom: 84px;
   z-index: 2;
   display: flex;
@@ -3430,6 +3431,11 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 .zoom-note.is-shown {
   visibility: visible;
   opacity: 1;
+}
+
+/* Numa janela estreita, o chat aberto chega à barrinha da voz: a plaquinha fica ao lado dele. */
+.chat ~ .zoom-note {
+  left: max(var(--zoom-left), 545px);
 }
 
 .zoom-note span {

@@ -107,6 +107,12 @@ test("a roda para onde a pessoa deixar, as teclas pulam, o 0 volta, e o tamanho 
   await field.pressSequentially("-0+");
   await expect(field).toHaveValue("-0+");
   await stays(() => zoom(page), 2, 300);
+  // O chat aberto não cobre a plaquinha.
+  await page.mouse.move(x, 60);
+  await page.mouse.wheel(0, 100);
+  await expect(note).toBeVisible();
+  const chatRight = await page.locator(".chat").evaluate((chat) => chat.getBoundingClientRect().right);
+  await expect.poll(() => note.evaluate((one) => one.getBoundingClientRect().left)).toBeGreaterThan(chatRight);
   await page.keyboard.press("Escape");
   await expect(field).toBeHidden();
 
