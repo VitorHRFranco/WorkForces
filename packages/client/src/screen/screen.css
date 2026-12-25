@@ -390,6 +390,7 @@
   left: 50%;
   z-index: 1;
   gap: 10px;
+  width: max-content;
   max-width: calc(100% - 32px);
   box-sizing: border-box;
   margin: 0;

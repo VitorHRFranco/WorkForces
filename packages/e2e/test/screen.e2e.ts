@@ -225,6 +225,9 @@ test("na sala: quem entra depois pede para assistir, abre em tela cheia, para, e
     await biaScreen.getByRole("button", { name: "Assistir à transmissão de bia" }).click();
     await biaScreen.getByRole("button").dblclick();
     await expect.poll(() => isFull(anaPage)).toBe(true);
+    const title = anaPage.getByRole("heading", { name: "Tela de bia" });
+    expect(await title.evaluate((heading) => heading.scrollWidth <= heading.clientWidth)).toBe(true);
+    await expect(anaPage.getByRole("dialog")).toHaveCSS("opacity", "1");
     await anaPage.screenshot({ path: "test-results/tela-cheia-dona.png" });
     await anaPage.getByRole("button", { name: "Parar a tela de bia" }).click();
     await expect(biaPage.getByText("ana parou a sua tela.")).toBeVisible();
