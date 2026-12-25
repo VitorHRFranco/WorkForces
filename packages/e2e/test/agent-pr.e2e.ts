@@ -239,6 +239,16 @@ test("sem o gh, a opção de mostrar os PRs fica travada, com o aviso ao lado; o
   const caio = await office.account("caio");
   const owner = await office.login(caio, undefined, gh.env);
   const page = await office.login(await office.account("duda"), undefined, { PATH: empty });
+  // A lista de agentes pode chegar depois do aviso do PR, que é mais novo. Aqui ela atrasa sempre.
+  await office.appFor(owner).evaluate(({ ipcMain }) => {
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => Promise<unknown>> })._invokeHandlers;
+    const list = handlers.get("agents:list")!;
+    handlers.set("agents:list", async (...args) => {
+      const answer = await list(...args);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      return answer;
+    });
+  });
   await office.startAgent(caio);
   await expect.poll(async () => (await robot(owner, "caio")) !== undefined, { timeout: 15_000 }).toBe(true);
   await owner.getByRole("button", { name: "Meus agentes" }).click();
