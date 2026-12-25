@@ -246,7 +246,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "pr.ciPassed": "PR #{number}: o CI passou",
   "pr.ciFailed": "PR #{number}: o CI falhou",
   "pr.ciCancelled": "PR #{number}: o CI foi cancelado",
-  "pr.alertBody": "Clique para abrir o PR.",
+  "pr.ciEnded": "O CI do PR #{number} terminou",
   "pr.noGh": "Para isto, instale o GitHub CLI (gh) e entre nele com “gh auth login”.",
   "pr.changed": "O PR mudou desde que você abriu este menu. Feche, confira e tente de novo.",
   "pr.refused": "O GitHub não aceitou.",

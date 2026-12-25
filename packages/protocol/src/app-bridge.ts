@@ -1,4 +1,4 @@
-import type { GhState, LocalPullRequest, PrActionResult } from "./pull-request.js";
+import type { CiEnd, GhState, LocalPullRequest, PrActionResult } from "./pull-request.js";
 import type { QuotaAnswer } from "./quota.js";
 import type { AiId } from "./ai.js";
 import type { Lang } from "./i18n/index.js";
@@ -355,7 +355,7 @@ export type LocalAgentEvent =
   | { type: "attention"; agentId: string; kind: AgentAttention }
   /** O PR do agente ou o CI dele mudou (#120). */
   | { type: "pr"; agentId: string; pr: LocalPullRequest | null }
-  /** Um aviso que o sistema não deixou sair como notificação (#120): a página o mostra. */
-  | { type: "notice"; agentId: string; text: string }
+  /** O CI inteiro do PR do agente acabou (#120). */
+  | { type: "ciEnd"; agentId: string; number: number; end: CiEnd }
   /** A pessoa clicou na notificação do agente (#72): abrir "Meus agentes" nele. */
   | { type: "focus"; agentId: string };

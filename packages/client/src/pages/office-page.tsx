@@ -77,6 +77,8 @@ interface LoadedMap {
 }
 
 const MENTION_TOAST_MS = 8_000;
+/** O texto de como o CI do PR acabou (#120). */
+const CI_ENDED = { passed: "pr.ciPassed", failed: "pr.ciFailed", cancelled: "pr.ciCancelled" } as const;
 /** O aviso de "sem caminho" ao escolher alguém na lista (#62) fica o mesmo tempo. */
 const NO_PATH_TOAST_MS = 8_000;
 
@@ -399,7 +401,7 @@ export function OfficePage() {
     [],
   );
   useEffect(() => () => voice.dispose(), [voice]);
-  // Um aviso que o sistema não deixou sair como notificação (#120): aparece quando a pessoa está na janela, ou ao voltar para ela.
+  // Como o CI do PR acabou (#120): aparece com a pessoa na janela, ou quando ela volta, pela notificação ou não.
   useEffect(() => {
     let text: string | null = null;
     const show = () => {
@@ -408,9 +410,9 @@ export function OfficePage() {
       text = null;
     };
     const off = bridge?.agents?.onEvent((event) => {
-      if (event.type !== "notice" || busyRef.current) return;
+      if (event.type !== "ciEnd" || busyRef.current) return;
       uiSound.play("bloop");
-      text = event.text;
+      text = t(CI_ENDED[event.end], { number: event.number });
       show();
     });
     addEventListener("focus", show);

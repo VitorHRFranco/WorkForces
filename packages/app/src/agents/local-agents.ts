@@ -8,6 +8,7 @@ import {
   type AgentAttention,
   type AgentState,
   type AgentToApp,
+  type CiEnd,
   type LocalAgentEvent,
   type LocalAgentInfo,
   type LocalPullRequest,
@@ -18,7 +19,7 @@ import {
   type QuotaAnswer,
 } from "@workforces/protocol";
 import { AgentChannelClient, ProtocolRefused } from "./channel-client.js";
-import type { CiEnd, PrRead } from "./gh.js";
+import type { PrRead } from "./gh.js";
 import { PrWatch, type PR_WAITS } from "./pr-watch.js";
 import { QuotaCache } from "./quota-cache.js";
 import type { AgentRecord, AgentRecordStore } from "./records.js";

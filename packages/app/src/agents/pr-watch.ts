@@ -1,5 +1,5 @@
-import { samePr, type LocalPullRequest } from "@workforces/protocol";
-import type { CiEnd, PrRead, ReadPullRequest } from "./gh.js";
+import { samePr, type CiEnd, type LocalPullRequest } from "@workforces/protocol";
+import type { PrRead, ReadPullRequest } from "./gh.js";
 
 /**
  * De quanto em quanto tempo olhar de novo (#120): com o CI rodando ou logo depois de uma mudança, com PR aberto, sem PR, e para

@@ -2,10 +2,7 @@ import { execFile } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
-import { parsePrUrl, type GhState, type LocalPullRequest, type PrActionResult, type PrCi } from "@workforces/protocol";
-
-/** Como o CI inteiro acabou. "cancelled": nada falhou, mas houve teste cancelado. */
-export type CiEnd = "passed" | "failed" | "cancelled";
+import { parsePrUrl, type CiEnd, type GhState, type LocalPullRequest, type PrActionResult, type PrCi } from "@workforces/protocol";
 
 /** O PR como o `gh` o dá. `end`: null com algum teste ainda rodando (mesmo que outro já tenha falhado) ou sem CI. */
 export interface ReadPullRequest extends LocalPullRequest {

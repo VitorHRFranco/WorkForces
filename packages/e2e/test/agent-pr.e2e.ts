@@ -182,7 +182,7 @@ test("o PR e o CI aparecem em cima do robô; o dono abre e junta, e o colega só
   expect(badge.label).toBe("projeto-ana");
 });
 
-test("o CI inteiro termina: uma notificação só, que abre o PR; sem as do sistema, o aviso sai no app (#120)", async () => {
+test("o CI inteiro termina: uma notificação só, e o resultado aparece no app (#120)", async () => {
   type Marks = { __wfNotifications?: { title: string; click(): void }[] };
   const gh = fakeGh("fabi");
   gh.show(pr(running));
@@ -202,20 +202,19 @@ test("o CI inteiro termina: uma notificação só, que abre o PR; sem as do sist
   await page.waitForTimeout(1_500);
   expect(await notifications()).toEqual([]);
   gh.show(pr(failed, { statusCheckRollup: [{ name: "testes", workflowName: "CI", ...failed }, { ...other, ...passed }] }));
-  await expect.poll(notifications).toEqual(["PR #12: o CI falhou"]);
+  await expect.poll(notifications).toEqual(["O CI do PR #12 terminou"]);
+  await expect(page.getByText("PR #12: o CI falhou")).toBeVisible();
   await page.waitForTimeout(1_500);
   expect(await notifications()).toHaveLength(1);
-  const links = await openedLinks(page);
-  await app.evaluate(() => (globalThis as unknown as Required<Marks>).__wfNotifications[0]!.click());
-  await expect.poll(links).toEqual([URL]);
 
-  // O commit seguinte tem o CI dele.
+  // O commit seguinte tem o CI dele. Com o app escondido, o resultado espera a pessoa entrar pela notificação.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.hide());
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
   gh.show(pr(passed, { headRefOid: "b".repeat(40) }));
-  await expect.poll(notifications).toEqual(["PR #12: o CI falhou", "PR #12: o CI passou"]);
-
-  // Como o app faz quando o sistema recusa a notificação.
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send("agents:event", { type: "notice", agentId: "x", text: "PR #12: o CI passou" }));
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(async () => (await notifications()).length).toBe(2);
+  await page.waitForTimeout(500);
+  await expect(page.getByText("PR #12: o CI passou")).toHaveCount(0);
+  await app.evaluate(() => (globalThis as unknown as Required<Marks>).__wfNotifications[1]!.click());
   await expect(page.getByText("PR #12: o CI passou")).toBeVisible();
 });
 

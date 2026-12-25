@@ -1,6 +1,6 @@
-import type { LocalPullRequest } from "@workforces/protocol";
+import type { CiEnd, LocalPullRequest } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CiEnd, PrRead, ReadPullRequest } from "../src/agents/gh.js";
+import type { PrRead, ReadPullRequest } from "../src/agents/gh.js";
 import { PR_WAITS, PrWatch } from "../src/agents/pr-watch.js";
 
 const pr = (ci: LocalPullRequest["ci"], number = 12, more: Partial<ReadPullRequest> = {}): ReadPullRequest => ({

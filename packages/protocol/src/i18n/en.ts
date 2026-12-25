@@ -244,7 +244,7 @@ export const en = {
   "pr.ciPassed": "PR #{number}: CI passed",
   "pr.ciFailed": "PR #{number}: CI failed",
   "pr.ciCancelled": "PR #{number}: CI was cancelled",
-  "pr.alertBody": "Click to open the PR.",
+  "pr.ciEnded": "CI ended on PR #{number}",
   "pr.noGh": "This needs the GitHub CLI (gh): install it and sign in with “gh auth login”.",
   "pr.changed": "The PR changed since you opened this menu. Close it, take a look and try again.",
   "pr.refused": "GitHub didn't accept it.",

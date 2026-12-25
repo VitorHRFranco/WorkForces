@@ -4,6 +4,9 @@ import { z } from "zod";
 export const PrCi = z.enum(["running", "passed", "failed"]);
 export type PrCi = z.infer<typeof PrCi>;
 
+/** Como o CI inteiro acabou (#120). "cancelled": nada falhou, mas houve teste cancelado. */
+export type CiEnd = "passed" | "failed" | "cancelled";
+
 const PR_URL = /^https:\/\/github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})\/pull\/([1-9]\d{0,9})$/;
 
 /** O repositório e o número de um link de PR do GitHub; null em qualquer outro link (ele abre no navegador e vai ao `gh`). */
