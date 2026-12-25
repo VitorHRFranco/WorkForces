@@ -68,6 +68,7 @@ import { OfficeStore, type SecretBox } from "./offices/store.js";
 import { createPageHandler, PAGE_HOST } from "./page/handler.js";
 import { AppState } from "./state.js";
 import { ProfileStore } from "./profile.js";
+import { pendingNews } from "./news.js";
 import { initialProfileName } from "./profile-name.js";
 import { wantsQuit } from "./quit-arg.js";
 import { restartToUpdate, startUpdates, takeResumeMark, updateFeed, writeResumeMark, type Updater } from "./update.js";
@@ -1132,6 +1133,21 @@ async function start(): Promise<void> {
     profile.setName(parsed.data.name);
     return { ok: true };
   });
+  // As novidades da versão (#137): a página pergunta antes do "app:startup", que já abre o último escritório.
+  const newsSeen = (): void => {
+    try {
+      profile.setNewsSeen(app.getVersion());
+    } catch (error) {
+      mainLog.error("app", "não consegui salvar no perfil a versão das novidades vistas", error);
+    }
+  };
+  handle("app:newsPending", () => {
+    // A mesma regra da página para abrir no Personalizar. Quem acabou de instalar só vê as novidades da próxima versão.
+    const firstTime = profile.name() === null || profile.appearance() === null;
+    if (firstTime) newsSeen();
+    return pendingNews({ newsSeen: profile.newsSeen(), firstTime }, app.getVersion());
+  });
+  handle("app:newsSeen", () => newsSeen());
   handle("app:updateCurrent", () => updates.downloaded());
   handle("app:restartToUpdate", async () => {
     if (updates.downloaded() === null || quitting) return;

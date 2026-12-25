@@ -53,7 +53,7 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 
 ## Instalar
 
-1. Baixe o `WorkForces-Setup.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho.
+1. Baixe o `WorkForces-Setup.exe` em [Releases](../../releases) e execute. Ele instala por usuário, sem pedir administrador, e o app se atualiza sozinho. Depois de atualizar, ele mostra o que mudou, uma vez só; "Novidades", na tela inicial, mostra de novo.
 2. Se o Windows avisar "O Windows protegeu o computador" (o instalador ainda não tem assinatura), clique em "Mais informações" e em "Executar assim mesmo".
 3. O app abre no idioma do Windows (português ou inglês); dá para trocar em "Idioma", na tela inicial. Na primeira abertura, o Windows pede para liberar o app no Firewall: libere, para outras pessoas entrarem num escritório que você hospedar. Se não estiver liberado, o app pede de novo (com o pedido de administrador do Windows) cada vez que você ligar o seu escritório; dá para negar e hospedar assim mesmo, mas talvez os outros não consigam entrar.
    - **Para todos os usuários** (o assistente oferece): pede administrador, instala em `C:\Program Files\WorkForces`, e cada atualização automática também pede administrador (é do Windows). Se o administrador for outra conta, o "Sim" do desinstalador para apagar os dados apaga os dessa conta, não os de quem usa o app (a pergunta mostra o caminho).
@@ -123,7 +123,7 @@ pnpm app      # abre o app a partir do build
 
 - `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava a sessão de demonstração e `pnpm demo:gifs` monta com ela os GIFs deste README (precisa de Python com Pillow, NumPy e imageio-ffmpeg; melhor num computador com placa de vídeo).
 - A arte vem do [LPC Revised](https://github.com/ElizaWy/LPC) e é gerada por `tools/art/build_art.py`.
-- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
+- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, escreva as novidades em `packages/protocol/src/news.ts` (sem elas, um teste falha), faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
 
 ## Licença
 

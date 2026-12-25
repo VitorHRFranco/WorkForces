@@ -5,6 +5,7 @@ import { CustomizeModal } from "../customize/customize-modal";
 import { setNextView, takeFlash, takeNextView } from "../flash";
 import { navigate, routePath } from "../router";
 import { CreditsModal } from "../credits/credits-modal";
+import { NewsModal } from "../news/news-modal";
 import { DEFAULT_PORT, displayName, joinAddress } from "../address";
 import { t } from "../i18n";
 import { PostIt } from "../theme/postit";
@@ -32,6 +33,7 @@ export function LauncherPage() {
   const [flash, setFlashText] = useState<string | null>(() => takeFlash());
   const [customizing, setCustomizing] = useState(false);
   const [credits, setCredits] = useState(false);
+  const [news, setNews] = useState(false);
   const [ip, setIp] = useState("");
   const [port, setPort] = useState(DEFAULT_PORT);
   const [busy, setBusy] = useState(false);
@@ -185,6 +187,7 @@ export function LauncherPage() {
       after={
         <>
           {credits && <CreditsModal onClose={() => setCredits(false)} />}
+          {news && <NewsModal since={null} current={__APP_VERSION__} action={t("common.close")} onClose={() => setNews(false)} />}
           {customizing && (
             <CustomizeModal
               putOffice={null}
@@ -210,7 +213,7 @@ export function LauncherPage() {
           onCustomize={() => setCustomizing(true)}
           onCreate={() => navigate("/host")}
           addressForm={addressForm}
-          extras={<MenuExtras onCredits={() => setCredits(true)} />}
+          extras={<MenuExtras onNews={() => setNews(true)} onCredits={() => setCredits(true)} />}
         />
       )}
       {view === "escritorios" && (
