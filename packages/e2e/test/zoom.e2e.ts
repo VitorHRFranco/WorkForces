@@ -60,12 +60,8 @@ async function bring(page: Page, find: () => Promise<Point>): Promise<Point> {
     const at = await find();
     const by = { x: Math.max(-x * 0.9, Math.min(x * 0.9, x - at.x)), y: Math.max(-y * 0.9, Math.min(y * 0.9, y - at.y)) };
     if (Math.hypot(by.x, by.y) < 20) break;
-    const before = await view(page);
     await drag(page, by);
     await page.waitForTimeout(60);
-    const after = await view(page);
-    // Na borda do mapa a câmera para: o alvo já está à vista.
-    if (before.x === after.x && before.y === after.y) break;
   }
   return find();
 }
@@ -95,15 +91,14 @@ test("a roda para onde a pessoa deixar, as teclas pulam, o 0 volta, e o tamanho 
   await expect.poll(() => zoom(page)).toBe(3);
   await page.keyboard.press("-");
   await expect.poll(() => zoom(page)).toBe(2);
-  // No tamanho normal e com o boneco no meio, não há para onde voltar.
+  // Só o tamanho, sem botão.
   await expect(note).toHaveText("2×");
   await page.keyboard.press("NumpadAdd");
   await expect.poll(() => zoom(page)).toBe(3);
+  await expect(note).toHaveText("3×");
   await page.keyboard.press("0");
   await expect.poll(() => zoom(page)).toBe(2);
-  await page.keyboard.press("-");
-  await button(page, "Voltar ao normal (0)").click();
-  await expect.poll(() => zoom(page)).toBe(2);
+  await expect(note).toHaveText("2×");
   await expect(note).toBeHidden({ timeout: 5_000 });
 
   // Digitando, as teclas são do texto.
@@ -165,11 +160,9 @@ test("arrastar move a câmera sem abrir nada, andar a traz de volta, e em qualqu
   await expect.poll(async () => Math.round((await pointOf(page, "desk", free)).x)).toBe(Math.round(desk.x - 60));
   await page.mouse.up();
   expect((await view(page)).following).toBe(false);
-  await expect(button(page, "Voltar ao normal (0)")).toBeVisible();
   await stays(() => claim.count(), 0, 300);
-  // Longe do boneco, a plaquinha não some.
-  await page.waitForTimeout(3_200);
-  await expect(button(page, "Voltar ao normal (0)")).toBeVisible();
+  // Arrastar não muda o tamanho: a plaquinha não aparece.
+  await expect(page.locator(".zoom-note")).toBeHidden();
   await page.keyboard.down("ArrowLeft");
   await expect.poll(async () => (await view(page)).following).toBe(true);
   await page.keyboard.up("ArrowLeft");
@@ -204,6 +197,37 @@ test("arrastar move a câmera sem abrir nada, andar a traz de volta, e em qualqu
   }
 });
 
+test("a câmera fica no boneco em qualquer tamanho, também junto da parede, e arrastando o mapa não se perde (#138)", async () => {
+  const page = await office.login(await office.account("fabi"));
+  const me = () => page.evaluate(() => (window as unknown as Hook).__workforces.position());
+  /** Quanto o meio da tela está longe do boneco, em px do mapa. */
+  const off = async () => {
+    const [at, seen] = [await me(), await view(page)];
+    return Math.max(Math.abs(at.x - seen.x), Math.abs(at.y - seen.y));
+  };
+  // Perto da parede da esquerda, e no canto de baixo.
+  for (const path of [[{ x: 100, y: 284 }], [{ x: 250, y: 416 }, { x: 40, y: 416 }]]) {
+    for (const spot of path) await walkTo(page, spot);
+    for (const size of [2, 1.3, 1, 3]) {
+      await wheelTo(page, size);
+      await expect.poll(off).toBeLessThanOrEqual(1);
+    }
+    await wheelTo(page, 1.3);
+    await page.screenshot({ path: `test-results/zoom-canto-${path.length}.png` });
+  }
+  // Andar move o mapa, e não o boneco: ele não sai do meio.
+  const before = await view(page);
+  await page.keyboard.down("ArrowRight");
+  await expect.poll(async () => (await view(page)).x - before.x).toBeGreaterThan(40);
+  expect(await off()).toBeLessThanOrEqual(6);
+  await page.keyboard.up("ArrowRight");
+
+  for (let i = 0; i < 6; i++) await drag(page, { x: 500, y: 300 });
+  await expect.poll(() => view(page)).toMatchObject({ x: 0, y: 0, following: false });
+  await page.keyboard.press("0");
+  await expect.poll(off).toBeLessThanOrEqual(1);
+});
+
 test("com o chat e o terminal abertos numa janela estreita, a plaquinha não cobre nenhum dos dois (#138)", async () => {
   const eva = await office.account("eva");
   const page = await office.login(eva, { width: 960, height: 640 });
@@ -227,9 +251,6 @@ test("com o chat e o terminal abertos numa janela estreita, a plaquinha não cob
   expect(noteBox!.x).toBeGreaterThanOrEqual(0);
   expect(noteBox!.y).toBeGreaterThanOrEqual(0);
   await page.screenshot({ path: "test-results/zoom-chat-e-terminal.png" });
-  // O botão dela continua ao alcance do mouse.
-  await button(page, "Voltar ao normal (0)").click();
-  await expect.poll(() => zoom(page)).toBe(2);
 });
 
 test("num tamanho quebrado, nenhum risco aparece nas emendas do piso (#138)", async () => {
