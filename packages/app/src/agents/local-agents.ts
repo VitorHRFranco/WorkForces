@@ -10,6 +10,7 @@ import {
   type AgentToApp,
   type LocalAgentEvent,
   type LocalAgentInfo,
+  type LocalPullRequest,
   type LocalRename,
   type LocalStart,
   type LocalStop,
@@ -17,6 +18,8 @@ import {
   type QuotaAnswer,
 } from "@workforces/protocol";
 import { AgentChannelClient, ProtocolRefused } from "./channel-client.js";
+import type { PrRead } from "./gh.js";
+import { PrWatch, type PR_WAITS } from "./pr-watch.js";
 import { QuotaCache } from "./quota-cache.js";
 import type { AgentRecord, AgentRecordStore } from "./records.js";
 
@@ -36,6 +39,9 @@ export interface LocalAgentsDeps {
   owner?(path: string): Promise<"mine" | "other" | "busy" | "missing">;
   /** Mudanças de estado dos agentes locais para o histórico (#74). */
   onState?(agentId: string, alias: string, folder: string, state: "working" | "idle" | "closed", owner: { office: string; user: string; pin?: string | null }): void;
+  /** Lê o PR do ramo em que a pasta está (#120); sem isto, nenhum agente mostra PR. */
+  readPr?(folder: string): Promise<PrRead>;
+  prWaits?: typeof PR_WAITS;
 }
 
 /** De qual escritório e conta é o agente, para o histórico (#74) filtrar como o `list`. */
@@ -63,6 +69,7 @@ const QUOTA_TIMEOUT_MS = 20_000;
 /** No Claude, a ponte já tem a resposta: uma ocupada não segura as outras. */
 const CLAUDE_QUOTA_TIMEOUT_MS = 2_000;
 
+const withPr = (pr: LocalPullRequest | null | undefined) => (pr === undefined ? {} : { pr });
 const isWindows = () => process.platform === "win32";
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -85,7 +92,13 @@ export class LocalAgents {
   private closedAll = false;
   private readonly quotas = new QuotaCache();
 
-  constructor(private readonly deps: LocalAgentsDeps) {}
+  private readonly prs: PrWatch | null;
+
+  constructor(private readonly deps: LocalAgentsDeps) {
+    this.prs = deps.readPr
+      ? new PrWatch(deps.readPr, (agentIds, pr) => agentIds.forEach((agentId) => deps.emit({ type: "pr", agentId, pr })), deps.prWaits)
+      : null;
+  }
 
   /**
    * Conecta aos agentes registrados que ainda não temos. Um canal sem registro nunca é tocado: pode ser de outro usuário
@@ -178,7 +191,7 @@ export class LocalAgents {
       const { info } = client;
       if (!urls.includes(record.office) || record.user !== user || info.office !== record.office) continue;
       if (pin !== undefined && record.pin !== undefined && record.pin !== pin) continue;
-      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention, ai: info.ai ?? "claude", canManage: info.canManage === true, ...(info.sharedWith !== undefined ? { sharedWith: info.sharedWith } : {}) });
+      agents.push({ agentId: info.agentId, label: info.label ?? "", office: record.office, state, cols: info.cols, rows: info.rows, attention, ai: info.ai ?? "claude", canManage: info.canManage === true, ...(info.sharedWith !== undefined ? { sharedWith: info.sharedWith } : {}), ...withPr(this.pr(info.agentId)) });
     }
     return agents;
   }
@@ -236,6 +249,15 @@ export class LocalAgents {
     return this.manage(agentId, { type: "stop" });
   }
 
+  /** O PR do agente (#120); undefined enquanto não se sabe. */
+  pr(agentId: string): LocalPullRequest | null | undefined {
+    return this.prs?.of(agentId);
+  }
+
+  refreshPr(agentId: string): void {
+    this.prs?.refresh(agentId);
+  }
+
   /** A cota da IA deste agente (#92); null quando a ponte dele não sabe ler. */
   async quota(agentId: string): Promise<QuotaAnswer | null> {
     const entry = this.find(agentId);
@@ -288,6 +310,7 @@ export class LocalAgents {
 
   closeAll(): void {
     this.closedAll = true;
+    this.prs?.close();
     for (const entry of this.entries.values()) {
       entry.client.onMessage = null;
       entry.client.onClose = null;
@@ -420,12 +443,14 @@ export class LocalAgents {
     const entry: Entry = { client, record, state: client.info.state, watched: false, attention: client.info.attention ?? null, quotaWaiters: [] };
     this.entries.set(channelId, entry);
     this.deps.onState?.(client.info.agentId, client.info.label ?? "", record.folder ?? "", client.info.state === "working" ? "working" : "idle", ownerOf(record));
+    if (record.folder !== undefined) this.prs?.add(client.info.agentId, record.folder);
     client.onMessage = (message) => this.handle(entry, message);
     // O `closeAll` (sair do app) tira este aviso antes de fechar: os registros ficam para o próximo início.
     client.onClose = () => {
       for (const waiter of entry.quotaWaiters.splice(0)) waiter(null);
       if (this.entries.get(channelId) !== entry) return;
       this.entries.delete(channelId);
+      this.prs?.remove(client.info.agentId);
       // O nome do canal ficou livre: outro usuário do Windows poderia ocupá-lo antes da próxima busca.
       this.deps.records.remove([channelId]);
       this.deps.log(`o agente ${client.info.label ?? channelId} fechou o canal`);
@@ -434,6 +459,12 @@ export class LocalAgents {
     };
     // Já lida quando o dono passar o mouse no robô (#92).
     if (client.info.ai !== undefined && client.info.ai !== "claude") void this.quotaOf(entry);
+  }
+
+  /** Terminou uma tarefa: é a hora em que um PR costuma ter nascido (#120). */
+  private changeState(entry: Entry, state: AgentState): void {
+    if (entry.state === "working" && state !== "working") this.prs?.refresh(entry.client.info.agentId);
+    entry.state = state;
   }
 
   private handle(entry: Entry, message: AgentToApp): void {
@@ -446,12 +477,12 @@ export class LocalAgents {
         return;
       }
       case "status":
-        entry.state = message.state;
+        this.changeState(entry, message.state);
         this.deps.onState?.(agentId, entry.client.info.label ?? "", entry.record.folder ?? "", message.state === "working" ? "working" : "idle", ownerOf(entry.record));
         this.deps.emit({ type: "status", agentId, state: message.state });
         return;
       case "info":
-        entry.state = message.state;
+        this.changeState(entry, message.state);
         this.deps.onState?.(agentId, entry.client.info.label ?? "", entry.record.folder ?? "", message.state === "working" ? "working" : "idle", ownerOf(entry.record));
         if (message.attention !== undefined && message.attention !== entry.attention) {
           entry.attention = message.attention;

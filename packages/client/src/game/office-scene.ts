@@ -1,4 +1,4 @@
-import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, deskAt, deskRefuses, parseDeskStyle, roomAt, roomRefuses, type AgentInfo, type Appearance, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, deskAt, deskRefuses, parseDeskStyle, roomAt, roomRefuses, type AgentInfo, type Appearance, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type PrCi, type PullRequest, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
@@ -22,6 +22,7 @@ import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { boardAt, boardSpot } from "./board-spot";
 import { DOOR_CAP_FRAME, DOOR_FRAME, DOOR_TOP, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
 import { LiveBadge } from "./live-badge";
+import { PR_BADGE_HEIGHT, prBadge } from "./pr-badge";
 import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
@@ -30,6 +31,7 @@ import { statusAlpha, statusColor } from "./status-dot";
 import { ICON_PATHS, type VoiceMark } from "./voice-mark";
 import { Track, WALK_SPEED } from "./track";
 import { WalkGrid, deskTarget, findPath, personTarget } from "./walk-grid";
+import { prTip } from "../office/pr";
 import { lang, onLangChange, t } from "../i18n";
 
 const TILES_KEY = "tiles";
@@ -50,6 +52,8 @@ const robotWorkingAnim = (textureKey: string): string => `${textureKey}-working`
 /** Imagens de packages/client/public/sprites (geradas por tools/art/build_art.py). */
 const SPRITES_URL = "/sprites";
 const ROBOT_SIZE = { width: 24, height: 28 };
+/** O nome do agente em cima do robô, com o contorno. */
+const LABEL_HEIGHT = 9;
 /** A distância da dica da cota (#92) ao robô: o nome dele fica à vista. */
 const ROBOT_TIP_GAP = 11;
 /** Pixels por segundo: a mesma com que o boneco dos outros segue o caminho (#58). */
@@ -124,6 +128,8 @@ export interface OfficeSceneDeps {
   onReact(reaction: Reaction): void;
   /** O que mostrar da voz ao lado do nome da pessoa (#89); null sem nada. */
   voiceMark(playerId: number): VoiceMark | null;
+  /** Clique na plaquinha do PR em cima de um robô (#120). */
+  onPrClick(pr: PullRequest): void;
   /** A cota da IA deste agente, para a dica do robô (#92); null quando não é um agente seu neste computador. */
   quotaTip(agent: AgentInfo): string | null;
 }
@@ -176,6 +182,8 @@ export interface WorkforcesHook {
   robotAisOf(name: string): AiId[];
   /** Os robôs da pessoa com esse nome: o nome do agente e o meio do desenho em coordenadas da página (#83). */
   robotPointsOf(name: string): { label: string; x: number; y: number }[];
+  /** As plaquinhas de PR dos robôs da pessoa com esse nome (#120), com o meio de cada uma em coordenadas da página. */
+  prBadgesOf(name: string): { label: string; number: number; ci: PrCi | null; x: number; y: number }[];
   /** A marca da voz ao lado do nome da pessoa (#89); null sem marca. */
   voiceMarkOf(name: string): string | null;
   /** O selo de quem compartilha a tela, ao lado do nome da pessoa (#118); null sem selo. */
@@ -258,6 +266,8 @@ export class OfficeScene extends Phaser.Scene {
   private knockOnArrival: string | null = null;
   /** O quadro na parede sob o mouse (#119), e o que abre ao fim da caminhada. */
   private hoverBoard: MapBoard | null = null;
+  /** A plaquinha de PR sob o ponteiro (#120). */
+  private hoverPr: (typeof this.prBadges)[number] | null = null;
   private boardOnArrival: MapBoard | null = null;
   private highlightKey = "";
   /** O ponteiro está sobre o jogo (fora dele, o `activePointer` guarda a última posição). */
@@ -274,6 +284,8 @@ export class OfficeScene extends Phaser.Scene {
   private deskObjects: Phaser.GameObjects.GameObject[] = [];
   /** Os sprites desenhados para os robôs de cada dono (para o gancho de teste ler as texturas reais da cena, #75). */
   private robotSprites: { agent: AgentInfo; ownerName: string | null; ai: AiId; robot: Phaser.GameObjects.Sprite; accessory: Phaser.GameObjects.Sprite | null }[] = [];
+  /** As plaquinhas de PR em cima dos robôs (#120). */
+  private prBadges: { agent: AgentInfo; pr: PullRequest; image: Phaser.GameObjects.Image }[] = [];
   private deskSignature = "";
   /** A imagem de cada móvel do mapa, para a mesa trocar de quadro com o estilo do dono (#63). */
   private readonly propImages = new Map<MapProp, Phaser.GameObjects.Image>();
@@ -390,7 +402,10 @@ export class OfficeScene extends Phaser.Scene {
       const at = { x: pointer.worldX, y: pointer.worldY };
       const target = this.nudgeTargetAt(at);
       const door = this.knockDoorAt(at);
-      if (target !== null) this.deps.onPersonClick(target);
+      // A plaquinha fica por cima de tudo na mesa: o clique nela é só dela.
+      const pr = this.prBadgeAt(at)?.pr;
+      if (pr) this.deps.onPrClick(pr);
+      else if (target !== null) this.deps.onPersonClick(target);
       else if (door) this.deps.onDoorClick(door.id);
       else if (this.boardAt(at)) this.clickBoard(this.boardAt(at)!);
       else this.deps.onDeskClick(at);
@@ -444,6 +459,10 @@ export class OfficeScene extends Phaser.Scene {
         this.robotSprites
           .filter((entry) => entry.ownerName === name)
           .map((entry) => ({ texture: entry.robot.texture.key, accessory: entry.accessory ? entry.accessory.texture.key : null })),
+      prBadgesOf: (name) =>
+        this.prBadges
+          .filter(({ agent }) => agent.ownerName === name)
+          .map(({ agent, pr, image }) => ({ label: agent.label, number: pr.number, ci: pr.ci, ...this.toPage(image.x, image.y - PR_BADGE_HEIGHT / 2) })),
       voiceMarkOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
         return person ? this.deps.voiceMark(person.id) : null;
@@ -771,6 +790,12 @@ export class OfficeScene extends Phaser.Scene {
     return nudgeTarget(this.peopleOnMap(), at, robotY, this.deps.state.features);
   }
 
+  /** A plaquinha de PR neste ponto (#120), com uma folga: ela é pequena. */
+  private prBadgeAt(at: Point | null): (typeof this.prBadges)[number] | null {
+    if (at === null || this.choosingShown) return null;
+    return this.prBadges.find(({ image }) => Math.abs(at.x - image.x) <= image.displayWidth / 2 + 1 && at.y >= image.y - PR_BADGE_HEIGHT - 1 && at.y <= image.y + 1) ?? null;
+  }
+
   /** A porta em que o clique neste ponto bateria (#123); null se não há nenhuma. */
   private knockDoorAt(at: Point | null): MapDoor | null {
     const { state, map } = this.deps;
@@ -798,6 +823,10 @@ export class OfficeScene extends Phaser.Scene {
     const { state } = this.deps;
     const pointer = this.input.activePointer;
     const at = this.pointerInside && !this.choosingShown ? { x: pointer.worldX, y: pointer.worldY } : null;
+    if (this.hoverPr) {
+      this.showTip(prTip(this.hoverPr.pr), this.hoverPr.image, this.hoverPr.image.y - PR_BADGE_HEIGHT - 2);
+      return;
+    }
     const nudged = this.nudgeId === null ? undefined : this.remotes.get(this.nudgeId);
     if (nudged && this.nudgeId !== null) {
       const name = state.players.get(this.nudgeId)?.name ?? "";
@@ -988,11 +1017,12 @@ export class OfficeScene extends Phaser.Scene {
     const pointer = this.input.activePointer;
     pointer.updateWorldPoint(this.cameras.main);
     // Com alguém para cutucar sob o mouse (#110), o clique é dele: a mesa livre não se acende.
-    this.nudgeId = this.nudgeTargetAt(this.pointerInside ? { x: pointer.worldX, y: pointer.worldY } : null);
-    this.knockDoor = this.nudgeId === null && this.pointerInside ? this.knockDoorAt({ x: pointer.worldX, y: pointer.worldY }) : null;
-    this.hoverBoard = this.nudgeId === null && !this.knockDoor && this.pointerInside ? this.boardAt({ x: pointer.worldX, y: pointer.worldY }) : null;
-    const zone = this.pointerInside && this.nudgeId === null && !this.knockDoor && !this.hoverBoard ? highlightedDesk(map, state.desks, { x: pointer.worldX, y: pointer.worldY }, state.features.includes(FEATURE_CLAIM_DESK)) : null;
-    const key = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.nudgeId !== null ? "pessoa" : this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : "";
+    this.hoverPr = this.prBadgeAt(this.pointerInside ? { x: pointer.worldX, y: pointer.worldY } : null);
+    this.nudgeId = this.hoverPr ? null : this.nudgeTargetAt(this.pointerInside ? { x: pointer.worldX, y: pointer.worldY } : null);
+    this.knockDoor = !this.hoverPr && this.nudgeId === null && this.pointerInside ? this.knockDoorAt({ x: pointer.worldX, y: pointer.worldY }) : null;
+    this.hoverBoard = !this.hoverPr && this.nudgeId === null && !this.knockDoor && this.pointerInside ? this.boardAt({ x: pointer.worldX, y: pointer.worldY }) : null;
+    const zone = this.pointerInside && !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard ? highlightedDesk(map, state.desks, { x: pointer.worldX, y: pointer.worldY }, state.features.includes(FEATURE_CLAIM_DESK)) : null;
+    const key = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.hoverPr ? "pr" : this.nudgeId !== null ? "pessoa" : this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : "";
     if (key === this.highlightKey) return;
     this.highlightKey = key;
     this.deskHighlight.clear();
@@ -1269,12 +1299,13 @@ export class OfficeScene extends Phaser.Scene {
     // Só redesenha quando agentes ou mesas mudam (o estado também muda a cada passo dos outros jogadores).
     // O idioma entra na assinatura: trocar de idioma redesenha "livre" e "fechada".
     const notes = deskNotes(state);
-    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention], [...notes]]);
+    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention], [...state.prs], [...notes]]);
     if (signature === this.deskSignature) return;
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
     this.deskObjects = [];
     this.robotSprites = [];
+    this.prBadges = [];
     this.shownNotes = notes;
 
     this.applyDeskStyles();
@@ -1321,11 +1352,20 @@ export class OfficeScene extends Phaser.Scene {
           .setDepth(SMALL_TEXT_DEPTH);
         this.deskObjects.push(robot, dot, badge, this.smallText(at.x, at.y - ROBOT_SIZE.height - 1, agent.label.slice(0, 14), "#e6e8ec"));
         if (look.note) this.deskObjects.push(this.smallText(at.x, at.y + 9, look.note, "#f4b41b"));
+        // O PR do agente (#120): em cima do rótulo; o "!" vai para a esquerda dele, onde não cobre outro robô nem o nome do dono.
+        const pr = state.prOf(agent);
+        let alertAt = { x: at.x, y: at.y - ROBOT_SIZE.height - LABEL_HEIGHT };
+        if (pr) {
+          const image = prBadge(this, at.x, at.y - ROBOT_SIZE.height - LABEL_HEIGHT, pr).setDepth(SMALL_TEXT_DEPTH);
+          this.prBadges.push({ agent, pr, image });
+          this.deskObjects.push(image);
+          alertAt = { x: at.x - image.displayWidth / 2 - 4, y: at.y - ROBOT_SIZE.height - 2 };
+        }
         // O aviso (#72): um "!" amarelo acima do rótulo, para o dono ver de longe.
         if (look.alert) {
           this.deskObjects.push(
             this.add
-              .text(at.x, at.y - ROBOT_SIZE.height - 9, "!", { fontFamily: "monospace", fontSize: "14px", fontStyle: "bold", color: "#f4b41b", resolution: 4, ...OUTLINE })
+              .text(alertAt.x, alertAt.y, "!", { fontFamily: "monospace", fontSize: "14px", fontStyle: "bold", color: "#f4b41b", resolution: 4, ...OUTLINE })
               .setOrigin(0.5, 1)
               .setDepth(SMALL_TEXT_DEPTH),
           );

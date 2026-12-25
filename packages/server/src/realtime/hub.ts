@@ -5,6 +5,8 @@ import {
   type AgentState,
   type Cursor,
   type FrameBody,
+  type PullRequest,
+  samePr,
   type ServerToClient,
 } from "@workforces/protocol";
 
@@ -178,6 +180,14 @@ export class Hub {
     const entry = this.current(link, agentId);
     if (!entry || entry.info.label === label) return;
     entry.info = { ...entry.info, label };
+    this.broadcast({ type: "agentUpdated", agent: entry.info });
+  }
+
+  /** O PR que o dono mostra aos colegas (#120): só ele, e só nos agentes dele. */
+  setPr(userId: number, agentId: string, pr: PullRequest | null): void {
+    const entry = this.agents.get(agentId);
+    if (!entry || entry.info.ownerId !== userId || samePr(entry.info.pr ?? null, pr)) return;
+    entry.info = { ...entry.info, pr };
     this.broadcast({ type: "agentUpdated", agent: entry.info });
   }
 
@@ -401,7 +411,9 @@ export class Hub {
   private setOwnerAway(ownerId: number, away: boolean): void {
     for (const entry of this.agents.values()) {
       if (entry.info.ownerId !== ownerId || entry.info.ownerAway === away) continue;
-      entry.info = { ...entry.info, ownerAway: away };
+      // Sem o app do dono, ninguém mais acompanha o CI: o PR sai, e volta quando ele voltar (#120).
+      const { pr: _pr, ...rest } = entry.info;
+      entry.info = { ...(away ? rest : entry.info), ownerAway: away };
       this.broadcast({ type: "agentUpdated", agent: entry.info });
     }
   }

@@ -19,7 +19,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu" | "sharePrs", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -67,6 +67,15 @@ export class ProfileStore {
 
   setAgentAlerts(on: boolean): void {
     this.write("agentAlerts", on);
+  }
+
+  /** Mostrar aos colegas os PRs dos agentes (#120): só se a pessoa ligou. */
+  sharePrs(): boolean {
+    return this.read().sharePrs === true;
+  }
+
+  setSharePrs(on: boolean): void {
+    this.write("sharePrs", on);
   }
 
   /** Animações da interface (#81): ligadas a não ser que a pessoa tenha desligado (é do app, não do Windows). */

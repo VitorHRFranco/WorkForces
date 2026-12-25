@@ -82,6 +82,10 @@ const bridge: AppBridge = {
       get: () => ipcRenderer.invoke("app:agentAlertsGet"),
       set: (on) => ipcRenderer.invoke("app:agentAlertsSet", on),
     },
+    sharePrs: {
+      get: () => ipcRenderer.invoke("app:sharePrsGet"),
+      set: (on) => ipcRenderer.invoke("app:sharePrsSet", on),
+    },
     animations: {
       get: () => ipcRenderer.invoke("app:animationsGet"),
       set: (on) => ipcRenderer.invoke("app:animationsSet", on),
@@ -138,6 +142,15 @@ const bridge: AppBridge = {
     rename: (agentId, label) => ipcRenderer.invoke("agents:rename", agentId, label),
     quota: (agentId) => ipcRenderer.invoke("agents:quota", agentId),
     stop: (agentId) => ipcRenderer.invoke("agents:stop", agentId),
+    // Mexem no GitHub em nome da pessoa (#120): só por um clique de verdade na página, como o seletor de pastas.
+    mergePr: (agentId, pr) =>
+      (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive
+        ? ipcRenderer.invoke("agents:mergePr", agentId, pr.url, pr.head)
+        : Promise.reject(new Error("argumento inválido")),
+    approvePr: (url) =>
+      (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive
+        ? ipcRenderer.invoke("agents:approvePr", url)
+        : Promise.reject(new Error("argumento inválido")),
     onEvent: (listener) => subscribe<[LocalAgentEvent]>("agents:event", listener),
   },
   history: {

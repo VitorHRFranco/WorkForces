@@ -853,6 +853,20 @@ button.person-row:focus-visible {
   color: var(--wf-vermelho);
 }
 
+.agent-context .is-warning {
+  color: var(--wf-amarelo);
+}
+
+.agent-context-detail {
+  display: block;
+  max-height: 90px;
+  margin-top: 4px;
+  overflow-y: auto;
+  color: var(--wf-text-3);
+  font-family: monospace;
+  font-size: 12px;
+}
+
 .agent-context form {
   display: flex;
   gap: 6px;

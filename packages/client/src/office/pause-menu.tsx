@@ -26,6 +26,7 @@ export function PauseMenu({
   onViewChange,
   onClose,
   onAgentAlertsChange,
+  onSharePrsChange,
   computers,
   onComputers,
   onLeave,
@@ -35,6 +36,8 @@ export function PauseMenu({
   onViewChange: (next: Exclude<PauseView, null>) => void;
   onClose: () => void;
   onAgentAlertsChange: (on: boolean) => void;
+  /** Mostrar os PRs aos colegas (#120); ausente num escritório que ainda não os recebe. */
+  onSharePrsChange?: (on: boolean) => void;
   /** A conta tem acesso em mais de um computador: só aí vale mostrar a lista para cortar um (#82). */
   computers: boolean;
   onComputers: () => void;
@@ -66,6 +69,8 @@ export function PauseMenu({
   const [agentAlerts, setAgentAlerts] = useState<boolean | null>(null);
   const agentAlertsRef = useRef<boolean>(true);
   if (agentAlerts !== null) agentAlertsRef.current = agentAlerts;
+  /** null: ainda lendo do app. */
+  const [sharePrs, setSharePrs] = useState<boolean | null>(null);
   const [animations, setAnimations] = useState<boolean | null>(null);
   const animationsRef = useRef<boolean>(true);
   if (animations !== null) animationsRef.current = animations;
@@ -123,6 +128,10 @@ export function PauseMenu({
           if (active) setGpu(true);
         });
     }
+    void bridge?.prefs?.sharePrs?.get().then(
+      (on) => active && setSharePrs(on),
+      () => {},
+    );
     const alertsPref = bridge?.prefs?.agentAlerts;
     if (!alertsPref) {
       setAgentAlerts(true);
@@ -225,6 +234,16 @@ export function PauseMenu({
     });
   };
 
+  const updateSharePrs = (on: boolean) => {
+    setSharePrs(on);
+    // Só mostra aos colegas o que ficou gravado; esconder vale na hora.
+    if (!on) onSharePrsChange?.(false);
+    void bridge.prefs.sharePrs.set(on).then(
+      () => onSharePrsChange?.(on),
+      () => mounted.current && setSharePrs(!on),
+    );
+  };
+
   const handleEscape = () => {
     const next = pauseAfterKey(view, "Escape");
     if (next === null) onClose();
@@ -290,6 +309,22 @@ export function PauseMenu({
                   </label>
                   <small id="pause-alerts-hint">{t("prefs.agentAlertsHint")}</small>
                 </div>
+                {onSharePrsChange && (
+                  <div class="pause-group">
+                    <label class="pause-row">
+                      <span>{t("prefs.sharePrs")}</span>
+                      <input
+                        type="checkbox"
+                        class="wf-chave"
+                        aria-describedby="pause-prs-hint"
+                        checked={sharePrs ?? false}
+                        disabled={sharePrs === null}
+                        onChange={(event) => updateSharePrs(event.currentTarget.checked)}
+                      />
+                    </label>
+                    <small id="pause-prs-hint">{t("prefs.sharePrsHint")}</small>
+                  </div>
+                )}
                 {computers && (
                   <div class="pause-row">
                     <span>{t("office.computers")}</span>
