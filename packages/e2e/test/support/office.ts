@@ -231,10 +231,11 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   launched++;
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined && entry[0] !== "WF_LANG"));
   // Microfone de mentira (#89), que apita: nenhum teste abre o microfone de verdade da máquina.
+  // Nada sai nas caixas de som de quem roda os testes: o som é medido antes da saída. WF_E2E_SOUND=1 o deixa tocar.
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
-    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream", ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
+    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream", ...(process.env.WF_E2E_SOUND ? [] : ["--mute-audio"]), ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
     // O passo do Firewall da primeira abertura (#40) nunca roda nos testes: a pergunta do Windows travaria o runner.
     env: {
       ...env,
