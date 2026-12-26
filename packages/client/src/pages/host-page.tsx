@@ -196,6 +196,7 @@ export function HostPage() {
                   class="host-tres"
                 />
               </ChoiceField>
+              {!creating && <p class="vista-nota">{t("design.decorNote")}</p>}
               <ChoiceField label={t("design.floor")}>
                 <Choices
                   label={t("design.floor")}

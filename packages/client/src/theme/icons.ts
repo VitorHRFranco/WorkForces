@@ -45,6 +45,12 @@ export const ICONS = {
   expandir: "<path d=\"M13.5 3H21v7.5l-2.7-2.7-4.1 4.1-2.1-2.1 4.1-4.1z\"></path><path d=\"M10.5 21H3v-7.5l2.7 2.7 4.1-4.1 2.1 2.1-4.1 4.1z\"></path>",
   calendario: "<rect x=\"2.5\" y=\"4.5\" width=\"19\" height=\"17\" rx=\"2.2\"></rect><rect x=\"6.2\" y=\"1.8\" width=\"2.6\" height=\"5\" rx=\"1.2\"></rect><rect x=\"15.2\" y=\"1.8\" width=\"2.6\" height=\"5\" rx=\"1.2\"></rect><rect x=\"5\" y=\"9.4\" width=\"14\" height=\"2\" rx=\"1\" style=\"fill: var(--paper)\"></rect><rect x=\"5.5\" y=\"13.2\" width=\"3.2\" height=\"3.2\" rx=\".6\" style=\"fill: var(--paper)\"></rect><rect x=\"10.4\" y=\"13.2\" width=\"3.2\" height=\"3.2\" rx=\".6\" style=\"fill: var(--paper)\"></rect><rect x=\"15.3\" y=\"13.2\" width=\"3.2\" height=\"3.2\" rx=\".6\" style=\"fill: var(--paper)\"></rect>",
   novidades: "<path fill-rule=\"evenodd\" d=\"M12 7.4C11.6 4 10.2 1.8 8 1.8 6.3 1.8 5.1 3 5.1 4.6c0 1.9 1.6 2.8 3.4 2.8zM9.9 5.7H8.4C7.5 5.7 6.9 5.3 6.9 4.6 6.9 4 7.4 3.5 8 3.5c.9 0 1.5.8 1.9 2.2z\"></path><path fill-rule=\"evenodd\" d=\"M12 7.4C12.4 4 13.8 1.8 16 1.8c1.7 0 2.9 1.2 2.9 2.8 0 1.9-1.6 2.8-3.4 2.8zM14.1 5.7h1.5c.9 0 1.5-.4 1.5-1.1C17.1 4 16.6 3.5 16 3.5c-.9 0-1.5.8-1.9 2.2z\"></path><rect x=\"1.8\" y=\"6.9\" width=\"20.4\" height=\"5.2\" rx=\"1.4\"></rect><rect x=\"3.4\" y=\"13.2\" width=\"17.2\" height=\"8.6\" rx=\"1.6\"></rect><rect x=\"10.8\" y=\"6.9\" width=\"2.4\" height=\"14.9\" style=\"fill: var(--paper)\"></rect>",
+  /* Decorar (#127): o sofá, desfazer e refazer, girar e a lixeira. */
+  decorar: "<path d=\"M6 4h12a3 3 0 0 1 3 3v2.2a3 3 0 0 0-3.4 3V14H6.4v-1.8a3 3 0 0 0-3.4-3V7a3 3 0 0 1 3-3z\"></path><path d=\"M2.8 10.8a1.6 1.6 0 0 1 1.9 1.6v3.2h14.6v-3.2a1.6 1.6 0 0 1 3.2 0V17a2 2 0 0 1-2 2h-.8v2h-2.6v-2H6.9v2H4.3v-2h-.8a2 2 0 0 1-2-2v-4.6a1.6 1.6 0 0 1 1.3-1.6z\"></path>",
+  desfazer: "<path d=\"M9.2 3.2 11.4 5.4 8.8 8H14a6.5 6.5 0 0 1 0 13H7v-3.2h7a3.3 3.3 0 0 0 0-6.6H8.8l2.6 2.6-2.2 2.2L2.8 9.6z\"></path>",
+  refazer: "<path d=\"M14.8 3.2 12.6 5.4 15.2 8H10a6.5 6.5 0 0 0 0 13h7v-3.2h-7a3.3 3.3 0 0 1 0-6.6h5.2l-2.6 2.6 2.2 2.2 6.4-6.4z\"></path>",
+  girar: "<path d=\"M12 3.5a8.5 8.5 0 0 1 6.4 2.9L21 3.8v8h-8l3.1-3.1A5.3 5.3 0 1 0 17.2 13h3.3A8.5 8.5 0 1 1 12 3.5z\"></path>",
+  lixeira: "<path d=\"M9 2.5h6l1 2h4.5v3h-17v-3H8z\"></path><path fill-rule=\"evenodd\" d=\"M5 9h14l-1 11a2 2 0 0 1-2 1.8H8A2 2 0 0 1 6 20zm4 2.5.4 7.5H11l-.3-7.5zm4.3 0L13 19h1.6l.4-7.5z\"></path>",
 } as const;
 
 export type IconName = keyof typeof ICONS;

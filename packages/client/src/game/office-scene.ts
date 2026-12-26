@@ -1551,10 +1551,13 @@ export class OfficeScene extends Phaser.Scene {
     if (!held) return;
     const { piece, problem } = held;
     this.heldImage = this.addProp(piece);
-    if (problem) this.heldImage?.setTint(HELD_TINT);
-    const { x, y, width, height } = propDef(piece.sprite)?.place === "floor" ? pieceFoot(piece) : pieceImage(piece);
+    // Sem placa de vídeo o Phaser não pinta a imagem: a transparência mostra a recusa do mesmo jeito.
+    if (problem) this.heldImage?.setTint(HELD_TINT).setAlpha(0.65);
+    const place = propDef(piece.sprite)?.place;
+    const { x, y, width, height } = place === "floor" ? pieceFoot(piece) : pieceImage(piece);
     const color = problem ? HELD_REFUSED : HELD_FITS;
-    this.heldMark.fillStyle(color, 0.35).fillRect(x, y, width, height);
+    // A marca fica por cima do tapete: cabendo, só o contorno, para a cor dele não mudar.
+    if (problem || place !== "rug") this.heldMark.fillStyle(color, 0.35).fillRect(x, y, width, height);
     this.heldMark.lineStyle(1.5, color, 1).strokeRect(x - 1, y - 1, width + 2, height + 2);
   }
 
