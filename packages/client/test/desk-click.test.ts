@@ -13,7 +13,7 @@ const map: OfficeMap = {
   tilesetImage: "tiles.png",
   seats: [],
   props: [],
-  rooms: [], doors: [], boards: [],
+  rooms: [], doors: [], doorStyle: "wood", boards: [],
   desks: [
     { id: "mesa-1", zone: { x: 0, y: 0, width: 96, height: 64 }, slots: [] },
     { id: "mesa-2", zone: { x: 112, y: 0, width: 96, height: 64 }, slots: [] },
