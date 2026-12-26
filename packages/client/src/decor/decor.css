@@ -18,6 +18,13 @@
   transform: none;
 }
 
+/* No canto, a dica abre para dentro da tela. */
+.office.is-decorando .voice-bar .screen-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
 .office.is-decorando .stage > .zoom-note {
   bottom: calc(var(--wf-bandeja) + 32px);
 }

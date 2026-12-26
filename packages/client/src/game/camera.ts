@@ -2,7 +2,7 @@ import type { Point } from "@workforces/protocol";
 
 /**
  * Medidas do .desk-panel em styles.css: `right: 12px` e
- * `width: min(760px, max(480px, calc(100% - 404px)), calc(100% - 24px))` (404 = as duas margens + CORNER_ROW_WIDTH).
+ * `width: min(760px, max(480px, calc(100% - 464px)), calc(100% - 24px))` (464 = as duas margens + CORNER_ROW_WIDTH).
  */
 const PANEL_MAX_WIDTH = 760;
 /** Abaixo disso o terminal fica apertado demais: o painel para de encolher e passa a cobrir o mapa. */
@@ -11,8 +11,8 @@ const PANEL_MARGIN = 12;
 /** Com menos mapa que isso à vista, não vale a pena desviar a câmera. */
 const MIN_VISIBLE = 240;
 
-/** O que a linha mais larga da pilha ocupa: o botão grande (64), o vão (14) e 5 minis de 50 com 4 vãos de 10, mais a margem. */
-const CORNER_ROW_WIDTH = 64 + 14 + 5 * 50 + 4 * 10 + PANEL_MARGIN;
+/** O que a linha mais larga da pilha ocupa: o botão grande (64), o vão (14) e 6 minis de 50 com 5 vãos de 10, mais a margem. */
+const CORNER_ROW_WIDTH = 64 + 14 + 6 * 50 + 5 * 10 + PANEL_MARGIN;
 
 /**
  * A largura do painel aberto: encolhe para a pilha de botões (com um menu aberto) caber à esquerda dele, como na janela
