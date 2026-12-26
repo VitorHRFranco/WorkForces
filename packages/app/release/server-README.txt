@@ -29,6 +29,8 @@ server.json
 
 When the floor plan changes, everyone keeps their desk if it still exists; the others move to a free one. The server does not
 start on a plan with fewer desks than people who have one. Without these three fields, the office stays as it was before them.
+The owners and the admins can move the furniture in the app ("Office", then "Decorate"). Each plan with each look keeps its own
+decoration in the dataDir folder.
 
 The server uses its own certificate; the app trusts it on the first connection and refuses it if it ever changes.
 Keep the dataDir folder: it holds the accounts and the certificate.
@@ -77,6 +79,8 @@ server.json
 
 Quando a planta muda, cada um fica com a sua mesa se ela ainda existe; os outros passam para uma livre. O servidor não sobe
 numa planta com menos mesas do que pessoas com mesa. Sem estes três campos, o escritório fica como era antes deles.
+Os donos e os admins podem mudar os móveis pelo app ("Escritório", depois "Decorar"). Cada planta com cada visual guarda a
+própria decoração na pasta dataDir.
 
 O servidor usa um certificado próprio; o app confia nele na primeira conexão e recusa se ele mudar.
 Guarde a pasta do dataDir: nela ficam as contas e o certificado.

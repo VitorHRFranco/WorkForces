@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FEATURE_DECOR, MAX_DECOR, loosePieces, type DecorPiece } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { openDb } from "../src/db.js";
+import { configFromServerJson, loadServerJson } from "../src/dedicated-config.js";
 import { Decor } from "../src/realtime/decor.js";
 import { clientSocket, startLiveServer, type LiveServer, type TestSocket } from "./helpers/live.js";
 import { REPO_MAP, createUser, officeMap } from "./helpers/setup.js";
@@ -156,6 +157,28 @@ describe("decorar no servidor em tempo real (#127)", () => {
     await servers.pop()!.app.close();
     const again = await office(dbFile);
     expect((await again.enter("bia")).socket.messages[0]!.decor).toEqual({ rev: 1, pieces });
+  });
+
+  it("no WorkForces Server, o dono do server.json decora, e fica depois de reiniciar", async () => {
+    const dbFile = tempDb();
+    const dir = join(dbFile, "..");
+    writeFileSync(join(dir, "server.json"), JSON.stringify({ name: null, port: 4600, officePassword: null, admins: ["Ana"], dataDir: "data", plan: "compact", look: "studio", floor: null }));
+    const start = async () => {
+      const loaded = loadServerJson(dir);
+      if (!loaded.ok) throw new Error(loaded.error);
+      const { admins, mapFile, floor } = configFromServerJson(dir, loaded.json);
+      const server = await startLiveServer({ dbFile, config: { admins, mapFile, floor } });
+      servers.push(server);
+      const user = server.accounts.users.byNameIncludingDisabled("ana") ?? (await createUser(server.accounts, "ana"));
+      const socket = clientSocket(server, server.accounts.sessions.create(user.id));
+      return { socket, welcome: await socket.waitFor((message) => message.type === "welcome", "welcome") };
+    };
+    const { socket, welcome } = await start();
+    expect(welcome.decor).toEqual({ rev: 0, pieces: null });
+    socket.send({ type: "decorOpen" });
+    expect(await next(socket, "decorUpdated", () => socket.send({ type: "decorSave", rev: 0, pieces: [] }))).toMatchObject({ rev: 1, pieces: [] });
+    await servers.pop()!.app.close();
+    expect((await start()).welcome.decor).toEqual({ rev: 1, pieces: [] });
   });
 
   it("só o dono e os admins: quem não é não abre nem salva", async () => {

@@ -15,7 +15,7 @@ test("Créditos pela tela inicial", async () => {
   await page.getByRole("button", { name: "Créditos", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Créditos" });
   await expect(dialog).toBeVisible();
-  for (const text of ["Eliza Wyatt (DeathsDarling)", "Fredoka", "Simple Icons", "phaser"]) await expect(dialog).toContainText(text);
+  for (const text of ["Eliza Wyatt (DeathsDarling)", "Diamond Rug", "LPC Upholstery", "Fredoka", "Simple Icons", "phaser"]) await expect(dialog).toContainText(text);
   await dialog.getByRole("button", { name: "Fechar" }).click();
   await expect(dialog).toBeHidden();
   await office.closeApp(app);
