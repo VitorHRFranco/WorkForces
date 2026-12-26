@@ -805,6 +805,8 @@ async function start(): Promise<void> {
     // Porta nova pelo "Usar outra porta": a entrada do anfitrião passa para o endereço novo, com a mesma conta e pino.
     const moveError = appState.followHostedUrl(localUrl);
     if (moveError !== null) logger.warn("escritório", `não consegui trocar o endereço do escritório deste computador (${moveError})`);
+    // Ligou na planta de antes (#126): o motivo aparece na tela inicial, e a pessoa entra quando quiser.
+    if (on.notice !== undefined) return { page: "launcher", notice: on.notice };
     const hosted = appState.findHosted();
     if (hosted !== null) return appState.open(hosted);
     // Sem entrada salva: a tela de entrar no próprio escritório (a conta nasce ali, na primeira vez).

@@ -69,6 +69,8 @@ export interface SocketDeps {
   world: World;
   schedule: Schedule;
   boards: Boards;
+  /** A marca do mapa (`LoadedMap.mark`). */
+  mapMark: string;
 }
 
 export interface SocketOptions {
@@ -673,6 +675,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR],
         meetings: meetings.rooms().map((room) => meetingFor(user.id, room)!),
         ...(choosing ? { choosing: true } : {}),
+        map: deps.mapMark,
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
     const enter = () => {

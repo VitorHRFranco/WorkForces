@@ -1,5 +1,5 @@
 import { FEATURE_ADMIN, FEATURE_AGENT_PR, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
+  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { uiSound } from "../audio/ui-sound";
@@ -31,6 +31,7 @@ import { ComputersModal } from "../office/computers-modal";
 import { CornerStack } from "../office/corner-stack";
 import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
+import { MapWatch } from "../office/map-watch";
 import { menuAfterKey, menuAfterStackClick, toggleMenu, type OpenMenu } from "../office/menu-state";
 import { OfficeState, useOfficeVersion } from "../office/office-state";
 import { StatusSender, StatusSignal, NoteKeeper, statusToResend, type ChosenStatus } from "../office/status-signal";
@@ -77,6 +78,9 @@ interface LoadedMap {
   map: OfficeMap;
   json: unknown;
 }
+
+/** A marca do mapa que já fez esta janela recarregar (#126). */
+const MAP_TRIED_KEY = "wf-map-tried";
 
 const MENTION_TOAST_MS = 8_000;
 /** O texto de como o CI do PR acabou (#120). */
@@ -158,6 +162,15 @@ export function OfficePage() {
   const [menu, setMenu] = useState<OpenMenu>(null);
   const state = useMemo(() => new OfficeState(), []);
   useOfficeVersion(state);
+  const mapWatch = useMemo(
+    () =>
+      new MapWatch({
+        reload: () => location.reload(),
+        tried: () => sessionStorage.getItem(MAP_TRIED_KEY),
+        setTried: (mark) => sessionStorage.setItem(MAP_TRIED_KEY, mark),
+      }),
+    [],
+  );
   const scene = useRef<OfficeScene | null>(null);
   const connection = useRef<OfficeConnection | null>(null);
   const boardState = useMemo(() => {
@@ -655,7 +668,10 @@ export function OfficePage() {
     });
     api
       .map()
-      .then((json) => setOffice({ map: parseOfficeMap(json), json }))
+      .then((json) => {
+        setOffice({ map: parseOfficeMap(json), json });
+        mapWatch.loaded(mapMark(json));
+      })
       .catch((failure: unknown) => setLoadError(errorText(failure)));
   }, [attempt]);
 
@@ -690,6 +706,7 @@ export function OfficePage() {
     };
     const conn = new OfficeConnection({
       onMessage: (message) => {
+        if (message.type === "welcome" && mapWatch.announced(message.map)) return;
         state.apply(message);
         if (message.type === "welcome" || message.type === "agentAdded" || message.type === "agentUpdated") sendPrs();
         if (message.type === "welcome") {

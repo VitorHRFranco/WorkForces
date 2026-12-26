@@ -19,7 +19,8 @@ const SAVE_FAILED = (): string => tr("app.host.saveFailed");
 const portInUse = (port: number): string => tr("app.host.portInUse", { port });
 const LOOPBACK = "127.0.0.1";
 
-export type HostTurnOn = { ok: true; pin: string; anchor: string } | { ok: false; error: string };
+/** `notice`: ligou, mas a pessoa precisa ler algo antes de entrar (a planta escolhida não serviu, #126). */
+export type HostTurnOn = { ok: true; pin: string; anchor: string; notice?: string } | { ok: false; error: string };
 
 export interface HostDeps {
   settings: HostSettingsStore;
@@ -397,7 +398,7 @@ export class Host {
       this.inviteOrigin = publicUrl;
       this.wan = mapped ? this.wanStatus(mapped) : null;
       this.change("on", planRefused ?? (invite.loopback ? NO_NETWORK() : null));
-      return { ok: true, pin, anchor };
+      return { ok: true, pin, anchor, ...(planRefused === null ? {} : { notice: planRefused }) };
     } catch (error) {
       this.deps.log(`não consegui ligar o escritório (${errorText(error)})`);
       return await this.failed(START_FAILED());

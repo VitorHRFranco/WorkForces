@@ -262,6 +262,8 @@ export const Welcome = z.object({
    * veem). Só vem para quem abriu com `PICK_DESK_PARAM`; o `welcome` seguinte, depois da `claimDesk`, vem sem ele.
    */
   choosing: z.boolean().optional(),
+  /** A marca do mapa que o servidor serve (`mapMark`, #126): se não é a da página, a planta mudou. Um servidor antigo não manda. */
+  map: z.string().max(16).optional(),
 });
 export const AgentAdded = z.object({ type: z.literal("agentAdded"), agent: AgentInfo });
 export const AgentUpdated = z.object({ type: z.literal("agentUpdated"), agent: AgentInfo });

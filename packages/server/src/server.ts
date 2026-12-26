@@ -126,7 +126,7 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
   }
   const schedule = new Schedule(db);
   const boards = new Boards(db, ctx.now, ctx.log);
-  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule, boards }, options.sockets);
+  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule, boards, mapMark: office.mark }, options.sockets);
   const admin = createAdminActions(accounts, sockets);
   registerAdminRoutes(app, { ctx, accounts, admin });
   registerMapRoutes(app, office);

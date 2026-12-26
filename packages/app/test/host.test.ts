@@ -492,8 +492,10 @@ describe("a planta do escritório (#126)", () => {
     await host.turnOff();
     expect(await host.configure({ ...LAN, design: COMPACT })).toMatchObject({ ok: true });
     server.results.push(TOO_SMALL);
-    expect(await host.turnOn()).toMatchObject({ ok: true });
+    expect(await host.turnOn()).toEqual({ ok: true, pin: PIN, anchor: "PEM", notice: REFUSED });
     expect(host.status()).toMatchObject({ state: "on", error: REFUSED, settings: { design: ROOMS } });
+    // Já ligado, entrar não repete o aviso.
+    expect(await host.turnOn()).toEqual({ ok: true, pin: PIN, anchor: "PEM" });
   });
 
   it("o app fechou antes de a planta nova subir: ao abrir de novo, a de antes ainda está guardada", async () => {

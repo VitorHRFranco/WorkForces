@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { connect } from "node:net";
-import { LEGACY } from "@workforces/protocol";
+import { LEGACY, mapMark } from "@workforces/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { disableUser } from "../src/accounts/index.js";
+import type { ServerConfig } from "../src/config.js";
 import { TestSocket, bridgeSocket, clientSocket, hello, pickerSocket, startLiveServer, type LiveServer, type Message } from "./helpers/live.js";
 import { JSON_HEADERS, ORIGIN, createUser } from "./helpers/setup.js";
 import { sleep, waitUntil } from "./helpers/wait.js";
@@ -189,6 +190,19 @@ describe("conexão do navegador", () => {
     expect(await first.closed).toBe(4009);
     expect(second.ws.readyState).toBe(second.ws.OPEN);
   });
+
+  it("o welcome leva a marca do mapa que o servidor serve, com o piso escolhido (#126)", async () => {
+    const markOf = async (config: Partial<ServerConfig>) => {
+      const server = await live({ config });
+      const { session } = await person(server, "ana");
+      const welcome = await clientSocket(server, session).waitFor((m) => m.type === "welcome", "welcome");
+      const { body } = await server.app.inject({ method: "GET", url: "/map/map.tmj" });
+      expect(welcome.map).toBe(mapMark(JSON.parse(body)));
+      return welcome.map;
+    };
+    expect(new Set([await markOf({}), await markOf({}), await markOf({ floor: "carpet-blue" })]).size).toBe(2);
+  });
+
   it("o navegador recebe a mesa dele e as mesas do escritório; mesa nova é avisada a todos", async () => {
     const server = await live();
     const ana = await person(server, "ana");
