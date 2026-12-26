@@ -72,6 +72,13 @@ const MIGRATIONS: readonly string[] = [
      data text not null,
      updated_at integer not null
    );`,
+  // Decoração (#127): a lista de peças de cada mapa, em JSON ("null": a que veio com a planta). `rev` só sobe.
+  `create table decor (
+     map text primary key,
+     data text not null,
+     rev integer not null,
+     updated_at integer not null
+   );`,
 ];
 
 export function openDb(file: string): Db {

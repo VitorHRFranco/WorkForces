@@ -19,6 +19,29 @@ export const DecorPiece = z.object({
 });
 export const DecorPieces = z.array(DecorPiece).max(MAX_DECOR);
 
+/** O servidor guarda a decoração e a manda a todos (#127). */
+export const FEATURE_DECOR = "decor";
+
+// Entre o app e o servidor, uma peça que o outro lado não conhece não derruba a mensagem: quem confere é `DecorPieces`.
+const SentPieces = z.array(z.object({ sprite: z.string().max(40), x: z.number(), y: z.number() })).max(MAX_DECOR).nullable();
+/** A decoração em uso: `pieces` null são as peças que vieram com a planta; `rev` sobe a cada mudança. */
+export const DecorState = z.object({ rev: z.number().int().min(0), pieces: SentPieces });
+export type DecorState = z.infer<typeof DecorState>;
+const DecorPerson = z.object({ id: z.number().int().min(1), name: z.string() });
+
+/** Pede a vez de decorar; `take` a toma de quem está decorando. Só vai a um servidor que anunciou `FEATURE_DECOR`. */
+export const DecorOpen = z.object({ type: z.literal("decorOpen"), take: z.boolean().optional() });
+/** Devolve a vez sem salvar. */
+export const DecorClose = z.object({ type: z.literal("decorClose") });
+/** Troca a decoração de todos; `rev` é o número da que a pessoa começou a mudar. */
+export const DecorSave = DecorState.extend({ type: z.literal("decorSave") });
+/** Com quem está a vez: a resposta a `decorOpen`, e o aviso a quem a perdeu (null: perdeu o cargo). */
+export const DecorTurn = z.object({ type: z.literal("decorTurn"), by: DecorPerson.nullable() });
+/** A decoração mudou; vai a todos, também a quem salvou. */
+export const DecorUpdated = DecorState.extend({ type: z.literal("decorUpdated"), by: DecorPerson });
+/** O `decorSave` não valeu: a vez não é da pessoa, a decoração já é outra ou uma peça não pode ficar onde está. */
+export const DecorRefused = z.object({ type: z.literal("decorRefused"), reason: z.enum(["turn", "rev", "invalid"]) });
+
 /** Por que uma peça não pode ficar onde está. */
 export type DecorProblem = "outside" | "wall" | "notWall" | "desk" | "door" | "entrance" | "occupied" | "path";
 
