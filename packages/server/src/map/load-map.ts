@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
-import { MapError, parseOfficeMap, type OfficeMap } from "@workforces/protocol";
+import { MapError, parseOfficeMap, withFloor, type OfficeFloor, type OfficeMap } from "@workforces/protocol";
 import { ServerConfigError } from "../config.js";
 
 export interface LoadedMap {
   map: OfficeMap;
-  /** O .tmj como está no disco: o navegador desenha a partir dele. */
+  /** O .tmj, já com o piso escolhido: o navegador desenha a partir dele. */
   raw: Buffer;
   /** A imagem do tileset (`map.tilesetImage`), lida da pasta do mapa. */
   image: Buffer;
@@ -20,7 +20,7 @@ export const IMAGE_TYPES: Record<string, string> = {
 };
 
 /** Lê e confere o mapa na subida: um mapa que o escritório não sabe usar impede o servidor de subir. */
-export function loadMap(file: string): LoadedMap {
+export function loadMap(file: string, floor: OfficeFloor | null = null): LoadedMap {
   let raw: Buffer;
   try {
     raw = readFileSync(file);
@@ -29,7 +29,9 @@ export function loadMap(file: string): LoadedMap {
   }
   let map: OfficeMap;
   try {
-    map = parseOfficeMap(JSON.parse(raw.toString("utf8").replace(/^\uFEFF/, "")));
+    const json: unknown = JSON.parse(raw.toString("utf8").replace(/^\uFEFF/, ""));
+    map = parseOfficeMap(json);
+    if (floor !== null) raw = Buffer.from(JSON.stringify(withFloor(json, floor)));
   } catch (error) {
     if (error instanceof SyntaxError) throw new ServerConfigError(`invalid map (${file}): not valid JSON`);
     if (error instanceof MapError) throw new ServerConfigError(`invalid map (${file}): ${error.message}`);

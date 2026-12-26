@@ -5,7 +5,7 @@ import type { Appearance, DeskStyle, RobotStyle } from "@workforces/protocol";
 import type { User } from "./accounts/users.js";
 import { createAccountServices, type AccountServices } from "./accounts/index.js";
 import { buildApp } from "./app.js";
-import { exposureWarning, type ServerConfig } from "./config.js";
+import { ServerConfigError, exposureWarning, type ServerConfig } from "./config.js";
 import type { AppContext } from "./context.js";
 import { openDb } from "./db.js";
 import { registerMapRoutes } from "./http/map-routes.js";
@@ -44,13 +44,23 @@ export interface WorkforcesServer {
   admin: AdminActions;
 }
 
+/** A planta escolhida tem menos mesas do que pessoas com mesa (#126): o servidor não sobe nela, e nada muda no banco. */
+export class PlanTooSmallError extends ServerConfigError {
+  constructor(
+    readonly people: number,
+    readonly desks: number,
+  ) {
+    super(`the map has ${desks} desks, but ${people} people have one; choose a bigger one or kick who no longer uses the office`);
+  }
+}
+
 export function defaultLog(message: string): void {
   console.log(`[workforces] ${message}`);
 }
 
 /** Monta o servidor sem escutar a porta (os testes usam inject ou listen na porta 0). */
 export function createServer(config: ServerConfig, options: CreateServerOptions = {}): WorkforcesServer {
-  const office = loadMap(config.mapFile);
+  const office = loadMap(config.mapFile, config.floor);
   let dbFile = options.dbFile;
   if (!dbFile) {
     mkdirSync(config.dataDir, { recursive: true });
@@ -69,6 +79,12 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
   if (options.pin !== undefined) pin = options.pin;
   const ctx: AppContext = { config, office: { officePassword: config.officePassword, admins: new Set(config.admins) }, now: options.now ?? Date.now, log: options.log ?? defaultLog, pin };
   const accounts = createAccountServices(db, ctx.now, ctx.office.admins);
+  const fitted = accounts.desks.fit(office.map.desks.map((desk) => desk.id));
+  if (!fitted.ok) {
+    db.close();
+    throw new PlanTooSmallError(fitted.people, fitted.desks);
+  }
+  if (fitted.moved > 0) ctx.log(`the map changed: ${fitted.moved} ${fitted.moved === 1 ? "person" : "people"} moved to a free desk`);
   const world = new World(office.map, accounts.desks.owners(), accounts.desks.closedOwners(), accounts.deskStyles.all(), accounts.robotStyles.all());
   const hub = new Hub(
     options.graceMs,

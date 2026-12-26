@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline";
-import { configFromServerJson, loadServerJson, renameAdmin, updateServerJson } from "./dedicated-config.js";
+import { configFromServerJson, loadServerJson, planTooSmallText, renameAdmin, updateServerJson } from "./dedicated-config.js";
 import { runConsoleCommand } from "./dedicated-console.js";
-import { startServer } from "./server.js";
+import { PlanTooSmallError, startServer } from "./server.js";
 
 /**
  * Escreve a mensagem e só sai depois de ela ir embora: no Linux, com a saída num pipe (systemd), `process.exit` logo depois
@@ -39,6 +39,7 @@ export async function main(dir: string = process.cwd()): Promise<void> {
       },
     });
   } catch (error) {
+    if (error instanceof PlanTooSmallError) return exitAfter(2, planTooSmallText(json.plan, error));
     return exitAfter(1, (error as NodeJS.ErrnoException).code === "EADDRINUSE" ? `port ${config.port} is already in use` : (error as Error).message);
   }
   console.log("type help for the console commands");

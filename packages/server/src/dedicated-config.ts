@@ -1,13 +1,13 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { OfficeName } from "@workforces/protocol";
+import { NEW_DESIGN, OFFICE_FLOORS, OFFICE_LOOKS, OFFICE_PLANS, OfficeName, TODAY_DESIGN, designFile, floorToLay, type OfficeDesign, type OfficePlan } from "@workforces/protocol";
 import { z } from "zod";
 import { nameKeyOf } from "./accounts/users.js";
-import type { ServerConfig } from "./config.js";
+import { listOf, type ServerConfig } from "./config.js";
 
 /** O `server.json` do servidor dedicado (#45): o que quem hospeda edita, e o que o console grava. */
-export interface ServerJson {
+export interface ServerJson extends OfficeDesign {
   name: string | null;
   port: number;
   officePassword: string | null;
@@ -15,7 +15,7 @@ export interface ServerJson {
   dataDir: string;
 }
 
-export const DEFAULT_SERVER_JSON: ServerJson = { name: null, port: 4600, officePassword: null, admins: [], dataDir: "data" };
+export const DEFAULT_SERVER_JSON: ServerJson = { name: null, port: 4600, officePassword: null, admins: [], dataDir: "data", ...NEW_DESIGN };
 
 const ServerJsonSchema = z.object({
   name: OfficeName.nullable(),
@@ -23,6 +23,10 @@ const ServerJsonSchema = z.object({
   officePassword: z.string().min(1).max(200).nullable(),
   admins: z.array(z.string().trim().min(1).max(64)),
   dataDir: z.string().min(1),
+  // Um arquivo de antes das plantas (#126) não os tem: o escritório fica como era.
+  plan: z.enum(OFFICE_PLANS, { error: `use ${listOf(OFFICE_PLANS)}` }).default(TODAY_DESIGN.plan),
+  look: z.enum(OFFICE_LOOKS, { error: `use ${listOf(OFFICE_LOOKS)}` }).default(TODAY_DESIGN.look),
+  floor: z.enum(OFFICE_FLOORS, { error: `use ${listOf([...OFFICE_FLOORS, "null"])}` }).nullable().default(null),
 });
 
 const FILE = "server.json";
@@ -85,14 +89,19 @@ export function loadServerJson(dir: string): { ok: true; json: ServerJson; creat
   return { ok: true, json: parsed.data, created: false };
 }
 
-/** O mapa que vai no pacote, ao lado do servidor (`server/map/office.tmj`); no repositório, o de `assets/map`. */
-function mapFileFor(serverFile: string): string {
-  const packaged = join(serverFile, "..", "map", "office.tmj");
+/** Por que o servidor não subiu na planta escolhida (#126), com o nome que a pessoa escreveu no arquivo. */
+export function planTooSmallText(plan: OfficePlan, { people, desks }: { people: number; desks: number }): string {
+  return `the floor plan "${plan}" has ${desks} desks, but ${people} people have one; choose a bigger plan or kick who no longer uses the office`;
+}
+
+/** O mapa da planta e do visual (#126) que vai no pacote, ao lado do servidor (`server/map/`); no repositório, o de `assets/map`. */
+function mapFileFor(serverFile: string, design: OfficeDesign): string {
+  const packaged = join(serverFile, "..", "map", designFile(design));
   try {
     readFileSync(packaged);
     return packaged;
   } catch {
-    return fileURLToPath(new URL("../../../assets/map/office.tmj", import.meta.url));
+    return fileURLToPath(new URL(`../../../assets/map/${designFile(design)}`, import.meta.url));
   }
 }
 
@@ -103,7 +112,8 @@ export function configFromServerJson(dir: string, json: ServerJson, serverFile: 
     host: "0.0.0.0",
     publicUrl: new URL(`https://localhost:${json.port}`),
     dataDir: isAbsolute(json.dataDir) ? json.dataDir : resolve(dir, json.dataDir),
-    mapFile: mapFileFor(serverFile),
+    mapFile: mapFileFor(serverFile, json),
+    floor: floorToLay(json),
     insecure: false,
     trustProxy: false,
     tls: "self-signed",

@@ -3,7 +3,9 @@ import { z } from "zod";
 /** O que o servidor embutido (processo filho) conta ao app pelo canal IPC. */
 export type EmbeddedToHost =
   | { type: "ready"; pin: string; anchor: string }
-  | { type: "failed"; reason: "port-in-use" | "error"; message: string };
+  | { type: "failed"; reason: "port-in-use" | "error"; message: string }
+  /** A planta tem menos mesas do que pessoas com mesa (#126). */
+  | { type: "failed"; reason: "plan-too-small"; people: number; desks: number };
 
 /** O que o app manda ao servidor embutido. */
 export type HostToEmbedded = { type: "stop" };

@@ -1,4 +1,4 @@
-import { OfficeName } from "@workforces/protocol";
+import { OFFICE_FLOORS, OfficeName, type OfficeFloor } from "@workforces/protocol";
 import { nameKeyOf } from "./accounts/users.js";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,6 +12,8 @@ export interface ServerConfig {
   dataDir: string;
   /** O .tmj do escritório; a imagem do tileset fica na mesma pasta. */
   mapFile: string;
+  /** O piso a pôr na área das mesas (WF_FLOOR, #126); null: o do mapa. */
+  floor: OfficeFloor | null;
   insecure: boolean;
   trustProxy: boolean;
   /** `self-signed`: o servidor fala HTTPS com um certificado próprio (a rede interna), e o pino dele vai nos convites. */
@@ -27,6 +29,11 @@ export interface ServerConfig {
 }
 
 export class ServerConfigError extends Error {}
+
+/** "a, b or c": os valores que valem, para a mensagem de erro. */
+export function listOf(values: readonly string[]): string {
+  return `${values.slice(0, -1).join(", ")} or ${values.at(-1)}`;
+}
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -79,6 +86,10 @@ export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
     officeName = parsed.data;
   }
 
+  const rawFloor = env.WF_FLOOR?.trim() || null;
+  const floor = OFFICE_FLOORS.find((id) => id === rawFloor) ?? null;
+  if (rawFloor !== null && floor === null) throw new ServerConfigError(`invalid WF_FLOOR: use ${listOf(OFFICE_FLOORS)}`);
+
   const officePassword = env.WF_OFFICE_PASSWORD && env.WF_OFFICE_PASSWORD.trim() !== "" ? env.WF_OFFICE_PASSWORD : null;
   // O pedido de entrar aceita até 200 caracteres: uma senha maior nunca conferiria.
   if (officePassword !== null && officePassword.length > 200) throw new ServerConfigError("WF_OFFICE_PASSWORD must have up to 200 characters");
@@ -91,6 +102,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv): ServerConfig {
     dataDir: env.WF_DATA_DIR ?? join(homedir(), ".workforces-server"),
     // src/ e dist/ ficam no mesmo nível: ../../../assets aponta para a pasta assets da raiz do repositório nos dois.
     mapFile: env.WF_MAP ? resolve(env.WF_MAP) : fileURLToPath(new URL("../../../assets/map/office.tmj", import.meta.url)),
+    floor,
     insecure,
     trustProxy: isOn(env.WF_TRUST_PROXY),
     tls,
