@@ -86,9 +86,9 @@ describe("ensureRuntime", () => {
     expect(runtime.root).toBe(root);
     expect(runtime.node).toBe(join(root, "node-24.9.9", "node.exe"));
     expect(runtime.serverEntry).toBe(join(root, APP, "server", "embedded.js"));
-    expect(runtime.mapFile).toBe(join(root, APP, "server", "map", "office.tmj"));
+    expect(runtime.mapDir).toBe(join(root, APP, "server", "map"));
     expect(runtime.bridgeCli).toBe(join(root, APP, "bridge", "cli.js"));
-    for (const path of [runtime.node, runtime.serverEntry, runtime.mapFile, runtime.bridgeCli]) expect(existsSync(path)).toBe(true);
+    for (const path of [runtime.node, runtime.serverEntry, join(runtime.mapDir, "office.tmj"), runtime.bridgeCli]) expect(existsSync(path)).toBe(true);
     expect(existsSync(join(root, APP, "server", "node_modules", "better-sqlite3", "x.node"))).toBe(true);
     expect(existsSync(join(root, APP, "bridge", "node_modules", "@lydell", "y.node"))).toBe(true);
     expect(readFileSync(runtime.node, "utf8")).toBe("node");
@@ -130,7 +130,7 @@ describe("ensureRuntime", () => {
     put(join(root, APP, "server", "embedded.js"), "metade");
     const runtime = await ensureRuntime(source, root, "0.1.0");
     expect(existsSync(runtime.bridgeCli)).toBe(true);
-    expect(existsSync(runtime.mapFile)).toBe(true);
+    expect(existsSync(join(runtime.mapDir, "office.tmj"))).toBe(true);
     expect(readFileSync(runtime.serverEntry, "utf8")).toBe("server");
   });
 

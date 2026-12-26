@@ -40,7 +40,8 @@ export interface Runtime {
   root: string;
   node: string;
   serverEntry: string;
-  mapFile: string;
+  /** Os mapas do escritório (um por planta e visual, #126). */
+  mapDir: string;
   bridgeCli: string;
   /** As pastas de `root` em uso por este app (o Node e a app); a limpeza apaga as outras. */
   keep: string[];

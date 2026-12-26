@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HostAddressInfo, HostSettingsInput, HostState } from "@workforces/protocol";
+import { TODAY_DESIGN, designFile, type HostAddressInfo, type HostSettingsInput, type HostState, type OfficeDesign } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Host } from "../src/host/host.js";
 import type { ServerLaunch, ServerStart } from "../src/host/server-process.js";
@@ -21,8 +21,8 @@ const WIFI: HostAddressInfo = { address: "192.168.0.10", label: "Wi-Fi · 192.16
 const WIFI_NEW: HostAddressInfo = { address: "192.168.0.20", label: "Wi-Fi · 192.168.0.20", kind: "lan" };
 const HAMACHI: HostAddressInfo = { address: "25.1.2.3", label: "Hamachi · 25.1.2.3", kind: "vpn" };
 
-const LAN: HostSettingsInput = { name: "Loja", mode: "lan", lanAddress: "192.168.0.10", officePassword: null };
-const WAN: HostSettingsInput = { name: "Loja", mode: "wan", lanAddress: "192.168.0.10", officePassword: null };
+const LAN: HostSettingsInput = { name: "Loja", mode: "lan", lanAddress: "192.168.0.10", officePassword: null, design: TODAY_DESIGN };
+const WAN: HostSettingsInput = { name: "Loja", mode: "wan", lanAddress: "192.168.0.10", officePassword: null, design: TODAY_DESIGN };
 const PORT_BUSY = "A porta 4600 está ocupada por outro programa.";
 
 /** O servidor embutido de mentira: registra o que o `Host` pede e responde o que o teste mandar. */
@@ -113,7 +113,7 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
     isPortFree: async (port) => !(options.busy ?? []).includes(port),
     firstPort: 4600,
     entry: ENTRY,
-    mapFile: "/x/office.tmj",
+    mapFile: (design) => `/x/${designFile(design)}`,
     dataDir: join(dir, "office"),
     emit: (status) => states.push(status.state),
     log: () => {},
@@ -193,7 +193,7 @@ describe("Host", () => {
     });
     expect(existsSync(file)).toBe(false);
     const result = await host.configure(LAN);
-    expect(result).toEqual({ ok: true, status: expect.objectContaining({ created: true, state: "off", settings: { name: "Loja", mode: "lan", port: 4600, lanAddress: "192.168.0.10", hasOfficePassword: false } }) });
+    expect(result).toEqual({ ok: true, status: expect.objectContaining({ created: true, state: "off", settings: { name: "Loja", mode: "lan", port: 4600, lanAddress: "192.168.0.10", hasOfficePassword: false, design: TODAY_DESIGN } }) });
     expect(existsSync(file)).toBe(true);
     expect(host.status().created).toBe(true);
     expect(host.localUrl()).toBe("https://127.0.0.1:4600");
@@ -234,7 +234,7 @@ describe("Host", () => {
   it("ao criar, a porta é escolhida pelo app: a primeira livre a partir da 4600", async () => {
     const { host } = setup({ busy: [4600] });
     await host.configure(LAN);
-    expect(host.status().settings).toEqual({ name: "Loja", mode: "lan", port: 4601, lanAddress: "192.168.0.10", hasOfficePassword: false });
+    expect(host.status().settings).toEqual({ name: "Loja", mode: "lan", port: 4601, lanAddress: "192.168.0.10", hasOfficePassword: false, design: TODAY_DESIGN });
     expect(host.localUrl()).toBe("https://127.0.0.1:4601");
   });
 
@@ -283,7 +283,7 @@ describe("Host", () => {
     release();
     expect(await turning).toEqual({ ok: true, pin: PIN, anchor: "PEM" });
     expect(server.launches).toEqual([
-      { node: NODE, entry: ENTRY, host: "0.0.0.0", port: 4600, publicUrl: "https://192.168.0.10:4600", dataDir: join(dir, "office"), mapFile: "/x/office.tmj", officeName: "Loja", officePassword: null, admins: null },
+      { node: NODE, entry: ENTRY, host: "0.0.0.0", port: 4600, publicUrl: "https://192.168.0.10:4600", dataDir: join(dir, "office"), mapFile: "/x/office.tmj", floor: null, officeName: "Loja", officePassword: null, admins: null },
     ]);
     expect(saved()).toMatchObject({ pin: PIN, lastInviteHost: "192.168.0.10:4600" });
     expect(host.hostedPin()).toBe(PIN);
@@ -439,6 +439,127 @@ describe("Host", () => {
     await host.turnOn();
     await host.turnOff();
     expect(states).toEqual(["starting", "on", "stopping", "off"]);
+  });
+});
+
+describe("a planta do escritório (#126)", () => {
+  const ROOMS: OfficeDesign = { plan: "rooms", look: "studio", floor: "carpet-blue" };
+  const COMPACT: OfficeDesign = { plan: "compact", look: "corporate", floor: null };
+  const TOO_SMALL: ServerStart = { ok: false, error: "plan-too-small", people: 6, desks: 4 };
+  const REFUSED = "Não dá para usar a planta Compacta: 6 pessoas têm mesa, e ela só tem 4. O escritório continua na planta Salas. Expulsar quem não usa mais o escritório libera a mesa.";
+
+  it("o escritório abre com o mapa da planta e do visual, e com o piso escolhido", async () => {
+    const { host, server } = setup();
+    await host.configure({ ...LAN, design: ROOMS });
+    await host.turnOn();
+    expect(server.launches[0]).toMatchObject({ mapFile: "/x/rooms-studio.tmj", floor: "carpet-blue" });
+    expect(host.status().settings?.design).toEqual(ROOMS);
+    expect(saved()).toMatchObject({ design: ROOMS, designBefore: null });
+  });
+
+  it("trocar a planta, o visual ou o piso com o escritório ligado o reinicia; o piso que o visual já tem, não", async () => {
+    const { host, server } = setup();
+    await host.configure({ ...LAN, design: { ...ROOMS, floor: null } });
+    await host.turnOn();
+    await host.configure({ ...LAN, design: { ...ROOMS, floor: "concrete" } });
+    expect(server.launches).toHaveLength(1);
+    for (const design of [ROOMS, { ...ROOMS, look: "cozy" }, { ...COMPACT, look: "cozy" }] as const) {
+      const before = server.launches.length;
+      expect(await host.configure({ ...LAN, design })).toMatchObject({ ok: true });
+      expect(server.launches).toHaveLength(before + 1);
+      expect(saved()).toMatchObject({ design, designBefore: null });
+    }
+  });
+
+  it("numa planta em que não cabe todo mundo, volta à de antes, religa nela e diz por quê", async () => {
+    const { host, server } = setup();
+    await host.configure({ ...LAN, design: ROOMS });
+    await host.turnOn();
+    server.results.push(TOO_SMALL);
+    expect(await host.configure({ ...LAN, design: COMPACT })).toEqual({ ok: false, error: REFUSED });
+    expect(server.launches.map((launch) => launch.mapFile)).toEqual(["/x/rooms-studio.tmj", "/x/compact-corporate.tmj", "/x/rooms-studio.tmj"]);
+    expect(server.launches[2]).toMatchObject({ floor: "carpet-blue" });
+    expect(host.status()).toMatchObject({ state: "on", error: REFUSED, settings: { design: ROOMS } });
+    expect(saved()).toMatchObject({ design: ROOMS, designBefore: null });
+    // Salvar outra coisa depois não repete o aviso.
+    expect(await host.configure({ ...LAN, name: "Oficina", design: ROOMS })).toMatchObject({ ok: true, status: { error: null } });
+  });
+
+  it("trocada com o escritório desligado, a conferência é ao ligar: liga na de antes e mostra o motivo", async () => {
+    const { host, server } = setup();
+    await host.configure({ ...LAN, design: ROOMS });
+    await host.turnOn();
+    await host.turnOff();
+    expect(await host.configure({ ...LAN, design: COMPACT })).toMatchObject({ ok: true });
+    server.results.push(TOO_SMALL);
+    expect(await host.turnOn()).toEqual({ ok: true, pin: PIN, anchor: "PEM", notice: REFUSED });
+    expect(host.status()).toMatchObject({ state: "on", error: REFUSED, settings: { design: ROOMS } });
+    // Já ligado, entrar não repete o aviso.
+    expect(await host.turnOn()).toEqual({ ok: true, pin: PIN, anchor: "PEM" });
+  });
+
+  it("o app fechou antes de a planta nova subir: ao abrir de novo, a de antes ainda está guardada", async () => {
+    const first = setup();
+    await first.host.configure({ ...LAN, design: ROOMS });
+    await first.host.turnOn();
+    await first.host.turnOff();
+    await first.host.configure({ ...LAN, design: COMPACT });
+    // Outra escolha antes de ligar: quem vale continua sendo a última planta que subiu.
+    await first.host.configure({ ...LAN, design: { ...COMPACT, look: "studio" } });
+    expect(saved()).toMatchObject({ designBefore: ROOMS });
+    const second = setup();
+    second.server.results.push(TOO_SMALL);
+    await second.host.turnOn();
+    expect(second.host.status()).toMatchObject({ state: "on", error: REFUSED, settings: { design: ROOMS } });
+  });
+
+  it("escolher de volta a planta de antes, sem ter ligado na nova, não deixa troca pendente", async () => {
+    const { host } = setup();
+    await host.configure({ ...LAN, design: ROOMS });
+    await host.turnOn();
+    await host.turnOff();
+    await host.configure({ ...LAN, design: COMPACT });
+    await host.configure({ ...LAN, design: ROOMS });
+    expect(saved()).toMatchObject({ design: ROOMS, designBefore: null });
+  });
+
+  it("sem planta de antes para voltar (o host.json se perdeu, as contas não), fica desligado e diz para escolher uma maior", async () => {
+    const { host, server } = setup();
+    await host.configure({ ...LAN, design: COMPACT });
+    server.results.push(TOO_SMALL);
+    const error = "Não dá para usar a planta Compacta: 6 pessoas têm mesa, e ela só tem 4. Escolha uma planta maior em “Configurar”.";
+    expect(await host.turnOn()).toEqual({ ok: false, error });
+    expect(host.status()).toMatchObject({ state: "off", error });
+    expect(server.launches).toHaveLength(1);
+  });
+
+  it("uma falha que não é da planta (porta ocupada) não desfaz a troca", async () => {
+    const { host, server } = setup();
+    await host.configure({ ...LAN, design: ROOMS });
+    await host.turnOn();
+    await host.turnOff();
+    await host.configure({ ...LAN, design: COMPACT });
+    server.results.push({ ok: false, error: "port-in-use" });
+    await host.turnOn();
+    expect(saved()).toMatchObject({ design: COMPACT, designBefore: ROOMS });
+    await host.useAnotherPort();
+    expect(server.launches.at(-1)).toMatchObject({ mapFile: "/x/compact-corporate.tmj" });
+    expect(saved()).toMatchObject({ design: COMPACT, designBefore: null });
+  });
+
+  it("outra troca enquanto a primeira sobe: o reinício usa a última, e a que subiu é a de voltar", async () => {
+    const { host, server } = setup();
+    await host.configure({ ...LAN, design: ROOMS });
+    const release = server.hold();
+    const turning = host.turnOn();
+    await vi.waitFor(() => expect(server.launches).toHaveLength(1));
+    const changing = host.configure({ ...LAN, design: COMPACT });
+    await vi.waitFor(() => expect(saved()).toMatchObject({ design: COMPACT }));
+    server.results.push(TOO_SMALL);
+    release();
+    await turning;
+    expect(await changing).toEqual({ ok: false, error: REFUSED });
+    expect(host.status()).toMatchObject({ state: "on", settings: { design: ROOMS } });
   });
 });
 

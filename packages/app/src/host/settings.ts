@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { OfficeName, PIN_PATTERN } from "@workforces/protocol";
+import { OfficeDesign, OfficeName, PIN_PATTERN, TODAY_DESIGN } from "@workforces/protocol";
 import { writeFileAtomic } from "../atomic-write.js";
 
 export const DEFAULT_HOST_PORT = 4600;
@@ -21,6 +21,10 @@ export interface HostSettings {
   pin: string | null;
   /** O endereço usado no último convite (para refazer o link se o endereço mudar). */
   lastInviteHost: string | null;
+  /** A planta, o visual e o piso (#126). */
+  design: OfficeDesign;
+  /** O que valia antes de uma troca que ainda não subiu: se não couber todo mundo, o escritório volta a ele. Null sem troca pendente. */
+  designBefore: OfficeDesign | null;
 }
 
 // Um host.json de antes do nome não tem `name` e pode ter `wanAddress` (descartado): os dois carregam com o pino.
@@ -36,6 +40,9 @@ const HostFile = z.object({
   // Um pino que não tem a forma de um pino (arquivo mexido à mão) vira null: o próximo ligar grava o do certificado (#22).
   pin: z.string().regex(PIN_PATTERN).nullable().catch(null),
   lastInviteHost: z.string().nullable(),
+  // De antes das plantas, ou uma que este app não conhece: o escritório de sempre, sem perder o resto.
+  design: OfficeDesign.catch(TODAY_DESIGN).default(TODAY_DESIGN),
+  designBefore: OfficeDesign.nullable().catch(null).default(null),
 });
 
 /** O `host.json`: como este computador hospeda o escritório. */

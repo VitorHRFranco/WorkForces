@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { AgentToServer, FrameBody, isSafeLine, PROTOCOL_VERSION, ServerToAgent, parseJson } from "../src/index.js";
+import { AgentToServer, FrameBody, isSafeLine, AGENT_PROTOCOL_VERSION, ServerToAgent, parseJson } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
-const hello = { type: "hello", protocol: PROTOCOL_VERSION, kind: "agent", agentId, label: "loja", cols: 120, rows: 40 };
+const hello = { type: "hello", protocol: AGENT_PROTOCOL_VERSION, kind: "agent", agentId, label: "loja", cols: 120, rows: 40 };
 const frame = {
   type: "frame",
   seq: 1,

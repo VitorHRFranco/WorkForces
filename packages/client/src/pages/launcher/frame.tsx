@@ -15,6 +15,8 @@ import { Stage } from "./stage";
 export function LauncherFrame(props: {
   children: ComponentChildren;
   stage?: { appearance: Appearance; name: string | null };
+  /** O que fica à esquerda no lugar do palco (#126); ocupa mais largura que ele. */
+  side?: ComponentChildren;
   flash?: string | null;
   /** Os modais da página, fora da coluna. */
   after?: ComponentChildren;
@@ -22,7 +24,7 @@ export function LauncherFrame(props: {
   const [own, setOwn] = useState<Appearance | null>(null);
   const [fallback] = useState(() => randomAppearance());
   useEffect(() => {
-    if (props.stage) return;
+    if (props.stage || props.side) return;
     bridge.appearance.get().then(
       (look) => setOwn(look),
       () => setOwn(null),
@@ -43,8 +45,8 @@ export function LauncherFrame(props: {
           </p>
         )}
       </div>
-      <div class="launcher-corpo">
-        <Stage appearance={stage.appearance} name={stage.name} />
+      <div class={`launcher-corpo${props.side ? " com-previa" : ""}`}>
+        {props.side ?? <Stage appearance={stage.appearance} name={stage.name} />}
         <div class="launcher-lado">{props.children}</div>
       </div>
       <footer class="launcher-rodape">

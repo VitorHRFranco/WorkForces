@@ -23,7 +23,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { AgentLabel, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest } from "@workforces/protocol";
+import { AgentLabel, designFile, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest } from "@workforces/protocol";
 import { boardImageFilename, validateBoardPng } from "./board-save.js";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
@@ -321,6 +321,7 @@ async function start(): Promise<void> {
   }
   const nodePath = (): Promise<string | null> => (runtime ? Promise.resolve(runtime.node) : findNode());
 
+  const mapDir = runtime?.mapDir ?? fileURLToPath(new URL("../../../assets/map", import.meta.url));
   // O escritório deste computador: liga só quando a pessoa pede (abrir o app não liga).
   const officeHost = new Host({
     settings: HostSettingsStore.load(join(userData, "host.json"), logTo("escritório")),
@@ -333,7 +334,7 @@ async function start(): Promise<void> {
     addresses: () => listAddresses(),
     confirmLocal: async (url, pin) => (await fetchAnchor(url, pin)).ok,
     entry: runtime?.serverEntry ?? fileURLToPath(new URL("../../server/dist/embedded.js", import.meta.url)),
-    mapFile: runtime?.mapFile ?? null,
+    mapFile: (design) => join(mapDir, designFile(design)),
     dataDir: join(userData, "office"),
     emit: (status) => sendToPage("host:status", status),
     log: logTo("escritório"),
@@ -804,6 +805,8 @@ async function start(): Promise<void> {
     // Porta nova pelo "Usar outra porta": a entrada do anfitrião passa para o endereço novo, com a mesma conta e pino.
     const moveError = appState.followHostedUrl(localUrl);
     if (moveError !== null) logger.warn("escritório", `não consegui trocar o endereço do escritório deste computador (${moveError})`);
+    // Ligou na planta de antes (#126): o motivo aparece na tela inicial, e a pessoa entra quando quiser.
+    if (on.notice !== undefined) return { page: "launcher", notice: on.notice };
     const hosted = appState.findHosted();
     if (hosted !== null) return appState.open(hosted);
     // Sem entrada salva: a tela de entrar no próprio escritório (a conta nasce ali, na primeira vez).

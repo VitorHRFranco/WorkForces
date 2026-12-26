@@ -124,6 +124,14 @@ describe("salas (#78)", () => {
     expect(parseOfficeMap(data).doors).toEqual([{ id: "p", zone: { x: 0, y: 0, width: 32, height: 64 }, room: null }]);
   });
 
+  it("o tipo das portas vem do mapa; sem ele, ou com um que não existe, são de madeira (#126)", () => {
+    const style = (properties: unknown) => parseOfficeMap({ ...officeJson(), properties }).doorStyle;
+    expect(style([{ name: "doors", type: "string", value: "glass-dark" }])).toBe("glass-dark");
+    expect(style([{ name: "doors", type: "string", value: "papel" }])).toBe("wood");
+    expect(style([])).toBe("wood");
+    expect(style(undefined)).toBe("wood");
+  });
+
   it("mapa sem room não tem salas", () => {
     const map = parseOfficeMap(broken((raw) => {
       const layer = raw.layers.find((l: Json) => l.type === "objectgroup");
