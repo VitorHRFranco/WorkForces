@@ -1,8 +1,5 @@
-import type { Point, Rect, Seat } from "@workforces/protocol";
-import { feetBlocked } from "./props";
+import { SIT_RADIUS, feetBlocked, type Point, type Rect, type Seat } from "@workforces/protocol";
 
-/** Até quantos px dos pés um assento "puxa" quem para perto dele. */
-export const SIT_RADIUS = 14;
 /** Quanto tempo parado perto de um assento até sentar. */
 export const SIT_DELAY_MS = 400;
 

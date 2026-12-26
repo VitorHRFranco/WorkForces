@@ -42,6 +42,8 @@ O LPC Revised é obra destes artistas, listados no `Credits.txt` da raiz da cole
 | Cabinet | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Modified Base Tiles](https://opengameart.org/content/lpc-modified-base-tiles) |
 | Coffee Maker | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Copy Machine | Eliza Wyatt (DeathsDarling) | LPC Revised |
+| End Table, Diamond Rug e Swirling Vine Rug | Eliza Wyatt (DeathsDarling) | LPC Revised |
+| Bar Stools e Ottoman, Medium A | Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling) | [LPC Upholstery](https://opengameart.org/content/lpc-upholstery) |
 | Fridge | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Lighting, Floor | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Modified Base Tiles](https://opengameart.org/content/lpc-modified-base-tiles), [LPC Interior Castle Tiles](https://opengameart.org/content/lpc-interior-castle-tiles) |
 | Planter | Lanea Zimmerman (Sharm), com cores de Eliza Wyatt (DeathsDarling) | [LPC Interior Castle Tiles](https://opengameart.org/content/lpc-interior-castle-tiles) |
@@ -51,7 +53,8 @@ O LPC Revised é obra destes artistas, listados no `Credits.txt` da raiz da cole
 | Vending Machine | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Water Cooler | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Paintings, Abstract | Eliza Wyatt (DeathsDarling) | LPC Revised |
-| Posters | Eliza Wyatt (DeathsDarling) | LPC Revised |
+| Posters, Mirrors, Paintings, Still Life e Pride Flags | Eliza Wyatt (DeathsDarling) | LPC Revised |
+| Paintings, Landscape | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Interior Castle Tiles](https://opengameart.org/content/lpc-interior-castle-tiles) |
 
 ² O `Credits.txt` de `Objects/Furniture/Seating` não tem entrada com esse nome. Os créditos acima juntam os das entradas da mesma série: "Sofa Set, Casual" (Eliza Wyatt) e "Loveseat, Casual (all)" (Lanea Zimmerman, BlueCarrot16 e Eliza Wyatt).
 
@@ -80,7 +83,8 @@ Todas as roupas e todos os cabelos partem do corpo e das animações originais d
 - `packages/client/public/sprites/robot.png`: o robô dos agentes, desenhado pixel a pixel em `tools/art/build_art.py`.
 - Os móveis e os pisos dos visuais de escritório: janelas, baias, balcões, letreiro, arquivos, painel, relógio, mesas de reunião e de centro, quadro branco, vasos, portas, divisórias de vidro, carpetes em placa, cimento e porcelanato, desenhados em `tools/art/looks.py` e `tools/art/build_art.py`. A copa leva a cafeteira do LPC, os vasos levam as plantas dele, e a parede do Estúdio, o tijolo dele.
 - `assets/map/*.tmj`: os mapas do escritório, um por planta e visual, gerados por `tools/art/build_art.py --map` e editáveis no [Tiled](https://www.mapeditor.org/).
-- `packages/client/src/game/props.json`: posição e área de colisão de cada móvel no atlas.
+- As peças que só aparecem ao decorar: rack, armários, flipchart, mesas redondas e altas, pingue-pongue, pebolim, pufes, divisórias de vidro soltas, parede verde, quadro de tarefas, mural de cortiça, relógios de vários lugares, placa de saída, extintor e tapetes lisos, desenhadas em `tools/art/furniture.py`.
+- `packages/protocol/src/props-atlas.ts`: posição, área de colisão e assentos de cada móvel no atlas.
 
 ## Fontes (SIL Open Font License 1.1)
 

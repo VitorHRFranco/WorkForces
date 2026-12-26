@@ -1,8 +1,7 @@
-import { DESK_COLORS, DESK_PLANTS, LAPTOP_COLORS, parseDeskStyle } from "@workforces/protocol";
+import { DESK_COLORS, DESK_PLANTS, LAPTOP_COLORS, parseDeskStyle, propDef } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DESK_STYLE, deskChoiceLabel, randomDeskStyle } from "../src/customize/desk-options";
 import { deskSprites } from "../src/game/desk-style-view";
-import { propDef } from "../src/game/props";
 import { setLang, t } from "../src/i18n";
 
 setLang("pt-BR");

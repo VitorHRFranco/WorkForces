@@ -1,8 +1,6 @@
-import { inDeskArea, inZone, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, WalkGrid, inDeskArea, inZone, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { ARRIVE_PX } from "../src/game/route";
-import { SIT_RADIUS } from "../src/game/seating";
-import { WALK_CELL, WalkGrid, deskTarget, findPath, personTarget } from "../src/game/walk-grid";
+import { deskTarget, findPath, personTarget } from "../src/game/walk-grid";
 import { OFFICE } from "./fixtures/maps";
 
 const { map, walls, jambs, furniture } = OFFICE;

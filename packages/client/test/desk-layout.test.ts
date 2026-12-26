@@ -13,6 +13,7 @@ const map: OfficeMap = {
   widthPx: 320,
   heightPx: 160,
   backgroundColor: null,
+  walls: [],
   spawn: { x: 8, y: 8 },
   tilesetImage: "tiles.png",
   seats: [],

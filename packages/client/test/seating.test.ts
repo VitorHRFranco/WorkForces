@@ -1,6 +1,6 @@
-import type { Seat } from "@workforces/protocol";
+import { SIT_RADIUS, type Seat } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { SIT_RADIUS, nearestSeat, seatAt, standSpot } from "../src/game/seating";
+import { nearestSeat, seatAt, standSpot } from "../src/game/seating";
 
 const seats: Seat[] = [
   { x: 100, y: 100, dir: "up" },

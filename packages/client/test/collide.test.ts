@@ -1,7 +1,6 @@
-import type { Point, Rect } from "@workforces/protocol";
+import { feetBox, type Point, type Rect } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { slide } from "../src/game/collide";
-import { feetBox } from "../src/game/people";
 import { WALK_SPEED } from "../src/game/track";
 import { MAPS, OFFICE } from "./fixtures/maps";
 

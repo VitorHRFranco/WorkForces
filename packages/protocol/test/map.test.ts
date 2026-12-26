@@ -44,6 +44,14 @@ describe("parseOfficeMap", () => {
     expect(map.props[0]).toEqual({ x: 72, y: 179, sprite: "desk-wood" });
   });
 
+  it("as paredes são os blocos das camadas que barram a passagem", () => {
+    const map = parseOfficeMap(officeJson());
+    const solid = officeJson().layers.find((layer: Json) => layer.name === "walls").data.filter((tile: number) => tile !== 0).length;
+    expect(map.walls).toHaveLength(solid);
+    expect(map.walls[0]).toEqual({ x: 0, y: 0, width: 32, height: 32 });
+    expect(parseOfficeMap(broken((tiled) => delete tiled.layers.find((layer: Json) => layer.name === "walls").properties)).walls).toEqual([]);
+  });
+
   it("acha a mesa pela posição e aceita folga nas bordas", () => {
     const map = parseOfficeMap(officeJson());
     expect(deskAt(map, { x: 100, y: 200 })?.id).toBe("mesa-1");

@@ -19,6 +19,7 @@ import {
   type OfficeLook,
   type OfficePlan,
 } from "../src/plan.js";
+import { propDef } from "../src/props.js";
 
 // JSON do Tiled, mexido à vontade nos testes.
 type Json = any;
@@ -26,7 +27,6 @@ type Json = any;
 const MAPS = new URL("../../../assets/map/", import.meta.url);
 const read = (file: string): Json => JSON.parse(readFileSync(new URL(file, MAPS), "utf8"));
 const load = (plan: OfficePlan, look: OfficeLook) => read(designFile({ plan, look, floor: null }));
-const sprites = JSON.parse(readFileSync(new URL("../../client/src/game/props.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const property = (json: Json, name: string) => JSON.parse(json.properties.find((item: Json) => item.name === name).value);
 const floorLayer = (json: Json): number[] => json.layers.find((layer: Json) => layer.name === "floor").data;
 
@@ -51,7 +51,7 @@ describe("os mapas das plantas (#126)", () => {
     expect(map.boards.map((board) => board.room)).toEqual(["reuniao"]);
     expect(map.seats.filter((seat) => roomAt(map, seat) === "reuniao")).toHaveLength(8);
     expect(map.desks.some((desk) => inZone(desk.zone, map.spawn)) || roomAt(map, map.spawn) !== null).toBe(false);
-    expect(map.props.filter((prop) => !Object.hasOwn(sprites, prop.sprite))).toEqual([]);
+    expect(map.props.filter((prop) => propDef(prop.sprite) === null)).toEqual([]);
     expect(map.doorStyle).toBe({ corporate: "glass-light", studio: "glass-dark", cozy: "wood" }[look]);
   });
 

@@ -55,6 +55,7 @@ describe("chaves e visual do robô na cena (#75)", () => {
       widthPx: 160,
       heightPx: 160,
       backgroundColor: null,
+      walls: [],
       spawn: { x: 8, y: 8 },
       tilesetImage: "tiles.png",
       seats: [],

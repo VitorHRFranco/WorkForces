@@ -4,7 +4,7 @@ import { z } from "zod";
 export const MAX_ROBOT_SLOTS = 3;
 /** Id de mesa: é o nome do objeto `desk` no Tiled e vai para o banco (`users.desk_id`). */
 export const DESK_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
-/** Nome de um móvel no atlas do cliente (`packages/client/src/game/props.json`). */
+/** Nome de um móvel no atlas (props-atlas.ts). */
 export const PROP_SPRITE_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** A imagem do tileset fica na mesma pasta do .tmj: só o nome do arquivo, sem caminho. */
 const IMAGE_NAME_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
@@ -86,6 +86,8 @@ export interface OfficeMap {
   widthPx: number;
   heightPx: number;
   backgroundColor: string | null;
+  /** Os blocos das camadas que barram a passagem (propriedade `collides`). */
+  walls: Rect[];
   /** Todas as posições do mapa são as dos pés (o meio da base do sprite). */
   spawn: Point;
   /** Na ordem do mapa: é a ordem em que as mesas são atribuídas. */
@@ -126,6 +128,7 @@ const TileLayer = z.object({
   width: z.number().int(),
   height: z.number().int(),
   data: z.array(z.number().int().min(0)),
+  properties: z.array(Property).optional(),
 });
 const ObjectLayer = z.object({ type: z.literal("objectgroup"), name: z.string(), objects: z.array(MapObject) });
 const Tileset = z.object({ firstgid: z.number().int().min(1), name: z.string(), image: z.string(), tilewidth: z.number().int(), tileheight: z.number().int() });
@@ -165,6 +168,14 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
     if (layer.type === "tilelayer" && (layer.width !== tiled.width || layer.height !== tiled.height || layer.data.length !== tiled.width * tiled.height)) {
       throw new MapError(`layer ${layer.name} has a different size than the map`);
     }
+  }
+
+  const walls: Rect[] = [];
+  for (const layer of tiled.layers) {
+    if (layer.type !== "tilelayer" || !layer.properties?.some((property) => property.name === "collides" && property.value === true)) continue;
+    layer.data.forEach((tile, i) => {
+      if (tile !== 0) walls.push({ x: (i % tiled.width) * tileSize, y: Math.floor(i / tiled.width) * tileSize, width: tileSize, height: tileSize });
+    });
   }
 
   const objects = tiled.layers.flatMap((layer) => (layer.type === "objectgroup" ? layer.objects : []));
@@ -251,7 +262,7 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
   }
 
   const backgroundColor = tiled.backgroundcolor && COLOR_PATTERN.test(tiled.backgroundcolor) ? tiled.backgroundcolor : null;
-  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, rooms, doors, doorStyle: isDoorStyle(doorStyle) ? doorStyle : "wood", boards, tilesetImage };
+  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, walls, spawn, desks, seats, props, rooms, doors, doorStyle: isDoorStyle(doorStyle) ? doorStyle : "wood", boards, tilesetImage };
 }
 
 function readTileset(value: unknown, tileSize: number): string {

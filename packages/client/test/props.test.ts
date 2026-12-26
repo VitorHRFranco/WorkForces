@@ -1,6 +1,6 @@
+import { SIT_RADIUS, feetBlocked, propDef, propOrigin, solidRect } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { feetBlocked, propDef, propOrigin, solidRect } from "../src/game/props";
-import { SIT_RADIUS, standSpot } from "../src/game/seating";
+import { standSpot } from "../src/game/seating";
 import { MAPS } from "./fixtures/maps";
 
 describe.each(MAPS.map((office) => [office.file, office] as const))("móveis de %s", (_file, { map, solids, furniture }) => {

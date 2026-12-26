@@ -1,21 +1,7 @@
-import type { Point, Rect } from "@workforces/protocol";
-import { feetBox } from "./people";
+import { feetBox, type Point, type Rect } from "@workforces/protocol";
 
-/** Largura das paredes invisíveis nas bordas do mapa (maior que a caixa dos pés). */
-const BORDER_THICKNESS = 100;
 /** Encostar não é entrar: a folga, em px, para as contas com vírgula. */
 const SLACK = 0.01;
-
-/** As bordas do mapa, como paredes. */
-export function mapBorders(widthPx: number, heightPx: number): Rect[] {
-  const edge = BORDER_THICKNESS;
-  return [
-    { x: -edge, y: -edge, width: edge, height: heightPx + edge * 2 },
-    { x: widthPx, y: -edge, width: edge, height: heightPx + edge * 2 },
-    { x: -edge, y: -edge, width: widthPx + edge * 2, height: edge },
-    { x: -edge, y: heightPx, width: widthPx + edge * 2, height: edge },
-  ];
-}
 
 /**
  * Onde os pés param ao andar `by` a partir de `at`: um eixo de cada vez, só até encostar no primeiro bloqueio, então a diagonal

@@ -9,6 +9,8 @@ export * from "./http.js";
 export * from "./parse.js";
 export * from "./map.js";
 export * from "./plan.js";
+export * from "./props.js";
+export * from "./walk.js";
 export * from "./desk-bubble.js";
 export * from "./meeting.js";
 export * from "./schedule.js";

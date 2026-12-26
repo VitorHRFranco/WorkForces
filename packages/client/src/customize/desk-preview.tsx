@@ -1,7 +1,6 @@
-import type { DeskStyle } from "@workforces/protocol";
+import { propDef, propOrigin, type DeskStyle } from "@workforces/protocol";
 import { useEffect, useRef } from "preact/hooks";
 import { DECO_OFFSET, decoBase, deskSprites } from "../game/desk-style-view";
-import { propDef, propOrigin } from "../game/props";
 
 /** Escala da prévia: os pixels do atlas, inteiros e sem suavizar. */
 const SCALE = 3;

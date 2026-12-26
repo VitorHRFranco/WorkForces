@@ -1,9 +1,9 @@
-import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, deskAt, deskRefuses, parseDeskStyle, roomAt, roomRefuses, type AgentInfo, type Appearance, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type PrCi, type PullRequest, type Reaction, type Rect, type Seat } from "@workforces/protocol";
+import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, WalkGrid, atDoorOf, boardSpot, deskAt, deskRefuses, doorJambs, mapBorders, parseDeskStyle, propDef, propOrigin, roomAt, roomRefuses, solidRect, type AgentInfo, type Appearance, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type PrCi, type PullRequest, type Reaction, type Rect, type Seat } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
 import { AI_LOGOS } from "../theme/ai-logos";
-import { mapBorders, slide } from "./collide";
+import { slide } from "./collide";
 import { blockedZones, keepOut, shutRooms } from "./closed-desks";
 import { shownAreas, type DeskArea } from "./desk-area";
 import { nudgeTarget, type MapPerson } from "./person-click";
@@ -19,18 +19,17 @@ import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
-import { boardAt, boardSpot } from "./board-spot";
-import { DOOR_FRAME, DOOR_TOP, doorCapFrame, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
+import { boardAt } from "./board-spot";
+import { DOOR_FRAME, DOOR_TOP, doorCapFrame, doorImage, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
 import { LiveBadge } from "./live-badge";
 import { prBadge } from "./pr-badge";
-import { propDef, propOrigin, solidRect } from "./props";
 import { reactionForKey } from "./reaction-keys";
 import { stopsWalk, UntilReady, walkTick, type AutoWalk } from "./route";
 import { SIT_DELAY_MS, nearestSeat, seatAt, standSpot } from "./seating";
 import { statusAlpha, statusColor } from "./status-dot";
 import { ICON_PATHS, type VoiceMark } from "./voice-mark";
 import { Track, WALK_SPEED } from "./track";
-import { WalkGrid, deskTarget, findPath, personTarget } from "./walk-grid";
+import { deskTarget, findPath, personTarget } from "./walk-grid";
 import { DRAG_PX, NORMAL_ZOOM, glide, keyZoom, labelScale, wheelZoom, zoomKey } from "./zoom";
 import { prTip } from "../office/pr";
 import { lang, onLangChange, t } from "../i18n";
@@ -359,10 +358,11 @@ export class OfficeScene extends Phaser.Scene {
     this.createVoiceMarks();
     // Sem WebGL, a suavização é a do canvas: em cada bloco do mapa ela mistura o bloco vizinho na folha, e um risco aparece nas emendas (#138).
     if (this.plainCanvas()) (this.game.renderer as Phaser.Renderer.Canvas.CanvasRenderer).antialias = false;
-    const walls = this.createTilemap();
+    this.createTilemap();
     this.createProps();
     this.createDoors();
     const furniture = office.props.flatMap((prop) => solidRect(prop) ?? []);
+    const { walls } = office;
     const jambs = office.doors.flatMap(doorJambs);
     this.grid = new WalkGrid(office.widthPx, office.heightPx, [...walls, ...jambs, ...furniture]);
     this.solids = [...walls, ...jambs, ...furniture, ...mapBorders(office.widthPx, office.heightPx)];
@@ -1422,21 +1422,13 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** Desenha as camadas do Tiled; devolve as que bloqueiam a passagem (propriedade `collides`) e o retângulo de cada tile delas. */
-  private createTilemap(): Rect[] {
+  private createTilemap(): void {
     this.cache.tilemap.add(MAP_KEY, { format: Phaser.Tilemaps.Formats.TILED_JSON, data: this.deps.tiledJson });
     const tilemap = this.make.tilemap({ key: MAP_KEY });
     const tileset = tilemap.addTilesetImage(tilemap.tilesets[0]!.name, TILES_KEY);
-    const wallRects: Rect[] = [];
     for (const layerData of tilemap.layers) {
-      const layer = tileset ? (tilemap.createLayer(layerData.name, tileset, 0, 0) as Phaser.Tilemaps.TilemapLayer | null) : null;
-      const properties = (layerData.properties ?? []) as { name: string; value: unknown }[];
-      if (layer && properties.some((property) => property.name === "collides" && property.value === true)) {
-        for (const row of layerData.data) {
-          for (const tile of row) if (tile.index !== -1) wallRects.push({ x: tile.pixelX, y: tile.pixelY, width: tile.width, height: tile.height });
-        }
-      }
+      if (tileset) tilemap.createLayer(layerData.name, tileset, 0, 0);
     }
-    return wallRects;
   }
 
   /** Móveis e decoração, ordenados pela base. */

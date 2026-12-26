@@ -1,10 +1,9 @@
-import { inDeskArea, type Point } from "@workforces/protocol";
+import { WalkGrid, feetBlocked, inDeskArea, type Point } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { slide } from "../src/game/collide";
-import { feetBlocked } from "../src/game/props";
 import { walkTick, type AutoWalk } from "../src/game/route";
 import { WALK_SPEED } from "../src/game/track";
-import { WalkGrid, deskTarget, findPath } from "../src/game/walk-grid";
+import { deskTarget, findPath } from "../src/game/walk-grid";
 import { MAPS, type MapUnderTest } from "./fixtures/maps";
 
 const FRAME_MS = 1000 / 60;

@@ -33,9 +33,6 @@ export const DOOR_CAP_MS = 150;
 /** Da cabeça aos pés, em px do mapa. */
 const PERSON_HEIGHT = 48;
 
-/** Largura do batente que barra os pés, de cada lado do vão. */
-const DOOR_JAMB = 8;
-
 /** Para onde as folhas abrem no mapa. */
 export type DoorWay = "up" | "down";
 
@@ -92,15 +89,6 @@ export interface DoorImage {
 export function doorImage({ zone }: Pick<MapDoor, "zone">, style: DoorStyle, step: number, way: DoorWay, closed: boolean): DoorImage {
   const frame = firstFrame(style) + step + (way === "down" ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
   return { x: zone.x - DOOR_MARGIN, y: zone.y, frame, base: zone.y + DOOR_FOOT };
-}
-
-/**
- * O que barra a passagem dos dois lados do vão: os pés são mais estreitos que o corpo, e encostados na parede deixavam o braço por
- * cima dela.
- */
-export function doorJambs(door: Pick<MapDoor, "zone">): Rect[] {
-  const { x, y, width, height } = doorRect(door);
-  return [x, x + width - DOOR_JAMB].map((left) => ({ x: left, y, width: DOOR_JAMB, height }));
 }
 
 /** Onde fica a placa "fechada". */
