@@ -11,6 +11,7 @@ export * from "./map.js";
 export * from "./plan.js";
 export * from "./props.js";
 export * from "./walk.js";
+export * from "./decor-catalog.js";
 export * from "./desk-bubble.js";
 export * from "./meeting.js";
 export * from "./schedule.js";

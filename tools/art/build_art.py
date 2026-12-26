@@ -171,7 +171,7 @@ def build_props():
         "plant-fern": (trim(planter.crop((128, 34, 160, 84))), [-10, -10, 20, 10]),
         "bookcase": (trim(lpc(looks.FURNITURE + "Cabinet.png").crop((64, 96, 128, 172))), [-32, -16, 64, 16]),
         "sofa": (trim(lpc(looks.FURNITURE + "Seating/Sofa, Casual A.png").crop((320, 0, 416, 64))), [-46, -20, 92, 20]),
-        "armchair-back": (trim(lpc(looks.FURNITURE + "Seating/Chair, Sofa A.png").crop((96, 96, 128, 128))), [-12, -10, 24, 10]),
+        "armchair-back": (trim(lpc(looks.FURNITURE + "Seating/Chair, Sofa A.png").crop((96, 96, 128, 128))), [-12, -8, 24, 8]),
         "coffee-table": (trim(lpc(looks.FURNITURE + "Table, Ornate Wood.png").crop((8, 35, 56, 60))), [-22, -12, 44, 12]),
         "floor-lamp": (trim(lpc(looks.FURNITURE + "Lighting, Floor.png").crop((0, 0, 32, 54))), [-6, -6, 12, 6]),
         "water-cooler": (trim(lpc(looks.FURNITURE + "Water Cooler.png").crop((0, 0, 32, 64))), [-10, -10, 20, 10]),

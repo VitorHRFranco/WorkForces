@@ -322,6 +322,9 @@ BEANBAGS = {"amber": "#e8a93c", "red": "#c84a44", "blue": "#4a90c4", "green": "#
 PLAIN_RUGS = {"navy": ("#3d4f73", "#8ea3bf"), "gray": ("#7c858f", "#cfd6da"), "rust": ("#a0583c", "#e0b08c"), "green": ("#4f7f62", "#a9cfae")}
 BINS = {"black": (64, 0), "blue": (0, 0), "white": (128, 0), "green": (0, 64), "purple": (128, 64)}  # a cinza é a das plantas ("bin")
 
+# Na ordem das colunas da folha. De lado, só o encosto barra: quem chega pela frente alcança o assento.
+ARMCHAIR_SOLID = {"front": [-12, -8, 24, 8], "right": [-12, -8, 13, 8], "left": [-1, -8, 13, 8], "back": [-12, -8, 24, 8]}
+
 # Os mesmos desenhos das plantas prontas, que já têm nome: não entram duas vezes.
 ALREADY = {"sofa-green": "sofa", "sofa-navy": "sofa-navy", "sofa-leather": "sofa-leather", "armchair-green-back": "armchair-back", "armchair-black-back": "armchair-navy", "armchair-brown-back": "armchair-leather"}
 
@@ -332,17 +335,16 @@ def seating():
     for color, (x, y) in SOFAS.items():
         if f"sofa-{color}" not in ALREADY:
             pieces[f"sofa-{color}"] = (cut(sofa, x, y, 96, 64), [-46, -20, 92, 20])
-        pieces[f"sofa-{color}-back"] = (cut(sofa, x, y + 64, 96, 32), [-46, -20, 92, 20])
-        # De lado, o assento fica fora do bloqueio: dá para encostar nele e sentar.
-        pieces[f"sofa-{color}-right"] = (cut(sofa, x + 96, y, 32, 84), [-14, -72, 22, 72])
-        pieces[f"sofa-{color}-left"] = (cut(sofa, x + 128, y, 32, 84), [-8, -72, 22, 72])
+        pieces[f"sofa-{color}-back"] = (cut(sofa, x, y + 64, 96, 32), [-46, -16, 92, 16])
+        pieces[f"sofa-{color}-right"] = (cut(sofa, x + 96, y, 32, 84), [-14, -72, 15, 72])
+        pieces[f"sofa-{color}-left"] = (cut(sofa, x + 128, y, 32, 84), [-1, -72, 15, 72])
     armchair, ottoman, stool = lpc(SEATING + "Chair, Sofa A.png"), lpc(SEATING + "Ottoman, Medium A.png"), lpc(SEATING + "Bar Stools.png")
     for i, color in enumerate(UPHOLSTERY):
-        for column, side in enumerate(("front", "right", "left", "back")):
+        for column, (side, solid) in enumerate(ARMCHAIR_SOLID.items()):
             name = f"armchair-{color}-{side}"
             if name not in ALREADY:
-                pieces[name] = (cut(armchair, column * 32, i * 32, 32, 32), [-12, -10, 24, 10])
-        pieces[f"ottoman-{color}"] = (cut(ottoman, i % 4 * 32, i // 4 * 32, 32, 32), [-14, -12, 28, 12])
+                pieces[name] = (cut(armchair, column * 32, i * 32, 32, 32), solid)
+        pieces[f"ottoman-{color}"] = (cut(ottoman, i % 4 * 32, i // 4 * 32, 32, 32), [-14, -8, 28, 8])
         pieces[f"stool-{color}"] = (cut(stool, i * 32, 0, 32, 32), None)
         pieces[f"beanbag-{color}"] = (beanbag(BEANBAGS[color]), None)
     chair = lpc(SEATING + "Chair, Office.png")
@@ -443,11 +445,11 @@ def place_of(name):
 # O ponto de quem senta, a partir do meio da base da peça, e para onde a pessoa olha.
 SOFA_SEATS = {
     "front": [[-22, 8, "down"], [22, 8, "down"]],
-    "back": [[-22, -10, "up"], [22, -10, "up"]],
-    "right": [[6, -46, "right"], [6, -16, "right"]],
-    "left": [[-6, -46, "left"], [-6, -16, "left"]],
+    "back": [[-22, -12, "up"], [22, -12, "up"]],
+    "right": [[6, -44, "right"], [6, -12, "right"]],
+    "left": [[-6, -44, "left"], [-6, -12, "left"]],
 }
-CHAIR_SEATS = {"front": [[0, 2, "down"]], "right": [[2, -2, "right"]], "back": [[0, -4, "up"]], "left": [[-2, -2, "left"]]}
+CHAIR_SEATS = {"front": [[0, 2, "down"]], "right": [[4, 0, "right"]], "back": [[0, -4, "up"]], "left": [[-4, 0, "left"]]}
 
 
 def seats_of(name):
@@ -458,4 +460,6 @@ def seats_of(name):
         return CHAIR_SEATS["back"]
     if name.startswith(("armchair-", "office-chair-")):
         return CHAIR_SEATS[side]
-    return [[0, -4, "down"]] if name.startswith(("ottoman-", "beanbag-", "stool-")) else []
+    if name.startswith(("beanbag-", "stool-")):
+        return [[0, -4, "down"]]
+    return [[0, 0, "down"]] if name.startswith("ottoman-") else []
