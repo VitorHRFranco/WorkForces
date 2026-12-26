@@ -4,6 +4,7 @@ import { EOL, homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { PLAN_DESKS } from "@workforces/protocol";
 import { PASSWORD, closeAgentTerminals, closeApp, fakeClaude, freePort, launchApp, stubPicker, pickFirstFreeDesk } from "./support/office.js";
 import { serveUpdateFeed } from "./support/update-feed.js";
 
@@ -95,6 +96,8 @@ async function createAndEnter(page: Page): Promise<void> {
   await create.click();
   await expect(page.getByRole("heading", { name: "Criar escritório" })).toBeVisible();
   await page.getByRole("textbox", { name: "Nome do escritório" }).fill("Loja");
+  // Os mapas das plantas e os pisos vêm no pacote (#126).
+  for (const choice of [/^Aberta/, /^Estúdio/, "Porcelanato"]) await page.getByRole("radio", { name: choice }).click();
   await page.getByRole("radio", { name: /Hospedar LAN/ }).check();
   await page.getByRole("button", { name: "Criar e entrar" }).click();
   await expect(page.getByRole("heading", { name: "Entrar em Loja" })).toBeVisible({ timeout: START_MS });
@@ -104,6 +107,7 @@ async function createAndEnter(page: Page): Promise<void> {
   await expect(page.locator(".office-status .who")).toHaveText("ana", { timeout: PAGE_MS });
   // A primeira entrada pede a mesa (#68).
   await page.waitForFunction(() => "__workforces" in window, undefined, { timeout: PAGE_MS });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __workforces: { freeDeskIds(): string[] } }).__workforces.freeDeskIds().length)).toBe(PLAN_DESKS.open);
   await pickFirstFreeDesk(page);
 }
 
