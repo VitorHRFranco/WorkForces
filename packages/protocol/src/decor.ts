@@ -2,7 +2,7 @@ import { z } from "zod";
 import { itemOf } from "./decor-catalog.js";
 import { DOOR_FOOT, inZone, type MapProp, type OfficeMap, type Point, type Rect, type Seat } from "./map.js";
 import { propDef, propOrigin, solidRect } from "./props.js";
-import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, WalkGrid, boardSpot, doorJambs } from "./walk.js";
+import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, WalkGrid, boardSpot, doorJambs, reachable } from "./walk.js";
 
 // A decoração do escritório (#127): quais móveis se movem, onde cada um pode ficar e o mapa com eles no lugar.
 // O app usa as regras para mostrar se a peça cabe, e o servidor, para conferir a lista inteira antes de guardar.
@@ -125,28 +125,6 @@ function wallFaces(map: OfficeMap): Set<string> {
 
 const gridWith = ({ map, blocks }: Pick<DecorContext, "map" | "blocks">, pieces: readonly DecorPiece[]): WalkGrid =>
   new WalkGrid(map.widthPx, map.heightPx, [...blocks, ...pieces.flatMap((piece) => solidRect(piece) ?? [])]);
-
-/** As casas a que se chega andando a partir da entrada. */
-function reachable(grid: WalkGrid, from: Point): Uint8Array {
-  const seen = new Uint8Array(grid.cols * grid.rows);
-  const start = grid.nearestFree(from);
-  if (!start) return seen;
-  const { cx, cy } = grid.cellOf(start);
-  const queue = [cy * grid.cols + cx];
-  seen[queue[0]!] = 1;
-  while (queue.length > 0) {
-    const cell = queue.pop()!;
-    const x = cell % grid.cols;
-    const y = (cell - x) / grid.cols;
-    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
-      const next = ny * grid.cols + nx;
-      if (!grid.free({ cx: nx, cy: ny }) || seen[next]) continue;
-      seen[next] = 1;
-      queue.push(next);
-    }
-  }
-  return seen;
-}
 
 /** A folga, em px, em volta do ponto em frente a uma porta e a um quadro branco. */
 const DOOR_FRONT = 12;

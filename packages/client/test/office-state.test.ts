@@ -500,4 +500,36 @@ describe("a recusa na porta da mesa fechada (#109)", () => {
     expect(back).toEqual([{ x: 7, y: 8 }]);
     off();
   });
+
+  it("a decoração vem no welcome e muda com o aviso, dizendo quem mudou; num servidor sem ela, vale a da planta (#127)", () => {
+    const state = new OfficeState();
+    const changes: string[] = [];
+    state.onDecorUpdated((by) => changes.push(by.name));
+    expect(state.decor).toEqual({ rev: 0, pieces: null });
+    const pieces = [{ sprite: "bin", x: 10, y: 20 }];
+    state.apply({ ...welcome(), decor: { rev: 3, pieces } } as ServerToClient);
+    expect(state.decor).toEqual({ rev: 3, pieces });
+    expect(changes).toEqual([]);
+    state.apply({ type: "decorUpdated", rev: 4, pieces: null, by: { id: 2, name: "bia" } });
+    expect(state.decor).toEqual({ rev: 4, pieces: null });
+    expect(changes).toEqual(["bia"]);
+    state.apply(welcome());
+    expect(state.decor).toEqual({ rev: 0, pieces: null });
+  });
+
+  it("a vez de decorar e a recusa chegam a quem escuta, sem redesenhar a página (#127)", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    const { version } = state;
+    const got: unknown[] = [];
+    state.onDecorTurn((by) => got.push(by));
+    const off = state.onDecorRefused((reason) => got.push(reason));
+    state.apply({ type: "decorTurn", by: { id: 2, name: "bia" } });
+    state.apply({ type: "decorTurn", by: null });
+    state.apply({ type: "decorRefused", reason: "rev" });
+    off();
+    state.apply({ type: "decorRefused", reason: "turn" });
+    expect(got).toEqual([{ id: 2, name: "bia" }, null, "rev"]);
+    expect(state.version).toBe(version);
+  });
 });

@@ -103,6 +103,11 @@ export class OfficeConnection {
     return this.send(message);
   }
 
+  /** A vez de decorar e a decoração nova (#127): só vai a um servidor que anunciou `FEATURE_DECOR`. */
+  decor(message: Extract<ClientToServer, { type: `decor${string}` }>): boolean {
+    return this.send(message);
+  }
+
   /** O PR do seu agente para os colegas (#120). Só vai a um servidor que anunciou `FEATURE_AGENT_PR`: quem chama confere. */
   setAgentPr(agentId: string, pr: PullRequest | null): boolean {
     return this.send({ type: "setAgentPr", agentId, pr });

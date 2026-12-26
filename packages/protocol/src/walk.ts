@@ -187,3 +187,25 @@ export class WalkGrid {
     return set;
   }
 }
+
+/** As casas a que se chega andando a partir de `from`: 1 em cada índice alcançado. */
+export function reachable(grid: WalkGrid, from: Point): Uint8Array {
+  const seen = new Uint8Array(grid.cols * grid.rows);
+  const start = grid.nearestFree(from);
+  if (!start) return seen;
+  const { cx, cy } = grid.cellOf(start);
+  const queue = [cy * grid.cols + cx];
+  seen[queue[0]!] = 1;
+  while (queue.length > 0) {
+    const cell = queue.pop()!;
+    const x = cell % grid.cols;
+    const y = (cell - x) / grid.cols;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+      const next = ny * grid.cols + nx;
+      if (!grid.free({ cx: nx, cy: ny }) || seen[next]) continue;
+      seen[next] = 1;
+      queue.push(next);
+    }
+  }
+  return seen;
+}
