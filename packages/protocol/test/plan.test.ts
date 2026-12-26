@@ -14,6 +14,7 @@ import {
   floorToLay,
   lookFloor,
   mapMark,
+  sameDesign,
   withFloor,
   type OfficeLook,
   type OfficePlan,
@@ -52,6 +53,12 @@ describe("os mapas das plantas (#126)", () => {
     expect(map.desks.some((desk) => inZone(desk.zone, map.spawn)) || roomAt(map, map.spawn) !== null).toBe(false);
     expect(map.props.filter((prop) => !Object.hasOwn(sprites, prop.sprite))).toEqual([]);
     expect(map.doorStyle).toBe({ corporate: "glass-light", studio: "glass-dark", cozy: "wood" }[look]);
+  });
+
+  it("duas escolhas são a mesma quando dão o mesmo mapa: o piso do visual, escolhido à mão, não muda nada", () => {
+    const rooms = { plan: "rooms", look: "studio", floor: null } as const;
+    expect(sameDesign(rooms, { ...rooms, floor: "concrete" })).toBe(true);
+    for (const other of [{ ...rooms, floor: "wood" }, { ...rooms, look: "cozy" }, { ...rooms, plan: "open" }] as const) expect(sameDesign(rooms, other)).toBe(false);
   });
 
   it.each(OFFICE_PLANS)("%s: o visual não tira mesas, salas, portas nem a entrada do lugar", (plan) => {

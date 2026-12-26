@@ -1,6 +1,6 @@
 import { fork as nodeFork, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { EmbeddedToHost, HostToEmbedded } from "@workforces/protocol";
+import type { EmbeddedToHost, HostToEmbedded, OfficeFloor } from "@workforces/protocol";
 
 export interface ServerLaunch {
   /** O Node do sistema (o `better-sqlite3` é construído para ele, não para o Electron). */
@@ -10,8 +10,10 @@ export interface ServerLaunch {
   port: number;
   publicUrl: string;
   dataDir: string;
-  /** O mapa do escritório (`WF_MAP`); null deixa o servidor usar o do repositório. */
-  mapFile: string | null;
+  /** O mapa do escritório (`WF_MAP`). */
+  mapFile: string;
+  /** O piso a pôr no mapa (`WF_FLOOR`, #126); null não leva a variável. */
+  floor: OfficeFloor | null;
   /** O nome do escritório (`WF_OFFICE_NAME`); null não leva a variável. */
   officeName: string | null;
   /** A senha do escritório (`WF_OFFICE_PASSWORD`); null não leva a variável. */
@@ -22,7 +24,9 @@ export interface ServerLaunch {
 
 export type ServerStart =
   | { ok: true; pin: string; anchor: string }
-  | { ok: false; error: "port-in-use" | "failed" | "timeout" };
+  | { ok: false; error: "port-in-use" | "failed" | "timeout" }
+  /** A planta tem menos mesas do que pessoas com mesa (#126). */
+  | { ok: false; error: "plan-too-small"; people: number; desks: number };
 
 /** O nível de cada linha do log do servidor embutido: o `stdout` é rotina; o `stderr` e as falhas da subida são erro. */
 export type EmbeddedLogLevel = "info" | "error";
@@ -65,8 +69,9 @@ export class EmbeddedServer {
       WF_PUBLIC_URL: launch.publicUrl,
       WF_DATA_DIR: launch.dataDir,
       WF_TLS: "self-signed",
+      WF_MAP: launch.mapFile,
     });
-    if (launch.mapFile) env.WF_MAP = launch.mapFile;
+    if (launch.floor) env.WF_FLOOR = launch.floor;
     if (launch.officeName) env.WF_OFFICE_NAME = launch.officeName;
     if (launch.officePassword) env.WF_OFFICE_PASSWORD = launch.officePassword;
     if (launch.admins) env.WF_ADMINS = launch.admins;
@@ -99,6 +104,10 @@ export class EmbeddedServer {
         if (message?.type === "ready") {
           ready = true;
           settle({ ok: true, pin: message.pin, anchor: message.anchor });
+        } else if (message?.type === "failed" && message.reason === "plan-too-small") {
+          const { people, desks } = message;
+          this.log(`[escritório] a planta tem ${desks} mesas, e ${people} pessoas têm uma`, "error");
+          settle({ ok: false, error: "plan-too-small", people, desks });
         } else if (message?.type === "failed") {
           this.log(`[escritório] o servidor não ligou: ${message.message}`, "error");
           settle({ ok: false, error: message.reason === "port-in-use" ? "port-in-use" : "failed" });

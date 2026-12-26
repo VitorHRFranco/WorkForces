@@ -1,5 +1,5 @@
 import { isIPv4 } from "node:net";
-import { OfficeName, suggestedAddress, type HostAddressInfo, type HostConfigResult, type HostSettingsInput, type HostState, type HostStatus, type WanStatus } from "@workforces/protocol";
+import { OfficeName, floorToLay, sameDesign, suggestedAddress, type HostAddressInfo, type HostConfigResult, type HostSettingsInput, type HostState, type HostStatus, type OfficeDesign, type WanStatus } from "@workforces/protocol";
 import type { EmbeddedServer } from "./server-process.js";
 import type { HostSettings, HostSettingsStore } from "./settings.js";
 import { pickFreePort } from "./ports.js";
@@ -36,8 +36,8 @@ export interface HostDeps {
   confirmLocal(url: string, pin: string): Promise<boolean>;
   /** O `embedded.js` do servidor. */
   entry: string;
-  /** O mapa do escritório; null no desenvolvimento (o servidor acha o do repositório). */
-  mapFile: string | null;
+  /** O arquivo do mapa desta planta e deste visual (#126). */
+  mapFile(design: OfficeDesign): string;
   /** Onde o escritório guarda o banco e o certificado. */
   dataDir: string;
   emit(status: HostStatus): void;
@@ -62,6 +62,8 @@ export class Host {
   private wan: WanStatus | null = null;
   /** O último ligar falhou por porta em uso. */
   private portBusy = false;
+  /** Por que a planta escolhida foi desfeita ao ligar (#126), até o próximo ligar. */
+  private planRefused: string | null = null;
   /** O pedido de administrador do Firewall está na tela (#50). */
   private askingFirewall = false;
   /** O `portMapper` foi chamado para abrir e ainda não foi fechado. */
@@ -95,7 +97,7 @@ export class Host {
     return {
       created: saved !== null,
       state: this.state,
-      settings: saved ? { name: saved.name, mode: saved.mode, port: saved.port, lanAddress: saved.lanAddress, hasOfficePassword: saved.officePassword !== null } : null,
+      settings: saved ? { name: saved.name, mode: saved.mode, port: saved.port, lanAddress: saved.lanAddress, hasOfficePassword: saved.officePassword !== null, design: saved.design } : null,
       inviteOrigin: this.inviteOrigin,
       addresses: this.deps.addresses(),
       addressChanged: this.addressChanged,
@@ -107,7 +109,7 @@ export class Host {
   }
 
   /**
-   * Grava as escolhas; com o escritório no ar, trocar o nome, o modo ou o endereço o reinicia. Ao criar, a porta é a primeira
+   * Grava as escolhas; com o escritório no ar, trocar o nome, o modo, o endereço ou a planta o reinicia. Ao criar, a porta é a primeira
    * livre a partir de `firstPort`; depois ela só muda pelo "Usar outra porta" (mudar sozinha quebraria quem já entrou).
    */
   async configure(input: HostSettingsInput): Promise<HostConfigResult> {
@@ -123,6 +125,9 @@ export class Host {
     // Na WAN a tela não mostra o seletor de rede e manda null: a rede escolhida antes (o Hamachi, por exemplo) fica guardada
     // para quando voltar à LAN, e serve de reserva quando o roteador não dá o IP público (#17).
     const lanAddress = input.mode === "wan" && input.lanAddress === null ? (previous?.lanAddress ?? null) : input.lanAddress;
+    // A última planta que subiu fica guardada até a nova subir: se não couber todo mundo, o escritório volta a ela (#126).
+    const opened = previous?.designBefore ?? previous?.design ?? null;
+    const designBefore = opened === null || sameDesign(opened, input.design) ? null : opened;
     try {
       this.deps.settings.save({
         name: name.data,
@@ -133,6 +138,8 @@ export class Host {
         hostAccount: previous?.hostAccount ?? null,
         pin: previous?.pin ?? null,
         lastInviteHost: previous?.lastInviteHost ?? null,
+        design: input.design,
+        designBefore,
       });
     } catch (error) {
       this.deps.log(`não consegui gravar o host.json (${errorText(error)})`);
@@ -146,15 +153,17 @@ export class Host {
     this.deps.emit(this.status());
     const changed =
       previous !== null &&
-      (previous.name !== name.data || previous.mode !== input.mode || previous.lanAddress !== lanAddress || previous.officePassword !== officePassword);
+      (previous.name !== name.data || previous.mode !== input.mode || previous.lanAddress !== lanAddress || previous.officePassword !== officePassword || !sameDesign(previous.design, input.design));
+    let refused: string | null = null;
     if (changed) {
       await this.serial(async () => {
         if (this.state !== "on") return;
         await this.stopNow();
         await this.startNow();
+        refused = this.planRefused;
       });
     }
-    return { ok: true, status: this.status() };
+    return refused === null ? { ok: true, status: this.status() } : { ok: false, error: refused };
   }
 
   /**
@@ -310,10 +319,32 @@ export class Host {
     };
   }
 
-  private async startNow(): Promise<HostTurnOn> {
+  /**
+   * Não cabe todo mundo na planta escolhida (#126): volta à que estava antes e liga nela, com o motivo na tela. Sem uma de antes
+   * (o host.json se perdeu, e as contas não), fica desligado.
+   */
+  private async planTooSmall(tried: OfficeDesign, people: number, desks: number): Promise<HostTurnOn> {
+    const text = { plan: tr(`design.plan.${tried.plan}`), people, desks };
+    const saved = this.deps.settings.get();
+    if (!saved?.designBefore) return this.failed(tr("app.host.planTooSmallNow", text));
+    // Escolheu outra enquanto esta subia: a tentativa seguinte já é com ela.
+    if (!sameDesign(saved.design, tried)) return this.startNow();
+    const before = saved.designBefore;
+    try {
+      this.deps.settings.save({ ...saved, design: before, designBefore: null });
+    } catch (error) {
+      this.deps.log(`não consegui gravar o host.json (${errorText(error)})`);
+      return this.failed(SAVE_FAILED());
+    }
+    return this.startNow(tr("app.host.planTooSmall", { ...text, before: tr(`design.plan.${before.plan}`) }));
+  }
+
+  /** `planRefused`: o aviso da planta que acabou de ser desfeita. */
+  private async startNow(planRefused: string | null = null): Promise<HostTurnOn> {
     if (this.state === "on" && this.live) return { ok: true, ...this.live };
     const settings = this.deps.settings.get();
     if (!settings) return { ok: false, error: NOT_CREATED() };
+    this.planRefused = planRefused;
     this.addressChanged = null;
     this.change("starting", null);
     try {
@@ -327,8 +358,12 @@ export class Host {
       }
       const invite = this.inviteHost(settings, mapped);
       const publicUrl = `https://${invite.host}:${settings.port}`;
-      const started = await this.deps.server.start({ node, entry: this.deps.entry, host: "0.0.0.0", port: settings.port, publicUrl, dataDir: this.deps.dataDir, mapFile: this.deps.mapFile, officeName: settings.name, officePassword: settings.officePassword, admins: settings.hostAccount });
+      const started = await this.deps.server.start({ node, entry: this.deps.entry, host: "0.0.0.0", port: settings.port, publicUrl, dataDir: this.deps.dataDir, mapFile: this.deps.mapFile(settings.design), floor: floorToLay(settings.design), officeName: settings.name, officePassword: settings.officePassword, admins: settings.hostAccount });
       if (!started.ok) {
+        if (started.error === "plan-too-small") {
+          await this.closeMapping();
+          return await this.planTooSmall(settings.design, started.people, started.desks);
+        }
         if (started.error === "port-in-use") return await this.failed(portInUse(settings.port), true);
         return await this.failed(started.error === "timeout" ? START_TIMEOUT() : START_FAILED());
       }
@@ -349,7 +384,9 @@ export class Host {
       const lastInviteHost = invite.loopback ? before : now;
       // Grava só depois do ready: o pino existe quando o certificado existe, e o endereço vale porque o servidor subiu com ele.
       try {
-        this.deps.settings.save({ ...(this.deps.settings.get() ?? settings), pin, lastInviteHost });
+        const saved = this.deps.settings.get() ?? settings;
+        // Esta planta subiu: é a ela que uma troca feita enquanto ela subia pode ter de voltar.
+        this.deps.settings.save({ ...saved, pin, lastInviteHost, designBefore: sameDesign(saved.design, settings.design) ? null : settings.design });
       } catch (error) {
         this.deps.log(`não consegui gravar o pino no host.json (${errorText(error)})`);
       }
@@ -359,7 +396,7 @@ export class Host {
       this.live = { pin, anchor };
       this.inviteOrigin = publicUrl;
       this.wan = mapped ? this.wanStatus(mapped) : null;
-      this.change("on", invite.loopback ? NO_NETWORK() : null);
+      this.change("on", planRefused ?? (invite.loopback ? NO_NETWORK() : null));
       return { ok: true, pin, anchor };
     } catch (error) {
       this.deps.log(`não consegui ligar o escritório (${errorText(error)})`);

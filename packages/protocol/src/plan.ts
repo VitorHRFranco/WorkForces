@@ -51,6 +51,11 @@ export function floorToLay({ plan, look, floor }: OfficeDesign): OfficeFloor | n
   return floor === lookFloor(plan, look) ? null : floor;
 }
 
+/** Dão o mesmo mapa? O piso com que o visual já começa, escolhido à mão, não muda nada. */
+export function sameDesign(a: OfficeDesign, b: OfficeDesign): boolean {
+  return designFile(a) === designFile(b) && floorToLay(a) === floorToLay(b);
+}
+
 /** Cada piso é um arranjo de blocos seguidos de 2 colunas por 6 linhas (tools/art/looks.py). */
 export const FLOOR_COLS = 2;
 export const FLOOR_ROWS = 6;

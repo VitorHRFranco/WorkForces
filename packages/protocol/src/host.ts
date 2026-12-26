@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OfficeDesign } from "./plan.js";
 
 /** O que o servidor embutido (processo filho) conta ao app pelo canal IPC. */
 export type EmbeddedToHost =
@@ -30,6 +31,8 @@ export const HostSettingsInput = z.object({
   lanAddress: z.string().min(1).max(64).nullable(),
   /** A senha do escritório (#42): null mantém a atual, "" tira, outro texto troca. Só vale para criar conta. */
   officePassword: z.string().max(200).nullable(),
+  /** A planta, o visual e o piso (#126). */
+  design: OfficeDesign,
 });
 export type HostSettingsInput = z.infer<typeof HostSettingsInput>;
 
@@ -41,6 +44,7 @@ export interface HostSettingsView {
   lanAddress: string | null;
   /** O escritório pede senha para criar conta (a senha em si nunca vai para a página). */
   hasOfficePassword: boolean;
+  design: OfficeDesign;
 }
 
 /** O escritório deste computador: desligado, ligando, ligado ou desligando. */
