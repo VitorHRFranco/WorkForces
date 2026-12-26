@@ -5,6 +5,7 @@ import {
   CLOSE_CODES,
   FEATURE_ADMIN,
   FEATURE_PRIVATE_CHAT,
+  AGENT_PROTOCOL_VERSION,
   FEATURE_ROOMS,
   FEATURE_SHARE,
   FEATURE_AGENT_RENAME,
@@ -570,7 +571,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (agentId === null) {
         const hello = text === null ? null : parseJson(BridgeHello, text);
         if (!hello) return ws.close(CLOSE_CODES.invalidMessage, "expected hello");
-        if (hello.protocol !== PROTOCOL_VERSION) return ws.close(CLOSE_CODES.protocolMismatch, "incompatible protocol version");
+        if (hello.protocol !== AGENT_PROTOCOL_VERSION) return ws.close(CLOSE_CODES.protocolMismatch, "incompatible protocol version");
         // Token revogado entre o upgrade e o hello: o hub ainda não conhece esta ponte.
         if (!accounts.tokens.isValid(auth.tokenId)) return ws.close(CLOSE_CODES.unauthorized, "token revoked");
         // A conta lida agora, e não a do upgrade: o nome pode ter mudado com a ponte já conectada (#49).

@@ -191,6 +191,12 @@ describe("conexão do navegador", () => {
     expect(second.ws.readyState).toBe(second.ws.OPEN);
   });
 
+  it("o welcome diz a versão 3: um app de antes das plantas (2) vê que é outra, não entra e pede para atualizar (#126)", async () => {
+    const server = await live();
+    const { session } = await person(server, "ana");
+    expect(await clientSocket(server, session).waitFor((m) => m.type === "welcome", "welcome")).toMatchObject({ protocol: 3 });
+  });
+
   it("o welcome leva a marca do mapa que o servidor serve, com o piso escolhido (#126)", async () => {
     const markOf = async (config: Partial<ServerConfig>) => {
       const server = await live({ config });
