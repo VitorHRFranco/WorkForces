@@ -211,6 +211,17 @@ describe("decorar no servidor em tempo real (#127)", () => {
     await free();
   });
 
+  it("fechar vale mesmo com a cota de pedidos gasta: a vez não fica presa", async () => {
+    const { server, enter } = await office();
+    const ana = await enter("ana");
+    const bia = await enter("bia");
+    server.admin.setAdmin(bia.id, true);
+    for (let i = 0; i < 8; i++) ana.socket.send({ type: "decorOpen" });
+    ana.socket.send({ type: "decorClose" });
+    await settle(ana.socket);
+    expect((await next(bia.socket, "decorTurn", () => bia.socket.send({ type: "decorOpen" }))).by).toEqual({ id: bia.id, name: "bia" });
+  });
+
   it("uma lista que não vale e um número antigo são recusados sem derrubar", async () => {
     const { enter } = await office();
     const ana = await enter("ana");

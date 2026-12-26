@@ -957,8 +957,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       }
       if (message.type === "decorOpen" || message.type === "decorClose" || message.type === "decorSave") {
         // Decorar (#127): só o dono e os admins, e uma pessoa por vez.
-        if (!decorRate.allow()) return;
+        // Fechar não gasta a cota: um fechar ignorado deixaria a vez presa.
         if (message.type === "decorClose") return void decor.release(user.id);
+        if (!decorRate.allow()) return;
         if (message.type === "decorOpen") {
           if (!isAdminUser(user.id)) return;
           const before = decor.turn;
