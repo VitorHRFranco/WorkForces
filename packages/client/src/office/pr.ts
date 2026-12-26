@@ -12,6 +12,29 @@ export function prTip(pr: PullRequest | LocalPullRequest): string {
   return `${name}\n${state.join(" · ")}`;
 }
 
+/**
+ * O PR chega à página por dois caminhos: a lista de agentes, que ela pede, e o aviso de que mudou (#120). Uma lista pedida antes pode
+ * chegar depois do aviso, e o que ela diz do PR daquele agente já é velho.
+ */
+export class PrOrder {
+  private turn = 0;
+  private readonly told = new Map<string, number>();
+
+  /** A página pediu a lista: a vez dela, para conferir quando chegar. */
+  ask(): number {
+    return ++this.turn;
+  }
+
+  /** Chegou o aviso deste agente. */
+  tell(agentId: string): void {
+    this.told.set(agentId, ++this.turn);
+  }
+
+  isOld(agentId: string, asked: number): boolean {
+    return (this.told.get(agentId) ?? 0) > asked;
+  }
+}
+
 /** Só o que os colegas podem ver: nem o título, nem o commit. */
 const publicPr = ({ number, url, ci, draft }: PullRequest): PullRequest => ({ number, url, ci, draft });
 

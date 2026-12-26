@@ -40,7 +40,7 @@ import { OfficeCard } from "../office/office-card";
 import { OfficeMenu } from "../office/office-menu";
 import { OfficeStatus } from "../office/office-status";
 import { OwnPanel } from "../office/own-panel";
-import { prsToSend } from "../office/pr";
+import { PrOrder, prsToSend } from "../office/pr";
 import { QuotaTip } from "../office/quota-text";
 import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
 import { usePushToTalk } from "../voice/push-to-talk";
@@ -285,16 +285,18 @@ export function OfficePage() {
     },
     [sendPrs],
   );
+  const prOrder = useMemo(() => new PrOrder(), []);
   const loadPrs = useCallback(() => {
+    const asked = prOrder.ask();
     void bridge?.agents
       ?.list()
       .then((list) => {
         const open = new Map(list.map((agent) => [agent.agentId, agent.pr]));
-        for (const agentId of new Set([...state.prs.keys(), ...open.keys()])) state.setPr(agentId, open.get(agentId));
+        for (const agentId of new Set([...state.prs.keys(), ...open.keys()])) if (!prOrder.isOld(agentId, asked)) state.setPr(agentId, open.get(agentId));
         sendPrs();
       })
       .catch(() => {});
-  }, [state, sendPrs]);
+  }, [state, sendPrs, prOrder]);
   useEffect(() => {
     void bridge?.prefs?.sharePrs
       ?.get()
@@ -325,13 +327,14 @@ export function OfficePage() {
       } else if (event.type === "focus") {
         openAgent(event.agentId);
       } else if (event.type === "pr") {
+        prOrder.tell(event.agentId);
         state.setPr(event.agentId, event.pr);
         sendPrs();
       } else if (event.type === "changed") {
         loadPrs();
       }
     });
-  }, [state, loadAgentAlerts, loadPrs, sendPrs]);
+  }, [state, loadAgentAlerts, loadPrs, sendPrs, prOrder]);
 
   // O recado (#77): o que a pessoa escolheu (o servidor esquece ao reconectar), enviado no mesmo ritmo do status.
   const noteKeeper = useMemo(() => new NoteKeeper(), []);
