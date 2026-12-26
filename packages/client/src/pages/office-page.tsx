@@ -167,7 +167,7 @@ export function OfficePage() {
       new MapWatch({
         reload: () => location.reload(),
         tried: () => sessionStorage.getItem(MAP_TRIED_KEY),
-        setTried: (mark) => sessionStorage.setItem(MAP_TRIED_KEY, mark),
+        setTried: (mark) => (mark === null ? sessionStorage.removeItem(MAP_TRIED_KEY) : sessionStorage.setItem(MAP_TRIED_KEY, mark)),
       }),
     [],
   );

@@ -8,7 +8,7 @@ export class MapWatch {
   private server: string | null = null;
   private reloading = false;
 
-  constructor(private readonly deps: { reload(): void; /** A última marca que já fez recarregar; sobrevive à recarga. */ tried(): string | null; setTried(mark: string): void }) {}
+  constructor(private readonly deps: { reload(): void; /** A marca que já fez recarregar; sobrevive à recarga. */ tried(): string | null; setTried(mark: string | null): void }) {}
 
   /** O mapa desta página chegou. */
   loaded(mark: string): void {
@@ -24,7 +24,9 @@ export class MapWatch {
 
   private check(): boolean {
     if (this.reloading) return true;
-    if (this.page === null || this.server === null || this.page === this.server || this.deps.tried() === this.server) return false;
+    if (this.page === null || this.server === null) return false;
+    if (this.page === this.server) this.deps.setTried(null);
+    if (this.page === this.server || this.deps.tried() === this.server) return false;
     this.reloading = true;
     this.deps.setTried(this.server);
     this.deps.reload();

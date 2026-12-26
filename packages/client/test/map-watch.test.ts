@@ -50,4 +50,17 @@ describe("o mapa do servidor mudou com a página aberta (#126)", () => {
     third.watch.loaded("cccc");
     expect(third.watch.announced("bbbb")).toBe(true);
   });
+
+  it("depois de a página e o servidor baterem, a mesma planta volta a fazer recarregar", () => {
+    const memory = { mark: null };
+    const first = page(memory);
+    first.watch.loaded("aaaa");
+    first.watch.announced("bbbb");
+    page(memory).watch.loaded("bbbb");
+    // Saiu do escritório, ele voltou à planta de antes, a pessoa entrou de novo e a planta mudou outra vez.
+    const later = page(memory);
+    later.watch.loaded("aaaa");
+    expect(later.watch.announced("aaaa")).toBe(false);
+    expect(later.watch.announced("bbbb")).toBe(true);
+  });
 });
