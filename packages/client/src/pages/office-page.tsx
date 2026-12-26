@@ -521,8 +521,8 @@ export function OfficePage() {
   }, []);
   /** A mesa livre clicada, esperando a confirmação para ficar com ela (#63). */
   const [claimDeskId, setClaimDeskId] = useState<string | null>(null);
-  /** O escritório acabou para você sem volta automática: cheio (#68), expulsa ou banida por um admin (#71). */
-  const [endScreen, setEndScreen] = useState<"full" | "kicked" | "banned" | null>(null);
+  /** O escritório acabou para você sem volta automática: cheio (#68), expulsa ou banida por um admin (#71), ou de outra versão (#126). */
+  const [endScreen, setEndScreen] = useState<"full" | "kicked" | "banned" | "outdated" | null>(null);
   // Expulsa ou banida em Ocupado, a pessoa vê a tela de fim: os avisos dos agentes dela voltam.
   const quiet = busy && endScreen === null;
   useEffect(() => {
@@ -786,9 +786,8 @@ export function OfficePage() {
         screen.disconnected();
         closeBoard();
         if (reason === "unauthorized") navigate("/login", { replace: true });
-        else if (reason === "outdated") end(t("office.end.outdated"));
         else if (reason === "origin") end(t("office.end.origin"));
-        else if (reason === "full" || reason === "kicked" || reason === "banned") {
+        else if (reason === "full" || reason === "kicked" || reason === "banned" || reason === "outdated") {
           endedRef.current = true;
           setPause(null);
           setModal(null);

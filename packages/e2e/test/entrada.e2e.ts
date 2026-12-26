@@ -1,4 +1,6 @@
+import { connect, createServer, type AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
+import { PROTOCOL_VERSION } from "@workforces/protocol";
 import { PASSWORD, startOffice, type Office } from "./support/office.js";
 
 let office: Office;
@@ -70,6 +72,32 @@ test("escritório cheio avisa logo depois do Continuar, sem pedir a senha, e a l
   const item = page.locator(".office-item");
   await expect(item).toContainText(`${office.map.desks.length}/${office.map.desks.length} mesas`);
   await expect(item.locator(".office-cheio")).toHaveText("Cheio");
+});
+
+test("num escritório de outra versão, não entra, diz para atualizar e deixa voltar aos escritórios (#126)", async () => {
+  // Um intermediário troca a versão que o escritório diz ter, no mesmo tamanho: o resto passa igual.
+  const proxy = createServer((app) => {
+    const server = connect(Number(new URL(office.url).port), "127.0.0.1");
+    app.pipe(server);
+    server.on("data", (chunk) => app.write(Buffer.from(chunk.toString("latin1").replace(`"protocol":${PROTOCOL_VERSION}`, `"protocol":${PROTOCOL_VERSION - 1}`), "latin1")));
+    for (const [one, other] of [[app, server], [server, app]] as const) one.on("error", () => other.destroy()).on("close", () => other.destroy());
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+  try {
+    const { page } = await office.launchApp({ name: "lotacao-0" });
+    await page.getByRole("button", { name: "Entrar num escritório" }).click();
+    await page.getByRole("textbox", { name: "IP" }).fill("http://127.0.0.1");
+    await page.getByRole("textbox", { name: "Porta" }).fill(String((proxy.address() as AddressInfo).port));
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await page.getByRole("button", { name: "Já tenho mesa aqui" }).click();
+    await page.getByRole("textbox", { name: "Senha" }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(page.getByText("Este app e o escritório estão em versões diferentes. Atualize o WorkForces ou peça para atualizarem o servidor.")).toBeVisible();
+    await page.getByRole("button", { name: "Voltar aos escritórios" }).click();
+    await expect(page.getByRole("heading", { name: "WorkForces" })).toBeVisible();
+  } finally {
+    proxy.close();
+  }
 });
 
 async function fetchOccupancy(): Promise<{ online: number; desksTaken: number; desksTotal: number }> {
