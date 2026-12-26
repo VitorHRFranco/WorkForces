@@ -449,7 +449,8 @@ def rooms_office(p):
     filing = p.pick("filing-2", "filing-2-dark")
     for i, (x, top) in enumerate(ROOM_CORNERS):
         if top:
-            p.props += [(f"fern-{tone}", x + 272, 654), (filing, x + 136, 656), ("box", x + 50, 652)]
+            # A planta fica perto da porta: no fundo, ela prenderia ali quem estivesse atrás das duas mesas fechadas (#109).
+            p.props += [(f"fern-{tone}", x + 272, 526), (filing, x + 136, 656), ("box", x + 50, 652)]
         else:
             p.windows((x + 98, 92))
             p.props += [("dashboard", x + 216, 74) if p.look == "corporate" and i != 1 else ("whiteboard", x + 216, 82), (f"tree-{tone}", x + 272, 246), (filing, x + 58, 246)]

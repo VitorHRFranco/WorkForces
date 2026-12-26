@@ -1,38 +1,13 @@
-import { inDeskArea, inZone, parseOfficeMap, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { inDeskArea, inZone, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import officeTmj from "../../../assets/map/office.tmj?raw";
-import { doorJambs } from "../src/game/doors";
-import { solidRect } from "../src/game/props";
 import { ARRIVE_PX } from "../src/game/route";
 import { SIT_RADIUS } from "../src/game/seating";
 import { WALK_CELL, WalkGrid, deskTarget, findPath, personTarget } from "../src/game/walk-grid";
+import { OFFICE } from "./fixtures/maps";
 
-/** Retângulos de colisão do mapa real (móveis sólidos + tiles das camadas com `collides`). */
-function officeBlocks(): { widthPx: number; heightPx: number; blocks: Rect[]; map: ReturnType<typeof parseOfficeMap> } {
-  const raw = JSON.parse(officeTmj) as {
-    tilewidth: number;
-    layers: {
-      type: string;
-      width?: number;
-      data?: number[];
-      properties?: { name: string; value: unknown }[];
-    }[];
-  };
-  const map = parseOfficeMap(raw);
-  const blocks: Rect[] = [...map.doors.flatMap(doorJambs), ...map.props.flatMap((prop) => solidRect(prop) ?? [])];
-  const size = map.tileSize;
-  for (const layer of raw.layers) {
-    if (layer.type !== "tilelayer" || !layer.data || !layer.width) continue;
-    if (!layer.properties?.some((property) => property.name === "collides" && property.value === true)) continue;
-    for (let i = 0; i < layer.data.length; i++) {
-      if (layer.data[i] === 0) continue;
-      const col = i % layer.width;
-      const row = Math.floor(i / layer.width);
-      blocks.push({ x: col * size, y: row * size, width: size, height: size });
-    }
-  }
-  return { widthPx: map.widthPx, heightPx: map.heightPx, blocks, map };
-}
+const { map, walls, jambs, furniture } = OFFICE;
+const { widthPx, heightPx } = map;
+const blocks: Rect[] = [...jambs, ...furniture.map(({ rect }) => rect), ...walls];
 
 function sameCell(grid: WalkGrid, a: Point, b: Point): boolean {
   const ca = grid.cellOf(a);
@@ -94,8 +69,8 @@ describe("grade de passagem e caminho", () => {
 
   it("diagonal não corta quina quando as duas ortogonais estão bloqueadas", () => {
     // Bloqueia (5,4) e (4,5) e todo o entorno para separar os dois lados só por essa quina.
-    const topRight: Rect = { x: 44, y: 0, width: 40, height: 36 };
-    const bottomLeft: Rect = { x: 0, y: 36, width: 36, height: 40 };
+    const topRight: Rect = { x: 47, y: 0, width: 40, height: 33 };
+    const bottomLeft: Rect = { x: 0, y: 39, width: 33, height: 40 };
     const grid = new WalkGrid(80, 80, [topRight, bottomLeft]);
     expect(grid.free({ cx: 4, cy: 4 })).toBe(true);
     expect(grid.free({ cx: 5, cy: 5 })).toBe(true);
@@ -205,7 +180,6 @@ describe("grade de passagem e caminho", () => {
   });
 
   it("no mapa real do escritório, chega da entrada até todas as mesas sem sentar nos assentos", () => {
-    const { widthPx, heightPx, blocks, map } = officeBlocks();
     const grid = new WalkGrid(widthPx, heightPx, blocks);
 
     for (const desk of map.desks) {
@@ -231,7 +205,6 @@ describe("grade de passagem e caminho", () => {
 });
 
 describe("mesas fechadas na grade (#109)", () => {
-  const { widthPx, heightPx, blocks, map } = officeBlocks();
   const zones = map.desks.map((desk) => desk.zone);
 
   it("o caminho contorna a zona, a mesa deixa de ter alvo dentro, e [] desfaz", () => {
