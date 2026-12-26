@@ -1,4 +1,4 @@
-import { LIMITS, PROTOCOL_VERSION, ServerToAgent, parseJson, type AgentHello, type AgentToServer } from "@workforces/protocol";
+import { AGENT_PROTOCOL_VERSION, LIMITS, ServerToAgent, parseJson, type AgentHello, type AgentToServer } from "@workforces/protocol";
 import { FRAME_BACKLOG_BYTES } from "../limits.js";
 import { BridgeSocket } from "./bridge-socket.js";
 
@@ -53,7 +53,7 @@ export class AgentConnection implements AgentLink {
       stableMs: options.stableMs,
       hello: () => ({
         type: "hello",
-        protocol: PROTOCOL_VERSION,
+        protocol: AGENT_PROTOCOL_VERSION,
         kind: "agent",
         agentId: this.hello.agentId,
         label: this.hello.label,

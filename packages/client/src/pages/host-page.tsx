@@ -1,11 +1,14 @@
-import { OFFICE_NAME_MAX, suggestedAddress, type AppRoute, type HostAddressInfo, type HostSettingsInput, type HostStatus } from "@workforces/protocol";
-import { useEffect, useState } from "preact/hooks";
+import { NEW_DESIGN, OFFICE_LOOKS, OFFICE_NAME_MAX, OFFICE_PLANS, PLAN_DESKS, suggestedAddress, type AppRoute, type HostAddressInfo, type HostSettingsInput, type HostStatus, type OfficeDesign, type OfficeFloor } from "@workforces/protocol";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { setNextView } from "../flash";
 import { localize, t } from "../i18n";
 import { PostIt } from "../theme/postit";
+import { ChoiceField, Choices } from "./launcher/choices";
+import { fewerDesks, floorChoices, shownFloor } from "./launcher/design-options";
 import { LauncherFrame } from "./launcher/frame";
 import { PortBusy } from "./launcher/mine-view";
+import { PlanPreview } from "./launcher/plan-preview";
 import { navigate, routePath } from "../router";
 
 /** Ouve o estado do escritório deste computador; o que chega pelo aviso vale mais que a primeira leitura. */
@@ -26,22 +29,25 @@ export function useHostStatus(onFirst: (status: HostStatus) => void, onError: ()
   return [status, setStatus];
 }
 
-/** A sugestão: o Wi-Fi ou a Ethernet antes da VPN. */
-
 const MODES = [
   { mode: "lan", title: "host.modeLan", line: "host.modeLanLine" },
   { mode: "wan", title: "host.modeWan", line: "host.modeWanLine" },
 ] as const;
 
+/** A amostra de um piso; o de uma cor em cada sala mostra as cores dele. */
+const floorSample = (floor: OfficeFloor | null) => (floor ? `url("/plans/floor-${floor}.png")` : ROOM_COLORS);
+const ROOM_COLORS = "conic-gradient(#86ad78 25%, #645586 0 50%, #a6b0b4 0 75%, #588a9d 0)";
+
 /**
- * Criar ou configurar o escritório deste computador (#40), na moldura da tela inicial. Esta tela só configura: o nome, o modo
- * e, na LAN, o endereço do convite. O estado, Entrar, Desligar e o que o roteador fez ficam em Meu escritório. Criar grava,
+ * Criar ou configurar o escritório deste computador (#40), na moldura da tela inicial. Esta tela só configura: o nome, a planta,
+ * o visual e o piso (#126), com a prévia à esquerda, o modo e, na LAN, o endereço do convite. O estado, Entrar, Desligar e o que o roteador fez ficam em Meu escritório. Criar grava,
  * liga e entra; configurar grava e volta para Meu escritório.
  */
 export function HostPage() {
   const [name, setName] = useState("");
   const [mode, setMode] = useState<HostSettingsInput["mode"]>("lan");
   const [address, setAddress] = useState("");
+  const [design, setDesign] = useState<OfficeDesign>(NEW_DESIGN);
   /** O campo da senha do escritório: vazio ao editar mantém a atual (`officePassword: null`); "Tirar a senha" envia "". */
   const [officePassword, setOfficePassword] = useState("");
   const [removePassword, setRemovePassword] = useState(false);
@@ -57,6 +63,7 @@ export function HostPage() {
       if (first.settings) {
         setName(first.settings.name ?? "");
         setMode(first.settings.mode);
+        setDesign(first.settings.design);
       }
       const saved = first.addresses.find((info) => info.address === first.settings?.lanAddress);
       setAddress((saved ?? suggestedAddress(first.addresses))?.address ?? "");
@@ -100,7 +107,7 @@ export function HostPage() {
     const lan = mode === "wan" || address === "" ? null : address;
     // Vazio mantém a senha atual (ao criar, não há senha); "Tirar a senha" manda "" (#42).
     const password = removePassword ? "" : officePassword === "" ? null : officePassword;
-    const result = await bridge.host.configure({ name, mode, lanAddress: lan, officePassword: password });
+    const result = await bridge.host.configure({ name, mode, lanAddress: lan, officePassword: password, design });
     if (!result.ok) {
       setError(result.error);
       return false;
@@ -140,9 +147,17 @@ export function HostPage() {
   const portBusy = creating === true && status?.portBusy === true && status.settings !== null;
   const errors = [...new Set([error])].filter((text): text is string => text !== null && !(portBusy && text === status?.error));
 
+  // O erro fica no alto, e o botão de salvar, no fim de uma coluna que rola: a tela sobe até ele.
+  const column = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (error !== null) column.current?.scrollTo({ top: 0 });
+  }, [error]);
+
+  const fewer = creating === false ? fewerDesks(design, status?.settings?.design ?? null) : null;
+
   return (
-    <LauncherFrame>
-      <section class="launcher-vista host-vista" aria-label={title}>
+    <LauncherFrame side={<PlanPreview design={design} />}>
+      <section ref={column} class="launcher-vista host-vista" aria-label={title}>
         <header class="vista-head">
           <h2 class="wf-titulo">{title}</h2>
           <PostIt paper="escuro-2" size="pequeno" class="vista-voltar" label={t("common.back")} hint={null} onClick={back}>
@@ -163,6 +178,33 @@ export function HostPage() {
                 {t("host.officeName")}
                 <input value={name} onInput={(e) => setName(e.currentTarget.value)} maxLength={OFFICE_NAME_MAX} />
               </label>
+              <ChoiceField label={t("design.plan")}>
+                <Choices
+                  label={t("design.plan")}
+                  value={design.plan}
+                  options={OFFICE_PLANS.map((plan) => ({ value: plan, title: t(`design.plan.${plan}`), line: t("design.desks", { count: PLAN_DESKS[plan] }) }))}
+                  onPick={(plan) => setDesign({ ...design, plan })}
+                />
+              </ChoiceField>
+              {fewer && <p class="vista-nota" role="status">{t("design.fewerDesks", fewer)}</p>}
+              <ChoiceField label={t("design.look")}>
+                <Choices
+                  label={t("design.look")}
+                  value={design.look}
+                  options={OFFICE_LOOKS.map((look) => ({ value: look, title: t(`design.look.${look}`), line: t(`design.lookLine.${look}`) }))}
+                  onPick={(look) => setDesign({ ...design, look })}
+                  class="host-tres"
+                />
+              </ChoiceField>
+              <ChoiceField label={t("design.floor")}>
+                <Choices
+                  label={t("design.floor")}
+                  value={shownFloor(design)}
+                  options={floorChoices(design).map((floor) => ({ value: floor, title: floor ? t(`design.floor.${floor}`) : t("design.floor.colors"), sample: floorSample(floor) }))}
+                  onPick={(floor) => setDesign({ ...design, floor })}
+                  class="host-pisos"
+                />
+              </ChoiceField>
               <label>
                 {t("host.officePassword")}
                 <span class="senha-campo">
@@ -183,24 +225,7 @@ export function HostPage() {
                   {t("host.removePassword")}
                 </PostIt>
               )}
-              <div class="host-modos" role="radiogroup" aria-label={t("host.mode")}>
-                {MODES.map((item) => (
-                  <PostIt
-                    key={item.mode}
-                    paper={mode === item.mode ? "verde" : "neutro"}
-                    size="pequeno"
-                    class={`host-modo${mode === item.mode ? " is-escolhido" : ""}`}
-                    label={`${t(item.title)} · ${t(item.line)}`}
-                    hint={null}
-                    role="radio"
-                    aria-checked={mode === item.mode}
-                    onClick={() => setMode(item.mode)}
-                  >
-                    <span class="host-modo-titulo wf-titulo">{t(item.title)}</span>
-                    <span class="host-modo-linha">{t(item.line)}</span>
-                  </PostIt>
-                ))}
-              </div>
+              <Choices<HostSettingsInput["mode"]> label={t("host.mode")} value={mode} options={MODES.map((item) => ({ value: item.mode, title: t(item.title), line: t(item.line) }))} onPick={setMode} />
               {mode === "lan" && (
                 <label>
                   {t("host.inviteAddress")}

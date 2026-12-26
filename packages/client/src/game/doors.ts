@@ -1,4 +1,4 @@
-import { DOOR_FOOT, KNOCK_NEAR_PX, atDoorOf, doorRect, inZone, roomAt, zoneDistance, type MapDoor, type OfficeMap, type Point, type Rect } from "@workforces/protocol";
+import { DOOR_FOOT, DOOR_STYLES, KNOCK_NEAR_PX, atDoorOf, doorRect, inZone, roomAt, zoneDistance, type DoorStyle, type MapDoor, type OfficeMap, type Point, type Rect } from "@workforces/protocol";
 
 /** A que distância da soleira os pés de alguém abrem a porta (#121), em pixels do mapa: quase dentro do vão. */
 export const DOOR_NEAR_PX = 6;
@@ -18,8 +18,14 @@ const DOOR_HEAD = 64;
 /** Onde o batente começa, abaixo do topo da parede. */
 export const DOOR_TOP = 30;
 
-/** O quadro do topo da parede que passa por cima do vão, e a altura dele. */
-export const DOOR_CAP_FRAME = 2 * DOOR_FRAME.columns;
+/** Cada tipo de porta (#126) tem três linhas: a porta, a da sala fechada e o topo da parede que passa por cima do vão. */
+const firstFrame = (style: DoorStyle) => DOOR_STYLES.indexOf(style) * 3 * DOOR_FRAME.columns;
+
+/** O quadro do topo da parede por cima do vão. */
+export function doorCapFrame(style: DoorStyle): number {
+  return firstFrame(style) + 2 * DOOR_FRAME.columns;
+}
+/** A altura dele. */
 const DOOR_CAP = 32;
 /** Quanto do topo da parede se vê com alguém embaixo dele, e quanto dura a troca. */
 const DOOR_CAP_SEEN = 0.35;
@@ -81,10 +87,10 @@ export interface DoorImage {
 
 /**
  * A porta no passo `step` (0 encostada, `LAST_STEP` aberta). Ela fica na face da parede: quem passa fica atrás do batente e aparece
- * pelo vão. O topo da parede por cima é outra imagem, no mesmo lugar (`DOOR_CAP_FRAME`).
+ * pelo vão. O topo da parede por cima é outra imagem, no mesmo lugar (`doorCapFrame`).
  */
-export function doorImage({ zone }: Pick<MapDoor, "zone">, step: number, way: DoorWay, closed: boolean): DoorImage {
-  const frame = step + (way === "down" ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
+export function doorImage({ zone }: Pick<MapDoor, "zone">, style: DoorStyle, step: number, way: DoorWay, closed: boolean): DoorImage {
+  const frame = firstFrame(style) + step + (way === "down" ? DOOR_STEPS : 0) + (closed ? DOOR_FRAME.columns : 0);
   return { x: zone.x - DOOR_MARGIN, y: zone.y, frame, base: zone.y + DOOR_FOOT };
 }
 

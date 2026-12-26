@@ -97,10 +97,13 @@ STATIC_FILES = [
     "Structure/Floor/Wood Floor A.png",
     "Structure/Floor/Geometric Carpet C.png",
     "Structure/Floor/Tile A.png",
+    "Structure/Walls/Brick Wall A.png",
     "Structure/Walls/Grainy Plain Wall.png",
     "Structure/Walls/Half-Wall Paneling A.png",
     "Structure/Wall Borders/Plain Smooth Border.png",
     "Objects/Furniture/Desk, Office.png",
+    "Objects/Small Items/Boxes.png",
+    "Objects/Small Items/Coffee Maker.png",
     "Objects/Small Items/Laptop.png",
     "Objects/Furniture/Seating/Chair, Office.png",
     "Objects/Furniture/Planter.png",
@@ -116,6 +119,8 @@ STATIC_FILES = [
     "Objects/Furniture/Copy Machine.png",
     "Objects/Furniture/Vending Machine.png",
     "Objects/Furniture/TV, Widescreen.png",
+    "Objects/Furniture/Bin.png",
+    "Objects/Furniture/Fridge.png",
 ]
 
 PALETTE_FILE = "_ Palette/palette.json"

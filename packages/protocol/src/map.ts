@@ -55,10 +55,15 @@ export interface MapRoom {
   zone: Rect;
 }
 
-/** Porta numa passagem de parede horizontal (#121): só desenho; quem barra a entrada é a regra da sala. */
+/** Os tipos de porta, na ordem das linhas de sprites/doors.png (#126). */
+export const DOOR_STYLES = ["wood", "glass-light", "glass-dark"] as const;
+export type DoorStyle = (typeof DOOR_STYLES)[number];
+const isDoorStyle = (value: unknown): value is DoorStyle => (DOOR_STYLES as readonly unknown[]).includes(value);
+
 /** Do topo da `zone` de uma porta ao pé dela: o vão e a face da parede abaixo dele, onde ficam as folhas (#121). */
 export const DOOR_FOOT = 96;
 
+/** Porta numa passagem de parede horizontal (#121): só desenho; quem barra a entrada é a regra da sala. */
 export interface MapDoor {
   id: string;
   /** O vão da passagem. */
@@ -92,6 +97,8 @@ export interface OfficeMap {
   rooms: MapRoom[];
   /** As portas, na ordem do mapa; vazio num mapa sem objetos `door`. */
   doors: MapDoor[];
+  /** O tipo de todas as portas (propriedade `doors` do mapa; sem ela, madeira). */
+  doorStyle: DoorStyle;
   /** Os quadros brancos, na ordem do mapa; vazio num mapa sem objetos `board` (#119). */
   boards: MapBoard[];
   /** Nome do arquivo da imagem do tileset, ao lado do .tmj. */
@@ -130,6 +137,7 @@ const TiledMap = z.object({
   tilewidth: z.number().int().min(1).max(256),
   tileheight: z.number().int().min(1).max(256),
   backgroundcolor: z.string().optional(),
+  properties: z.array(Property).optional(),
   layers: z.array(z.discriminatedUnion("type", [TileLayer, ObjectLayer])),
   tilesets: z.array(z.unknown()),
 });
@@ -229,6 +237,8 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
     doors.push({ id, zone, room: rooms.find((candidate) => candidate.id === room)?.id ?? null });
   }
 
+  const doorStyle = tiled.properties?.find((property) => property.name === "doors")?.value;
+
   // Quadros brancos são opcionais (#119): um inválido ou de sala desconhecida é ignorado.
   const boards: MapBoard[] = [];
   for (const object of objects.filter((candidate) => kindOf(candidate) === "board")) {
@@ -241,7 +251,7 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
   }
 
   const backgroundColor = tiled.backgroundcolor && COLOR_PATTERN.test(tiled.backgroundcolor) ? tiled.backgroundcolor : null;
-  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, rooms, doors, boards, tilesetImage };
+  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, spawn, desks, seats, props, rooms, doors, doorStyle: isDoorStyle(doorStyle) ? doorStyle : "wood", boards, tilesetImage };
 }
 
 function readTileset(value: unknown, tileSize: number): string {

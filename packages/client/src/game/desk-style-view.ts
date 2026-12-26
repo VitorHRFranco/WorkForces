@@ -26,15 +26,24 @@ export function decoBase(prop: Point): Point {
   return { x: prop.x + DECO_OFFSET.x, y: prop.y + DECO_OFFSET.y };
 }
 
-/**
- * O retângulo que a câmera enquadra na escolha da mesa (#68): todas as mesas, com `padding` em volta (e `top` em cima, onde
- * fica o aviso da página), sem sair do mapa. Sem mesas no mapa, o mapa inteiro.
- */
-export function desksFrame(map: OfficeMap, padding: number, top = padding): Rect {
+/** O retângulo das mesas na escolha (#68), com `padding` em volta, sem sair do mapa. Sem mesas no mapa, o mapa inteiro. */
+export function desksFrame(map: OfficeMap, padding: number): Rect {
   if (map.desks.length === 0) return { x: 0, y: 0, width: map.widthPx, height: map.heightPx };
   const x0 = Math.max(0, Math.min(...map.desks.map((desk) => desk.zone.x)) - padding);
-  const y0 = Math.max(0, Math.min(...map.desks.map((desk) => desk.zone.y)) - top);
+  const y0 = Math.max(0, Math.min(...map.desks.map((desk) => desk.zone.y)) - padding);
   const x1 = Math.min(map.widthPx, Math.max(...map.desks.map((desk) => desk.zone.x + desk.zone.width)) + padding);
   const y1 = Math.min(map.heightPx, Math.max(...map.desks.map((desk) => desk.zone.y + desk.zone.height)) + padding);
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** A folga em volta das mesas na câmera da escolha, em pixels do mapa: deixa ver as plaquinhas e as cadeiras. */
+const CHOOSE_PADDING = 16;
+/** O que o aviso "Escolha sua mesa" cobre no alto do jogo, em pixels da tela. */
+export const CHOOSE_TOP_PX = 116;
+
+/** A câmera da escolha da mesa (#68): todas as mesas inteiras, no que sobra da janela abaixo do aviso (#126). */
+export function chooseView(map: OfficeMap, screen: { width: number; height: number }): { zoom: number; center: Point } {
+  const frame = desksFrame(map, CHOOSE_PADDING);
+  const zoom = Math.min(screen.width / frame.width, (screen.height - CHOOSE_TOP_PX) / frame.height);
+  return { zoom, center: { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 - CHOOSE_TOP_PX / 2 / zoom } };
 }

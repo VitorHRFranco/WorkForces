@@ -83,7 +83,7 @@ export async function ensureRuntime(source: RuntimeSource, root: string, appVers
   const nodeFile = basename(source.node);
   const node = join(nodeDir, nodeFile);
   const serverEntry = join(appDir, "server", "embedded.js");
-  const mapFile = join(appDir, "server", "map", "office.tmj");
+  const mapDir = join(appDir, "server", "map");
   const bridgeCli = join(appDir, "bridge", "cli.js");
   await mkdir(root, { recursive: true });
   await assemble(
@@ -102,10 +102,10 @@ export async function ensureRuntime(source: RuntimeSource, root: string, appVers
       await cp(source.serverDir, join(tmp, "server"), { recursive: true });
       await cp(source.bridgeDir, join(tmp, "bridge"), { recursive: true });
     },
-    async () => (await Promise.all([serverEntry, mapFile, bridgeCli].map(exists))).every(Boolean),
+    async () => (await Promise.all([serverEntry, join(mapDir, "office.tmj"), bridgeCli].map(exists))).every(Boolean),
     fs,
   );
-  return { root, node, serverEntry, mapFile, bridgeCli, keep: [basename(nodeDir), basename(appDir)] };
+  return { root, node, serverEntry, mapDir, bridgeCli, keep: [basename(nodeDir), basename(appDir)] };
 }
 
 export interface CleanupFs {

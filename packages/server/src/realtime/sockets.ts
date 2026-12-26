@@ -5,6 +5,7 @@ import {
   CLOSE_CODES,
   FEATURE_ADMIN,
   FEATURE_PRIVATE_CHAT,
+  AGENT_PROTOCOL_VERSION,
   FEATURE_ROOMS,
   FEATURE_SHARE,
   FEATURE_AGENT_RENAME,
@@ -69,6 +70,8 @@ export interface SocketDeps {
   world: World;
   schedule: Schedule;
   boards: Boards;
+  /** A marca do mapa (`LoadedMap.mark`). */
+  mapMark: string;
 }
 
 export interface SocketOptions {
@@ -568,7 +571,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (agentId === null) {
         const hello = text === null ? null : parseJson(BridgeHello, text);
         if (!hello) return ws.close(CLOSE_CODES.invalidMessage, "expected hello");
-        if (hello.protocol !== PROTOCOL_VERSION) return ws.close(CLOSE_CODES.protocolMismatch, "incompatible protocol version");
+        if (hello.protocol !== AGENT_PROTOCOL_VERSION) return ws.close(CLOSE_CODES.protocolMismatch, "incompatible protocol version");
         // Token revogado entre o upgrade e o hello: o hub ainda não conhece esta ponte.
         if (!accounts.tokens.isValid(auth.tokenId)) return ws.close(CLOSE_CODES.unauthorized, "token revoked");
         // A conta lida agora, e não a do upgrade: o nome pode ter mudado com a ponte já conectada (#49).
@@ -673,6 +676,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR],
         meetings: meetings.rooms().map((room) => meetingFor(user.id, room)!),
         ...(choosing ? { choosing: true } : {}),
+        map: deps.mapMark,
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
     const enter = () => {

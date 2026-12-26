@@ -26,6 +26,7 @@ export function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     publicUrl: new URL(ORIGIN),
     dataDir: "",
     mapFile: REPO_MAP,
+    floor: null,
     insecure: false,
     trustProxy: false,
     tls: "off",

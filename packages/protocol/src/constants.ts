@@ -1,4 +1,10 @@
-export const PROTOCOL_VERSION = 2;
+/**
+ * A versão da conversa entre o app e o escritório: com outra, o app não entra e pede para atualizar. 3: as plantas (#126), cujos
+ * móveis um app de antes não mostra nem contorna.
+ */
+export const PROTOCOL_VERSION = 3;
+/** A versão da conversa dos agentes com o escritório, à parte: a do app muda sem derrubar os agentes já abertos. */
+export const AGENT_PROTOCOL_VERSION = 2;
 
 export const LIMITS = {
   maxCols: 500,

@@ -2143,6 +2143,37 @@ button.cz-amostra:focus-visible,
   padding: 24px 0;
 }
 
+/* A prévia do escritório (#126) ocupa mais largura que o palco. */
+.launcher-corpo.com-previa {
+  grid-template-columns: minmax(300px, 592px) clamp(430px, 40vw, 520px);
+  gap: clamp(32px, 5vw, 96px);
+}
+
+.previa {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+
+.previa-planta {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.previa figcaption {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.previa-nome {
+  font-size: 20px;
+}
+
 /* O palco: o piso do jogo em escala inteira, a personagem respirando e o nome embaixo. */
 .palco {
   display: flex;
@@ -2306,7 +2337,7 @@ button.cz-amostra:focus-visible,
 
 /* Os campos da tela inicial e das telas na moldura dela (#40, opção 1): rótulo à mão, texto em Fredoka, fundo escuro
    afundado e a linha de baixo que fica amarela no campo com foco. */
-.launcher :where(label) {
+.launcher :where(label, .host-escolha > span) {
   font-family: var(--wf-font-mao);
   font-size: 17px;
   color: var(--wf-text-2);
@@ -2590,18 +2621,21 @@ button.launcher-link:hover {
  */
 @media (min-width: 1600px) and (min-height: 880px) {
   .launcher-corpo {
+    --corpo-zoom: 1.25;
     zoom: 1.25;
   }
 }
 
 @media (min-width: 2400px) and (min-height: 1300px) {
   .launcher-corpo {
+    --corpo-zoom: 1.5;
     zoom: 1.5;
   }
 }
 
 @media (min-width: 3200px) and (min-height: 1800px) {
   .launcher-corpo {
+    --corpo-zoom: 2;
     zoom: 2;
   }
 }
@@ -2759,9 +2793,10 @@ button.launcher-link:hover {
 }
 
 /* As telas de hospedar e entrar na moldura da tela inicial (#40): cabeçalho com o título à esquerda e o Voltar à direita,
-   um cartão com os campos e o post-it da ação embaixo. A coluna rola quando não cabe. */
+   um cartão com os campos e o post-it da ação embaixo. A coluna rola quando não cabe, e a página não: 156px é o que fica em
+   volta do corpo (logo, rodapé e margens), e 48px, a margem dele, que cresce com o zoom. */
 .host-vista {
-  max-height: calc(100vh - 170px - var(--wf-faixa, 0px));
+  max-height: calc((100vh - 156px - var(--wf-faixa, 0px)) / var(--corpo-zoom, 1) - 48px);
   overflow-y: auto;
   padding-right: 6px;
 }
@@ -2799,6 +2834,53 @@ button.launcher-link:hover {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+/* O nome do grupo em cima das opções dele, como o de um campo (#126). */
+.host-escolha {
+  display: grid;
+  gap: 8px;
+}
+
+.host-modos.host-tres {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.host-tres .host-modo .wf-postit-face {
+  padding-inline: 10px;
+}
+
+.host-tres .host-modo-titulo {
+  font-size: 15px;
+}
+
+.host-modos.host-pisos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* A amostra do piso é um pedaço dele, no tamanho em que aparece no jogo. */
+.amostra {
+  width: 52px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background-size: 64px auto;
+  image-rendering: pixelated;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 50%);
+  cursor: pointer;
+}
+
+.amostra.is-escolhido {
+  outline: 3px solid #7fdc8f;
+  outline-offset: 2px;
+}
+
+.amostra:focus-visible {
+  outline: 3px solid #fbfaf5;
+  outline-offset: 2px;
 }
 
 .wf-postit.host-modo {

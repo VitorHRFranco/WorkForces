@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
-import { parseOfficeMap } from "@workforces/protocol";
+import { DOOR_STYLES, parseOfficeMap } from "@workforces/protocol";
+import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
-import { DOOR_CAP_MS, DOOR_STEP_MS, doorImage, doorSignAt, doorViews, nextCapAlpha, nextDoorStep, knockDoorAt, knockSpots } from "../src/game/doors";
+import { DOOR_CAP_MS, DOOR_FRAME, DOOR_STEP_MS, doorCapFrame, doorImage, doorSignAt, doorViews, nextCapAlpha, nextDoorStep, knockDoorAt, knockSpots } from "../src/game/doors";
 
 const map = parseOfficeMap(JSON.parse(readFileSync(new URL("../../../assets/map/office.tmj", import.meta.url), "utf8")));
 const NONE: ReadonlySet<string> = new Set();
@@ -55,10 +56,18 @@ describe("as portas (#121)", () => {
 
   it("cobre quem passa atrás do batente, com o quadro do lado e da cor certos", () => {
     const [lounge] = map.doors;
-    expect(doorImage(lounge!, 0, "up", false)).toEqual({ x: 672, y: 288, frame: 0, base: 384 });
-    expect(doorImage(lounge!, 3, "down", false)).toMatchObject({ frame: 7 });
-    expect(doorImage(lounge!, 3, "up", true)).toMatchObject({ frame: 11 });
+    expect(doorImage(lounge!, "wood", 0, "up", false)).toEqual({ x: 672, y: 288, frame: 0, base: 384 });
+    expect(doorImage(lounge!, "wood", 3, "down", false)).toMatchObject({ frame: 7 });
+    expect(doorImage(lounge!, "wood", 3, "up", true)).toMatchObject({ frame: 11 });
     expect(doorSignAt(lounge!)).toEqual({ x: 736, y: 350 });
+  });
+
+  it("cada tipo de porta tem os seus quadros no doors.png, sem repetir os de outro (#126)", () => {
+    const { width, height } = PNG.sync.read(readFileSync(new URL("../public/sprites/doors.png", import.meta.url)));
+    const frames = DOOR_STYLES.flatMap((style) => [doorCapFrame(style), ...[false, true].flatMap((closed) => (["up", "down"] as const).flatMap((side) => [0, 1, 2, 3].map((step) => doorImage(map.doors[0]!, style, step, side, closed).frame)))]);
+    expect(new Set(frames).size).toBe(frames.length);
+    expect(Math.max(...frames)).toBeLessThan((width / DOOR_FRAME.width) * (height / DOOR_FRAME.height));
+    expect([doorCapFrame("wood"), doorImage(map.doors[0]!, "glass-dark", 3, "down", true).frame]).toEqual([16, 63]);
   });
 
   it("gira aos poucos e para nas pontas; sem animação, troca na hora", () => {

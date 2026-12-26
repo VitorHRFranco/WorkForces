@@ -23,6 +23,12 @@ server.json
   "admins"          the account names that own the office (OP): no admin can kick, ban or demote them
                     (a name with no account yet goes to whoever creates it first; the server log warns)
   "dataDir"         where the accounts and the certificate are kept (relative to this folder)
+  "plan"            the floor plan: classic (8 desks), compact (4), open (12) or rooms (10)
+  "look"            walls and furniture: corporate, studio or cozy
+  "floor"           the floor around the desks: carpet-gray, carpet-blue, concrete, porcelain or wood; null uses the look's own
+
+When the floor plan changes, everyone keeps their desk if it still exists; the others move to a free one. The server does not
+start on a plan with fewer desks than people who have one. Without these three fields, the office stays as it was before them.
 
 The server uses its own certificate; the app trusts it on the first connection and refuses it if it ever changes.
 Keep the dataDir folder: it holds the accounts and the certificate.
@@ -64,6 +70,13 @@ server.json
   "admins"          os nomes das contas donas do escritório (OP): nenhum admin pode expulsá-las, bani-las ou rebaixá-las
                     (um nome ainda sem conta fica com quem criá-la primeiro; o log do servidor avisa)
   "dataDir"         onde ficam as contas e o certificado (relativo a esta pasta)
+  "plan"            a planta: classic (Clássica, 8 mesas), compact (Compacta, 4), open (Aberta, 12) ou rooms (Salas, 10)
+  "look"            paredes e móveis: corporate (Corporativo), studio (Estúdio) ou cozy (Acolhedor)
+  "floor"           o piso da área das mesas: carpet-gray (carpete cinza), carpet-blue (carpete azul), concrete (cimento),
+                    porcelain (porcelanato) ou wood (madeira); null usa o do visual
+
+Quando a planta muda, cada um fica com a sua mesa se ela ainda existe; os outros passam para uma livre. O servidor não sobe
+numa planta com menos mesas do que pessoas com mesa. Sem estes três campos, o escritório fica como era antes deles.
 
 O servidor usa um certificado próprio; o app confia nele na primeira conexão e recusa se ele mudar.
 Guarde a pasta do dataDir: nela ficam as contas e o certificado.

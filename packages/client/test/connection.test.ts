@@ -1,3 +1,4 @@
+import { PROTOCOL_VERSION } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OfficeConnection, type SocketLike } from "../src/office/connection";
 import { SEND_LIMITS } from "../src/office/send-budget";
@@ -106,5 +107,21 @@ describe("OfficeConnection: expulsa ou banida (#71)", () => {
       expect(FakeSocket.last).toBe(first);
       connection.stop();
     }
+  });
+});
+
+describe("OfficeConnection: o escritório é de outra versão (#126)", () => {
+  it.each([PROTOCOL_VERSION - 1, PROTOCOL_VERSION + 1])("versão %i: não entra, diz que é de outra versão e não tenta de novo", (protocol) => {
+    const seen: string[] = [];
+    let opened = 0;
+    const connection = new OfficeConnection({ onMessage: () => seen.push("mensagem"), onStatus: () => {}, onEnd: (reason) => seen.push(reason) }, () => {
+      opened++;
+      return new FakeSocket();
+    });
+    connection.start();
+    FakeSocket.last!.onmessage!({ data: JSON.stringify({ type: "welcome", protocol, novidade: true }) });
+    FakeSocket.last!.onclose!({ code: 1006 });
+    vi.advanceTimersByTime(60_000);
+    expect({ seen, opened }).toEqual({ seen: ["outdated"], opened: 1 });
   });
 });

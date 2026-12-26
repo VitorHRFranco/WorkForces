@@ -52,7 +52,8 @@ const launchFor = (entry: string, port: number): ServerLaunch => ({
   port,
   publicUrl: `https://127.0.0.1:${port}`,
   dataDir: dir,
-  mapFile: null,
+  mapFile: "/x/office.tmj",
+  floor: null,
   officeName: null,
   officePassword: null,
   admins: null,
@@ -177,19 +178,26 @@ describe("EmbeddedServer com o dublê", () => {
     expect(envSeen[1]!.WF_OFFICE_NAME).toBeUndefined();
   });
 
-  it("mapFile vai como WF_MAP; null não leva WF_MAP (nem o herdado)", async () => {
-    process.env.WF_MAP = "/herdado.tmj";
+  it("o mapa vai como WF_MAP e o piso como WF_FLOOR; null não leva WF_FLOOR (nem o herdado) (#126)", async () => {
+    process.env.WF_FLOOR = "wood";
     const envSeen: NodeJS.ProcessEnv[] = [];
     try {
       const { server } = fakeServer("ready", { envSeen });
-      await server.start({ ...launchFor(fakeEntry, 4702), mapFile: "/x/office.tmj" });
+      await server.start({ ...launchFor(fakeEntry, 4702), mapFile: "/x/rooms-studio.tmj", floor: "concrete" });
       await server.stop(300);
       await server.start(launchFor(fakeEntry, 4703));
     } finally {
-      delete process.env.WF_MAP;
+      delete process.env.WF_FLOOR;
     }
-    expect(envSeen[0]!.WF_MAP).toBe("/x/office.tmj");
-    expect(envSeen[1]!.WF_MAP).toBeUndefined();
+    expect(envSeen[0]).toMatchObject({ WF_MAP: "/x/rooms-studio.tmj", WF_FLOOR: "concrete" });
+    expect(envSeen[1]).toMatchObject({ WF_MAP: "/x/office.tmj" });
+    expect(envSeen[1]!.WF_FLOOR).toBeUndefined();
+  });
+
+  it("numa planta em que não cabe todo mundo, diz quantas pessoas e quantas mesas (#126)", async () => {
+    const { server, logs } = fakeServer("plan-too-small");
+    expect(await server.start(launchFor(fakeEntry, 4708))).toEqual({ ok: false, error: "plan-too-small", people: 6, desks: 4 });
+    expect(logs).toContain("[escritório] a planta tem 4 mesas, e 6 pessoas têm uma");
   });
 
   it("as linhas do filho (stdout e stderr) vão para o log com o prefixo", async () => {
@@ -236,7 +244,7 @@ describe.skipIf(!existsSync(realEntry))("EmbeddedServer com o servidor de verdad
     const port = await freePort();
     const server = new EmbeddedServer({ log: () => {} });
     servers.push(server);
-    const result = await server.start(launchFor(realEntry, port));
+    const result = await server.start({ ...launchFor(realEntry, port), mapFile: fileURLToPath(new URL("../../../assets/map/open-corporate.tmj", import.meta.url)), floor: "wood" });
     if (!result.ok) throw new Error(`não subiu: ${result.error}`);
     const response = await officeFetch(result.anchor)(`https://127.0.0.1:${port}/api/health`);
     expect(response.status).toBe(200);

@@ -240,7 +240,7 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
   // O app instalado já sabe onde está o próprio código: só o Electron do repositório recebe a pasta do app.
   const app = await _electron.launch({
     executablePath: options.executablePath ?? ELECTRON,
-    args: [...(options.executablePath ? [] : [APP_DIR]), ...(process.env.ZZ_ARGS ? process.env.ZZ_ARGS.split(" ") : []), "--password-store=basic", "--use-fake-device-for-media-stream", ...(process.env.WF_E2E_SOUND ? [] : ["--mute-audio"]), ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
+    args: [...(options.executablePath ? [] : [APP_DIR]), "--password-store=basic", "--use-fake-device-for-media-stream", ...(process.env.WF_E2E_SOUND ? [] : ["--mute-audio"]), ...(options.micFile ? [`--use-file-for-fake-audio-capture=${options.micFile}`] : [])],
     // O passo do Firewall da primeira abertura (#40) nunca roda nos testes: a pergunta do Windows travaria o runner.
     env: {
       ...env,

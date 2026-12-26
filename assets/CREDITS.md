@@ -5,7 +5,8 @@
 A arte do escritório vem do [LPC Revised](https://github.com/ElizaWy/LPC), no commit `f07f7f5892e67c932c68f70bb04472f2c64e46bc`, sob a licença [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt) ([perguntas frequentes](https://opengameart.org/content/oga-by-30-faq)). Estes arquivos foram montados por `tools/art/build_art.py` a partir das peças listadas abaixo (recortes, camadas, empacotamento e troca de cores, sem redesenho) e continuam sob a OGA-BY 3.0:
 
 - `assets/map/office.png`: piso, paredes e bordas;
-- `packages/client/public/sprites/props.png`: móveis e decoração;
+- `packages/client/public/sprites/props.png`: móveis e decoração, menos os de desenho próprio listados abaixo;
+- `packages/client/public/plans/`: as prévias das plantas, montadas com as mesmas peças;
 - `packages/client/public/sprites/parts/`: cada peça do personagem (corpo, cabeça, cabelos, barbas, roupas e acessórios) na cor de referência; o app troca as cores de cada peça pela cor que a pessoa escolhe e empilha as camadas;
 - `packages/client/test/fixtures/people-legacy.png`: as 12 pessoas de antes, montadas em camadas, guardadas para o teste que confere a montagem.
 
@@ -20,6 +21,7 @@ O LPC Revised é obra destes artistas, listados no `Credits.txt` da raiz da cole
 | Wood Floor A | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Modified Base Tiles](https://opengameart.org/content/lpc-modified-base-tiles) |
 | Geometric Carpet C | Eliza Wyatt (DeathsDarling) ¹ | LPC Revised |
 | Tile A | Eliza Wyatt (DeathsDarling) | LPC Revised |
+| Brick Wall A | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Base Assets](https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles) |
 | Grainy Plain Wall | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Arabic Elements](https://opengameart.org/content/lpc-arabic-elements) |
 | Half-Wall Paneling A | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Interior Castle Tiles](https://opengameart.org/content/lpc-interior-castle-tiles) |
 | Plain Smooth Border | Eliza Wyatt (DeathsDarling) | LPC Revised |
@@ -35,8 +37,12 @@ O LPC Revised é obra destes artistas, listados no `Credits.txt` da raiz da cole
 | Chair, Office | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Chair, Sofa A | Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling) | [LPC Upholstery](https://opengameart.org/content/lpc-upholstery) |
 | Sofa, Casual A | Lanea Zimmerman (Sharm), BlueCarrot16, Eliza Wyatt (DeathsDarling) ² | [LPC Upholstery](https://opengameart.org/content/lpc-upholstery) |
+| Bin | Eliza Wyatt (DeathsDarling) | LPC Revised |
+| Boxes | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Cabinet | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Modified Base Tiles](https://opengameart.org/content/lpc-modified-base-tiles) |
+| Coffee Maker | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Copy Machine | Eliza Wyatt (DeathsDarling) | LPC Revised |
+| Fridge | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Lighting, Floor | Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) | [LPC Modified Base Tiles](https://opengameart.org/content/lpc-modified-base-tiles), [LPC Interior Castle Tiles](https://opengameart.org/content/lpc-interior-castle-tiles) |
 | Planter | Lanea Zimmerman (Sharm), com cores de Eliza Wyatt (DeathsDarling) | [LPC Interior Castle Tiles](https://opengameart.org/content/lpc-interior-castle-tiles) |
 | Table, Card | Eliza Wyatt (DeathsDarling) | LPC Revised |
@@ -72,7 +78,8 @@ Todas as roupas e todos os cabelos partem do corpo e das animações originais d
 ## Desenho próprio (PolyForm Internal Use 1.0.0, como o resto do repositório; veja o `LICENSE`)
 
 - `packages/client/public/sprites/robot.png`: o robô dos agentes, desenhado pixel a pixel em `tools/art/build_art.py`.
-- `assets/map/office.tmj`: o mapa do escritório, gerado por `tools/art/build_art.py --map` e editável no [Tiled](https://www.mapeditor.org/).
+- Os móveis e os pisos dos visuais de escritório: janelas, baias, balcões, letreiro, arquivos, painel, relógio, mesas de reunião e de centro, quadro branco, vasos, portas, divisórias de vidro, carpetes em placa, cimento e porcelanato, desenhados em `tools/art/looks.py` e `tools/art/build_art.py`. A copa leva a cafeteira do LPC, os vasos levam as plantas dele, e a parede do Estúdio, o tijolo dele.
+- `assets/map/*.tmj`: os mapas do escritório, um por planta e visual, gerados por `tools/art/build_art.py --map` e editáveis no [Tiled](https://www.mapeditor.org/).
 - `packages/client/src/game/props.json`: posição e área de colisão de cada móvel no atlas.
 
 ## Fontes (SIL Open Font License 1.1)

@@ -7,6 +7,7 @@ import { PIN_PATTERN, type EmbeddedToHost } from "@workforces/protocol";
 import { createAccountServices } from "../src/accounts/index.js";
 import { openDb } from "../src/db.js";
 import { runEmbedded, type EmbeddedChannel } from "../src/embedded-run.js";
+import { REPO_MAP, createUser } from "./helpers/setup.js";
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -107,6 +108,18 @@ describe("runEmbedded", () => {
     const env = envFor(port, { WF_TLS: undefined, WF_PUBLIC_URL: `http://127.0.0.1:${port}` });
     expect(await runEmbedded(env, channel, () => {})).toBeNull();
     expect(sent).toEqual([{ type: "failed", reason: "error", message: "the embedded server requires WF_TLS=self-signed" }]);
+  });
+
+  it("numa planta em que não cabe todo mundo: failed com quantas pessoas e quantas mesas (#126)", async () => {
+    const db = openDb(join(dir, "workforces.db"));
+    const accounts = createAccountServices(db, Date.now);
+    const ids = Array.from({ length: 5 }, (_, i) => `mesa-${i + 1}`);
+    for (const id of ids) accounts.desks.claim((await createUser(accounts, `pessoa-${id}`)).id, id, ids);
+    db.close();
+    const { sent, channel } = fakeChannel();
+    const env = envFor(await freePort(), { WF_MAP: join(REPO_MAP, "..", "compact-studio.tmj") });
+    expect(await runEmbedded(env, channel, () => {})).toBeNull();
+    expect(sent).toEqual([{ type: "failed", reason: "plan-too-small", people: 5, desks: 4 }]);
   });
 
   it("onStop fecha o servidor e libera a porta", async () => {

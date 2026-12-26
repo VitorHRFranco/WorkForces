@@ -41,6 +41,24 @@ export class DeskStore {
     }).immediate();
   }
 
+  /**
+   * Ao subir, o mapa pode ser outro (#126): quem tinha uma mesa que não existe mais passa para a primeira livre, sem precisar
+   * escolher. Se há mais gente com mesa do que mesas, não muda nada.
+   */
+  fit(deskIds: readonly string[]): { ok: true; moved: number } | { ok: false; people: number; desks: number } {
+    return this.db.transaction(() => {
+      // "mesa-10" vem depois de "mesa-9".
+      const seated = this.db.prepare("select id, desk_id from users where desk_id is not null order by length(desk_id), desk_id").all() as { id: number; desk_id: string }[];
+      if (seated.length > deskIds.length) return { ok: false as const, people: seated.length, desks: deskIds.length };
+      const lost = seated.filter((row) => !deskIds.includes(row.desk_id));
+      const taken = new Set(seated.map((row) => row.desk_id));
+      const free = deskIds.filter((id) => !taken.has(id));
+      const move = this.db.prepare("update users set desk_id = ? where id = ?");
+      for (const [i, row] of lost.entries()) move.run(free[i], row.id);
+      return { ok: true as const, moved: lost.length };
+    }).immediate();
+  }
+
   /** Dono de cada mesa, entre as contas ativas. */
   owners(): Map<string, Person> {
     const rows = this.db.prepare("select id, name, desk_id from users where desk_id is not null and disabled_at is null").all() as {

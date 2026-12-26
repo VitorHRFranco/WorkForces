@@ -27,6 +27,8 @@ describe("loadServerConfig", () => {
     expect(config).toMatchObject({ port: 8080, host: "0.0.0.0", dataDir: "/dados", trustProxy: true });
     expect(config.publicUrl.origin).toBe("https://workforces.exemplo");
     expect(loadServerConfig({ WF_MAP: "mapas/outro.tmj" }).mapFile).toBe(resolve("mapas/outro.tmj"));
+    expect([{}, { WF_FLOOR: " " }, { WF_FLOOR: "concrete" }].map((env) => loadServerConfig(env).floor)).toEqual([null, null, "concrete"]);
+    expect(() => loadServerConfig({ WF_FLOOR: "grama" })).toThrow("invalid WF_FLOOR: use carpet-gray, carpet-blue, concrete, porcelain or wood");
   });
 
   it("lê o nome do escritório (WF_OFFICE_NAME), sem espaços nas pontas", () => {

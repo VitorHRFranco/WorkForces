@@ -154,7 +154,8 @@ describe("arquivos únicos", () => {
         port: await freePort(),
         publicUrl: "https://127.0.0.1",
         dataDir: join(dir, "data"),
-        mapFile: join(out, "map", "office.tmj"),
+        mapFile: join(out, "map", "rooms-studio.tmj"),
+        floor: "wood",
       });
       expect(result.ok && result.pin).toHaveLength(43);
     } finally {

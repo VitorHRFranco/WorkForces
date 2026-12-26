@@ -12,7 +12,7 @@ afterEach(async () => {
 async function setup() {
   const server = await startLiveServer();
   servers.push(server);
-  const json: ServerJson = { name: null, port: 4600, officePassword: null, admins: [], dataDir: "data" };
+  const json: ServerJson = { name: null, port: 4600, officePassword: null, admins: [], dataDir: "data", plan: "classic", look: "cozy", floor: null };
   const saved: Partial<ServerJson>[] = [];
   const stop = vi.fn(async () => {});
   const run = (line: string) => runConsoleCommand(line, { server, json, save: (patch) => saved.push(structuredClone(patch)), stop });

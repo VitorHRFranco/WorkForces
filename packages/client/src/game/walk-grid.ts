@@ -30,7 +30,8 @@ const NEIGHBORS: readonly [number, number, number][] = [
 
 /**
  * Grade de células livres para caminhada no escritório.
- * Cada célula de 8×8 px é livre se a caixa dos pés centrada nela não entra em nenhum bloqueio nem sai do mapa.
+ * Cada célula de 8×8 px é livre se a caixa dos pés centrada nela fica a pelo menos `ARRIVE_PX` de todo bloqueio e da borda do mapa:
+ * a caminhada dá um ponto por alcançado a essa distância dele, e sem a folga ela virava cedo e batia na quina de um móvel (#126).
  */
 export class WalkGrid {
   readonly cols: number;
@@ -45,7 +46,12 @@ export class WalkGrid {
     this.passable = new Uint8Array(this.cols * this.rows);
     this.blocked = new Uint8Array(this.cols * this.rows);
 
-    const allBlocks = [...blocks, ...mapBorders(widthPx, heightPx)];
+    const allBlocks = [...blocks, ...mapBorders(widthPx, heightPx)].map((block) => ({
+      x: block.x - ARRIVE_PX,
+      y: block.y - ARRIVE_PX,
+      width: block.width + 2 * ARRIVE_PX,
+      height: block.height + 2 * ARRIVE_PX,
+    }));
 
     for (let cy = 0; cy < this.rows; cy++) {
       for (let cx = 0; cx < this.cols; cx++) {
@@ -203,20 +209,22 @@ function octile(ax: number, ay: number, bx: number, by: number): number {
  * Acha o menor caminho A* em 8 direções (sem cortar quinas) de `from` até `to`.
  * Devolve os centros das células já simplificados, sem o ponto de partida e terminando no destino;
  * `[]` se já está na célula de destino; `null` se não existe caminho.
- * Se a célula de `from` estiver bloqueada (colado num móvel), parte da célula livre mais perto.
+ * Se a célula de `from` estiver bloqueada (sentado, ou colado num móvel), o primeiro ponto é a célula livre mais perto.
  */
 export function findPath(grid: WalkGrid, from: Point, to: Point): Point[] | null {
   const goal = grid.cellOf(to);
   if (!grid.free(goal)) return null;
 
   let start = grid.cellOf(from);
+  const first: Point[] = [];
   if (!grid.free(start)) {
     const nearest = grid.nearestFree(from);
     if (!nearest) return null;
     start = grid.cellOf(nearest);
+    first.push(nearest);
   }
 
-  if (start.cx === goal.cx && start.cy === goal.cy) return [];
+  if (start.cx === goal.cx && start.cy === goal.cy) return first;
 
   const { cols, rows } = grid;
   const total = cols * rows;
@@ -240,7 +248,7 @@ export function findPath(grid: WalkGrid, from: Point, to: Point): Point[] | null
     closed[id] = 1;
 
     if (id === goalId) {
-      return simplifyPath(grid, cameFrom, startId, goalId);
+      return [...first, ...simplifyPath(grid, cameFrom, startId, goalId)];
     }
 
     const cx = id % cols;

@@ -14,13 +14,13 @@ import { cameraCorner, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, liftClear, robotAccessoryKey, robotLook, robotTextureKey, type Box } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
-import { decoBase, deskPropOf, deskSprites, desksFrame } from "./desk-style-view";
+import { chooseView, decoBase, deskPropOf, deskSprites } from "./desk-style-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { boardAt, boardSpot } from "./board-spot";
-import { DOOR_CAP_FRAME, DOOR_FRAME, DOOR_TOP, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
+import { DOOR_FRAME, DOOR_TOP, doorCapFrame, doorImage, doorJambs, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
 import { LiveBadge } from "./live-badge";
 import { prBadge } from "./pr-badge";
 import { propDef, propOrigin, solidRect } from "./props";
@@ -61,10 +61,6 @@ const ROBOT_TIP_GAP = 11;
 const SPEED = WALK_SPEED;
 /** Sprites ficam acima das camadas do mapa e se sobrepõem pela altura dos pés (y). */
 const SPRITE_DEPTH = 100;
-/** A folga em volta das mesas na câmera da escolha (#68), em pixels do mapa: deixa ver as plaquinhas e as cadeiras. */
-const CHOOSE_PADDING = 16;
-/** Em cima, mais folga: o aviso "Escolha sua mesa" fica sobre o topo do jogo. */
-const CHOOSE_PADDING_TOP = 56;
 const SMALL_TEXT_DEPTH = 9_000;
 const LABEL_DEPTH = 10_000;
 /** As bolhas do chat ficam acima de tudo do mapa, nomes incluídos (#57). */
@@ -773,7 +769,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private createDoors(): void {
-    this.doors = this.deps.map.doors.map(() => ({ step: 0, way: "up" as const, sign: null, image: this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0), cap: this.add.image(0, 0, DOORS_KEY, DOOR_CAP_FRAME).setOrigin(0, 0) }));
+    this.doors = this.deps.map.doors.map(() => ({ step: 0, way: "up" as const, sign: null, image: this.add.image(0, 0, DOORS_KEY, 0).setOrigin(0, 0), cap: this.add.image(0, 0, DOORS_KEY, doorCapFrame(this.deps.map.doorStyle)).setOrigin(0, 0) }));
     this.updateDoors(0);
   }
 
@@ -797,7 +793,7 @@ export class OfficeScene extends Phaser.Scene {
         door.sign = signed === null ? null : { lang: signed, board: this.labelGroup(middle, this.closedSign(0)) };
       }
       door.sign?.board.setScale(this.labelSize);
-      const { x, y, frame, base } = doorImage(map.doors[index]!, Math.round(door.step), door.way, closed);
+      const { x, y, frame, base } = doorImage(map.doors[index]!, map.doorStyle, Math.round(door.step), door.way, closed);
       door.image.setPosition(x, y).setFrame(frame).setDepth(SPRITE_DEPTH + base);
       door.cap.setPosition(x, y).setDepth(SPRITE_DEPTH + base).setAlpha(nextCapAlpha(door.cap.alpha, covers, delta, animated));
     }
@@ -1204,10 +1200,8 @@ export class OfficeScene extends Phaser.Scene {
     const camera = this.cameras.main;
     this.setLabelSize(this.choosingShown ? 1 : labelScale(this.zoom));
     if (this.choosingShown) {
-      // Só a parte das mesas, cabendo na tela e centrada.
-      const frame = desksFrame(map, CHOOSE_PADDING, CHOOSE_PADDING_TOP);
-      const zoom = Math.min(this.scale.width / frame.width, this.scale.height / frame.height);
-      camera.setZoom(zoom).centerOn(frame.x + frame.width / 2, frame.y + frame.height / 2);
+      const { zoom, center } = chooseView(map, this.scale);
+      camera.setZoom(zoom).centerOn(center.x, center.y);
       this.setSmooth(zoom);
       return;
     }

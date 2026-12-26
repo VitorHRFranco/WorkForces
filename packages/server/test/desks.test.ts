@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAccountServices, disableUser } from "../src/accounts/index.js";
+import type { User } from "../src/accounts/users.js";
 import { openDb } from "../src/db.js";
 import { World } from "../src/realtime/world.js";
 import { createUser, officeMap } from "./helpers/setup.js";
@@ -66,6 +67,57 @@ describe("DeskStore", () => {
     db.prepare("update users set desk_id = 'mesa-2' where id = ?").run(ana.id);
     accounts.users.disable(ana.id);
     expect(accounts.desks.ensure(bia.id, ["mesa-2"])).toEqual({ deskId: "mesa-2", changed: true });
+  });
+});
+
+describe("DeskStore.fit: a planta mudou (#126)", () => {
+  const ids = (count: number) => Array.from({ length: count }, (_, i) => `mesa-${i + 1}`);
+  /** Uma pessoa em cada uma destas mesas; devolve a mesa de cada uma, na mesma ordem. */
+  async function seated(...desks: number[]) {
+    const db = openDb(":memory:");
+    const accounts = createAccountServices(db, Date.now);
+    const users: User[] = [];
+    for (const desk of desks) {
+      const user = await createUser(accounts, `pessoa-${desk}`);
+      accounts.desks.claim(user.id, `mesa-${desk}`, ids(12));
+      users.push(user);
+    }
+    const now = () => users.map(({ id }) => (db.prepare("select desk_id from users where id = ?").get(id) as { desk_id: string | null }).desk_id);
+    return { accounts, users, now };
+  }
+
+  it("com todas as mesas no mapa, nada muda, mesmo com tudo ocupado", async () => {
+    const { accounts, now } = await seated(4, 3, 2, 1);
+    expect(accounts.desks.fit(ids(4))).toEqual({ ok: true, moved: 0 });
+    expect(now()).toEqual(["mesa-4", "mesa-3", "mesa-2", "mesa-1"]);
+  });
+
+  it("quem perdeu a mesa passa para a primeira livre; quem ainda tem a sua fica nela", async () => {
+    const { accounts, now } = await seated(8, 2, 6);
+    expect(accounts.desks.fit(ids(4))).toEqual({ ok: true, moved: 2 });
+    expect(now()).toEqual(["mesa-3", "mesa-2", "mesa-1"]);
+  });
+
+  it("a ordem é a do número da mesa: a 10 vem depois da 9", async () => {
+    const { accounts, now } = await seated(10, 9);
+    expect(accounts.desks.fit(ids(8))).toEqual({ ok: true, moved: 2 });
+    expect(now()).toEqual(["mesa-2", "mesa-1"]);
+  });
+
+  it("com mais gente do que mesas, recusa sem mudar ninguém; expulsar alguém libera a troca", async () => {
+    const { accounts, users, now } = await seated(1, 2, 3, 4, 8);
+    expect(accounts.desks.fit(ids(4))).toEqual({ ok: false, people: 5, desks: 4 });
+    expect(now()).toEqual(["mesa-1", "mesa-2", "mesa-3", "mesa-4", "mesa-8"]);
+    disableUser(accounts, users[0]!.id);
+    expect(accounts.desks.fit(ids(4))).toEqual({ ok: true, moved: 1 });
+    expect(now()).toEqual([null, "mesa-2", "mesa-3", "mesa-4", "mesa-1"]);
+  });
+
+  it("quem não tem mesa não conta e continua sem", async () => {
+    const { accounts } = await seated(1, 2, 3, 4);
+    await createUser(accounts, "visita");
+    expect(accounts.desks.fit(ids(4))).toEqual({ ok: true, moved: 0 });
+    expect(accounts.desks.owners().size).toBe(4);
   });
 });
 

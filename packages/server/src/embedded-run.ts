@@ -1,6 +1,6 @@
 import type { EmbeddedToHost, HostToEmbedded } from "@workforces/protocol";
 import { ServerConfigError, loadServerConfig } from "./config.js";
-import { startServer } from "./server.js";
+import { PlanTooSmallError, startServer } from "./server.js";
 
 export interface EmbeddedChannel {
   /** Termina quando a mensagem foi entregue ao canal (o `failed` precisa chegar antes de o processo fechar o canal). */
@@ -31,6 +31,10 @@ export async function runEmbedded(
   try {
     server = await startServer(config, { log });
   } catch (error) {
+    if (error instanceof PlanTooSmallError) {
+      await channel.send({ type: "failed", reason: "plan-too-small", people: error.people, desks: error.desks });
+      return null;
+    }
     if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") return fail("port-in-use", `port ${config.port} is already in use`);
     return fail("error", error instanceof Error ? error.message : String(error));
   }
