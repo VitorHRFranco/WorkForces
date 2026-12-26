@@ -24,7 +24,7 @@ export type HostTurnOn = { ok: true; pin: string; anchor: string; notice?: strin
 
 export interface HostDeps {
   settings: HostSettingsStore;
-  server: Pick<EmbeddedServer, "start" | "stop" | "onExit">;
+  server: Pick<EmbeddedServer, "start" | "stop" | "setOwner" | "onExit">;
   /** Na WAN, abre a porta no roteador (UPnP) antes de o servidor subir. */
   portMapper: PortMapper;
   findNode(): Promise<string | null>;
@@ -201,14 +201,15 @@ export class Host {
   }
 
   /**
-   * A primeira conta com que o anfitrião entra no próprio escritório vira o admin (WF_ADMINS) a partir do próximo ligar
-   * (#42). Depois não muda sozinha (#46): uma conta de teste entrando por este computador não vira admin.
+   * A primeira conta com que o anfitrião entra no próprio escritório vira o admin dele (WF_ADMINS, #42), já nesta vez: quem
+   * acabou de criar o escritório decora sem desligar e ligar (#127). Depois não muda sozinha (#46): uma conta de teste entrando por este computador não vira admin.
    */
   setHostAccount(name: string): void {
     const saved = this.deps.settings.get();
     if (!saved || saved.hostAccount !== null) return;
     try {
       this.deps.settings.save({ ...saved, hostAccount: name });
+      this.deps.server.setOwner(name);
     } catch (error) {
       this.deps.log(`não consegui gravar a conta do anfitrião no host.json (${errorText(error)})`);
     }

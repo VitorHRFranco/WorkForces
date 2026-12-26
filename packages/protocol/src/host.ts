@@ -9,7 +9,10 @@ export type EmbeddedToHost =
   | { type: "failed"; reason: "plan-too-small"; people: number; desks: number };
 
 /** O que o app manda ao servidor embutido. */
-export type HostToEmbedded = { type: "stop" };
+export type HostToEmbedded =
+  | { type: "stop" }
+  /** A conta de quem hospeda, na primeira vez que entra (#127): dona na hora, sem esperar o próximo ligar. */
+  | { type: "owner"; name: string };
 
 /** O nome do escritório: uma linha, de 1 a 40 caracteres sem os espaços das pontas. */
 export const OFFICE_NAME_MAX = 40;

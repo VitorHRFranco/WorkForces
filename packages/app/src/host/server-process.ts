@@ -128,6 +128,15 @@ export class EmbeddedServer {
     });
   }
 
+  /** Conta ao servidor no ar quem é o dono (#127); do próximo ligar em diante ele vem no `launch.admins`. */
+  setOwner(name: string): void {
+    try {
+      this.child?.send({ type: "owner", name } satisfies HostToEmbedded);
+    } catch {
+      // O filho está saindo: o próximo ligar já leva o dono.
+    }
+  }
+
   /** Os filhos que o app mandou parar (a saída deles é esperada). */
   private readonly stopping = new WeakSet<ChildProcess>();
 
