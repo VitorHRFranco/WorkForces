@@ -1,7 +1,8 @@
 import { parseOfficeMap, type OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
-import { decoBase, deskPropOf, deskSprites, desksFrame } from "../src/game/desk-style-view";
+import { CHOOSE_TOP_PX, chooseView, decoBase, deskPropOf, deskSprites, desksFrame } from "../src/game/desk-style-view";
+import { MAPS } from "./fixtures/maps";
 
 const map = parseOfficeMap(JSON.parse(officeTmj));
 
@@ -26,7 +27,7 @@ describe("mesa com o estilo do dono (#63)", () => {
 describe("onde fica o enfeite (#63)", () => {
   const overlaps = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeof a) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
-  it("em toda mesa do mapa padrão, o enfeite fica na zona e não fica embaixo de nenhum robô", () => {
+  it.each(MAPS.map((office) => [office.file, office.map] as const))("em toda mesa de %s, o enfeite fica na zona e não fica embaixo de nenhum robô", (_file, map) => {
     for (const desk of map.desks) {
       const prop = deskPropOf(map, desk.id)!;
       const base = decoBase(prop);
@@ -57,11 +58,20 @@ describe("o enquadramento da escolha de mesa (#68)", () => {
     expect(frame.width).toBeLessThan(map.widthPx * 0.75);
   });
 
-  it("a folga de cima pode ser maior (o aviso da página fica ali), sem passar do topo do mapa", () => {
-    const frame = desksFrame(map, 16, 56);
-    const top = Math.min(...map.desks.map((desk) => desk.zone.y));
-    expect(frame.y).toBe(Math.max(0, top - 56));
-    expect(frame.height + frame.y).toBe(desksFrame(map, 16).y + desksFrame(map, 16).height);
+  it.each(MAPS.map((office) => [office.file, office.map] as const))("em %s, toda mesa aparece inteira abaixo do aviso, em qualquer janela (#126)", (_file, map) => {
+    for (const screen of [{ width: 1024, height: 640 }, { width: 1240, height: 800 }, { width: 1920, height: 1080 }]) {
+      const { zoom, center } = chooseView(map, screen);
+      const shown = (x: number, y: number) => ({ x: (x - center.x) * zoom + screen.width / 2, y: (y - center.y) * zoom + screen.height / 2 });
+      for (const { id, zone } of map.desks) {
+        const from = shown(zone.x, zone.y);
+        const to = shown(zone.x + zone.width, zone.y + zone.height);
+        const where = `${id} em ${screen.width}×${screen.height}`;
+        expect(from.x, where).toBeGreaterThanOrEqual(0);
+        expect(from.y, where).toBeGreaterThanOrEqual(CHOOSE_TOP_PX);
+        expect(to.x, where).toBeLessThanOrEqual(screen.width);
+        expect(to.y, where).toBeLessThanOrEqual(screen.height);
+      }
+    }
   });
 
   it("mapa sem mesas: o mapa inteiro", () => {
