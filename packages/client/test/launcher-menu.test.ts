@@ -1,4 +1,4 @@
-import type { OfficeSummary } from "@workforces/protocol";
+import { TODAY_DESIGN, type OfficeSummary } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import type { HostStatus } from "@workforces/protocol";
 import { launcherMenu, mineInfo, mineNote, occupancyLine, stageName } from "../src/pages/launcher/launcher-menu";
@@ -85,7 +85,7 @@ describe("avisos e nome da tela inicial", () => {
 });
 
 describe("as informações de Meu escritório", () => {
-  const lan = { name: "Loja", mode: "lan" as const, port: 4601, lanAddress: "192.168.0.10", hasOfficePassword: false };
+  const lan = { name: "Loja", mode: "lan" as const, port: 4601, lanAddress: "192.168.0.10", hasOfficePassword: false, design: TODAY_DESIGN };
   const wan = { ...lan, mode: "wan" as const, port: 4600 };
 
   it("LAN ligado: por onde os convidados entram", () => {
