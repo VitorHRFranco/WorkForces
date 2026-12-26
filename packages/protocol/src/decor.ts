@@ -96,7 +96,7 @@ export function pieceImage(piece: DecorPiece): Rect {
 }
 
 /** O pé da peça no chão: o que ela bloqueia, ou uma faixa na base das que não bloqueiam. */
-function footOf(piece: DecorPiece): Rect {
+export function pieceFoot(piece: DecorPiece): Rect {
   const { x, width } = pieceImage(piece);
   return solidRect(piece) ?? { x, y: piece.y - FOOT, width, height: FOOT };
 }
@@ -191,7 +191,7 @@ function placeProblem({ map, fixed, faces }: DecorContext, piece: DecorPiece, ot
     return [...fixed, ...others].some((other) => placeOf(other.sprite) === "wall" && overlap(slim, pieceImage(other))) ? "occupied" : null;
   }
   const partition = isPartition(piece.sprite);
-  const foot = footOf(piece);
+  const foot = pieceFoot(piece);
   const strip = { ...foot, y: piece.y - FOOT, height: FOOT };
   if (map.walls.some((wall) => overlap(wall, partition ? shrink(strip, 3) : strip))) return "wall";
   if (map.doors.some(({ zone }) => overlap(foot, { ...zone, y: zone.y - DOOR_CLEAR, height: DOOR_FOOT + 2 * DOOR_CLEAR }))) return "door";
@@ -204,7 +204,7 @@ function placeProblem({ map, fixed, faces }: DecorContext, piece: DecorPiece, ot
     return solid !== null && overlap(foot, solid);
   });
   if (blocked) return "occupied";
-  const onOther = others.some((other) => placeOf(other.sprite) === "floor" && !(partition && isPartition(other.sprite)) && overlap(shrink(foot, 2), shrink(footOf(other), 2)));
+  const onOther = others.some((other) => placeOf(other.sprite) === "floor" && !(partition && isPartition(other.sprite)) && overlap(shrink(foot, 2), shrink(pieceFoot(other), 2)));
   if (onOther) return "occupied";
   const { spawn } = map;
   return solidRect(piece) && overlap(foot, { x: spawn.x - ENTRANCE, y: spawn.y - ENTRANCE, width: 2 * ENTRANCE, height: 2 * ENTRANCE }) ? "entrance" : null;

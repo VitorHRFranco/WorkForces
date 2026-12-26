@@ -104,3 +104,8 @@ export function seatDepth(map: Pick<OfficeMap, "props">, seat: Seat): number {
   const under = map.props.filter((prop) => propDef(prop.sprite)?.seats.some(([x, y]) => prop.x + x === seat.x && prop.y + y === seat.y));
   return Math.max(natural, ...under.map((prop) => pieceDepth(prop) + 0.1));
 }
+
+/** A peça na mão (#127): a cor do chão onde ela cabe e onde não, e a do desenho dela quando não cabe. */
+export const HELD_FITS = 0x38d973;
+export const HELD_REFUSED = 0xe5484d;
+export const HELD_TINT = 0xff8080;

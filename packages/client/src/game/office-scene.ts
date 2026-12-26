@@ -1,5 +1,6 @@
-import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, boardSpot, deskAt, deskRefuses, isLoose, parseDeskStyle, propDef, propOrigin, roomAt, roomRefuses, withDecor, type AgentInfo, type Appearance, type DecorState, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type PrCi, type PullRequest, type Reaction, type Seat, type WalkGrid } from "@workforces/protocol";
+import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, boardSpot, deskAt, deskRefuses, isLoose, parseDeskStyle, pieceFoot, pieceImage, propDef, propOrigin, roomAt, roomRefuses, withDecor, type AgentInfo, type Appearance, type DecorPiece, type DecorState, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type PrCi, type PullRequest, type Reaction, type Seat, type WalkGrid } from "@workforces/protocol";
 import Phaser from "phaser";
+import type { Draft } from "../decor/draft";
 import type { OfficeState } from "../office/office-state";
 import { aiOf } from "../office/panel-state";
 import { AI_LOGOS } from "../theme/ai-logos";
@@ -15,7 +16,7 @@ import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, liftClear, robotAccessoryKey, robotLook, robotTextureKey, type Box } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
 import { chooseView, decoBase, deskPropOf, deskSprites } from "./desk-style-view";
-import { Floor, SPRITE_DEPTH, pieceDepth, resettle, seatDepth } from "./decor-view";
+import { Floor, HELD_FITS, HELD_REFUSED, HELD_TINT, SPRITE_DEPTH, pieceDepth, resettle, seatDepth } from "./decor-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
@@ -199,6 +200,10 @@ export interface WorkforcesHook {
   doorScreenPoint(doorId: string): Point | null;
   /** O meio do quadro branco na parede em coordenadas da página (#119); null se ele não existe. */
   boardScreenPoint(boardId: string): Point | null;
+  /** As peças da decoração no mapa agora (#127), sem a que está na mão. */
+  pieces(): { sprite: string; x: number; y: number }[];
+  /** Um ponto do mapa em coordenadas da página. */
+  mapScreenPoint(x: number, y: number): Point;
   /** O texto da dica ao passar o mouse agora: a cota do robô (#92); null sem dica. */
   hoverTip(): string | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
@@ -218,8 +223,16 @@ export class OfficeScene extends Phaser.Scene {
   /** O que barra a passagem nele, e onde dá para andar. */
   private floor!: Floor;
   private decorShown: DecorState | null = null;
-  /** As imagens das peças da decoração, refeitas quando ela muda. */
-  private pieceImages: Phaser.GameObjects.Image[] = [];
+  /** A imagem de cada peça da decoração. */
+  private readonly pieceImages = new Map<MapProp, Phaser.GameObjects.Image>();
+  /** O rascunho de quem está decorando (#127): no lugar das peças de todos, a cena desenha as dele. */
+  private draft: Draft | null = null;
+  private offDraft: (() => void) | null = null;
+  private heldImage: Phaser.GameObjects.Image | null = null;
+  /** O chão que a peça na mão ocupa: verde onde ela cabe, vermelho onde não. */
+  private heldMark!: Phaser.GameObjects.Graphics;
+  /** Quanto da tela, embaixo, a bandeja de peças cobre. */
+  private trayHeight = 0;
   private nameTag!: Phaser.GameObjects.Text;
   private myStatusDot!: Phaser.GameObjects.Arc;
   private myVoiceMark!: Phaser.GameObjects.Image;
@@ -261,8 +274,11 @@ export class OfficeScene extends Phaser.Scene {
   private away: Point | null = null;
   /** O ponto da tela que fica parado enquanto o zoom muda com a câmera solta. */
   private zoomAt: Point = { x: 0, y: 0 };
-  /** O botão apertado no mapa: o clique que ele vale ao soltar, ou o arraste em curso (com o último ponto da tela). */
-  private press: { x: number; y: number; dragging: boolean; click: () => void } | null = null;
+  /**
+   * O botão apertado no mapa: o clique que ele vale ao soltar, ou o arraste em curso (com o último ponto da tela). Com `grab`, o arraste
+   * leva a peça que está na mão (#127), segura a esta distância da base dela.
+   */
+  private press: { x: number; y: number; dragging: boolean; click: () => void; grab?: Point } | null = null;
   private moving = false;
   /** As texturas em pixel-art, e se estão no modo suave (o zoom de agora não é inteiro). */
   private readonly pixelArt = new Set<string>();
@@ -431,13 +447,16 @@ export class OfficeScene extends Phaser.Scene {
     // Só o botão principal: o direito e o do meio não abrem nada. Vale ao soltar, no que estava sob o mouse ao apertar: até lá, pode
     // ser o começo de um arraste (#138).
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      if (pointer.button === 0) this.press = { x: pointer.x, y: pointer.y, dragging: false, click: this.clickAt({ x: pointer.worldX, y: pointer.worldY }) };
+      if (pointer.button !== 0) return;
+      const at = { x: pointer.worldX, y: pointer.worldY };
+      this.press = { x: pointer.x, y: pointer.y, dragging: false, ...(this.draft ? this.pressPiece(this.draft, at) : { click: this.clickAt(at) }) };
     });
     const onRelease = (pointer: Phaser.Input.Pointer) => {
       if (pointer.button !== 0) return;
       const press = this.press;
       this.press = null;
       if (press && !press.dragging) press.click();
+      else if (press?.grab) this.draft?.drop();
     };
     this.input.on(Phaser.Input.Events.POINTER_UP, onRelease);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onRelease);
@@ -451,11 +470,13 @@ export class OfficeScene extends Phaser.Scene {
     // O contorno da mesa livre (#68): no chão, abaixo de móveis e pessoas.
     this.deskAreas = this.add.graphics().setDepth(SPRITE_DEPTH - 2);
     this.deskHighlight = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
+    this.heldMark = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
     this.input.on(Phaser.Input.Events.GAME_OVER, () => (this.pointerInside = true));
     this.input.on(Phaser.Input.Events.GAME_OUT, () => (this.pointerInside = false));
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
       this.pointerInside = true;
       this.drag(pointer);
+      this.carry(pointer);
     });
 
     const unsubscribe = state.subscribe(() => this.sync());
@@ -523,6 +544,8 @@ export class OfficeScene extends Phaser.Scene {
       },
       deskAreas: () => this.areasShown.map(({ deskId, closed }) => ({ deskId, closed })),
       doors: () => this.doorsShown.map((door, index) => ({ ...door, way: this.doors[index]!.way })),
+      pieces: () => [...this.pieceImages.keys()].map(({ sprite, x, y }) => ({ sprite, x, y })),
+      mapScreenPoint: (x, y) => this.toPage(x, y),
       hoverTip: () => (this.tip.visible ? this.tip.text : null),
       bubbleOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
@@ -538,6 +561,7 @@ export class OfficeScene extends Phaser.Scene {
       offLiveReaction();
       offPushedBack();
       offLang();
+      this.offDraft?.();
       document.removeEventListener("keydown", onKeyDown);
       canvas.removeEventListener("wheel", onWheel);
       if ((window as WindowWithHook).__workforces === hook) delete (window as WindowWithHook).__workforces;
@@ -573,7 +597,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   private robotEntryAt(page: Point): (typeof this.robotSprites)[number] | null {
-    if (!this.ready || this.choosingShown) return null;
+    if (!this.ready || this.choosingShown || this.draft) return null;
     const hit = this.robotSprites.filter(({ robot }) => {
       const a = this.toPage(robot.x - ROBOT_SIZE.width / 2, robot.y - ROBOT_SIZE.height);
       const b = this.toPage(robot.x + ROBOT_SIZE.width / 2, robot.y);
@@ -876,7 +900,7 @@ export class OfficeScene extends Phaser.Scene {
   /** A dica do mouse: "Cutucar Fulano" (#110) ou a cota do robô (#92); nunca durante a escolha da mesa (#68). */
   private updateHoverTip(): void {
     const { state } = this.deps;
-    const at = this.choosingShown ? null : this.hoverPoint();
+    const at = this.choosingShown || this.draft ? null : this.hoverPoint();
     if (this.hoverPr) {
       const badge = this.hoverPr.image.getBounds();
       this.showTip(prTip(this.hoverPr.pr), { x: badge.centerX, y: badge.bottom }, badge.top - 2);
@@ -1079,7 +1103,7 @@ export class OfficeScene extends Phaser.Scene {
     const { state } = this.deps;
     const { map } = this;
     this.input.activePointer.updateWorldPoint(this.cameras.main);
-    const at = this.hoverPoint();
+    const at = this.draft ? null : this.hoverPoint();
     // Com alguém para cutucar sob o mouse (#110), o clique é dele: a mesa livre não se acende.
     this.hoverPr = this.prBadgeAt(at);
     this.nudgeId = this.hoverPr ? null : this.nudgeTargetAt(at);
@@ -1087,14 +1111,20 @@ export class OfficeScene extends Phaser.Scene {
     this.hoverBoard = !this.hoverPr && this.nudgeId === null && !this.knockDoor ? this.boardAt(at) : null;
     const zone = at && !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard ? highlightedDesk(map, state.desks, at, state.features.includes(FEATURE_CLAIM_DESK)) : null;
     const target = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.hoverPr ? "pr" : this.nudgeId !== null ? "pessoa" : this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : "";
-    const key = this.press?.dragging ? "arraste" : target;
+    const key = this.press?.dragging ? "arraste" : this.draft ? this.pieceCursor(this.draft) : target;
     if (key === this.highlightKey) return;
     this.highlightKey = key;
     this.deskHighlight.clear();
-    this.input.setDefaultCursor(key === "arraste" ? "grabbing" : key ? "pointer" : "default");
+    this.input.setDefaultCursor(key === "arraste" ? "grabbing" : key === "peça" ? "grab" : key ? "pointer" : "default");
     if (!zone) return;
     this.deskHighlight.fillStyle(0xffffff, 0.2).fillRect(zone.x, zone.y, zone.width, zone.height);
     this.deskHighlight.lineStyle(2, 0xffffff, 1).strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2);
+  }
+
+  private pieceCursor(draft: Draft): "arraste" | "peça" | "" {
+    if (draft.held?.following) return "arraste";
+    const at = this.hoverPoint();
+    return at && (draft.at(at, this.opaque) !== null || (draft.held?.problem && this.onPiece(draft.held.piece, at))) ? "peça" : "";
   }
 
   /**
@@ -1151,12 +1181,14 @@ export class OfficeScene extends Phaser.Scene {
     // O botão foi solto onde o app não viu (a janela perdeu a vez no meio do arraste).
     if ((pointer.event as MouseEvent).buttons === 0) {
       this.press = null;
+      if (press.grab && press.dragging) this.draft?.drop();
       return;
     }
     if (!press.dragging) {
       if (this.moving || Math.hypot(pointer.x - press.x, pointer.y - press.y) <= DRAG_PX) return;
       press.dragging = true;
     }
+    if (press.grab) return;
     const from = this.away ?? this.focus();
     this.moveAway({ x: from.x - (pointer.x - press.x) / this.zoom, y: from.y - (pointer.y - press.y) / this.zoom });
     press.x = pointer.x;
@@ -1476,8 +1508,111 @@ export class OfficeScene extends Phaser.Scene {
     this.decorShown = decor;
     this.map = withDecor(this.deps.map, decor.pieces);
     this.floor = new Floor(this.map);
-    for (const image of this.pieceImages) image.destroy();
-    this.pieceImages = this.map.props.filter((prop) => isLoose(this.map, prop)).flatMap((prop) => this.addProp(prop) ?? []);
+    this.drawPieces();
+  }
+
+  /** As peças de todos ou, para quem decora, as do rascunho. Só mexe nas que mudaram: isto roda enquanto a pessoa arrasta uma. */
+  private drawPieces(): void {
+    const pieces = new Set<MapProp>(this.draft ? this.draft.shown : this.map.props.filter((prop) => isLoose(this.map, prop)));
+    for (const [piece, image] of this.pieceImages) {
+      if (pieces.has(piece)) continue;
+      image.destroy();
+      this.pieceImages.delete(piece);
+    }
+    for (const piece of pieces) {
+      if (this.pieceImages.has(piece)) continue;
+      const image = this.addProp(piece);
+      if (image) this.pieceImages.set(piece, image);
+    }
+  }
+
+  /** Começa a decorar com este rascunho (#127), ou volta ao escritório de todos (null). `trayHeight`: o que a tela de decorar cobre embaixo. */
+  decorate(draft: Draft | null, trayHeight = 0): void {
+    this.trayHeight = trayHeight;
+    if (!this.ready || draft === this.draft) return;
+    this.offDraft?.();
+    this.draft = draft;
+    this.press = null;
+    this.stopWalk();
+    const draw = () => {
+      this.drawPieces();
+      this.drawHeld();
+    };
+    this.offDraft = draft?.subscribe(draw) ?? null;
+    if (!draft) this.moveAway(null);
+    draw();
+  }
+
+  private drawHeld(): void {
+    this.heldImage?.destroy();
+    this.heldImage = null;
+    this.heldMark.clear();
+    const held = this.draft?.held;
+    if (!held) return;
+    const { piece, problem } = held;
+    this.heldImage = this.addProp(piece);
+    if (problem) this.heldImage?.setTint(HELD_TINT);
+    const { x, y, width, height } = propDef(piece.sprite)?.place === "floor" ? pieceFoot(piece) : pieceImage(piece);
+    const color = problem ? HELD_REFUSED : HELD_FITS;
+    this.heldMark.fillStyle(color, 0.35).fillRect(x, y, width, height);
+    this.heldMark.lineStyle(1.5, color, 1).strokeRect(x - 1, y - 1, width + 2, height + 2);
+  }
+
+  /** Movida pelas setas, a peça não some atrás da borda da tela nem da bandeja. */
+  revealHeld(): void {
+    const piece = this.draft?.held?.piece;
+    if (!piece) return;
+    const { x, y, right, bottom } = this.cameras.main.worldView;
+    const image = pieceImage(piece);
+    if (image.x < x || image.y < y || image.x + image.width > right || image.y + image.height > bottom - this.trayHeight / this.zoom) this.moveAway({ x: piece.x, y: piece.y + this.trayHeight / 2 / this.zoom });
+  }
+
+  /** Onde uma peça escolhida na bandeja aparece antes de o mouse chegar ao mapa: no meio do que se vê. */
+  decorSpot(): Point {
+    const { centerX, y, height } = this.cameras.main.worldView;
+    return { x: centerX, y: y + (height - this.trayHeight / this.zoom) / 2 };
+  }
+
+  /** O retângulo da peça na mão em coordenadas da página, para a barra dela ficar ao lado. */
+  heldRect(): { x0: number; y0: number; x1: number; y1: number } | null {
+    const held = this.draft?.held;
+    if (!held) return null;
+    const image = pieceImage(held.piece);
+    const a = this.toPage(image.x, image.y);
+    const b = this.toPage(image.x + image.width, image.y + image.height);
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+  }
+
+  /** O botão apertado enquanto decora: pega a peça que está ali, coloca a que veio da bandeja ou, no vazio, solta a escolha. */
+  private pressPiece(draft: Draft, at: Point): { click: () => void; grab?: Point } {
+    if (draft.held?.following) return { click: () => void draft.drop() };
+    const waiting = draft.held?.problem ? draft.held.piece : null;
+    if (!waiting || !this.onPiece(waiting, at)) {
+      const index = draft.at(at, this.opaque);
+      if (index === null) return { click: () => draft.release() };
+      if (index !== draft.held?.slot) draft.pick(index);
+    }
+    const { piece } = draft.held!;
+    return { click: () => {}, grab: { x: at.x - piece.x, y: at.y - piece.y } };
+  }
+
+  private onPiece(piece: DecorPiece, at: Point): boolean {
+    const { x, y, width, height } = pieceImage(piece);
+    return at.x >= x && at.y >= y && at.x < x + width && at.y < y + height;
+  }
+
+  /** Este pixel do desenho aparece? */
+  private readonly opaque = (sprite: string, x: number, y: number): boolean => this.ensurePropFrame(sprite) && (this.textures.getPixelAlpha(x, y, PROPS_KEY, sprite) ?? 0) > 0;
+
+  /** A peça na mão vai com o mouse: a arrastada, por onde foi pega; a da bandeja, pelo meio dela. */
+  private carry(pointer: Phaser.Input.Pointer): void {
+    const { draft, press } = this;
+    if (!draft?.held) return;
+    pointer.updateWorldPoint(this.cameras.main);
+    const { worldX: x, worldY: y } = pointer;
+    if (press?.grab) {
+      if (press.dragging) draft.moveTo({ x: x - press.grab.x, y: y - press.grab.y });
+    } else if (draft.held.following && !press?.dragging) draft.moveTo({ x, y: y + pieceImage(draft.held.piece).height / 2 });
   }
 
   /** Os móveis mudaram com a pessoa no escritório: quem estava no lugar de um vai para o chão livre mais perto, e quem ia andando refaz o caminho. */
