@@ -18,6 +18,53 @@ export interface NewsRelease {
  */
 export const NEWS: readonly NewsRelease[] = [
   {
+    version: "0.5.0",
+    items: [
+      {
+        title: { "pt-BR": "Compartilhar a tela", en: "Screen sharing" },
+        text: {
+          "pt-BR": "Na sala de reunião ou na sua mesa, mostre uma janela ou a tela inteira. Só quem está ali com você vê.",
+          en: "In the meeting room or at your desk, show a window or the whole screen. Only the people there with you see it.",
+        },
+      },
+      {
+        title: { "pt-BR": "Reunião fechada", en: "Closed meetings" },
+        text: {
+          "pt-BR": "Inicie a reunião, convide e feche a sala: ninguém de fora ouve nem entra. Quem não tem convite bate na porta.",
+          en: "Start a meeting, invite people and close the room: nobody outside hears or comes in. Without an invite, knock on the door.",
+        },
+      },
+      {
+        title: { "pt-BR": "Reuniões marcadas", en: "Scheduled meetings" },
+        text: {
+          "pt-BR": "Em “Escritório” → “Reuniões”, escolha dia, hora e convidados. O app avisa 5 minutos antes e na hora.",
+          en: "In “Office” → “Meetings”, set the day, time and guests. The app reminds you 5 minutes before and at the start.",
+        },
+      },
+      {
+        title: { "pt-BR": "Quadro branco", en: "Whiteboard" },
+        text: {
+          "pt-BR": "Clique no quadro da sala de reunião para colar post-its e desenhar. Todos na sala veem e editam juntos.",
+          en: "Click the board in the meeting room to add sticky notes and draw. Everyone in the room sees and edits it together.",
+        },
+      },
+      {
+        title: { "pt-BR": "PR do agente em cima do robô", en: "Your agent's PR above the robot" },
+        text: {
+          "pt-BR": "Veja o número do PR e o CI, e junte com o botão direito. Quando o CI termina, o app avisa. Precisa do GitHub CLI.",
+          en: "See the PR number and its CI, and right-click to merge. The app tells you when the CI ends. It needs the GitHub CLI.",
+        },
+      },
+      {
+        title: { "pt-BR": "Zoom no mapa", en: "Map zoom" },
+        text: {
+          "pt-BR": "Use a roda do mouse para aproximar e afastar, e arraste para olhar em volta. A tecla 0 volta ao normal.",
+          en: "Use the mouse wheel to zoom in and out, and drag to look around. Press 0 to go back to normal.",
+        },
+      },
+    ],
+  },
+  {
     version: "0.4.1",
     items: [
       {
