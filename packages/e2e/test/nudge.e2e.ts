@@ -13,7 +13,10 @@ type Marks = { __wfNotifications?: { title: string; click(): void }[] };
 const notifications = (app: ElectronApplication) => app.evaluate(() => ((globalThis as unknown as Marks).__wfNotifications ?? []).map((n) => n.title));
 const shown = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible());
 
-type Hook = { __workforces: { personScreenPoint(name: string): { x: number; y: number } | null; hoverTip(): string | null } };
+type Hook = { __workforces: { personScreenPoint(name: string): { x: number; y: number } | null; hoverTip(): string | null; hoverTipRect(): { x0: number; y0: number; x1: number; y1: number } | null } };
+/** A imagem do cursor no mapa, já aceita pelo navegador; null num cursor comum. */
+const hand = (page: Page) => page.evaluate(() => /^url\("(data:image\/svg[^"]+)"\) \d+ \d+, pointer$/.exec(getComputedStyle(document.querySelector("canvas")!).cursor)?.[1] ?? null);
+const tipRect = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.hoverTipRect());
 const hoverTip = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.hoverTip());
 async function pointAt(page: Page, name: string) {
   const point = (await page.evaluate((who) => (window as unknown as Hook).__workforces.personScreenPoint(who), name))!;
@@ -49,6 +52,24 @@ test("cutucar quem saiu da tela: notificação que traz o app de volta; Ocupado 
   // No mapa (#110): o mouse em ana oferece cutucar, e o clique cutuca.
   const point = await pointAt(biaPage, "ana");
   await expect.poll(() => hoverTip(biaPage)).toBe("Cutucar ana");
+  // O cursor vira a mão que cutuca, e o nome anda ao lado dela (#152).
+  await expect.poll(() => hand(biaPage)).not.toBeNull();
+  const size = await biaPage.evaluate(async (src) => {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    return [image.width, image.height];
+  }, (await hand(biaPage))!);
+  expect(size).toEqual([32, 32]);
+  const pokes = new Set<string | null>();
+  await expect.poll(async () => pokes.add(await hand(biaPage)).size, { intervals: [40] }).toBe(2);
+  const beside = (await tipRect(biaPage))!;
+  expect(beside.x0).toBeGreaterThan(point.x + 28);
+  expect(beside.x0).toBeLessThan(point.x + 45);
+  expect((beside.y0 + beside.y1) / 2).toBeCloseTo(point.y + 5, -1);
+  await biaPage.mouse.move(point.x + 4, point.y + 6);
+  await expect.poll(async () => Math.round((await tipRect(biaPage))!.x0 - beside.x0)).toBe(4);
+  expect(Math.round((await tipRect(biaPage))!.y0 - beside.y0)).toBe(6);
   await biaPage.mouse.click(point.x, point.y);
   await expect(biaPage.locator(".wf-aviso")).toHaveText("Você cutucou ana");
 
@@ -63,4 +84,5 @@ test("cutucar quem saiu da tela: notificação que traz o app de volta; Ocupado 
   await pointAt(anaPage, "bia");
   await anaPage.waitForTimeout(300);
   expect(await hoverTip(anaPage)).toBeNull();
+  expect(await hand(anaPage)).toBeNull();
 });
