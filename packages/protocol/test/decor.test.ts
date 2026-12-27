@@ -10,9 +10,9 @@ const decorated = (name: string): DecorPiece[] => JSON.parse(readFileSync(new UR
 const byPlace = (seats: readonly Seat[]) => [...seats].sort((a, b) => a.x - b.x || a.y - b.y);
 
 describe.each(maps)("a decoração de fábrica de %s (#127)", (_file, map) => {
-  it("as mesas, a reunião, a TV e o quadro branco ficam com a planta, e o resto se move", () => {
+  it("as mesas, a reunião, a TV, o quadro branco e a soleira ficam com a planta, e o resto se move", () => {
     const fixed = map.props.filter((prop) => !isLoose(map, prop)).map(({ sprite }) => sprite.replace(/-(back|front|wood|white|dark|light|black|gray)\b.*/, ""));
-    expect([...new Set(fixed)].sort().filter((name) => !["board-table", "chair", "desk", "meeting-table", "tv", "whiteboard"].includes(name))).toEqual([]);
+    expect([...new Set(fixed)].sort().filter((name) => !["board-table", "chair", "desk", "meeting-table", "threshold", "tv", "whiteboard"].includes(name))).toEqual([]);
     expect(map.props.filter((prop) => prop.sprite === "whiteboard" && !isLoose(map, prop))).toHaveLength(map.boards.length);
     expect(loosePieces(map).length).toBeGreaterThan(10);
   });

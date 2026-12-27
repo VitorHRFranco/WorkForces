@@ -9,8 +9,8 @@ import { propDef } from "../src/props.js";
 const MAPS = new URL("../../../assets/map/", import.meta.url);
 const maps = readdirSync(MAPS).filter((file) => file.endsWith(".tmj")).map((file) => parseOfficeMap(JSON.parse(readFileSync(new URL(file, MAPS), "utf8"))));
 const sprites = DECOR_ITEMS.flatMap((item) => item.turns.flat().map(({ sprite }) => sprite));
-/** As mesas, as cadeiras delas, a mesa e a TV da reunião: ficam com a planta. */
-const FIXED = /^(desk-|chair-|board-table-|meeting-table$|tv$)/;
+/** As mesas, as cadeiras delas, a mesa e a TV da reunião e a soleira do lounge: ficam com a planta. */
+const FIXED = /^(desk-|chair-|board-table-|meeting-table$|tv$|threshold$)/;
 
 describe("o catálogo de decorar (#127)", () => {
   it("cada desenho existe no atlas, aparece uma vez só, e toda peça tem nome e aba", () => {

@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { inZone, parseOfficeMap, roomAt } from "../src/map.js";
+import { pieceImage } from "../src/decor.js";
+import { DOOR_FOOT, inZone, parseOfficeMap, roomAt } from "../src/map.js";
 import {
   NEW_DESIGN,
   OFFICE_FLOORS,
@@ -91,6 +92,28 @@ describe("o piso (#126)", () => {
       });
     }
     expect(json).toEqual(before); // o mapa lido não muda
+  });
+
+  it.each(OFFICE_PLANS.flatMap((plan) => OFFICE_LOOKS.map((look) => [plan, look] as const)))("%s em %s: o das mesas só encosta em outro numa parede, numa porta ou numa soleira", (plan, look) => {
+    const json = load(plan, look);
+    const map = parseOfficeMap(json);
+    const main = new Set((property(json, "mainArea") as number[][]).flatMap(([x0, y0, w, h]) => Array.from({ length: w! * h! }, (_, i) => `${x0! + (i % w!)},${y0! + Math.floor(i / w!)}`)));
+    const walls = new Set(map.walls.map(({ x, y }) => `${x / 32},${y / 32}`));
+    const marks = [
+      ...map.doors.map(({ zone }) => ({ ...zone, height: DOOR_FOOT })),
+      ...map.props.filter(({ sprite }) => sprite === "threshold").map(pieceImage),
+    ];
+    const loose: string[] = [];
+    for (let y = 1; y < map.rows - 1; y++) {
+      for (let x = 1; x < map.cols - 1; x++) {
+        for (const [nx, ny] of [[x + 1, y], [x, y + 1]] as const) {
+          if (walls.has(`${x},${y}`) || walls.has(`${nx},${ny}`) || main.has(`${x},${y}`) === main.has(`${nx},${ny}`)) continue;
+          const edge = { x: (x + nx + 1) * 16, y: (y + ny + 1) * 16 };
+          if (!marks.some((mark) => inZone(mark, edge))) loose.push(`${x},${y} com ${nx},${ny}`);
+        }
+      }
+    }
+    expect(loose).toEqual([]);
   });
 
   it("sem piso escolhido, ou num mapa próprio, o mapa é o mesmo", () => {

@@ -711,8 +711,9 @@ def build_previews(tmj, tileset, props, doors):
     for door in (item for item in objects if item["type"] == "door"):
         for part in (row, row + 2):
             plan.alpha_composite(doors.crop((0, part * height, width, (part + 1) * height)), (door["x"] - DOOR_MARGIN, door["y"]))
-    for prop in sorted((item for item in objects if item["type"] == "prop"), key=lambda item: item["y"]):
-        image = props[prop["properties"][0]["value"]][0]
+    pieces = [(item["properties"][0]["value"], item) for item in objects if item["type"] == "prop"]
+    for sprite, prop in sorted(pieces, key=lambda piece: (furniture.place_of(piece[0]) != "rug", piece[1]["y"])):
+        image = props[sprite][0]
         plan.alpha_composite(image, (round(prop["x"] - image.width / 2), prop["y"] - image.height))
     return fewer_colors(shrink(plan)), fewer_colors(shrink(start))
 

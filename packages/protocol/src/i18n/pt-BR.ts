@@ -926,6 +926,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "decor.item.exit-sign": "Placa de saída",
   "decor.item.extinguisher": "Extintor",
   "decor.item.rug-plain": "Tapete liso",
+  "decor.item.rug-large": "Tapete grande",
   "decor.item.rug-diamond": "Tapete de losangos",
   "decor.item.rug-vine": "Tapete de folhas",
   "server.internal": "O escritório teve um erro interno. Tente de novo.",

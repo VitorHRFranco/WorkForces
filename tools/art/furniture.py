@@ -336,6 +336,15 @@ def plain_rug(base, line, w, h):
     return im
 
 
+def threshold(h):
+    """A soleira de metal num vão de parede, por cima da troca de piso."""
+    im, d = canvas(6, h)
+    d.rectangle((0, 0, 5, h - 1), fill=rgb("#3c4250"))
+    d.line((1, 0, 1, h - 1), fill=rgb("#a3abb2"))
+    d.line((4, 0, 4, h - 1), fill=rgb("#6c757f"))
+    return im
+
+
 # ---------------------------------------------------------------- as peças: {nome: (imagem, bloqueio)}, como build_art.build_props()
 
 # As cores das folhas do LPC, na ordem delas.
@@ -343,7 +352,7 @@ SOFAS = {"white": (0, 0), "orange": (160, 0), "green": (320, 0), "blue": (0, 128
 UPHOLSTERY = ("amber", "red", "blue", "green", "brown", "black", "gray", "white")
 WOODS = ("light", "wood", "brown", "oak", "olive", "white", "black")
 BEANBAGS = {"amber": "#e8a93c", "red": "#c84a44", "blue": "#4a90c4", "green": "#4f9a55", "brown": "#7a4e36", "black": "#3a3b4a", "gray": "#8b939e", "white": "#e6e6de"}
-PLAIN_RUGS = {"navy": ("#3d4f73", "#8ea3bf"), "gray": ("#7c858f", "#cfd6da"), "rust": ("#a0583c", "#e0b08c"), "green": ("#4f7f62", "#a9cfae")}
+PLAIN_RUGS = {"navy": ("#3d4f73", "#8ea3bf"), "gray": ("#7c858f", "#cfd6da"), "rust": ("#a0583c", "#e0b08c"), "green": ("#4f7f62", "#a9cfae"), "graphite": ("#5d6472", "#cfd6da")}
 BINS = {"black": (64, 0), "blue": (0, 0), "white": (128, 0), "green": (0, 64), "purple": (128, 64)}  # a cinza é a das plantas ("bin")
 
 # Na ordem das colunas da folha. De lado, só o encosto barra: quem chega pela frente alcança o assento.
@@ -446,6 +455,9 @@ def rugs():
     for name, (base, line) in PLAIN_RUGS.items():
         pieces[f"rug-plain-{name}"] = plain_rug(base, line, 128, 80)
         pieces[f"rug-plain-{name}-tall"] = plain_rug(base, line, 80, 128)
+        pieces[f"rug-large-{name}"] = plain_rug(base, line, 224, 160)
+        pieces[f"rug-large-{name}-tall"] = plain_rug(base, line, 160, 224)
+    pieces["threshold"] = threshold(128)
     return {name: (image, None) for name, image in pieces.items()}
 
 
@@ -460,7 +472,7 @@ ON_WALL_NAMES = {"tv", "whiteboard", "dashboard", "clock", "kanban", "cork-board
 
 
 def place_of(name):
-    if name.startswith("rug-"):
+    if name.startswith("rug-") or name == "threshold":  # rentes ao chão
         return "rug"
     return "wall" if name in ON_WALL_NAMES or name.startswith(ON_WALL) else "floor"
 

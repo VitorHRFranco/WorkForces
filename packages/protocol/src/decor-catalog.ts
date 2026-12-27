@@ -24,7 +24,7 @@ const TOP = { white: "#eef0ee", wood: "#b98a5c" };
 const WOOD = { light: "#d9b27c", wood: "#b98a5c", brown: "#7a4e36", oak: "#a0683c", olive: "#8a7a4a", white: "#e6e6de", black: "#3a3b4a" };
 const BIN = { gray: "#8b939e", black: "#3a3b4a", blue: "#4a90c4", white: "#e6e6de", green: "#4f9a55", purple: "#8a5aa8" };
 const FRAME = { light: "#a3abb2", dark: "#343541" };
-const PLAIN_RUG = { navy: "#3d4f73", gray: "#7c858f", rust: "#a0583c", green: "#4f7f62" };
+const PLAIN_RUG = { navy: "#3d4f73", gray: "#7c858f", rust: "#a0583c", green: "#4f7f62", graphite: "#5d6472" };
 const DIAMOND_RUG = { blue: "#4a90c4", green: "#4f9a55", mustard: "#c9a13c", amber: "#d9824a", purple: "#8a5aa8", black: "#3a3b4a", gray: "#8b939e", white: "#e6e6de" };
 const VINE_RUG = { blue: "#4a6fa0", rose: "#b85a78" };
 
@@ -118,6 +118,7 @@ const items = {
   extinguisher: ["wall", [looks("extinguisher")]],
 
   "rug-plain": ["rug", [colors("rug-plain", PLAIN_RUG), colors("rug-plain", PLAIN_RUG, "-tall")]],
+  "rug-large": ["rug", ["", "-tall"].map((side) => colors("rug-large", PLAIN_RUG, side))],
   "rug-diamond": ["rug", ACROSS.map((side) => colors("rug-diamond", DIAMOND_RUG, side))],
   "rug-vine": ["rug", ACROSS.map((side) => colors("rug-vine", VINE_RUG, side))],
 } as const satisfies Record<string, readonly [DecorCategory, readonly (readonly DecorVariant[])[]]>;

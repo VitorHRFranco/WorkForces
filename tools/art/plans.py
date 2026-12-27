@@ -23,8 +23,6 @@ def floor_tile(name, x, y):
         return f"{name}-{y % FLOOR_ROWS * FLOOR_COLS + x % FLOOR_COLS}"
     if name.startswith("wood"):
         return f"{name}-{y % 3}"
-    if name == "rug-dark":
-        return f"{name}-{(x + y) % 2 * 2 + x % 2}"
     return name
 
 
@@ -303,13 +301,13 @@ def compact():
 def compact_cozy(p):
     p.whole("wood-warm")
     p.floor(14, 0, 21, 8, "tile")
-    p.floor(14, 11, 21, 14, "rug-blue")
     p.furnish("desk-wood", "desk-white")
     p.props += [
         ("painting-a", 132, 77), ("poster-a", 200, 74), ("poster-b", 252, 76), ("copier", 332, 106), ("water-cooler", 384, 104),
         ("plant-tree", 50, 126), ("plant-fern", 50, 290), ("plant-fern", 380, 250),
         ("tv", 540, 81), ("whiteboard", 624, 82), ("meeting-table", 560, 172), ("plant-fern", 466, 250), ("plant-fern", 654, 250),
         ("painting-b", 582, 329), ("poster-b", 644, 332), ("floor-lamp", 556, 374), ("sofa", 614, 384), ("coffee-table", 614, 424), ("armchair-back", 552, 440),
+        ("rug-plain-navy", 600, 446),
     ]
     p.meeting_chairs(560, 172)
     p.seats += [(592, 392, "down"), (636, 392, "down"), (552, 436, "up")]
@@ -317,12 +315,11 @@ def compact_cozy(p):
 
 def compact_office(p):
     p.zone(14, 0, 21, 8, "meeting")
-    p.zone(14, 11, 21, 14, "lounge")
     p.boardroom(560, 176)
     tone = p.pick("navy", "leather")
     p.props += [
         (f"sofa-{tone}", 614, 388), (p.pick("low-table-white", "coffee-table"), 614, 428), (f"armchair-{tone}", 552, 440),
-        ("tv", 540, 81), ("whiteboard", 624, 82),
+        ("tv", 540, 81), ("whiteboard", 624, 82), (f"rug-plain-{p.pick('graphite', 'rust')}", 600, 446),
     ]
     p.seats += [(592, 396, "down"), (636, 396, "down"), (552, 436, "up")]
     if p.look == "corporate":
@@ -340,12 +337,16 @@ def compact_office(p):
         ]
 
 
-# ---------------------------------------------------------------- Aberta: 12 mesas num salão só, com o lounge aberto ao lado
+# ---------------------------------------------------------------- Aberta: 12 mesas num salão só, com o lounge atrás de um vão largo
+
+# O vão do lounge, entre a parede da sala de reunião e a que sobe do fundo: a soleira cobre a troca de piso.
+LOUNGE_SILL = ("threshold", 768, 512)
 
 
 def open_plan():
     p = Plan(34, 21, (680, 300))
     p.vwall(24, 0, 9)
+    p.vwall(24, 16, 20)
     p.hwall(24, 32, 9)
     p.door(28, 9, "porta-reuniao", "reuniao")
     p.add_desks([(ux, uy) for uy in (128, 312, 496) for ux in (56, 176, 392, 512)])
@@ -356,14 +357,14 @@ def open_plan():
 def open_cozy(p):
     p.whole("wood-light")
     p.floor(25, 0, 33, 9, "tile-warm")
-    p.floor(22, 13, 33, 20, "rug-gray")
+    p.floor(24, 12, 33, 20, "rug-gray")
     p.furnish("desk-wood", "desk-white")
     p.props += [
         ("painting-a", 120, 77), ("poster-a", 212, 74), ("bookcase", 344, 108), ("painting-b", 460, 73), ("poster-b", 556, 76),
         ("copier", 660, 106), ("water-cooler", 716, 104), ("plant-tree", 48, 126), ("plant-tree", 344, 312), ("plant-fern", 344, 440), ("plant-tree", 344, 600),
         ("tv", 908, 81), ("whiteboard", 1004, 82), ("meeting-table", 928, 190), ("plant-fern", 816, 284), ("plant-fern", 1040, 284),
         ("poster-a", 836, 362), ("painting-b", 990, 361), ("vending", 1034, 404), ("floor-lamp", 812, 470),
-        ("plant-tree", 724, 480), ("plant-fern", 724, 624), ("plant-tree", 1040, 632),
+        ("plant-tree", 742, 634), ("plant-fern", 814, 624), ("plant-tree", 1040, 632), LOUNGE_SILL,
     ]
     p.meeting_chairs(928, 190)
     p.lounge(880, 476)
@@ -371,10 +372,10 @@ def open_cozy(p):
 
 def open_office(p):
     p.zone(25, 0, 33, 9, "meeting")
-    p.zone(22, 12, 33, 20, "lounge")
+    p.zone(24, 12, 33, 20, "lounge")
     p.boardroom(928, 190)
     p.office_lounge(900, 500)
-    p.props += [("tv", 908, 81), ("whiteboard", 1004, 82)]
+    p.props += [("tv", 908, 81), ("whiteboard", 1004, 82), LOUNGE_SILL]
     if p.look == "corporate":
         p.cubicles("last")
         p.windows((100, 124), (240, 124), (478, 92))
@@ -382,7 +383,7 @@ def open_office(p):
             ("filing-3", 344, 106), ("clock", 344, 48), ("copier", 406, 106), ("dashboard", 562, 74), ("water-cooler", 609, 104), ("sign-dark", 690, 66),
             ("reception-white", 698, 222), ("fern-white", 752, 128), ("tree-white", 344, 312), ("filing-2", 344, 440), ("tree-white", 344, 610),
             ("fern-white", 816, 284), ("fern-white", 1040, 284), ("kitchen-white", 832, 404), ("fridge", 1004, 398), ("vending-navy", 1036, 404),
-            ("tree-white", 728, 480), ("fern-white", 728, 632), ("tree-white", 1040, 640),
+            ("tree-white", 742, 634), ("fern-white", 814, 632), ("tree-white", 1040, 640),
         ]
     else:
         p.windows((128, 124), (268, 124), (524, 92))
@@ -390,7 +391,7 @@ def open_office(p):
             ("filing-2-dark", 372, 106), ("clock", 402, 52), ("copier", 432, 106), ("water-cooler", 602, 104), ("sign-light", 690, 66),
             ("reception-wood", 698, 222), ("fern-dark", 752, 128), ("tree-dark", 50, 122), ("tree-dark", 344, 312), ("fern-dark", 344, 440), ("tree-dark", 344, 610),
             ("fern-dark", 816, 284), ("fern-dark", 1040, 284), ("kitchen-dark", 832, 404), ("fridge", 1004, 398), ("vending", 1036, 404),
-            ("tree-dark", 728, 480), ("fern-dark", 728, 632), ("tree-dark", 1040, 640), ("lamp-tall", 836, 494),
+            ("tree-dark", 742, 634), ("fern-dark", 814, 632), ("tree-dark", 1040, 640), ("lamp-tall", 836, 494),
         ]
 
 
@@ -442,7 +443,7 @@ def rooms_office(p):
     p.zone(1, 9, 36, 13, "corridor")
     p.zone(19, 13, 36, 21, "corridor")
     p.zone(28, 0, 36, 8, "meeting")
-    p.floor(23, 15, 30, 20, p.pick("rug-dark", "wood-light"))
+    p.props.append((f"rug-large-{p.pick('graphite', 'rust')}", 848, 640))
     p.boardroom(1024, 176)
     p.office_lounge(848, 526)
     tone = p.pick("white", "dark")

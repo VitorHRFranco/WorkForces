@@ -924,6 +924,7 @@ export const en = {
   "decor.item.exit-sign": "Exit sign",
   "decor.item.extinguisher": "Fire extinguisher",
   "decor.item.rug-plain": "Plain rug",
+  "decor.item.rug-large": "Large rug",
   "decor.item.rug-diamond": "Diamond rug",
   "decor.item.rug-vine": "Vine rug",
   "server.internal": "The office had an internal error. Try again.",
