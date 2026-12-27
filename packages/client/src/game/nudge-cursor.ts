@@ -54,8 +54,8 @@ export function isPoking(elapsed: number, animated: boolean): boolean {
 }
 
 /** Do ponto do clique até o texto, e até a altura do meio da mão, em pixels da tela. */
-const LABEL_GAP = 34;
-const LABEL_DROP = 5;
+const LABEL_GAP = 31;
+const LABEL_DROP = 3;
 
 /**
  * Onde pôr o "Cutucar (nome)" ao lado da mão: o meio da base dele, no mapa. Sem espaço à direita, ele e a mão trocam de lado.

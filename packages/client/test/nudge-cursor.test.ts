@@ -56,10 +56,12 @@ describe("o nome ao lado da mão (#152)", () => {
   const view = { x: 0, y: 0, width: 500, height: 300 };
   const label = { width: 60, height: 10 };
 
-  it("fica à direita dela, na altura da mão, e anda junto com o mouse", () => {
+  it("fica colado à direita dela, na altura da mão, e anda junto com o mouse", () => {
     const first = besideHand({ x: 100, y: 100 }, label, view, 1);
     expect(first.flipped).toBe(false);
-    expect(first.x - label.width / 2).toBeGreaterThanOrEqual(100 + 32);
+    // A mão parada vai até 30 pixels depois do clique.
+    expect(first.x - label.width / 2 - 100).toBeGreaterThanOrEqual(30);
+    expect(first.x - label.width / 2 - 100).toBeLessThanOrEqual(32);
     expect(first.y - label.height).toBeGreaterThan(100 - 7);
     expect(first.y).toBeLessThan(100 + 17);
     expect(besideHand({ x: 130, y: 90 }, label, view, 1)).toEqual({ x: first.x + 30, y: first.y - 10, flipped: false });
@@ -74,7 +76,7 @@ describe("o nome ao lado da mão (#152)", () => {
   it("sem espaço à direita, a mão e o nome trocam de lado; sem espaço em nenhum, o nome não sai da tela", () => {
     const right = besideHand({ x: 450, y: 100 }, label, view, 1);
     expect(right.flipped).toBe(true);
-    expect(right.x + label.width / 2).toBeLessThanOrEqual(450 - 32);
+    expect(right.x + label.width / 2).toBeLessThanOrEqual(450 - 30);
     const narrow = besideHand({ x: 40, y: 100 }, label, { ...view, width: 80 }, 1);
     expect(narrow).toMatchObject({ flipped: false, x: 50 });
   });

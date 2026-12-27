@@ -288,6 +288,8 @@ export class OfficeScene extends Phaser.Scene {
   private myBubble!: BubbleView;
   /** A dica com o recado ao passar o mouse no personagem (#77). */
   private tip!: Phaser.GameObjects.Text;
+  /** As letras ao lado da mão que cutuca (#152). */
+  private nudgeTip!: Phaser.GameObjects.Text;
   /** Os recados desenhados nas mesas agora (#105). */
   private shownNotes: ReadonlyMap<string, string> = new Map();
   private dir: Direction = "down";
@@ -453,6 +455,13 @@ export class OfficeScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setDepth(BUBBLE_DEPTH + 1)
       .setVisible(false);
+    this.nudgeTip = this.add
+      .text(0, 0, "", { fontFamily: "Fredoka, sans-serif", fontSize: "12px", fontStyle: "600", color: "#fbfaf5", resolution: 1, ...OUTLINE, strokeThickness: 3 })
+      .setOrigin(0, 0)
+      .setDepth(BUBBLE_DEPTH + 1)
+      .setVisible(false);
+    // A letra é a dos botões: sem esperar por ela, o primeiro texto sairia em outra.
+    void document.fonts.load("600 12px Fredoka").then(() => this.nudgeTip.active && this.nudgeTip.updateText());
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => {
       this.placeOnPixel(this.player, this.nameTag);
       // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.
@@ -601,10 +610,11 @@ export class OfficeScene extends Phaser.Scene {
       doors: () => this.doorsShown.map((door, index) => ({ ...door, way: this.doors[index]!.way })),
       pieces: () => [...this.pieceImages.keys()].map(({ sprite, x, y }) => ({ sprite, x, y })),
       mapScreenPoint: (x, y) => this.toPage(x, y),
-      hoverTip: () => (this.tip.visible ? this.tip.text : null),
+      hoverTip: () => [this.tip, this.nudgeTip].find((tip) => tip.visible)?.text ?? null,
       hoverTipRect: () => {
-        if (!this.tip.visible) return null;
-        const { left, top, right, bottom } = this.tip.getBounds();
+        const shown = [this.tip, this.nudgeTip].find((tip) => tip.visible);
+        if (!shown) return null;
+        const { left, top, right, bottom } = shown.getBounds();
         const [from, to] = [this.toPage(left, top), this.toPage(right, bottom)];
         return { x0: from.x, y0: from.y, x1: to.x, y1: to.y };
       },
@@ -1064,6 +1074,7 @@ export class OfficeScene extends Phaser.Scene {
   private updateHoverTip(): void {
     const { state } = this.deps;
     const at = this.choosingShown || this.draft ? null : this.hoverPoint();
+    this.nudgeTip.setVisible(false);
     if (this.hoverPr) {
       const badge = this.hoverPr.image.getBounds();
       this.showTip(prTip(this.hoverPr.pr), { x: badge.centerX, y: badge.bottom }, badge.top - 2);
@@ -1108,14 +1119,18 @@ export class OfficeScene extends Phaser.Scene {
     this.tip.setVisible(false);
   }
 
-  /** "Cutucar Fulano" anda junto com o mouse, ao lado da mão do cursor (#152). */
+  /** "Cutucar Fulano" anda junto com o mouse, colado na mão do cursor (#152); como ela, não muda de tamanho com o zoom. */
   private showNudgeTip(text: string, at: Point): void {
-    if (this.tip.text !== text) this.tip.setText(text);
-    this.tip.setScale(this.labelSize);
-    const camera = this.cameras.main;
-    const { x, y, flipped } = besideHand(at, { width: this.tip.displayWidth, height: this.tip.displayHeight }, camera.worldView, 1 / camera.zoom);
+    this.tip.setVisible(false);
+    if (this.nudgeTip.text !== text) this.nudgeTip.setText(text);
+    const { worldView: view, zoom } = this.cameras.main;
+    this.nudgeTip.setScale(1 / zoom);
+    const { displayWidth: width, displayHeight: height } = this.nudgeTip;
+    const { x, y, flipped } = besideHand(at, { width, height }, view, 1 / zoom);
     this.nudgeFlipped = flipped;
-    this.tip.setPosition(x, y).setVisible(true);
+    // Num pixel inteiro da tela: cada ponto da letra cai num pixel, e ela sai lisa.
+    const whole = (value: number, from: number) => from + Math.round((value - from) * zoom) / zoom;
+    this.nudgeTip.setPosition(whole(x - width / 2, view.x), whole(y - height, view.y)).setVisible(true);
   }
 
   /** A dica com a base em `above`, sem sair da tela: sem espaço em cima, ela vai para baixo dos pés do robô ou da pessoa. */

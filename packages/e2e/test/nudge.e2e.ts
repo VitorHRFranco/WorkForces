@@ -64,12 +64,17 @@ test("cutucar quem saiu da tela: notificação que traz o app de volta; Ocupado 
   const pokes = new Set<string | null>();
   await expect.poll(async () => pokes.add(await hand(biaPage)).size, { intervals: [40] }).toBe(2);
   const beside = (await tipRect(biaPage))!;
-  expect(beside.x0).toBeGreaterThan(point.x + 28);
-  expect(beside.x0).toBeLessThan(point.x + 45);
-  expect((beside.y0 + beside.y1) / 2).toBeCloseTo(point.y + 5, -1);
+  // Colado na mão, pequeno e do mesmo tamanho em qualquer zoom.
+  expect(beside.x0 - point.x).toBeGreaterThan(27);
+  expect(beside.x0 - point.x).toBeLessThan(34);
+  expect((beside.y0 + beside.y1) / 2).toBeCloseTo(point.y + 3, -1);
+  const width = beside.x1 - beside.x0;
+  expect(width).toBeLessThan(80);
   await biaPage.mouse.move(point.x + 4, point.y + 6);
   await expect.poll(async () => Math.round((await tipRect(biaPage))!.x0 - beside.x0)).toBe(4);
   expect(Math.round((await tipRect(biaPage))!.y0 - beside.y0)).toBe(6);
+  await biaPage.mouse.wheel(0, 400);
+  await expect.poll(async () => (await tipRect(biaPage)) && Math.abs((await tipRect(biaPage))!.x1 - (await tipRect(biaPage))!.x0 - width) < 1).toBe(true);
   await biaPage.mouse.click(point.x, point.y);
   await expect(biaPage.locator(".wf-aviso")).toHaveText("Você cutucou ana");
 
