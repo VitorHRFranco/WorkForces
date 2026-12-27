@@ -1,4 +1,4 @@
-"""As plantas e os enfeites em cima da mesa (#156): desenho próprio. A bromélia e as flores usam as cores do LPC (Planter.png)."""
+"""As plantas e os enfeites em cima da mesa (#156): desenho próprio, menos o bonequinho. A bromélia e as flores usam as cores do LPC (Planter.png)."""
 from PIL import Image
 
 LEAVES = {"D": "#19332d", "G": "#25562e", "L": "#468232", "Y": "#75a743"}
@@ -125,22 +125,31 @@ ART = {
         ..kddddddddk.
         ...kkkkkkkk..
     """),
-    "toy-figure": ({"k": "#1b192b", "h": "#5a3825", "H": "#7d5236", "s": "#f0b88f", "S": "#d59268", "e": "#1b192b", "r": "#d8433f", "R": "#a32c33", "b": "#3f6fc4", "B": "#2c4c8f", "w": "#e9e6dc", "g": "#6b6f7c", "G": "#8f94a3"}, """
-        ...kkkkkk...
-        ..khHHHhhk..
-        .khHhhhhhhk.
-        .khhsssshhk.
-        .khsssssshk.
-        .ksessssesk.
-        .kssssssssk.
-        ..kSssssSk..
-        .RkkrwwrkkR.
-        .RsrrwwrrsR.
-        .RkkbrrbkkR.
-        ..RkbBBbkR..
-        ...kwkkwk...
-        ..kGGGGGGk..
-        ..kggggggk..
+    # O bonequinho não é desenho do projeto: é uma arte de terceiros, recortada do fundo e reduzida (assets/CREDITS.md).
+    "toy-figure": ({"k": "#100a08", "a": "#1b1210", "b": "#572812", "c": "#8c3b19", "d": "#924421", "e": "#a25a2b", "f": "#a8582c", "g": "#b2612f", "h": "#bf6c38", "i": "#c5752e", "j": "#c97f41", "l": "#d99e47", "m": "#ecc65f", "n": "#fbf2d0", "o": "#fbf6d1"}, """
+        ......aaa..
+        .....ammma.
+        ....almmlia
+        ....agegjia
+        ....aknnkna
+        ....amlmola
+        ....adcebba
+        .....abddca
+        .....addeha
+        .....aeghha
+        .....aehgfa
+        .....adggja
+        .....adfjma
+        .....adfjla
+        ....agbaca.
+        ...aladafa.
+        ...agaaaga.
+        ..aha.acca.
+        .ajea.adda.
+        .aga.afdda.
+        afdaaggaga.
+        aca.afahgga
+        .a...a.aaa.
     """),
     "toy-dinosaur": ({"k": "#1f4a2c", "g": "#5cab4a", "l": "#8fd06a", "d": "#3f8038", "y": "#f3c35f", "e": "#1b192b", "w": "#f4f0df"}, """
         ......kkkkk..

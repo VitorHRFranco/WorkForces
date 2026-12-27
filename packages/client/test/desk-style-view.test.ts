@@ -1,4 +1,4 @@
-import { DESK_PLANTS, DESK_TOYS, parseOfficeMap, propDef, type OfficeMap } from "@workforces/protocol";
+import { DESK_PLANTS, DESK_TOYS, parseOfficeMap, propDef, type DeskStyle, type OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
 import { layoutDesks } from "../src/game/desk-layout";
@@ -37,11 +37,12 @@ describe("em cima da mesa (#156)", () => {
 
   it.each(MAPS.map((office) => [office.file, office.map] as const))("em toda mesa de %s, a planta fica à esquerda do notebook e o enfeite à direita, longe dos robôs e do nome", (_file, map) => {
     expect(choices).toHaveLength(17);
-    const plates = new Map(layoutDesks(map, new Map(), []).map((view) => [view.deskId, view.plate]));
     for (const desk of map.desks) {
       const prop = deskPropOf(map, desk.id)!;
       for (const choice of choices) {
-        const [thing] = deskSprites({ v: 1, desk: "wood", laptop: "dark", ...choice }, "desk-wood").things;
+        const style = { v: 1 as const, desk: "wood" as const, laptop: "dark" as const, ...choice };
+        const [thing] = deskSprites(style, "desk-wood").things;
+        const { plate } = layoutDesks(map, new Map([[desk.id, { id: desk.id, ownerId: 1, ownerName: "ana", closed: false, style }]]), []).find((view) => view.deskId === desk.id)!;
         const { sprite, offset } = thing!;
         const { w, h } = propDef(sprite)!;
         // O tampo, visto de cima, vai de 35 a 21 px acima da base da mesa; a frente dela, com as gavetas, fica abaixo.
@@ -53,10 +54,24 @@ describe("em cima da mesa (#156)", () => {
         const [from, to] = choice.toy === "none" ? [-29, -10] : [9, 29];
         expect(box.x0, sprite).toBeGreaterThanOrEqual(prop.x + from!);
         expect(box.x1, sprite).toBeLessThanOrEqual(prop.x + to!);
-        if (choice.toy !== "none") expect(box.y0, sprite).toBeGreaterThanOrEqual(plates.get(desk.id)!.y); // a plaquinha é a base do nome
+        if (choice.toy !== "none") expect(box.y0, sprite).toBeGreaterThanOrEqual(plate.y); // a plaquinha é a base do nome
         for (const slot of desk.slots) expect(overlaps(box, { x0: slot.x - 12, x1: slot.x + 12, y0: slot.y - 28, y1: slot.y }), sprite).toBe(false);
       }
     }
+  });
+});
+
+describe("o nome acima do enfeite (#156)", () => {
+  const plateWith = (toy: DeskStyle["toy"], plant: DeskStyle["plant"] = "none") =>
+    layoutDesks(map, new Map([["mesa-1", { id: "mesa-1", ownerId: 1, ownerName: "ana", closed: false, style: { v: 1, desk: "wood", laptop: "dark", plant, toy } }]]), [])[0]!.plate;
+
+  it("sobe só na mesa com um enfeite alto, até o alto dele", () => {
+    const usual = layoutDesks(map, new Map(), [])[0]!.plate;
+    expect(plateWith("none", "bromeliad")).toEqual(usual); // a planta fica do outro lado do notebook
+    expect(plateWith("duck")).toEqual(usual);
+    expect(plateWith("lamp")).toEqual(usual);
+    expect(plateWith("figure")).toEqual({ x: usual.x, y: deskPropOf(map, "mesa-1")!.y - 22 - propDef("toy-figure")!.h });
+    expect(plateWith("figure").y).toBeLessThan(usual.y);
   });
 });
 

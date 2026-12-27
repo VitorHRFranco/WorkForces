@@ -1,6 +1,7 @@
-import { ROBOT_ACCESSORIES, ROBOT_COLORS, parseRobotStyle, type AgentAttention, type AgentInfo, type DeskInfo, type OfficeMap, type Point, type RobotStyle } from "@workforces/protocol";
+import { ROBOT_ACCESSORIES, ROBOT_COLORS, parseDeskStyle, parseRobotStyle, propDef, type AgentAttention, type AgentInfo, type DeskInfo, type OfficeMap, type Point, type RobotStyle } from "@workforces/protocol";
 import { compareAgents } from "../office/office-state";
 import { t } from "../i18n";
+import { deskPropOf, deskSprites } from "./desk-style-view";
 
 export interface RobotSpot {
   agent: AgentInfo;
@@ -51,6 +52,18 @@ export function plateStack(signHeight: number | null): { sign: number; top: numb
   return { sign: -PLATE_HEIGHT, top: -PLATE_HEIGHT - (signHeight ?? 0) };
 }
 
+/** Onde fica o nome na mesa: acima dela, à direita do meio. Um enfeite mais alto que o de costume leva o nome para cima dele (#156). */
+function plateOf(map: OfficeMap, desk: OfficeMap["desks"][number], style: unknown): Point {
+  const plate = { x: desk.zone.x + desk.zone.width / 2, y: desk.zone.y - 2 };
+  const prop = deskPropOf(map, desk.id);
+  if (!prop) return plate;
+  // A planta, à esquerda, não fica embaixo do nome.
+  const tops = deskSprites(parseDeskStyle(style), prop.sprite)
+    .things.filter(({ offset }) => offset.x > 0)
+    .map(({ sprite, offset }) => prop.y + offset.y - (propDef(sprite)?.h ?? 0));
+  return { x: plate.x, y: Math.min(plate.y, ...tops) };
+}
+
 /** Onde cada robô aparece (spec 8): nas posições da mesa do dono, na ordem do rótulo; o resto vira "+N". */
 export function layoutDesks(map: OfficeMap, desks: ReadonlyMap<string, DeskInfo>, agents: Iterable<AgentInfo>): DeskView[] {
   const byOwner = new Map<number, AgentInfo[]>();
@@ -70,7 +83,7 @@ export function layoutDesks(map: OfficeMap, desks: ReadonlyMap<string, DeskInfo>
       ownerName: info?.ownerName ?? null,
       closed: info?.closed ?? false,
       robotStyle: parseRobotStyle(info?.robotStyle),
-      plate: { x: desk.zone.x + desk.zone.width / 2, y: desk.zone.y - 2 },
+      plate: plateOf(map, desk, info?.style),
       robots: shown.map((agent, i) => ({ agent, at: desk.slots[i]! })),
       extra: mine.length - shown.length,
       // Ao lado do último robô (24 × 28, com os pés no slot).
