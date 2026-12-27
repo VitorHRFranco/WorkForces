@@ -130,7 +130,7 @@ test("os itens de um menu entram em cascata, do lado do botão para fora; Person
   await expect(dialog).toBeVisible();
   expect((await animations(dialog))[0]!.name).toBe("wf-modal-in");
   // As abas só chegam depois de o perfil responder.
-  await expect(dialog.locator(".cz-abas > *")).toHaveCount(7);
+  await expect(dialog.locator(".cz-abas > *")).toHaveCount(8);
   const tabs = await animations(dialog.locator(".cz-abas > *"));
   expect(tabs.length).toBeGreaterThanOrEqual(5);
   for (const tab of tabs) expect(tab.name).toBe("wf-aba-in");
@@ -157,7 +157,7 @@ test("com as animações desligadas no Esc, menus, modal e abas aparecem sem ani
   await page.getByRole("button", { name: "Personalizar personagem", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Personalizar" });
   expect((await animations(dialog))[0]!.name).toBe("none");
-  await expect(dialog.locator(".cz-abas > *")).toHaveCount(7);
+  await expect(dialog.locator(".cz-abas > *")).toHaveCount(8);
   for (const tab of await animations(dialog.locator(".cz-abas > *"))) expect(tab.name).toBe("none");
 });
 

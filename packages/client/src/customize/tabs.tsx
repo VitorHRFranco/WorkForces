@@ -3,7 +3,8 @@ import type { Paper } from "../theme/postit-class";
 
 /**
  * Abas de post-it (spec 10). `aba`: cada aba tem a sua cor, e a ativa sobe com a borda branca. `sub`: as sub-partes ficam no papel
- * neutro, e a escolhida ganha a cor da aba (`paper`). As duas marcam a ativa com `aria-pressed`.
+ * neutro, e a escolhida ganha a cor da aba (`paper`). As duas marcam a ativa com `aria-pressed`. `swatch`: um quadradinho com a cor
+ * de agora, na sub-parte "Cor".
  */
 export function Tabs<T extends string>({
   items,
@@ -12,7 +13,7 @@ export function Tabs<T extends string>({
   size = "aba",
   label,
 }: {
-  items: { id: T; label: string; paper: Paper }[];
+  items: { id: T; label: string; paper: Paper; swatch?: string }[];
   active: T;
   onChange: (id: T) => void;
   size?: "aba" | "sub";
@@ -33,6 +34,7 @@ export function Tabs<T extends string>({
             chosen={chosen}
             onClick={() => onChange(item.id)}
           >
+            {item.swatch && <span class="cz-cor-atual" style={{ background: item.swatch }} />}
             {item.label}
           </PostIt>
         );

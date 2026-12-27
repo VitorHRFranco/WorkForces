@@ -70,6 +70,11 @@ test("a aparência do perfil chega aos outros ao entrar, troca na hora para todo
   expect(await putAppearance(anaPage, { ...B, body: "feminine" })).toBe(400);
   await stays(() => keyOf(biaPage, "ana"), appearanceKey(B));
 
+  // Saia no corpo masculino e chapéu fora do catálogo: recusados também.
+  expect(await putAppearance(anaPage, { ...B, legs: { style: "skirt-01", color: "Red" } })).toBe(400);
+  expect(await putAppearance(anaPage, { ...B, hat: { style: "crown", color: "Red" } })).toBe(400);
+  await stays(() => keyOf(biaPage, "ana"), appearanceKey(B));
+
   // Quem entra depois: bia recarrega, e o welcome já traz ana com B.
   await biaPage.reload();
   await biaPage.waitForFunction(() => "__workforces" in window);

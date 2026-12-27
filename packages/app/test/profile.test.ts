@@ -23,6 +23,12 @@ describe("ProfileStore", () => {
     expect(new ProfileStore(file).appearance()).toEqual(LEGACY[2]);
   });
 
+  it("o personagem salvo antes dos olhos e dos chapéus volta completo", () => {
+    const { eyes: _eyes, hat: _hat, ...old } = LEGACY[2]!;
+    writeFileSync(file, JSON.stringify({ appearance: old }));
+    expect(new ProfileStore(file).appearance()).toEqual({ ...old, eyes: "Blue", hat: null });
+  });
+
   it.each(["{", '{"appearance": {"v": 99}}', "[]"])("conteúdo inválido (%s) dá null", (text) => {
     writeFileSync(file, text);
     expect(new ProfileStore(file).appearance()).toBeNull();

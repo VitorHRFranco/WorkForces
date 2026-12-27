@@ -7,6 +7,7 @@ const look: Appearance = {
   v: CATALOG_VERSION,
   body: "feminine",
   skin: "Peach",
+  eyes: "Blue",
   hair: { style: "medium-07", color: "Chestnut" },
   brows: "brows-01",
   beard: null,
@@ -17,6 +18,7 @@ const look: Appearance = {
   feet: { style: "shoes", color: "Leather" },
   glasses: null,
   bowtie: null,
+  hat: null,
 };
 
 const blank = (width: number, height: number): Rgba => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
@@ -58,6 +60,21 @@ describe("miniaturas das peças", () => {
     expect(thumbVariant({ ...look, cardigan: "Coral" }, "cardigan", "com").cardigan).toBe("Coral");
     expect(thumbVariant(look, "cardigan", null).cardigan).toBeNull();
     expect(thumbVariant(look, "glasses", "glasses-02").glasses).toEqual({ style: "glasses-02", color: "Steel" });
+  });
+
+  it("o chapéu e as peças festivas aparecem na miniatura como vão ficar (#129)", () => {
+    expect(thumbVariant(look, "hat", "witch-hat").hat).toEqual({ style: "witch-hat", color: "Purple" });
+    expect(thumbVariant({ ...look, hat: { style: "cap", color: "Red" } }, "hat", null).hat).toBeNull();
+    expect(thumbVariant(look, "top", "santa-coat").top).toEqual({ style: "santa-coat", color: "#980a16" });
+    expect(thumbVariant(look, "top", "shirt-16").top).toEqual({ style: "shirt-16", color: "Navy" });
+  });
+
+  it("a miniatura da sobrancelha e da barba tira o chapéu, que cobriria o rosto", () => {
+    const hatted: Appearance = { ...look, body: "masculine", hat: { style: "cap", color: "Red" } };
+    expect(thumbVariant(hatted, "brows", "brows-02").hat).toBeNull();
+    expect(thumbVariant(hatted, "beard", "facial-06").hat).toBeNull();
+    expect(thumbVariant(hatted, "hair", "long-01").hat).toBeNull();
+    expect(thumbVariant(hatted, "top", "shirt-04").hat).toEqual(hatted.hat);
   });
 
   it("ThumbCache esquece a mais antiga ao passar do limite", () => {

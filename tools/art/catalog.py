@@ -1,7 +1,7 @@
-"""O catálogo do personagem e os arquivos do LPC Revised que o projeto usa.
+"""O catálogo do personagem e os arquivos do LPC que o projeto usa.
 
-Uma fonte só para `vendor_lpc.py` (que copia os arquivos para assets/lpc/) e para `build_art.py` (que gera a arte a partir
-deles). As pastas e as cores foram conferidas no commit fixado abaixo.
+Uma fonte só para `vendor_lpc.py` e `vendor_ulpc.py` (que copiam os arquivos para assets/lpc/ e assets/ulpc/) e para
+`build_art.py` (que gera a arte a partir deles). As pastas e as cores foram conferidas nos commits fixados aqui.
 """
 
 LPC_COMMIT = "f07f7f5892e67c932c68f70bb04472f2c64e46bc"
@@ -145,3 +145,123 @@ def piece_files(piece):
             base = f"{folder}/{layer}/{reference}" if layer else f"{folder}/{reference}"
             files[(body, layer)] = [f"{base}/{anim}.png" for anim in ANIMS]
     return files
+
+
+# ---------------------------------------------------------------- peças da #128 e da #129
+# O LPC Revised não tem mais cabelos nem roupas que o app não use. Estas vêm da coleção LPC Universal, que tem os mesmos corpos e
+# as mesmas rampas de 6 tons (só as peças com OGA-BY 3.0 ou CC0: vendor_ulpc.py confere), ou são desenhadas em people_pieces.py.
+
+ULPC_COMMIT = "505d947928f051c420a5e7edd495e7649c21855c"
+# "Feminine, Thin" e "Masculine, Thin" do LPC Revised são estes corpos no LPC Universal.
+ULPC_BODIES = {"feminine": "female", "masculine": "teen"}
+ULPC_ANIMS = ["walk", "idle", "sit"]
+
+# id, pasta em spritesheets/hair/ e se o cabelo vem em duas camadas (bg, atrás do corpo, e fg).
+ULPC_HAIR = [
+    ("short-09", "afro", False),
+    ("short-10", "jewfro", False),
+    ("short-11", "plain", False),
+    ("short-12", "parted_side_bangs", False),
+    ("medium-11", "lob", False),
+    ("medium-12", "curls_large", True),
+    ("long-01", "curly_long", False),
+    ("long-02", "dreadlocks_long", False),
+    ("long-03", "long_straight", False),
+    ("long-04", "long_center_part", True),
+    ("long-05", "wavy", True),
+    ("long-06", "sara", True),
+    ("long-07", "xlong", True),
+    ("tied-01", "ponytail2", True),
+    ("tied-02", "high_ponytail", True),
+    ("tied-03", "half_up", False),
+    ("tied-04", "braid", True),
+    ("tied-05", "long_tied", True),
+]
+
+_ULPC_TOP = "torso/clothes/{}/{{body}}"
+
+# Uma entrada por peça: id, a lista do catálogo em que entra (`slot`), a família e de onde vem.
+# "ulpc": a pasta em spritesheets/ ("{body}" marca a que depende do corpo); "sitting": a pasta de onde sai a pose sentada, quando a
+# peça não tem. "over": desenho próprio por cima dessa peça do LPC Revised, uma por corpo. Sem nenhum dos dois: desenho próprio.
+# "covers": o chapéu esconde o cabelo que passaria acima da aba; as tiaras não.
+EXTRA_PIECES = [
+    *[{"id": piece, "slot": "HAIR_STYLES", "family": "hair", "ulpc": f"hair/{folder}/adult", "behind": layers} for piece, folder, layers in ULPC_HAIR],
+    {"id": "santa-beard", "slot": "BEARDS", "family": "hair", "ulpc": "beards/beard/winter/male", "fixed": True},
+    {"id": "shirt-10", "slot": "TOPS", "family": "clothing", "ulpc": _ULPC_TOP.format("sleeveless/sleeveless2")},
+    {"id": "shirt-11", "slot": "TOPS", "family": "clothing", "ulpc": _ULPC_TOP.format("sleeveless/sleeveless2_vneck")},
+    {"id": "shirt-12", "slot": "TOPS", "family": "clothing", "ulpc": _ULPC_TOP.format("sleeveless/sleeveless2_buttoned")},
+    {"id": "shirt-13", "slot": "TOPS", "family": "clothing", "ulpc": _ULPC_TOP.format("longsleeve/longsleeve2_polo")},
+    {"id": "shirt-14", "slot": "TOPS", "family": "clothing", "over": "shirt-04"},
+    {"id": "shirt-15", "slot": "TOPS", "family": "clothing", "over": "shirt-07"},
+    {"id": "shirt-16", "slot": "TOPS", "family": "clothing", "over": "shirt-01"},
+    {"id": "shirt-17", "slot": "TOPS", "family": "clothing", "over": "shirt-01"},
+    {"id": "santa-coat", "slot": "TOPS", "family": "clothing", "over": "shirt-01"},
+    {"id": "christmas-sweater", "slot": "TOPS", "family": "clothing", "over": "shirt-01"},
+    {"id": "skeleton-top", "slot": "TOPS", "family": "clothing", "over": "shirt-01"},
+    {"id": "pumpkin-sweater", "slot": "TOPS", "family": "clothing", "over": "shirt-01"},
+    {"id": "skirt-01", "slot": "LEGS", "family": "clothing", "ulpc": "legs/skirts/belle/thin", "sitting": "legs/skirts/plain/thin"},
+    {"id": "skirt-02", "slot": "LEGS", "family": "clothing", "ulpc": "legs/skirts/belle/thin", "sitting": "legs/skirts/plain/thin"},
+    {"id": "skirt-03", "slot": "LEGS", "family": "clothing", "ulpc": "legs/skirts/plain/thin"},
+    {"id": "skeleton-pants", "slot": "LEGS", "family": "clothing", "over": "pants-03"},
+    {"id": "patched-pants", "slot": "LEGS", "family": "clothing", "over": "pants-03"},
+    {"id": "junina-skirt", "slot": "LEGS", "family": "clothing", "ulpc": "legs/skirts/belle/thin", "sitting": "legs/skirts/plain/thin"},
+    {"id": "sneakers", "slot": "FEET", "family": "clothing", "over": "shoes"},
+    {"id": "sandals", "slot": "FEET", "family": "clothing", "ulpc": "feet/sandals/thin"},
+    {"id": "boots-folded", "slot": "FEET", "family": "clothing", "ulpc": "feet/boots/fold/thin"},
+    {"id": "boots-rimmed", "slot": "FEET", "family": "clothing", "ulpc": "feet/boots/rimmed/thin"},
+    {"id": "cap", "slot": "HATS", "family": "clothing", "covers": True},
+    {"id": "beanie", "slot": "HATS", "family": "clothing", "covers": True},
+    {"id": "santa-hat", "slot": "HATS", "family": "clothing", "ulpc": "hat/holiday/christmas/adult", "trim": "hat/holiday/santa/adult", "covers": True},
+    {"id": "elf-hat", "slot": "HATS", "family": "clothing", "ulpc": "hat/holiday/christmas/adult", "trim": "hat/holiday/elf/adult", "covers": True},
+    {"id": "reindeer", "slot": "HATS", "family": "clothing", "covers": False},
+    {"id": "witch-hat", "slot": "HATS", "family": "clothing", "covers": True},
+    {"id": "cat-ears", "slot": "HATS", "family": "clothing", "covers": False},
+    {"id": "straw-hat", "slot": "HATS", "family": "clothing", "covers": True},
+]
+
+# As peças festivas: ficam na parte "Festivos" de cada categoria, e o "Aleatório" nunca as sorteia.
+FESTIVE = [
+    "santa-beard", "santa-coat", "christmas-sweater", "skeleton-top", "pumpkin-sweater", "skeleton-pants", "patched-pants",
+    "junina-skirt", "santa-hat", "elf-hat", "reindeer", "witch-hat", "cat-ears", "straw-hat",
+]
+# Saias: só no corpo Feminino, como a barba só no Masculino.
+SKIRTS = ["skirt-01", "skirt-02", "skirt-03", "junina-skirt"]
+
+# Cores dos olhos (3 tons, do escuro para o claro). A primeira é a que vem desenhada na cabeça do LPC.
+EYES = {
+    "Blue": ["#18506f", "#4f8fba", "#6cdce7"],
+    "Light Blue": ["#2b6f94", "#73bed3", "#c9f1f0"],
+    "Green": ["#19452e", "#468232", "#a8ca58"],
+    "Hazel": ["#61380f", "#ad6f1c", "#f3c35f"],
+    "Brown": ["#3e1a10", "#7f4c31", "#d38b59"],
+    "Dark Brown": ["#1f0f10", "#442725", "#8a5a44"],
+    "Gray": ["#343043", "#6a7587", "#c7cfcc"],
+    "Black": ["#0f1218", "#29253a", "#6a7587"],
+    "Violet": ["#33205a", "#7a4fb0", "#d3b0ee"],
+}
+
+
+def ulpc_files(piece):
+    """Os arquivos do LPC Universal de uma peça: {(corpo ou None, camada): [andar, parado, sentado]}. As camadas são "" (na frente),
+    "_Behind" (atrás do corpo) e "trim" (a barra do gorro). Vazio para as de desenho próprio."""
+    if "ulpc" not in piece:
+        return {}
+    bodies = ULPC_BODIES.items() if "{body}" in piece["ulpc"] else [(None, "")]
+
+    def poses(folder, sitting=None):
+        return [f"spritesheets/{(sitting or folder) if anim == 'sit' else folder}/{anim}.png" for anim in ULPC_ANIMS]
+
+    files = {}
+    for body, folder in bodies:
+        base = piece["ulpc"].format(body=folder)
+        files[(body, "")] = poses(f"{base}/fg" if piece.get("behind") else base, piece.get("sitting"))
+        if piece.get("behind"):
+            files[(body, "_Behind")] = poses(f"{base}/bg")
+    if "trim" in piece:
+        files[(None, "trim")] = poses(piece["trim"])
+    return files
+
+
+def ulpc_paths():
+    """Todos os arquivos do LPC Universal que o projeto usa, sem repetir, em ordem."""
+    return sorted({path for piece in EXTRA_PIECES for files in ulpc_files(piece).values() for path in files})

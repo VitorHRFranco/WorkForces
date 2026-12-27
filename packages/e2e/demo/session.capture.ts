@@ -356,9 +356,11 @@ test("gravação contínua das demonstrações", async () => {
   };
   await page.waitForTimeout(600);
   await pick("Hair");
+  await pick("Short");
   await pick("Quiff");
   await pick("Clothes");
-  await dialog.getByLabel("Other color: Shirt").fill("#3a7d44");
+  await pick("Color");
+  await dialog.getByLabel("Other color: Tops").fill("#3a7d44");
   await page.waitForTimeout(650);
   await pick("Extras");
   await pick("Bow tie");

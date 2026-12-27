@@ -4,10 +4,10 @@
 Uso, na raiz do repositório (precisa de Python 3.10+ e Pillow):
     python tools/art/build_art.py          # refaz as imagens, as peças do personagem, os móveis, o catálogo e as prévias
     python tools/art/build_art.py --map    # também reescreve os mapas de assets/map/ (perde edições feitas no Tiled)
-    python tools/art/build_art.py --check  # confere que a arte do repositório sai de assets/lpc (sai com 1 se não)
+    python tools/art/build_art.py --check  # confere que a arte do repositório sai daí (sai com 1 se não)
 
-Os arquivos do LPC vêm de assets/lpc/, copiados por tools/art/vendor_lpc.py (do commit em catalog.LPC_COMMIT). O gerador
-não acessa a rede. Os visuais de escritório estão em looks.py, e as plantas, em plans.py.
+Os arquivos do LPC vêm de assets/lpc/ e assets/ulpc/, copiados por tools/art/vendor_lpc.py e vendor_ulpc.py (dos commits em
+catalog.py). O gerador não acessa a rede. As peças do personagem que não vêm prontas do LPC Revised estão em people_pieces.py. Os visuais de escritório estão em looks.py, e as plantas, em plans.py.
 """
 import argparse
 import json
@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog  # noqa: E402
 import furniture  # noqa: E402
 import looks  # noqa: E402
+import people_pieces  # noqa: E402
 import plans  # noqa: E402
 import sides  # noqa: E402
 from source import LPC_DIR, REPO, T, lpc, trim  # noqa: E402
@@ -341,9 +342,9 @@ PEOPLE = [  # (corpo, pele, cabelo, cor do cabelo, camisa, cor, calça, cor)
 ]
 
 # Ordem das camadas, de baixo para cima. Cada nome é um campo da aparência; "hair-behind" é a camada de trás do cabelo.
-LAYER_ORDER = ["hair-behind", "body", "feet", "legs", "top", "suspenders", "cardigan", "bowtie", "head", "brows", "beard", "glasses", "hair"]
+LAYER_ORDER = ["hair-behind", "body", "feet", "legs", "top", "suspenders", "cardigan", "bowtie", "head", "eyes", "brows", "beard", "glasses", "hair", "hat"]
 
-# Os ids de cada campo da aparência, na ordem do catálogo.
+# Os ids de cada campo da aparência, na ordem do catálogo: as peças do LPC Revised pelo começo do id, e depois as de EXTRA_PIECES.
 CATEGORIES = {
     "HAIR_STYLES": ("medium-", "short-"),
     "BEARDS": ("facial-",),
@@ -352,6 +353,7 @@ CATEGORIES = {
     "LEGS": ("pants-", "shorts-"),
     "FEET": ("shoes", "boots", "socks-"),
     "GLASSES": ("glasses-",),
+    "HATS": (),
 }
 
 
@@ -372,11 +374,12 @@ def part_name(piece_id, body, layer):
 
 
 def build_parts():
-    return {
+    parts = {
         part_name(piece["id"], body, layer): band(files)
         for piece in catalog.PIECES
         for (body, layer), files in catalog.piece_files(piece).items()
     }
+    return {**parts, **people_pieces.build(parts, part_name)}
 
 
 def piece_id(lpc_name):
@@ -391,6 +394,7 @@ def legacy_appearances():
             "v": CATALOG_VERSION,
             "body": "masculine" if kind == "m" else "feminine",
             "skin": skin,
+            "eyes": "Blue",
             "hair": {"style": piece_id(hair), "color": hair_color},
             "brows": None,
             "beard": None,
@@ -401,25 +405,44 @@ def legacy_appearances():
             "feet": {"style": "shoes", "color": "Black"},
             "glasses": None,
             "bowtie": None,
+            "hat": None,
         }
         for kind, skin, hair, hair_color, shirt, shirt_color, pants, pants_color in PEOPLE
     ]
 
 
-def parts_index():
-    """Para cada peça: a família e o arquivo (ou um por corpo), e a camada de trás quando houver."""
+def parts_index(parts):
+    """Para cada peça: a família, o arquivo (ou um por corpo), a camada de trás quando houver, e o que os chapéus precisam saber:
+    `covers` (ele esconde o cabelo acima da aba) e `lift` (quanto a tiara sobe com este cabelo)."""
     index = {}
-    for piece in catalog.PIECES:
-        files = catalog.piece_files(piece)
+    pieces = [*catalog.PIECES, {"id": "eyes", "family": "eyes"}, *catalog.EXTRA_PIECES]
+    for piece in pieces:
+        name = piece["id"]
         entry = {"family": piece["family"]}
-        if (None, "") in files:
-            entry["file"] = part_name(piece["id"], None, "")
+        if part_name(name, None, "") in parts:
+            entry["file"] = part_name(name, None, "")
         else:
-            entry["byBody"] = {body: part_name(piece["id"], body, "") for body in catalog.BODIES}
-        if (None, "_Behind") in files:
-            entry["behind"] = part_name(piece["id"], None, "_Behind")
-        index[piece["id"]] = entry
+            entry["byBody"] = {body: part_name(name, body, "") for body in catalog.BODIES}
+        if part_name(name, None, "_Behind") in parts:
+            entry["behind"] = part_name(name, None, "_Behind")
+        if "covers" in piece:
+            entry["covers"] = piece["covers"]
+        if name in hair_styles():
+            lift = people_pieces.hair_lift(parts, part_name, name)
+            if lift:
+                entry["lift"] = lift
+        index[name] = entry
     return index
+
+
+def slot_ids(slot):
+    """Os ids de um campo da aparência: os do LPC Revised na ordem de sempre, e os novos depois."""
+    first = [piece["id"] for piece in catalog.PIECES if CATEGORIES[slot] and piece["id"].startswith(CATEGORIES[slot])]
+    return first + [piece["id"] for piece in catalog.EXTRA_PIECES if piece["slot"] == slot]
+
+
+def hair_styles():
+    return slot_ids("HAIR_STYLES")
 
 
 def ts(value, indent=0):
@@ -438,25 +461,28 @@ def ts(value, indent=0):
     return json.dumps(value, ensure_ascii=False)
 
 
-def build_catalog():
+def build_catalog(parts):
     """O catálogo do personagem (packages/protocol/src/people-catalog.ts), lido pelo protocolo, pelo cliente e pelo servidor."""
     with open(os.path.join(LPC_DIR, "ramps.json"), encoding="utf-8") as source:
         ramps = json.load(source)
-    ids = [piece["id"] for piece in catalog.PIECES]
+    ramps["eyes"] = {"reference": catalog.EYES["Blue"], "named": catalog.EYES}
     constants = {
         "BODIES": list(catalog.BODIES),
         "SKINS": catalog.SKINS,
         "HAIR_COLORS": catalog.HAIR_COLORS,
         "CLOTHING_COLORS": catalog.CLOTHING_COLORS,
         "METALS": catalog.METALS,
-        **{name: [i for i in ids if i.startswith(prefixes)] for name, prefixes in CATEGORIES.items()},
+        "EYE_COLORS": list(catalog.EYES),
+        **{slot: slot_ids(slot) for slot in CATEGORIES},
+        "FESTIVE": catalog.FESTIVE,
+        "SKIRTS": catalog.SKIRTS,
         "RAMPS": ramps,
-        "PARTS": parts_index(),
+        "PARTS": parts_index(parts),
         "LAYER_ORDER": LAYER_ORDER,
         "LEGACY": legacy_appearances(),
     }
     lines = [
-        "// Gerado por tools/art/build_art.py a partir de assets/lpc. Não edite.",
+        "// Gerado por tools/art/build_art.py a partir de assets/lpc e assets/ulpc. Não edite.",
         "",
         "/** Versão do catálogo: muda quando uma aparência guardada pode deixar de valer. */",
         f"export const CATALOG_VERSION = {CATALOG_VERSION};",
@@ -785,9 +811,10 @@ def generate(root, write_map=False):
         save_image(build_robot(color), os.path.join(SPRITES, f"robot-{color}.png"))
     for accessory in ROBOT_ACCESSORY_ART:
         save_image(build_robot_accessory(accessory), os.path.join(SPRITES, f"robot-acc-{accessory}.png"))
-    for name, image in build_parts().items():
+    parts = build_parts()
+    for name, image in parts.items():
         save_image(image, os.path.join(PARTS_DIR, name))
-    save_text(build_catalog(), CATALOG_FILE)
+    save_text(build_catalog(parts), CATALOG_FILE)
     if write_map:
         for (plan, look), tmj in plans.build_maps(TILE_NAMES, tileset.size).items():
             with open(os.path.join(root, MAP_DIR, plans.map_file(plan, look)), "w", encoding="utf-8", newline="\n") as out:
@@ -837,14 +864,14 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--map", action="store_true", help="reescreve os mapas de assets/map/")
-    parser.add_argument("--check", action="store_true", help="confere que a arte do repositório sai de assets/lpc")
+    parser.add_argument("--check", action="store_true", help="confere que a arte do repositório sai de assets/lpc e assets/ulpc")
     parser.add_argument("--out", default=REPO, help="raiz onde gravar (padrão: o repositório)")
     args = parser.parse_args()
     if args.check:
         differences = check()
         for rel in differences:
             print("diferente:", rel.replace(os.sep, "/"))
-        print("a arte do repositório confere com assets/lpc" if not differences else f"{len(differences)} arquivo(s) diferente(s)")
+        print("a arte do repositório confere com assets/lpc e assets/ulpc" if not differences else f"{len(differences)} arquivo(s) diferente(s)")
         sys.exit(1 if differences else 0)
     generate(args.out, args.map)
     print("arte gerada em", args.out)
