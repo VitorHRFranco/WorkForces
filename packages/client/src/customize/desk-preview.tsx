@@ -1,14 +1,14 @@
 import { propDef, propOrigin, type DeskStyle } from "@workforces/protocol";
 import { useEffect, useRef } from "preact/hooks";
-import { DECO_OFFSET, decoBase, deskSprites } from "../game/desk-style-view";
+import { decoBase, deskSprites } from "../game/desk-style-view";
 
 /** Escala da prévia: os pixels do atlas, inteiros e sem suavizar. */
-const SCALE = 3;
-/** Largura e altura, em pixels do atlas: a mesa (58) e o enfeite na frente dela, à esquerda, como no mapa (`decoBase`). */
-const WIDTH = 80;
-const HEIGHT = 58;
-/** A base da mesa na prévia; a do enfeite sai dela pelo mesmo `decoBase` do mapa. */
-const DESK_BASE = { x: 44, y: HEIGHT - DECO_OFFSET.y };
+const SCALE = 4;
+/** Largura e altura, em pixels do atlas: a mesa (58 × 43) e o vasinho, que passa um pouco do alto dela. */
+const WIDTH = 60;
+const HEIGHT = 48;
+/** A base da mesa na prévia; a do vasinho sai dela pelo mesmo `decoBase` do mapa. */
+const DESK_BASE = { x: 30, y: HEIGHT - 1 };
 
 let atlas: Promise<HTMLImageElement> | null = null;
 const loadAtlas = (): Promise<HTMLImageElement> =>
@@ -22,7 +22,7 @@ const loadAtlas = (): Promise<HTMLImageElement> =>
     image.src = "/sprites/props.png";
   }));
 
-/** A prévia da mesa da aba Mesa (#63): a mesa e o enfeite tirados do mesmo atlas do mapa. */
+/** A prévia da mesa da aba Mesa (#63): a mesa e o vasinho tirados do mesmo atlas do mapa. */
 export function DeskPreview({ style }: { style: DeskStyle }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {

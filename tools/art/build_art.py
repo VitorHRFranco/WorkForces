@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog  # noqa: E402
+import desk_plants  # noqa: E402
 import devices  # noqa: E402
 import furniture  # noqa: E402
 import looks  # noqa: E402
@@ -158,7 +159,7 @@ def build_props():
     paint = lpc("Objects/Wall Items/Paintings, Abstract.png")
     posters = lpc("Objects/Wall Items/Posters.png")
     table_left, table_mid, table_right = (card.crop((x, 128, x + 32, 189)) for x in (0, 32, 64))
-    # Estilos da mesa (DeskStyle do protocolo): a cor da mesa, a do notebook e um enfeite no chão ao lado.
+    # Estilos da mesa (DeskStyle do protocolo): a cor da mesa e a do notebook. Os vasinhos em cima dela vêm de desk_plants.py.
     desk_colors = {"black": (0, 64, 64, 128), "white": (64, 64, 128, 128), "wood": (128, 64, 192, 128), "gray": (0, 128, 64, 192)}
     laptop_colors = {"dark": (32, 0, 64, 32), "light": (96, 0, 128, 32)}
     plants = {"bromeliad": (96, 0, 128, 34), "flowers": (128, 0, 160, 34)}
@@ -193,9 +194,9 @@ def build_props():
         for laptop_color in laptop_colors:
             props[f"desk-{color}-{laptop_color}"] = (styled_desk(color, laptop_color), [-29, -21, 58, 21])
     for name, box in plants.items():
-        props[f"deco-{name}"] = (trim(planter.crop(box)), None)  # no chão, sem bloquear a passagem
+        props[f"deco-{name}"] = (trim(planter.crop(box)), None)  # as "Flores" do Decorar: no chão, sem bloquear a passagem
     props |= looks.build_office_props() | furniture.build_furniture()
-    props |= devices.build_devices(props) | tv.build_tv(props)
+    props |= devices.build_devices(props) | tv.build_tv(props) | desk_plants.build_desk_plants()
     return props | sides.build_sides(props, furniture.WOODS)
 
 

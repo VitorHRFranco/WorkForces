@@ -10,8 +10,8 @@ import { SIT_RADIUS, feetBlocked, feetBox, seatDistance } from "../src/walk.js";
 const MAPS = new URL("../../../assets/map/", import.meta.url);
 const maps = readdirSync(MAPS).filter((file) => file.endsWith(".tmj")).map((file) => parseOfficeMap(JSON.parse(readFileSync(new URL(file, MAPS), "utf8"))));
 const sprites = DECOR_ITEMS.flatMap((item) => item.turns.flat().map(({ sprite }) => sprite));
-/** As mesas, as cadeiras delas, a mesa e a TV da reunião (com as imagens dela) e a soleira do lounge ficam com a planta; os outros são quadros da animação do aparelho de som. */
-const FIXED = /^(desk-|chair-|board-table-|meeting-table$|tv(-[1-7])?$|threshold$|music-.*-[123]$)/;
+/** As mesas, os vasinhos e as cadeiras delas, a mesa e a TV da reunião (com as imagens dela) e a soleira do lounge ficam com a planta; os outros são quadros da animação do aparelho de som. */
+const FIXED = /^(desk-|pot-|chair-|board-table-|meeting-table$|tv(-[1-7])?$|threshold$|music-.*-[123]$)/;
 
 describe("o catálogo de decorar (#127)", () => {
   it("cada desenho existe no atlas, aparece uma vez só, e toda peça tem nome e aba", () => {

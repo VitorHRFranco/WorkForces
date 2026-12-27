@@ -1922,9 +1922,9 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /**
-   * Cada mesa com o estilo do dono (#63): a cor da mesa e do notebook trocam o quadro do móvel; o enfeite vai no chão, na
-   * frente da mesa (`decoBase`), sem bloquear a passagem. Sem estilo (ou num mapa sem móvel de mesa na zona), fica como no mapa.
-   * Os enfeites entram em `deskObjects` e são refeitos junto com o resto das mesas.
+   * Cada mesa com o estilo do dono (#63): a cor da mesa e do notebook trocam o quadro do móvel, e o vasinho vai em cima dela
+   * (`decoBase`). Sem estilo (ou num mapa sem móvel de mesa na zona), fica como no mapa. Os vasinhos entram em `deskObjects` e são
+   * refeitos junto com o resto das mesas.
    */
   private applyDeskStyles(): void {
     const { state } = this.deps;
@@ -1942,7 +1942,7 @@ export class OfficeScene extends Phaser.Scene {
       if (sprites.deco && this.ensurePropFrame(sprites.deco)) {
         const origin = propOrigin(propDef(sprites.deco)!);
         const at = decoBase(prop);
-        this.deskObjects.push(this.add.image(at.x, at.y, PROPS_KEY, sprites.deco).setDisplayOrigin(origin.x, origin.y).setDepth(SPRITE_DEPTH + at.y));
+        this.deskObjects.push(this.add.image(at.x, at.y, PROPS_KEY, sprites.deco).setDisplayOrigin(origin.x, origin.y).setDepth(image.depth + 0.1)); // logo acima da mesa, e não do chão atrás dela
       }
     }
   }

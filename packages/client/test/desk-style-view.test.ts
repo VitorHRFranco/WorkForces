@@ -1,4 +1,4 @@
-import { parseOfficeMap, type OfficeMap } from "@workforces/protocol";
+import { DESK_PLANTS, parseOfficeMap, propDef, type OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import officeTmj from "../../../assets/map/office.tmj?raw";
 import { CHOOSE_TOP_PX, chooseView, decoBase, deskPropOf, deskSprites, desksFrame } from "../src/game/desk-style-view";
@@ -17,25 +17,31 @@ describe("mesa com o estilo do dono (#63)", () => {
     expect(deskPropOf(bare, "mesa-1")).toBeNull();
   });
 
-  it("sem estilo fica o sprite do mapa; com estilo, a mesa e o enfeite escolhidos", () => {
+  it("sem estilo fica o sprite do mapa; com estilo, a mesa e o vasinho escolhidos", () => {
     expect(deskSprites(null, "desk-wood")).toEqual({ desk: "desk-wood", deco: null });
-    expect(deskSprites({ v: 1, desk: "gray", laptop: "light", plant: "flowers" }, "desk-wood")).toEqual({ desk: "desk-gray-light", deco: "deco-flowers" });
+    expect(deskSprites({ v: 1, desk: "gray", laptop: "light", plant: "flowers" }, "desk-wood")).toEqual({ desk: "desk-gray-light", deco: "pot-flowers" });
     expect(deskSprites({ v: 1, desk: "black", laptop: "dark", plant: "none" }, "desk-white")).toEqual({ desk: "desk-black-dark", deco: null });
   });
 });
 
-describe("onde fica o enfeite (#63)", () => {
+describe("onde fica o vasinho (#156)", () => {
+  const plants = DESK_PLANTS.filter((plant) => plant !== "none").map((plant) => propDef(deskSprites({ v: 1, desk: "wood", laptop: "dark", plant }, "desk-wood").deco!)!);
   const overlaps = (a: { x0: number; x1: number; y0: number; y1: number }, b: typeof a) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
-  it.each(MAPS.map((office) => [office.file, office.map] as const))("em toda mesa de %s, o enfeite fica na zona e não fica embaixo de nenhum robô", (_file, map) => {
+  it.each(MAPS.map((office) => [office.file, office.map] as const))("em toda mesa de %s, ele fica em cima dela, ao lado do notebook e longe dos robôs", (_file, map) => {
+    expect(plants).toHaveLength(2);
     for (const desk of map.desks) {
       const prop = deskPropOf(map, desk.id)!;
       const base = decoBase(prop);
-      for (const [w, h] of [[30, 32], [28, 24]]) {
-        const deco = { x0: base.x - w / 2, x1: base.x + w / 2, y0: base.y - h, y1: base.y };
-        expect(deco.x0).toBeGreaterThanOrEqual(desk.zone.x);
-        expect(deco.x1).toBeLessThanOrEqual(desk.zone.x + desk.zone.width);
-        for (const slot of desk.slots) expect(overlaps(deco, { x0: slot.x - 12, x1: slot.x + 12, y0: slot.y - 28, y1: slot.y })).toBe(false);
+      // O tampo, visto de cima, vai de 35 a 21 px acima da base da mesa; a frente dela, com as gavetas, fica abaixo.
+      expect(base.y).toBeGreaterThan(prop.y - 35);
+      expect(base.y).toBeLessThanOrEqual(prop.y - 21);
+      for (const { w, h } of plants) {
+        const x0 = base.x - Math.floor(w / 2);
+        const pot = { x0, x1: x0 + w, y0: base.y - h, y1: base.y };
+        expect(pot.x0).toBeGreaterThanOrEqual(prop.x - 29);
+        expect(pot.x1).toBeLessThanOrEqual(prop.x - 10); // onde o notebook começa
+        for (const slot of desk.slots) expect(overlaps(pot, { x0: slot.x - 12, x1: slot.x + 12, y0: slot.y - 28, y1: slot.y })).toBe(false);
       }
     }
   });

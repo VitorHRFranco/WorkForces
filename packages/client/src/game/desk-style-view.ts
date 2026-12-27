@@ -10,17 +10,14 @@ export function deskPropOf(map: OfficeMap, deskId: string): MapProp | null {
   return map.props.find((prop) => prop.sprite.startsWith("desk-") && inZone(desk.zone, prop)) ?? null;
 }
 
-/** Os sprites da mesa com o estilo do dono; sem estilo, o do mapa (`original`) e nenhum enfeite. */
+/** Os sprites da mesa com o estilo do dono; sem estilo, o do mapa (`original`) e nenhum vasinho. */
 export function deskSprites(style: DeskStyle | null, original: string): { desk: string; deco: string | null } {
   if (!style) return { desk: original, deco: null };
-  return { desk: `desk-${style.desk}-${style.laptop}`, deco: style.plant === "none" ? null : `deco-${style.plant}` };
+  return { desk: `desk-${style.desk}-${style.laptop}`, deco: style.plant === "none" ? null : `pot-${style.plant}` };
 }
 
-/**
- * A base do enfeite (#63): no chão, na frente da mesa e à esquerda da cadeira. À direita ficam os robôs dos agentes (que o
- * cobririam), e à esquerda da primeira mesa de cada fileira fica a parede.
- */
-export const DECO_OFFSET = { x: -20, y: 14 } as const;
+/** A base do vasinho (#156), a partir da base da mesa: em cima do tampo, à esquerda do notebook. À direita fica a plaquinha com o nome. */
+const DECO_OFFSET = { x: -19, y: -23 } as const;
 
 export function decoBase(prop: Point): Point {
   return { x: prop.x + DECO_OFFSET.x, y: prop.y + DECO_OFFSET.y };
