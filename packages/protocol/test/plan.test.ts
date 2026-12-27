@@ -131,16 +131,18 @@ describe("o piso (#126)", () => {
 
     const loose = map.props.filter((piece) => {
       const image = pieceImage(piece);
-      // As costas do sofá ficam na parede; a cozinha e a geladeira, na frente dela; plantas, luminárias e arquivos, por perto.
-      if (/^sofa/.test(piece.sprite)) {
+      // As costas dos sofás, da copa e das máquinas ficam na parede; plantas, luminárias e arquivos, perto de uma.
+      if (/^(sofa|kitchen|fridge|vending|copier|bookcase|water-cooler)/.test(piece.sprite)) {
         const [dx, dy] = piece.sprite.endsWith("-left") ? [16, 0] : piece.sprite.endsWith("-right") ? [-16, 0] : piece.sprite.endsWith("-back") ? [0, 16] : [0, -16];
         return !byWall({ ...image, x: image.x + dx!, y: image.y + dy! });
       }
-      if (/^(kitchen|fridge)/.test(piece.sprite)) return !byWall(image);
       return /^(plant|tree|fern|floor-lamp|lamp|filing)/.test(piece.sprite) && !byWall(around(image, 24));
     });
     expect(loose.map(({ sprite, x, y }) => `${sprite} em ${x},${y}`)).toEqual([]);
-    expect(map.props.filter(({ sprite }) => /^fridge/.test(sprite) && sprite !== "fridge-front")).toEqual([]);
+    // Na copa, tudo na mesma linha; a geladeira e o bebedouro, de frente (no atlas, o nome sem lado é o de lado).
+    const pantry = map.props.filter(({ sprite }) => /^(kitchen-(white|dark)|fridge(-front)?|vending(-navy)?)$/.test(sprite));
+    expect(new Set(pantry.map(({ y }) => y)).size).toBeLessThanOrEqual(1);
+    expect(map.props.filter(({ sprite }) => /^(fridge|water-cooler)$/.test(sprite))).toEqual([]);
   });
 
   it.each(OFFICE_LOOKS)("open em %s: o vão da porta da sala tem o piso do lounge, porque o salão não chega ali", (look) => {

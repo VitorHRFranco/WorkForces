@@ -392,6 +392,20 @@ def low_table(top):
     return im
 
 
+def stocked(machine):
+    """A máquina de vendas do LPC vem com as prateleiras vazias: com latas e pacotes, dá para saber o que ela é."""
+    im = machine.copy()
+    d = ImageDraw.Draw(im)
+    cans, packs = ("#c0473b", "#4f8fba", "#75a743", "#de9e41"), ("#e8c170", "#d6dfe3", "#a53030", "#73bed3")
+    for row, shelf in enumerate((24, 30, 36, 42)):  # a linha de cada prateleira
+        for i in range(6):
+            color = (packs if row % 2 else cans)[(i // 2 + row) % 4]
+            x = 4 + 3 * i
+            d.rectangle((x, shelf - 4, x + 1, shelf - 1), fill=rgb(color))
+            d.point((x, shelf - 4), fill=shade(rgb(color), 40))
+    return im
+
+
 def potted(leaves, pot, w=20, h=17):
     """A planta do LPC num vaso liso e quadrado."""
     leaves = leaves.crop(leaves.getbbox())
@@ -475,7 +489,7 @@ def build_office_props():
         "sofa-leather": (trim(sofa.crop((320, 128, 416, 192))), [-46, -20, 92, 20]),
         "armchair-navy": (trim(armchair.crop((96, 160, 128, 192))), [-12, -8, 24, 8]),
         "armchair-leather": (trim(armchair.crop((96, 128, 128, 160))), [-12, -8, 24, 8]),
-        "vending-navy": (trim(lpc(FURNITURE + "Vending Machine.png").crop((112, 0, 144, 64))), [-16, -20, 32, 20]),
+        "vending-navy": (stocked(trim(lpc(FURNITURE + "Vending Machine.png").crop((112, 0, 144, 64)))), [-16, -20, 32, 20]),
         "lamp-tall": (trim(lpc(FURNITURE + "Lighting, Floor.png").crop((0, 128, 32, 182))), [-6, -6, 12, 6]),
         "bin": (trim(lpc(FURNITURE + "Bin.png").crop((64, 64, 96, 96))), None),
         "fridge": (trim(lpc(FURNITURE + "Fridge.png").crop((0, 0, 32, 64))), [-14, -14, 28, 14]),

@@ -1,4 +1,4 @@
-import { WALK_CELL, WalkGrid, doorJambs, feetBlocked, mapBorders, propDef, reachable, solidRect, type MapProp, type OfficeMap, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { WALK_CELL, WalkGrid, doorJambs, feetBlocked, inZone, mapBorders, pieceImage, propDef, reachable, solidRect, type MapProp, type OfficeMap, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { seatAt } from "./seating";
 
 // A cena com os móveis trocados (#127): o que barra a passagem, para onde vai quem estava no lugar de um móvel e quem aparece na
@@ -6,6 +6,8 @@ import { seatAt } from "./seating";
 
 /** Até quantos px de uma casa livre a pessoa ainda está nela: encostada num móvel, os pés ficam um pouco fora. */
 const BESIDE_PX = 16;
+/** Metade do desenho de uma pessoa. */
+const PERSON_HALF_PX = 16;
 
 /** O chão de um mapa: o que barra os pés e onde dá para andar desde a entrada. */
 export class Floor {
@@ -14,6 +16,7 @@ export class Floor {
   readonly grid: WalkGrid;
   private readonly reach: Uint8Array;
   private readonly walls: readonly Rect[];
+  private readonly sideways: readonly { area: Rect; depth: number }[];
 
   constructor(readonly map: OfficeMap) {
     this.walls = [...map.walls, ...map.doors.flatMap(doorJambs)];
@@ -21,6 +24,16 @@ export class Floor {
     this.solids = [...blocks, ...mapBorders(map.widthPx, map.heightPx)];
     this.grid = new WalkGrid(map.widthPx, map.heightPx, blocks);
     this.reach = reachable(this.grid, map.spawn);
+    this.sideways = map.props.flatMap(sidewaysSeat);
+  }
+
+  /**
+   * A altura do desenho de uma pessoa: pela base dos pés, menos em quem está sentado (`seatDepth`) e em quem está em pé na frente de um
+   * assento virado de lado: ele fica embaixo ou atrás dela, e não na frente.
+   */
+  depthAt(at: Point, seat: Seat | null): number {
+    if (seat) return seatDepth(this.map, seat);
+    return Math.max(SPRITE_DEPTH + at.y, ...this.sideways.filter(({ area }) => inZone(area, at)).map(({ depth }) => depth));
   }
 
   /** Dá para andar da entrada até a casa deste ponto? */
@@ -95,6 +108,16 @@ const RUG_DEPTH = SPRITE_DEPTH - 3;
 
 export function pieceDepth(piece: MapProp): number {
   return propDef(piece.sprite)?.place === "rug" ? RUG_DEPTH : SPRITE_DEPTH + piece.y;
+}
+
+/** Num sofá, poltrona ou cadeira de lado, o assento e o chão na frente dele: ali, a pessoa aparece na frente do móvel. */
+function sidewaysSeat(prop: MapProp): { area: Rect; depth: number }[] {
+  const way = propDef(prop.sprite)?.seats[0]?.[2];
+  if (way !== "left" && way !== "right") return [];
+  const image = pieceImage(prop);
+  const top = solidRect(prop)?.y ?? prop.y - image.height / 2;
+  const width = image.width / 2 + PERSON_HALF_PX;
+  return [{ area: { x: way === "left" ? prop.x - width : prop.x, y: top, width, height: prop.y - top }, depth: pieceDepth(prop) + 0.1 }];
 }
 
 /** Quem senta de frente ou de lado aparece na frente do móvel, que tem o encosto e o braço atrás; de costas, o encosto cobre a pessoa. */

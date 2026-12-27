@@ -5,6 +5,7 @@ import { CATALOGS } from "../src/i18n/index.js";
 import { parseOfficeMap } from "../src/map.js";
 import { PROPS_ATLAS } from "../src/props-atlas.js";
 import { propDef } from "../src/props.js";
+import { SIT_RADIUS, feetBox } from "../src/walk.js";
 
 const MAPS = new URL("../../../assets/map/", import.meta.url);
 const maps = readdirSync(MAPS).filter((file) => file.endsWith(".tmj")).map((file) => parseOfficeMap(JSON.parse(readFileSync(new URL(file, MAPS), "utf8"))));
@@ -88,5 +89,17 @@ describe("o catálogo de decorar (#127)", () => {
     expect(recolored("sofa", "roxo")).toBeNull();
     expect(itemOf("sofa-leather-left")).toMatchObject({ item: { id: "sofa" }, turn: 3, color: "leather" });
     expect(itemOf("constructor")).toBeNull();
+  });
+
+  it("num sofá de lado, quem para em cima do assento senta: entre os dois lugares não sobra um em que se fique em pé", () => {
+    const sofas = Object.entries(PROPS_ATLAS).filter(([sprite]) => /^sofa-.*-(left|right)$/.test(sprite));
+    expect(sofas.length).toBeGreaterThan(0);
+    for (const [sprite, { seats, solid }] of sofas) {
+      const [upper, lower] = seats;
+      // Os pés chegam até o encosto, que é o que barra a passagem.
+      const half = feetBox({ x: 0, y: 0 }).width / 2;
+      const back = sprite.endsWith("-left") ? solid![0]! - half : solid![0]! + solid![2]! + half;
+      for (let y = upper![1]; y <= lower![1]; y++) expect(Math.min(...seats.map(([sx, sy]) => Math.hypot(sx - back, sy - y))), `${sprite} ${y}`).toBeLessThanOrEqual(SIT_RADIUS);
+    }
   });
 });

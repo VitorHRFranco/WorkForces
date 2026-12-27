@@ -177,7 +177,7 @@ def build_props():
         "floor-lamp": (trim(lpc(looks.FURNITURE + "Lighting, Floor.png").crop((0, 0, 32, 54))), [-6, -6, 12, 6]),
         "water-cooler": (trim(lpc(looks.FURNITURE + "Water Cooler.png").crop((0, 0, 32, 64))), [-10, -10, 20, 10]),
         "copier": (trim(lpc(looks.FURNITURE + "Copy Machine.png").crop((0, 0, 64, 64))), [-28, -18, 56, 18]),
-        "vending": (trim(lpc(looks.FURNITURE + "Vending Machine.png").crop((16, 0, 48, 64))), [-16, -20, 32, 20]),
+        "vending": (looks.stocked(trim(lpc(looks.FURNITURE + "Vending Machine.png").crop((16, 0, 48, 64)))), [-16, -20, 32, 20]),
         "tv": (trim(lpc(looks.FURNITURE + "TV, Widescreen.png").crop((230, 0, 316, 64))), None),
         "whiteboard": (whiteboard(), None),
         "painting-a": (trim(paint.crop((35, 3, 94, 46))), None),

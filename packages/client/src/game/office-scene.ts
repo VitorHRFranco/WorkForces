@@ -16,7 +16,7 @@ import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, liftClear, robotAccessoryKey, robotLook, robotTextureKey, type Box } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
 import { chooseView, decoBase, deskPropOf, deskSprites } from "./desk-style-view";
-import { Floor, HELD_FITS, HELD_REFUSED, HELD_TINT, SPRITE_DEPTH, pieceDepth, resettle, seatDepth } from "./decor-view";
+import { Floor, HELD_FITS, HELD_REFUSED, HELD_TINT, SPRITE_DEPTH, pieceDepth, resettle } from "./decor-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, type Rgba } from "./compose";
 import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
@@ -1022,7 +1022,7 @@ export class OfficeScene extends Phaser.Scene {
     }
     const towards = wanted && (wanted.x !== 0 || wanted.y !== 0) ? { x: Math.round(at.x + wanted.x * ahead), y: Math.round(at.y + wanted.y * ahead) } : null;
     this.bumpRoom(here, towards);
-    this.player.setDepth(this.seat ? seatDepth(map, this.seat) : SPRITE_DEPTH + this.player.y).play(animKey(this.textureKey, poseOf(moving, this.dir, this.seat?.dir ?? null)), true);
+    this.player.setDepth(this.floor.depthAt(this.player, this.seat)).play(animKey(this.textureKey, poseOf(moving, this.dir, this.seat?.dir ?? null)), true);
 
     const position = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
     this.deps.onMove({ ...position, dir: this.dir, moving });
@@ -1055,7 +1055,7 @@ export class OfficeScene extends Phaser.Scene {
       const seat = at.walking ? null : seatAt(map.seats, player);
       remote.sprite
         .setPosition(at.x, at.y)
-        .setDepth(seat ? seatDepth(map, seat) : SPRITE_DEPTH + at.y)
+        .setDepth(this.floor.depthAt(at, seat))
         .play(animKey(remote.textureKey, poseOf(at.walking, at.dir ?? player.dir, seat?.dir ?? null)), true);
       this.placeOnPixel(remote.sprite, remote.name);
       this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available");

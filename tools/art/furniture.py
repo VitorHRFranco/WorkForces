@@ -481,8 +481,8 @@ def place_of(name):
 SOFA_SEATS = {
     "front": [[-22, 8, "down"], [22, 8, "down"]],
     "back": [[-22, -12, "up"], [22, -12, "up"]],
-    "right": [[6, -44, "right"], [6, -12, "right"]],
-    "left": [[-6, -44, "left"], [-6, -12, "left"]],
+    "right": [[6, -46, "right"], [6, -20, "right"]],
+    "left": [[-6, -46, "left"], [-6, -20, "left"]],
 }
 CHAIR_SEATS = {"front": [[0, 2, "down"]], "right": [[4, 0, "right"]], "back": [[0, -4, "up"]], "left": [[-4, 0, "left"]]}
 
