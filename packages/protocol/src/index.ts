@@ -7,6 +7,7 @@ export * from "./client.js";
 export * from "./voice.js";
 export * from "./http.js";
 export * from "./parse.js";
+export * from "./lounge-tracks.js";
 export * from "./map.js";
 export * from "./plan.js";
 export * from "./props.js";
