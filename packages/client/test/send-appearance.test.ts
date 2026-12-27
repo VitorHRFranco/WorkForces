@@ -76,7 +76,7 @@ describe("sendProfileAppearance", () => {
 });
 
 describe("sendProfileDeskStyle (#63)", () => {
-  const style = { v: 1, desk: "gray", laptop: "dark", plant: "none" } as const;
+  const style = { v: 1, desk: "gray", laptop: "dark", plant: "none", toy: "none" } as const;
 
   it("sem estilo no perfil, não manda nada", async () => {
     const put = vi.fn(async () => {});

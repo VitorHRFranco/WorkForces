@@ -1,5 +1,5 @@
 /**
- * Um leitor de Markdown pequeno, só para o que o `assets/CREDITS.md` usa: títulos, parágrafos, listas, tabelas, links, `código`
+ * Um leitor de Markdown pequeno, só para o que o `assets/CREDITS.md` usa: títulos, parágrafos, listas, links, `código`
  * e **negrito**. O resultado são dados (a página monta nós Preact com eles): HTML cru nunca vira código, e só links http(s) viram link.
  */
 export type Inline = { kind: "text"; text: string } | { kind: "code"; text: string } | { kind: "strong"; text: string } | { kind: "link"; text: string; href: string };
@@ -7,8 +7,7 @@ export type Inline = { kind: "text"; text: string } | { kind: "code"; text: stri
 export type Block =
   | { kind: "heading"; level: 1 | 2 | 3; content: Inline[] }
   | { kind: "paragraph"; content: Inline[] }
-  | { kind: "list"; items: Inline[][] }
-  | { kind: "table"; header: Inline[][]; rows: Inline[][][] };
+  | { kind: "list"; items: Inline[][] };
 
 const SAFE_HREF = /^https?:\/\//i;
 
@@ -75,53 +74,6 @@ export function parseInline(text: string): Inline[] {
   }, []);
 }
 
-/** As células de uma linha de tabela; o `|` dentro de `[...](...)` não separa. */
-function cells(line: string): string[] {
-  const row = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
-  const split = (respectLinks: boolean): string[] | null => {
-    const out: string[] = [];
-    let current = "";
-    let inText = false;
-    let parens = 0;
-    for (let i = 0; i < row.length; i++) {
-      const char = row[i]!;
-      // "\|" é um | dentro da célula, em qualquer lugar.
-      if (char === "\\" && row[i + 1] === "|") {
-        current += "|";
-        i++;
-        continue;
-      }
-      if (respectLinks && parens > 0) {
-        if (char === "(") parens++;
-        else if (char === ")") parens--;
-      } else if (respectLinks && inText) {
-        if (char === "]") {
-          inText = false;
-          if (row[i + 1] === "(") {
-            current += "](";
-            i++;
-            parens = 1;
-            continue;
-          }
-        }
-      } else if (respectLinks && char === "[") inText = true;
-      else if (char === "|") {
-        out.push(current.trim());
-        current = "";
-        continue;
-      }
-      current += char;
-    }
-    // Um "[" que nunca fechou não era link: a divisão que o respeitou juntou células por engano.
-    if (respectLinks && (inText || parens > 0)) return null;
-    out.push(current.trim());
-    return out;
-  };
-  return split(true) ?? split(false)!;
-}
-
-const SEPARATOR = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
-
 export function parseCredits(md: string): Block[] {
   const lines = md.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
@@ -129,7 +81,7 @@ export function parseCredits(md: string): Block[] {
   // Todas as decisões olham a linha sem a indentação (a mesma que o parágrafo usa): uma linha que nenhum bloco aceita e que o
   // parágrafo recusasse deixaria o laço parado na mesma linha para sempre, travando o app ao abrir.
   const at = (index: number): string => lines[index]!.trimStart();
-  const startsBlock = (text: string): boolean => /^(#{1,6}\s|[-*]\s|\||```)/.test(text);
+  const startsBlock = (text: string): boolean => /^(#{1,6}\s|[-*]\s|```)/.test(text);
   while (i < lines.length) {
     const line = at(i);
     if (line === "") {
@@ -151,15 +103,6 @@ export function parseCredits(md: string): Block[] {
       i++;
       continue;
     }
-    if (line.startsWith("|")) {
-      const rows: Inline[][][] = [];
-      while (i < lines.length && at(i).startsWith("|")) {
-        if (!SEPARATOR.test(lines[i]!)) rows.push(cells(lines[i]!).map(parseInline));
-        i++;
-      }
-      blocks.push({ kind: "table", header: rows[0] ?? [], rows: rows.slice(1) });
-      continue;
-    }
     if (/^[-*]\s+/.test(line)) {
       const items: Inline[][] = [];
       while (i < lines.length && /^[-*]\s+/.test(at(i))) items.push(parseInline(at(i++).replace(/^[-*]\s+/, "")));
@@ -172,4 +115,14 @@ export function parseCredits(md: string): Block[] {
     blocks.push({ kind: "paragraph", content: parseInline(text.join(" ")) });
   }
   return blocks;
+}
+
+/**
+ * O CREDITS.md nas duas partes da janela: as categorias com os nomes, e o que vem na última seção (de onde veio cada coisa e as
+ * licenças), que fica recolhido. O título do arquivo sai, porque a janela já tem o dela.
+ */
+export function splitCredits(md: string): { people: Block[]; licenses: Block[] } {
+  const blocks = parseCredits(md).filter((block) => block.kind !== "heading" || block.level > 1);
+  const last = blocks.findLastIndex((block) => block.kind === "heading");
+  return { people: blocks.slice(0, last), licenses: blocks.slice(last + 1) };
 }

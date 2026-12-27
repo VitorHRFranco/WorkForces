@@ -14,7 +14,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("ProfileStore: estilo da mesa (#63)", () => {
-  const style = { v: 1, desk: "black", laptop: "light", plant: "bromeliad" } as const;
+  const style = { v: 1, desk: "black", laptop: "light", plant: "bromeliad", toy: "duck" } as const;
 
   it("sem escolha, null; gravado, volta num store novo", () => {
     expect(new ProfileStore(file).deskStyle()).toBeNull();

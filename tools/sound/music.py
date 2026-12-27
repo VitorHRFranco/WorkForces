@@ -6,7 +6,8 @@ Uso:
     python tools/sound/music.py PASTA [--ffmpeg CAMINHO]
 
 PASTA é onde estão os mp3 originais, dentro de subpastas ou não. Vêm da "Lo-Fi and Chill (Collection)", de HoliznaCC0, no
-OpenGameArt (os endereços e a licença estão em assets/CREDITS.md). O ffmpeg vem de onde prepare.py o procura.
+OpenGameArt (https://opengameart.org/node/161819), sob CC0, conferida lá e na página de cada faixa no
+Free Music Archive. O ffmpeg vem de onde prepare.py o procura.
 """
 
 import argparse

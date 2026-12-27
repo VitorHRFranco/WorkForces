@@ -10,20 +10,23 @@ export function deskPropOf(map: OfficeMap, deskId: string): MapProp | null {
   return map.props.find((prop) => prop.sprite.startsWith("desk-") && inZone(desk.zone, prop)) ?? null;
 }
 
-/** Os sprites da mesa com o estilo do dono; sem estilo, o do mapa (`original`) e nenhum enfeite. */
-export function deskSprites(style: DeskStyle | null, original: string): { desk: string; deco: string | null } {
-  if (!style) return { desk: original, deco: null };
-  return { desk: `desk-${style.desk}-${style.laptop}`, deco: style.plant === "none" ? null : `deco-${style.plant}` };
+/** O que vai em cima da mesa: o sprite e a base dele, a partir da base da mesa. */
+export interface DeskThing {
+  sprite: string;
+  offset: Point;
 }
 
-/**
- * A base do enfeite (#63): no chão, na frente da mesa e à esquerda da cadeira. À direita ficam os robôs dos agentes (que o
- * cobririam), e à esquerda da primeira mesa de cada fileira fica a parede.
- */
-export const DECO_OFFSET = { x: -20, y: 14 } as const;
+/** Os dois lugares do tampo (#156): a planta à esquerda do notebook e o enfeite à direita, abaixo da plaquinha com o nome. */
+const PLANT_OFFSET: Point = { x: -19, y: -22 };
+const TOY_OFFSET: Point = { x: 19, y: -22 };
 
-export function decoBase(prop: Point): Point {
-  return { x: prop.x + DECO_OFFSET.x, y: prop.y + DECO_OFFSET.y };
+/** Os sprites da mesa com o estilo do dono; sem estilo, o do mapa (`original`) e nada em cima. */
+export function deskSprites(style: DeskStyle | null, original: string): { desk: string; things: DeskThing[] } {
+  if (!style) return { desk: original, things: [] };
+  const things: DeskThing[] = [];
+  if (style.plant !== "none") things.push({ sprite: `pot-${style.plant}`, offset: PLANT_OFFSET });
+  if (style.toy !== "none") things.push({ sprite: `toy-${style.toy}`, offset: TOY_OFFSET });
+  return { desk: `desk-${style.desk}-${style.laptop}`, things };
 }
 
 /** O retângulo das mesas na escolha (#68), com `padding` em volta, sem sair do mapa. Sem mesas no mapa, o mapa inteiro. */

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { collectLibraries } from "../vite/credits-plugin";
+import { bundledWorks, collectLibraries } from "../vite/credits-plugin";
 
 let root: string;
 beforeEach(() => {
@@ -97,4 +97,18 @@ describe("as bibliotecas dos créditos, coletadas no build", () => {
     const a = workspace("a", { x: "1.0.0" }, { x: { pkg: { version: "1.0.0", license: "GPL" }, license: ["COPYING", "gpl"] } });
     expect(collectLibraries([a])[0]!.text).toBe("gpl");
   });
+});
+
+// O que vai no app sem ser um pacote instalado: a licença de cada um exige o texto dela junto.
+it("o RNNoise, a compilação dele e os Lobe Icons entram na lista com o texto da licença", () => {
+  const works = bundledWorks(join(import.meta.dirname, "../../.."));
+  expect(works.map(({ name, license }) => [name, license])).toEqual([
+    ["Lobe Icons", "MIT"],
+    ["RNNoise", "BSD-3-Clause"],
+    ["rnnoise-wasm", "Apache-2.0"],
+  ]);
+  const text = (name: string) => works.find((work) => work.name === name)!.text;
+  expect(text("Lobe Icons")).toContain("Copyright (c) 2023 LobeHub");
+  expect(text("RNNoise")).toContain("Redistributions in binary form must reproduce the above copyright");
+  expect(text("rnnoise-wasm")).toContain("Version 2.0, January 2004");
 });

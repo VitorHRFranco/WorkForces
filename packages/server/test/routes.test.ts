@@ -465,7 +465,7 @@ describe("Bearer com cookie de outra origem", () => {
 });
 
 describe("PUT /api/me/desk-style (#63)", () => {
-  const style = { v: 1, desk: "gray", laptop: "light", plant: "flowers" } as const;
+  const style = { v: 1, desk: "gray", laptop: "light", plant: "flowers", toy: "duck" } as const;
 
   async function ana() {
     const env = await setupApi();
@@ -480,7 +480,7 @@ describe("PUT /api/me/desk-style (#63)", () => {
     const { put, accounts, user, deskStyleChanges } = await ana();
     expect((await put(style)).statusCode).toBe(204);
     expect(accounts.deskStyles.get(user.id)).toEqual(style);
-    expect((await put({ plant: "flowers", laptop: "light", desk: "gray", v: 1 })).statusCode).toBe(204);
+    expect((await put({ toy: "duck", plant: "flowers", laptop: "light", desk: "gray", v: 1 })).statusCode).toBe(204);
     expect(deskStyleChanges).toEqual([{ userId: user.id, style }]);
   });
 

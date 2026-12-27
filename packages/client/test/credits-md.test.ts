@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseCredits, parseInline, type Block, type Inline } from "../src/credits/credits-md";
+import { parseCredits, parseInline, splitCredits, type Block, type Inline } from "../src/credits/credits-md";
 
-const credits = readFileSync(fileURLToPath(new URL("../../../assets/CREDITS.md", import.meta.url)), "utf8");
+const read = (path: string) => readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8");
+const credits = read("assets/CREDITS.md");
 const textOf = (content: Inline[]): string => content.map((part) => part.text).join("");
 
 describe("o leitor do CREDITS.md", () => {
@@ -28,32 +29,6 @@ describe("o leitor do CREDITS.md", () => {
     expect(parseInline("[a](javascript:alert(1))")).toEqual([{ kind: "text", text: "a" }]);
   });
 
-  it("a tabela do LPC: o | dentro de um link não separa célula", () => {
-    const tables = parseCredits(credits).filter((block): block is Extract<Block, { kind: "table" }> => block.kind === "table");
-    const row = tables.flatMap((table) => table.rows).find((cells) => textOf(cells[0]!).startsWith("Lighting, Floor"));
-    expect(row).toBeDefined();
-    expect(row).toHaveLength(3);
-    expect(row![2]!.filter((part) => part.kind === "link")).toHaveLength(2);
-  });
-
-  it("as seções novas: fontes e logos das IAs", () => {
-    const headings = parseCredits(credits)
-      .filter((block): block is Extract<Block, { kind: "heading" }> => block.kind === "heading")
-      .map((block) => textOf(block.content));
-    expect(headings).toContain("Fontes (SIL Open Font License 1.1)");
-    expect(headings).toContain("Logos das IAs");
-  });
-
-  it("um [ solto numa célula não junta as células; \\| é um | dentro da célula", () => {
-    const [table] = parseCredits(["| a | b | c |", "|---|---|---|", "| [nota | x | y |", "| a \\| b | 2 | 3 |"].join("\n"));
-    expect(table).toMatchObject({ kind: "table" });
-    const rows = (table as Extract<Block, { kind: "table" }>).rows.map((row) => row.map(textOf));
-    expect(rows).toEqual([
-      ["[nota", "x", "y"],
-      ["a | b", "2", "3"],
-    ]);
-  });
-
   it("títulos mais fundos que ### viram nível 3, não texto", () => {
     expect(parseCredits("#### fundo")).toEqual([{ kind: "heading", level: 3, content: [{ kind: "text", text: "fundo" }] }]);
   });
@@ -62,5 +37,44 @@ describe("o leitor do CREDITS.md", () => {
     expect(parseCredits("  - item")).toEqual([{ kind: "list", items: [[{ kind: "text", text: "item" }]] }]);
     expect(parseCredits("  # titulo")).toEqual([{ kind: "heading", level: 1, content: [{ kind: "text", text: "titulo" }] }]);
     expect(parseCredits(["  ```", "  x", "  ```"].join("\n"))).toEqual([{ kind: "paragraph", content: [{ kind: "code", text: "  x" }] }]);
+  });
+});
+
+/** "Nome (apelido), Outro": cada nome e cada apelido, um a um. */
+const namesOf = (list: string) => list.split(/[,()]/).map((name) => name.replace(/^\s*aka /, "").trim()).filter(Boolean);
+
+// Só categoria e nome, e só de quem a licença pede (#156): a OGA-BY 3.0 pede o nome de cada artista das peças usadas.
+describe("os créditos por categoria", () => {
+  const { people, licenses } = splitCredits(credits);
+  const shown = people.flatMap((block) => (block.kind === "list" ? block.items.map(textOf) : []));
+  const missing = (names: string[]) => [...new Set(names)].filter((name) => !shown.some((line) => line.toLowerCase().includes(name.toLowerCase())));
+
+  it("só as categorias, com os nomes embaixo e nenhuma explicação", () => {
+    expect(people.map((block) => (block.kind === "heading" ? textOf(block.content) : block.kind))).toEqual(["Criação", "list", "Arte", "list", "Emojis", "list"]);
+  });
+
+  it("de onde veio e a licença ficam na parte das licenças", () => {
+    const text = licenses.map((block) => (block.kind === "paragraph" ? textOf(block.content) : "")).join(" ");
+    for (const part of ["LPC Revised", "LPC Universal", "OGA-BY 3.0", "Twemoji", "© Twitter, Inc. (X)", "CC-BY 4.0"]) expect(text).toContain(part);
+  });
+
+  it("citam os artistas do LPC Revised que fizeram as peças usadas", () => {
+    const root = fileURLToPath(new URL("../../../assets/lpc", import.meta.url));
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" }).map((file) => file.replaceAll("\\", "/"));
+    // Cada peça no Credits.txt da pasta: o nome, uma linha de traços e os artistas.
+    const pieces = files
+      .filter((file) => file.endsWith("/Credits.txt"))
+      .flatMap((file) => [...read(`assets/lpc/${file}`).matchAll(/^(\S.*)\r?\n-+\r?\n\s*ARTIST\(S\):(.*)$/gm)].map((found) => ({ piece: found[1]!.trim(), names: namesOf(found[2]!) })));
+    expect(pieces.length).toBeGreaterThan(100);
+    const unused = ["Trough", "Dishes", "Kitchen Clutter", "Graffiti & Graffiti Elements"];
+    for (const piece of unused) expect(files.filter((file) => file.includes(piece.split(" &")[0]!)), piece).toEqual([]);
+    expect(missing(pieces.filter(({ piece }) => !unused.includes(piece)).flatMap(({ names }) => names))).toEqual([]);
+  });
+
+  it("citam os artistas das peças do LPC Universal", () => {
+    const rows = read("assets/ulpc/CREDITS.csv").trim().split("\n").slice(1);
+    const names = rows.flatMap((row) => namesOf([...row.matchAll(/"([^"]*)"/g)][2]![1]!));
+    expect(names.length).toBeGreaterThan(100);
+    expect(missing(names)).toEqual([]);
   });
 });

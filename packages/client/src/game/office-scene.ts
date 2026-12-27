@@ -14,9 +14,9 @@ import { deskNotes } from "./desk-note";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraCorner, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
-import { layoutDesks, liftClear, robotAccessoryKey, robotLook, robotTextureKey, type Box } from "./desk-layout";
+import { layoutDesks, liftClear, plateStack, robotAccessoryKey, robotLook, robotTextureKey, type Box } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
-import { chooseView, decoBase, deskPropOf, deskSprites } from "./desk-style-view";
+import { chooseView, deskPropOf, deskSprites } from "./desk-style-view";
 import { ARROW_ROWS, Floor, HELD_FITS, HELD_REFUSED, HELD_TINT, SPRITE_DEPTH, arrowBob, arrowTip, onArrow, pieceDepth, resettle } from "./decor-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, sheetTop, type Rgba } from "./compose";
@@ -79,8 +79,6 @@ const PART_FILES: string[] = Object.values(PARTS).flatMap((entry) => {
 const POSES: PoseKind[] = ["walk", "idle", "sit"];
 /** Contorno escuro: os textos continuam legíveis sobre o piso e os móveis. */
 const OUTLINE = { stroke: "#1d2027", strokeThickness: 2 };
-/** Placa de mesa fechada: logo abaixo do nome do dono. */
-const CLOSED_SIGN_BELOW = 10;
 const CLOSED_SIGN_COLOR = 0x9c3b3b;
 const CLOSED_SIGN_BORDER = 0x1d2027;
 /** A área da mesa de alguém no chão (#109): verde aberta, vermelha fechada. */
@@ -90,8 +88,6 @@ const AREA_CLOSED = 0xe05a5a;
 const NOTE_PAPER = 0xf4b41b;
 const NOTE_INK = "#1d2027";
 const NOTE_TEXT_WIDTH = 92;
-/** O nome do dono (7 px, com o contorno) e uma folga: o post-it fica acima dele. */
-const PLATE_HEIGHT = 12;
 /** A folga embaixo das letras do nome na mesa. */
 const PLATE_FOOT = 2;
 
@@ -928,7 +924,7 @@ export class OfficeScene extends Phaser.Scene {
       if (signed !== (door.sign?.lang ?? null)) {
         door.sign?.board.destroy();
         const middle = doorSignAt(map.doors[index]!);
-        door.sign = signed === null ? null : { lang: signed, board: this.labelGroup(middle, this.closedSign(0)) };
+        door.sign = signed === null ? null : { lang: signed, board: this.labelGroup(middle, this.closedSign(0).parts) };
       }
       door.sign?.board.setScale(this.labelSize);
       const { x, y, frame, base } = doorImage(map.doors[index]!, map.doorStyle, Math.round(door.step), door.way, closed);
@@ -1922,9 +1918,9 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /**
-   * Cada mesa com o estilo do dono (#63): a cor da mesa e do notebook trocam o quadro do móvel; o enfeite vai no chão, na
-   * frente da mesa (`decoBase`), sem bloquear a passagem. Sem estilo (ou num mapa sem móvel de mesa na zona), fica como no mapa.
-   * Os enfeites entram em `deskObjects` e são refeitos junto com o resto das mesas.
+   * Cada mesa com o estilo do dono (#63): a cor da mesa e do notebook trocam o quadro do móvel, e a planta e o enfeite vão em
+   * cima dela. Sem estilo (ou num mapa sem móvel de mesa na zona), fica como no mapa. O que vai em cima entra em `deskObjects` e é
+   * refeito junto com o resto das mesas.
    */
   private applyDeskStyles(): void {
     const { state } = this.deps;
@@ -1939,10 +1935,10 @@ export class OfficeScene extends Phaser.Scene {
         const origin = propOrigin(propDef(deskSprite)!);
         image.setFrame(deskSprite).setDisplayOrigin(origin.x, origin.y);
       }
-      if (sprites.deco && this.ensurePropFrame(sprites.deco)) {
-        const origin = propOrigin(propDef(sprites.deco)!);
-        const at = decoBase(prop);
-        this.deskObjects.push(this.add.image(at.x, at.y, PROPS_KEY, sprites.deco).setDisplayOrigin(origin.x, origin.y).setDepth(SPRITE_DEPTH + at.y));
+      for (const { sprite, offset } of sprites.things) {
+        if (!this.ensurePropFrame(sprite)) continue;
+        const origin = propOrigin(propDef(sprite)!);
+        this.deskObjects.push(this.add.image(prop.x + offset.x, prop.y + offset.y, PROPS_KEY, sprite).setDisplayOrigin(origin.x, origin.y).setDepth(image.depth + 0.1)); // logo acima da mesa, e não do chão atrás dela
       }
     }
   }
@@ -1976,9 +1972,11 @@ export class OfficeScene extends Phaser.Scene {
 
     for (const view of layoutDesks(map, state.desks, state.agents.values())) {
       const name = this.smallText(0, 0, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2");
-      this.deskLabel(view.plate, view.closed ? [name, ...this.closedSign(CLOSED_SIGN_BELOW)] : [name]);
+      const sign = view.closed ? this.closedSign(plateStack(null).sign) : null;
+      const stack = plateStack(sign?.height ?? null);
+      this.deskLabel(view.plate, [name, ...(sign?.parts ?? [])]);
       const note = notes.get(view.deskId);
-      const paper = note === undefined ? null : this.notePaper(view.plate, note);
+      const paper = note === undefined ? null : this.notePaper(view.plate, stack.top, note);
       const badges: { at: Point; image: Phaser.GameObjects.Image }[] = [];
       for (const { agent, at } of view.robots) {
         const look = robotLook(agent, state.attention.get(agent.id) ?? null, view.robotStyle);
@@ -2038,8 +2036,8 @@ export class OfficeScene extends Phaser.Scene {
         // De longe os nomes crescem, e o do dono da mesa alcança a plaquinha do PR (#120): ela sobe para cima dele.
         const place = () => {
           const size = this.labelSize;
-          const half = (name.width / 2) * size;
-          const taken = [{ left: view.plate.x - half, right: view.plate.x + half, top: view.plate.y - PLATE_HEIGHT * size, bottom: view.plate.y - PLATE_FOOT * size }];
+          const half = (Math.max(name.width, sign?.width ?? 0) / 2) * size;
+          const taken = [{ left: view.plate.x - half, right: view.plate.x + half, top: view.plate.y + stack.top * size, bottom: view.plate.y - PLATE_FOOT * size }];
           if (paper) taken.push(paper());
           for (const { at, image } of badges) {
             const reach = (image.displayWidth / 2) * size;
@@ -2110,7 +2108,7 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** Placa de mesa fechada (spec 8): "fechada" num retângulo vermelho, com a base em `y` no conjunto dela. */
-  private closedSign(y: number): Phaser.GameObjects.GameObject[] {
+  private closedSign(y: number): { parts: Phaser.GameObjects.GameObject[]; width: number; height: number } {
     const text = this.add
       .text(0, y, t("map.closed"), { fontFamily: "monospace", fontSize: "7px", color: "#ffffff", resolution: 4 })
       .setOrigin(0.5, 1);
@@ -2124,11 +2122,11 @@ export class OfficeScene extends Phaser.Scene {
       .fillRect(left, top, width, height)
       .lineStyle(1, CLOSED_SIGN_BORDER, 1)
       .strokeRect(left, top, width, height);
-    return [board, text];
+    return { parts: [board, text], width, height };
   }
 
-  /** O recado do dono (#105): um post-it acima do nome na mesa (`plate`), sem sair do mapa. Dá o lugar dele no mapa, no zoom de agora. */
-  private notePaper(plate: Point, note: string): () => Box {
+  /** O recado do dono (#105): um post-it acima do nome e da placa da mesa (`above`, a partir de `plate`), sem sair do mapa. Dá o lugar dele no mapa, no zoom de agora. */
+  private notePaper(plate: Point, above: number, note: string): () => Box {
     const text = this.add
       .text(0, 0, note, {
         fontFamily: "monospace",
@@ -2153,7 +2151,7 @@ export class OfficeScene extends Phaser.Scene {
     const place = () => {
       const size = this.labelSize;
       const left = Math.max(0, Math.min(plate.x - (width / 2) * size, this.map.widthPx - width * size));
-      const top = Math.max(0, plate.y - (PLATE_HEIGHT + height) * size);
+      const top = Math.max(0, plate.y + (above - height) * size);
       group.setScale(size).setPosition(Math.round(left), Math.round(top));
     };
     place();

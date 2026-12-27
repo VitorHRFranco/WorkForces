@@ -2,11 +2,11 @@ import libraries from "virtual:bibliotecas";
 import { useState } from "preact/hooks";
 import { Modal } from "../office/modal";
 import creditsText from "../../../../assets/CREDITS.md?raw";
-import { parseCredits, type Block, type Inline } from "./credits-md";
+import { splitCredits, type Block, type Inline } from "./credits-md";
 import { t } from "../i18n";
 
 // O CREDITS.md entra no build como texto e é lido uma vez; o leitor devolve dados, e aqui eles viram nós (nunca innerHTML).
-const blocks = parseCredits(creditsText);
+const { people, licenses } = splitCredits(creditsText);
 
 function Inlines({ content }: { content: Inline[] }) {
   return (
@@ -35,8 +35,8 @@ function Inlines({ content }: { content: Inline[] }) {
 function BlockView({ block }: { block: Block }) {
   switch (block.kind) {
     case "heading": {
-      // O título do modal é o h2: os títulos do arquivo descem um nível.
-      const Tag = block.level === 1 ? "h3" : block.level === 2 ? "h4" : "h5";
+      // O título da janela é o h2.
+      const Tag = block.level === 2 ? "h3" : "h4";
       return (
         <Tag>
           <Inlines content={block.content} />
@@ -51,40 +51,13 @@ function BlockView({ block }: { block: Block }) {
       );
     case "list":
       return (
-        <ul>
+        <ul class="creditos-nomes">
           {block.items.map((item, index) => (
             <li key={index}>
               <Inlines content={item} />
             </li>
           ))}
         </ul>
-      );
-    case "table":
-      return (
-        <div class="creditos-tabela">
-          <table>
-            <thead>
-              <tr>
-                {block.header.map((cell, index) => (
-                  <th key={index}>
-                    <Inlines content={cell} />
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, r) => (
-                <tr key={r}>
-                  {row.map((cell, c) => (
-                    <td key={c}>
-                      <Inlines content={cell} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       );
   }
 }
@@ -100,25 +73,33 @@ function LicenseText({ text }: { text: string }) {
   );
 }
 
-/** A janela "Créditos" (spec 13): o CREDITS.md inteiro e as bibliotecas que vão no app, cada uma com a sua licença. */
+/**
+ * A janela "Créditos" (spec 13), como os de um jogo: os nomes embaixo de cada categoria e, recolhidas, as licenças: as do
+ * CREDITS.md e a de cada biblioteca que vai no app.
+ */
 export function CreditsModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t("credits.title")} onClose={onClose} wide>
       <div class="creditos">
-        {blocks.map((block, index) => (
+        {people.map((block, index) => (
           <BlockView key={index} block={block} />
         ))}
-        <h4>{t("credits.libraries")}</h4>
-        <ul class="creditos-libs">
-          {libraries.map((library) => (
-            <li key={library.name}>
-              <span>
-                <strong>{library.name}</strong> {library.version} · {library.license}
-              </span>
-              {library.text !== null && <LicenseText text={library.text} />}
-            </li>
+        <details class="creditos-licencas">
+          <summary>{t("credits.licenses")}</summary>
+          {licenses.map((block, index) => (
+            <BlockView key={index} block={block} />
           ))}
-        </ul>
+          <ul class="creditos-libs">
+            {libraries.map((library) => (
+              <li key={library.name}>
+                <span>
+                  <strong>{library.name}</strong> {library.version && `${library.version} `}· {library.license}
+                </span>
+                {library.text !== null && <LicenseText text={library.text} />}
+              </li>
+            ))}
+          </ul>
+        </details>
       </div>
     </Modal>
   );
