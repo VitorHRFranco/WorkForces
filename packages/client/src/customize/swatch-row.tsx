@@ -2,7 +2,7 @@ import { RAMPS } from "@workforces/protocol";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import type { Family } from "../game/compose";
 import { colorName } from "./color-names";
-import { sortedSwatches } from "./options";
+import { eyeLabel, sortedSwatches } from "./options";
 import { throttle } from "./pace";
 import { t } from "../i18n";
 
@@ -12,6 +12,9 @@ export function hexOf(family: Family, color: string): string {
   const ramp = (RAMPS[family].named as Record<string, readonly string[]>)[color];
   return ramp ? ramp[Math.floor(ramp.length / 2)]! : "#000000";
 }
+
+/** O nome de uma cor pronta: os olhos têm os deles ("Mel", "Azul-claro"). */
+const nameIn = (family: Family, name: string): string => (family === "eyes" ? eyeLabel(name) : colorName(name));
 
 /** De quanto em quanto tempo, no máximo, arrastar a "Outra cor" troca o personagem: cada troca remonta a prévia. */
 const FREE_COLOR_MS = 100;
@@ -26,7 +29,7 @@ export function SwatchRow({
   value,
   onChange,
   free = true,
-  nameOf = (name) => `${label}: ${colorName(name)}`,
+  nameOf = (name) => `${label}: ${nameIn(family, name)}`,
 }: {
   label: string;
   family: Family;
@@ -57,7 +60,7 @@ export function SwatchRow({
           key={name}
           type="button"
           class="cz-amostra"
-          title={family === "skin" ? nameOf(name, index) : colorName(name)}
+          title={family === "skin" ? nameOf(name, index) : nameIn(family, name)}
           aria-label={nameOf(name, index)}
           aria-pressed={value === name}
           style={{ background: hex }}

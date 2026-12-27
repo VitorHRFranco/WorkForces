@@ -1,8 +1,9 @@
 import type { Appearance } from "@workforces/protocol";
 import type { Rgba } from "../game/compose";
+import { withHat, withPiece } from "./options";
 
 /** As peças que têm miniatura no Personalizar (spec 10). */
-export type ThumbKind = "hair" | "brows" | "beard" | "glasses" | "top" | "cardigan" | "suspenders" | "bowtie" | "legs" | "feet";
+export type ThumbKind = "hair" | "brows" | "beard" | "glasses" | "top" | "cardigan" | "suspenders" | "bowtie" | "legs" | "feet" | "hat" | "outfit";
 
 /** Uma caixa em pixels do quadro; `x1`/`y1` exclusivos. */
 export interface Box {
@@ -24,6 +25,9 @@ const REGION: Record<ThumbKind, { slots: readonly string[]; minSide: number }> =
   bowtie: { slots: ["top"], minSide: 26 },
   legs: { slots: ["legs"], minSide: 26 },
   feet: { slots: ["feet"], minSide: 18 },
+  // O chapéu e o outfit no mesmo tamanho em todas as opções, com e sem chapéu alto. O outfit mostra a pessoa inteira, sem escala.
+  hat: { slots: ["head", "hat"], minSide: 36 },
+  outfit: { slots: ["body", "head", "top", "legs", "feet", "hat"], minSide: 64 },
 };
 
 export const minSideOf = (kind: ThumbKind): number => REGION[kind].minSide;
@@ -90,24 +94,26 @@ export function cropRgba(image: Rgba, box: Box): Rgba {
 
 /**
  * A aparência da miniatura: a da pessoa com aquela peça. Sobrancelha e barba com o cabelo raspado ("short-01"), para o rosto
- * aparecer. Nos opcionais (cardigã, suspensório, gravata), `value` é "com" ou null; "com" usa a cor atual, ou Charcoal.
+ * aparecer; nas duas e no penteado, sem chapéu. Nos opcionais (cardigã, suspensório, gravata), `value` é "com" ou null; "com" usa a cor atual, ou Charcoal.
  */
-export function thumbVariant(look: Appearance, kind: ThumbKind, value: string | null): Appearance {
+export function thumbVariant(look: Appearance, kind: Exclude<ThumbKind, "outfit">, value: string | null): Appearance {
   // `value` sai das listas do catálogo que a tela mostra (HAIR_STYLES, BROWS…): os casts só dizem isso ao TypeScript.
   type A = Appearance;
   switch (kind) {
     case "hair":
-      return { ...look, hair: { ...look.hair, style: (value ?? look.hair.style) as A["hair"]["style"] } };
+      return { ...look, hat: null, hair: { ...look.hair, style: (value ?? look.hair.style) as A["hair"]["style"] } };
     case "brows":
-      return { ...look, brows: value as A["brows"], hair: { ...look.hair, style: "short-01" } };
+      return { ...look, hat: null, brows: value as A["brows"], hair: { ...look.hair, style: "short-01" } };
     case "beard":
-      return { ...look, beard: value as A["beard"], hair: { ...look.hair, style: "short-01" } };
+      return { ...look, hat: null, beard: value as A["beard"], hair: { ...look.hair, style: "short-01" } };
     case "glasses":
       return { ...look, glasses: value === null ? null : { style: value as NonNullable<A["glasses"]>["style"], color: look.glasses?.color ?? "Steel" } };
     case "top":
     case "legs":
     case "feet":
-      return { ...look, [kind]: { ...look[kind], style: value ?? look[kind].style } } as A;
+      return withPiece(look, kind, value ?? look[kind].style);
+    case "hat":
+      return withHat(look, value);
     case "cardigan":
     case "suspenders":
     case "bowtie":

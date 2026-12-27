@@ -2,7 +2,7 @@ import { appearanceKey, type Appearance } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { composeFrame, layersOf, type Rgba } from "../game/compose";
 import { partLoader } from "../game/part-loader";
-import { ThumbCache, cropRgba, minSideOf, regionBox, squareCrop, thumbVariant, type ThumbKind } from "./thumbs";
+import { ThumbCache, cropRgba, minSideOf, regionBox, squareCrop, type ThumbKind } from "./thumbs";
 
 /**
  * As miniaturas já montadas, por aparência da variante e peça. Arrastar a "Outra cor" troca a aparência dezenas de vezes: o
@@ -21,9 +21,8 @@ function toDataUrl(image: Rgba): string {
   return canvas.toDataURL("image/png");
 }
 
-/** A miniatura da peça na personagem atual (spec 10): `data:` URL, ou null enquanto monta ou se a peça não aparece de frente. */
-export function useThumb(look: Appearance, kind: ThumbKind, value: string | null): string | null {
-  const variant = thumbVariant(look, kind, value);
+/** A miniatura de uma peça (ou do outfit) já vestida em `variant` (spec 10): `data:` URL, ou null enquanto monta ou se a peça não aparece de frente. */
+export function useThumb(variant: Appearance, kind: ThumbKind): string | null {
   const key = `${appearanceKey(variant)}|${kind}`;
   // Guarda a chave junto: uma miniatura de outra peça (a opção foi reaproveitada) nunca aparece, nem por um quadro.
   const [state, setState] = useState<{ key: string; url: string | null }>(() => ({ key, url: cache.get(key) ?? null }));
