@@ -65,6 +65,7 @@ https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
 ## Começar
 
 - **Seu nome:** você escolhe no "Personalizar", junto com o personagem, e ele é o mesmo em todo escritório. Trocou ali, ele muda em cada escritório na próxima vez que você entrar.
+- **Seu personagem:** o "Personalizar" escolhe o corpo, a cor dos olhos, o cabelo (curto, médio, longo ou preso), a roupa, o chapéu e os óculos. A aba "Outfits" tem conjuntos prontos para o trabalho, para o dia a dia e para Natal, Halloween e festa junina, e um clique traz de volta o que você estava usando.
 - **Sua mesa:** a aba "Mesa" do "Personalizar" escolhe a cor da mesa, a do notebook e um enfeite (bromélia ou flores). Como o personagem, o estilo é seu: a mesa que você ocupar, em qualquer escritório, aparece com ele.
 - **Seus robôs:** a aba "Robô" do "Personalizar" escolhe uma cor (8 opções) e um acessório (chapéu, antena, óculos, laço, headset, coroa ou gorro) para os robôs dos seus agentes. É um estilo só para todos eles, e todo mundo no escritório vê. O "Aleatório" só experimenta combinações: nada é enviado até você confirmar.
 - **Entrar num escritório:** na tela inicial, "Entrar num escritório": digite o IP e a porta de quem hospeda e, depois, uma senha (e a senha do escritório, se ele tiver). Na primeira vez, a conta nasce ali com o seu nome e essa senha; o app lembra dela.
@@ -125,9 +126,9 @@ pnpm app      # abre o app a partir do build
 ```
 
 - `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava a sessão de demonstração e `pnpm demo:gifs` monta com ela os GIFs deste README (precisa de Python com Pillow, NumPy e imageio-ffmpeg; melhor num computador com placa de vídeo).
-- A arte vem do [LPC Revised](https://github.com/ElizaWy/LPC) e é gerada por `tools/art/build_art.py`.
+- A arte vem do [LPC Revised](https://github.com/ElizaWy/LPC) e do [LPC Universal](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator) e é gerada por `tools/art/build_art.py`.
 - **Lançar uma versão:** mude a `version` em `packages/app/package.json`, escreva as novidades em `packages/protocol/src/news.ts` (sem elas, um teste falha), faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
 
 ## Licença
 
-Código disponível, não código livre: [PolyForm Internal Use 1.0.0](LICENSE). Qualquer pessoa ou empresa pode usar o WorkForces no próprio trabalho, inclusive comercialmente, para uso interno; não é permitido redistribuí-lo. A arte do LPC segue a OGA-BY 3.0, com os créditos em [`assets/CREDITS.md`](assets/CREDITS.md).
+Código disponível, não código livre: [PolyForm Internal Use 1.0.0](LICENSE). Qualquer pessoa ou empresa pode usar o WorkForces no próprio trabalho, inclusive comercialmente, para uso interno; não é permitido redistribuí-lo. A arte do LPC segue a OGA-BY 3.0 ou a CC0, com os créditos em [`assets/CREDITS.md`](assets/CREDITS.md).

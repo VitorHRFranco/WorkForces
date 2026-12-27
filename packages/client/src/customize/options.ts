@@ -69,7 +69,7 @@ export const plain = <T extends string>(list: readonly T[]): T[] => list.filter(
 export const legsFor = (body: Body): readonly Appearance["legs"]["style"][] => (body === "feminine" ? LEGS : LEGS.filter((id) => !isSkirt(id)));
 
 /** O vermelho do Papai Noel: entre as cores prontas não há um assim. */
-export const SANTA_RED = "#82171c";
+export const SANTA_RED = "#980a16";
 
 /** A cor com que cada peça festiva entra; depois dá para trocar. A barba do Papai Noel é sempre branca. */
 export const FESTIVE_COLORS: Readonly<Record<string, string>> = {

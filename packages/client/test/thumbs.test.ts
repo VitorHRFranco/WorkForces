@@ -65,7 +65,7 @@ describe("miniaturas das peças", () => {
   it("o chapéu e as peças festivas aparecem na miniatura como vão ficar (#129)", () => {
     expect(thumbVariant(look, "hat", "witch-hat").hat).toEqual({ style: "witch-hat", color: "Purple" });
     expect(thumbVariant({ ...look, hat: { style: "cap", color: "Red" } }, "hat", null).hat).toBeNull();
-    expect(thumbVariant(look, "top", "santa-coat").top).toEqual({ style: "santa-coat", color: "#82171c" });
+    expect(thumbVariant(look, "top", "santa-coat").top).toEqual({ style: "santa-coat", color: "#980a16" });
     expect(thumbVariant(look, "top", "shirt-16").top).toEqual({ style: "shirt-16", color: "Navy" });
   });
 

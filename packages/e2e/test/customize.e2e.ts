@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { Appearance, appearanceKey, type AppBridge } from "@workforces/protocol";
+import { Appearance, LEGACY, appearanceKey, isSkirt, type AppBridge } from "@workforces/protocol";
 import { deskSpot, positionOf, startOffice, waitArrived, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
@@ -41,6 +41,7 @@ test("primeira vez: o Personalizar abre antes da tela inicial, pede um nome vál
 test("Outra cor: o que o seletor escolhe fica no campo enquanto arrasta, e a última cor é a que vale", async () => {
   const { app, page } = await office.launchApp({ profile: null });
   await page.getByRole("button", { name: "Cabelo", exact: true }).click();
+  await page.getByRole("button", { name: "Cor", exact: true }).click();
   const input = page.getByLabel("Outra cor: Cabelo");
   // O seletor do Chromium escreve a cor no campo e dispara "input" a cada movimento; a tela não pode desfazer essa escrita.
   const seen = await input.evaluate(async (element: HTMLInputElement) => {
@@ -75,11 +76,13 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
   const tab = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
   await tab("Masculino");
   await tab("Cabelo");
+  await tab("Curtos");
   await tab("Topete");
   await tab("Roupa"); // a sub-parte "Parte de cima" é a padrão
+  await tab("Cor");
   await dialog.getByLabel("Outra cor: Parte de cima").fill("#3a7d44");
   await tab("Extras");
-  await tab("Gravata-borboleta");
+  await tab("Gravata");
   await tab("Com");
   await dialog.getByRole("button", { name: "Pronto" }).click();
   await expect(dialog).toBeHidden();
@@ -98,7 +101,7 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
   await tab("Feminino");
   await tab("Rosto");
   await expect(dialog.getByText("Só no corpo Masculino.")).toBeVisible();
-  await tab("Cabelo");
+  await tab("Cabelo"); // abre em Curtos, onde está o Topete
   await tab("Raspado");
   await anaPage.waitForTimeout(500); // a prévia remonta com o penteado novo antes da captura
   await anaPage.screenshot({ path: "test-results/personalizar.png" });
@@ -116,6 +119,86 @@ test("no escritório: Personalizar troca o personagem para todos, e Cancelar nã
   if (!there) throw new Error("ana não está na própria cena");
   await waitArrived(biaPage, "ana", there);
   await biaPage.screenshot({ path: "test-results/personagem-livre.png" });
+});
+
+test("olhos, cabelo longo e um outfit: bia vê na hora, e continuam depois de recarregar (#128, #129)", async () => {
+  const iris = await office.account("iris");
+  const bia = await office.account("bia-2");
+  const irisPage = await office.login(iris);
+  const biaPage = await office.login(bia);
+  await expect.poll(() => keyOf(biaPage, "iris")).toBeTruthy();
+  const before = (await profileOf(irisPage))!;
+
+  await irisPage.getByRole("button", { name: "Personalizar" }).click();
+  const dialog = irisPage.getByRole("dialog", { name: "Personalizar" });
+  const tab = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
+  await tab("Feminino");
+  await tab("Cabelo");
+  await tab("Longos");
+  await tab("Longo ondulado");
+  await tab("Rosto");
+  await tab("Olhos: Verde");
+  await tab("Outfits");
+  await tab("Festivos");
+  await tab("Suéter e rena");
+  await expect(dialog.getByRole("button", { name: "Suéter e rena", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await irisPage.waitForTimeout(500); // a prévia e as miniaturas remontam antes da captura
+  await irisPage.screenshot({ path: "test-results/personalizar-outfits.png" });
+  await dialog.getByRole("button", { name: "Pronto" }).click();
+  await expect(dialog).toBeHidden();
+
+  const saved = (await profileOf(irisPage))!;
+  expect(saved).toMatchObject({ body: "feminine", eyes: "Green", hair: { style: "long-05" }, top: { style: "christmas-sweater" }, legs: { style: "skirt-01" }, hat: { style: "reindeer" }, skin: before.skin });
+  await expect.poll(() => keyOf(biaPage, "iris")).toBe(appearanceKey(saved));
+
+  // A pessoa sai e volta: a conta e o perfil guardaram.
+  await irisPage.reload();
+  await irisPage.waitForFunction(() => "__workforces" in window);
+  await expect.poll(() => keyOf(irisPage, "iris")).toBe(appearanceKey(saved));
+  await expect.poll(() => keyOf(biaPage, "iris")).toBe(appearanceKey(saved));
+});
+
+test("Como eu estava devolve a roupa, e a saia só existe no Feminino (#128, #129)", async () => {
+  const profile: Appearance = { ...LEGACY[0], body: "feminine", beard: null, legs: { style: "skirt-03", color: "Teal" }, hat: { style: "beanie", color: "Navy" } };
+  const { app, page } = await office.launchApp({ name: "ana", profile });
+  await page.getByRole("button", { name: "Personalizar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar" });
+  const option = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const tab = (name: string) => option(name).click();
+  const done = async () => {
+    await tab("Pronto");
+    await expect(dialog).toBeHidden();
+    return (await profileOf(page))!;
+  };
+
+  // O outfit troca tudo o que se veste, e "Como eu estava" traz de volta.
+  await tab("Outfits");
+  await expect(option("Como eu estava")).toHaveAttribute("aria-pressed", "true");
+  await tab("Casual");
+  await tab("Saia rodada");
+  await expect(option("Como eu estava")).toHaveAttribute("aria-pressed", "false");
+  await tab("Como eu estava");
+  expect(appearanceKey(await done())).toBe(appearanceKey(profile));
+
+  // No Feminino a saia está na lista; no Masculino ela vira calça na mesma cor, e nenhuma aparece.
+  await page.getByRole("button", { name: "Personalizar", exact: true }).click();
+  await tab("Roupa");
+  await tab("Parte de baixo");
+  await expect(option("Saia longa")).toHaveAttribute("aria-pressed", "true");
+  await tab("Corpo");
+  await tab("Masculino");
+  await tab("Roupa"); // continua em "Parte de baixo"
+  await expect(option("Calça")).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: /^Saia/ })).toHaveCount(0);
+  await tab("Festivos");
+  await expect(option("Calça com remendos")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Saia/ })).toHaveCount(0);
+  await tab("Outfits");
+  await expect(option("Saia social")).toHaveCount(0);
+  const masculine = await done();
+  expect(masculine.legs).toEqual({ style: "pants-03", color: "Teal" });
+  expect(isSkirt(masculine.legs.style)).toBe(false);
+  await office.closeApp(app);
 });
 
 test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ainda cancela", async () => {
