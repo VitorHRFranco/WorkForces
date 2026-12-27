@@ -1,4 +1,4 @@
-import { SIT_RADIUS, feetBlocked, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { SIT_RADIUS, feetBlocked, seatDistance, type Point, type Rect, type Seat } from "@workforces/protocol";
 
 /** Quanto tempo parado perto de um assento até sentar. */
 export const SIT_DELAY_MS = 400;
@@ -9,7 +9,7 @@ export function nearestSeat(seats: readonly Seat[], at: Point, taken: readonly P
   let bestDistance = radius;
   for (const seat of seats) {
     if (taken.some((point) => point.x === seat.x && point.y === seat.y)) continue;
-    const distance = Math.hypot(seat.x - at.x, seat.y - at.y);
+    const distance = seatDistance(seat, at);
     if (distance <= bestDistance) {
       best = seat;
       bestDistance = distance;
@@ -23,12 +23,14 @@ export function seatAt(seats: readonly Seat[], at: Point): Seat | null {
   return seats.find((seat) => seat.x === at.x && seat.y === at.y) ?? null;
 }
 
-/** A um passo do assento, em ordem de preferência: abaixo, acima, à direita e à esquerda. */
+/** A um passo do assento, em ordem de preferência: abaixo, acima, à direita e à esquerda; por fim, fora de um sofá de lado. */
 const STAND_OFFSETS = [
   [0, 12],
   [0, -12],
   [12, 0],
   [-12, 0],
+  [18, 0],
+  [-18, 0],
 ] as const;
 
 /**

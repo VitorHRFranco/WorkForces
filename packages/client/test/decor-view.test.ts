@@ -103,13 +103,13 @@ describe("a ordem do desenho", () => {
     expect(depthIn("armchair-blue-back")).toBeLessThan(0);
   });
 
-  it("em pé na frente de um sofá de lado, ou em cima do assento dele, a pessoa aparece na frente; atrás do braço, não", () => {
+  it("em pé na frente de um sofá de lado, a pessoa aparece na frente dele; atrás do braço, não", () => {
     for (const [side, front] of [["left", -1], ["right", 1]] as const) {
       const piece = { sprite: `sofa-blue-${side}`, ...SPOT };
       const floor = floorWith(piece);
       const over = (dx: number, dy: number) => floor.depthAt({ x: SPOT.x + front * dx, y: SPOT.y + dy }, null) - pieceDepth(piece);
-      for (const [dx, dy] of [[8, -40], [20, -12], [28, -60]] as const) expect(over(dx, dy), `${side} ${dx},${dy}`).toBeGreaterThan(0);
-      expect(over(8, -76), side).toBeLessThan(0);
+      for (const [dx, dy] of [[22, -40], [22, -12], [28, -60]] as const) expect(over(dx, dy), `${side} ${dx},${dy}`).toBeGreaterThan(0);
+      expect(over(12, -76), side).toBeLessThan(0);
       expect(over(60, -40), side).toBeLessThan(0);
       expect(over(20, 4), side).toBe(4);
     }

@@ -1,4 +1,4 @@
-import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, inDeskArea, type DeskSpot, type Point, type Seat, type WalkCell, type WalkGrid } from "@workforces/protocol";
+import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, inDeskArea, seatDistance, type DeskSpot, type Point, type Seat, type WalkCell, type WalkGrid } from "@workforces/protocol";
 
 /** Para quem não tem mesa, o alvo fica 16 px abaixo dos pés da pessoa. */
 const PERSON_TARGET_OFFSET_Y = 16;
@@ -189,7 +189,7 @@ export function deskTarget(grid: WalkGrid, desk: DeskSpot, seats: readonly Seat[
       const point = grid.center({ cx, cy });
       // Parado até SIT_RADIUS de um assento, o sentar automático puxaria para ele: seria o lugar do dono (#67). A caminhada
       // para até ARRIVE_PX antes do alvo, então a folga conta isso também.
-      if (seats.some((seat) => Math.hypot(seat.x - point.x, seat.y - point.y) <= SIT_RADIUS + ARRIVE_PX)) continue;
+      if (seats.some((seat) => seatDistance(seat, point) <= SIT_RADIUS + ARRIVE_PX)) continue;
       if (!inDeskArea(zone, point)) continue;
       const dx = point.x - centerX;
       const dy = point.y - centerY;

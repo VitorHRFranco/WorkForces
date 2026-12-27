@@ -1,5 +1,5 @@
 import { inDeskArea } from "./desk-bubble.js";
-import type { MapBoard, MapDoor, Point, Rect } from "./map.js";
+import type { MapBoard, MapDoor, Point, Rect, Seat } from "./map.js";
 import { doorRect } from "./meeting.js";
 
 // O que barra a passagem no mapa e onde dá para andar: o app usa para caminhar, e o app e o servidor, para conferir a decoração (#127).
@@ -54,6 +54,15 @@ export function boardSpot({ zone }: MapBoard): Point {
 
 /** Até quantos px dos pés um assento "puxa" quem para perto dele. */
 export const SIT_RADIUS = 14;
+/** Um sofá ou poltrona de lado para a pessoa na borda, longe do assento: na frente dele, esta parte do caminho não conta. */
+const SIDE_REACH = 12;
+
+/** A que distância de um assento a pessoa está, para sentar nele (`SIT_RADIUS`). */
+export function seatDistance(seat: Seat, at: Point): number {
+  const dx = at.x - seat.x;
+  const ahead = seat.dir === "left" ? -dx : seat.dir === "right" ? dx : 0;
+  return Math.hypot(ahead > 0 ? Math.max(0, ahead - SIDE_REACH) : dx, at.y - seat.y);
+}
 /** Chegou a um ponto da rota quando está a até 3 px dele. */
 export const ARRIVE_PX = 3;
 

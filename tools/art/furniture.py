@@ -355,8 +355,7 @@ BEANBAGS = {"amber": "#e8a93c", "red": "#c84a44", "blue": "#4a90c4", "green": "#
 PLAIN_RUGS = {"navy": ("#3d4f73", "#8ea3bf"), "gray": ("#7c858f", "#cfd6da"), "rust": ("#a0583c", "#e0b08c"), "green": ("#4f7f62", "#a9cfae"), "graphite": ("#5d6472", "#cfd6da")}
 BINS = {"black": (64, 0), "blue": (0, 0), "white": (128, 0), "green": (0, 64), "purple": (128, 64)}  # a cinza é a das plantas ("bin")
 
-# Na ordem das colunas da folha. De lado, só o encosto barra: quem chega pela frente alcança o assento.
-ARMCHAIR_SOLID = {"front": [-12, -8, 24, 8], "right": [-12, -8, 13, 8], "left": [-1, -8, 13, 8], "back": [-12, -8, 24, 8]}
+ARMCHAIR_SIDES = ("front", "right", "left", "back")  # na ordem das colunas da folha
 
 # Os mesmos desenhos das plantas prontas, que já têm nome: não entram duas vezes.
 ALREADY = {"sofa-green": "sofa", "sofa-navy": "sofa-navy", "sofa-leather": "sofa-leather", "armchair-green-back": "armchair-back", "armchair-black-back": "armchair-navy", "armchair-brown-back": "armchair-leather"}
@@ -369,14 +368,14 @@ def seating():
         if f"sofa-{color}" not in ALREADY:
             pieces[f"sofa-{color}"] = (cut(sofa, x, y, 96, 64), [-46, -20, 92, 20])
         pieces[f"sofa-{color}-back"] = (cut(sofa, x, y + 64, 96, 32), [-46, -16, 92, 16])
-        pieces[f"sofa-{color}-right"] = (cut(sofa, x + 96, y, 32, 84), [-14, -72, 15, 72])
-        pieces[f"sofa-{color}-left"] = (cut(sofa, x + 128, y, 32, 84), [-1, -72, 15, 72])
+        pieces[f"sofa-{color}-right"] = (cut(sofa, x + 96, y, 32, 84), [-14, -72, 29, 72])
+        pieces[f"sofa-{color}-left"] = (cut(sofa, x + 128, y, 32, 84), [-14, -72, 29, 72])
     armchair, ottoman, stool = lpc(SEATING + "Chair, Sofa A.png"), lpc(SEATING + "Ottoman, Medium A.png"), lpc(SEATING + "Bar Stools.png")
     for i, color in enumerate(UPHOLSTERY):
-        for column, (side, solid) in enumerate(ARMCHAIR_SOLID.items()):
+        for column, side in enumerate(ARMCHAIR_SIDES):
             name = f"armchair-{color}-{side}"
             if name not in ALREADY:
-                pieces[name] = (cut(armchair, column * 32, i * 32, 32, 32), solid)
+                pieces[name] = (cut(armchair, column * 32, i * 32, 32, 32), [-12, -8, 24, 8])
         pieces[f"ottoman-{color}"] = (cut(ottoman, i % 4 * 32, i // 4 * 32, 32, 32), [-14, -8, 28, 8])
         pieces[f"stool-{color}"] = (cut(stool, i * 32, 0, 32, 32), None)
         pieces[f"beanbag-{color}"] = (beanbag(BEANBAGS[color]), None)

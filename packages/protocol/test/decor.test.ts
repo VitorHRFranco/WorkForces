@@ -62,8 +62,8 @@ function closedDoor() {
   const map = load("open-corporate.tmj");
   const { x, y, width } = map.doors[0]!.zone;
   const around: DecorPiece[] = [
-    { sprite: "sofa-navy-right", x: x - 16, y: y + 170 },
-    { sprite: "sofa-navy-left", x: x + width + 16, y: y + 170 },
+    { sprite: "sofa-navy-right", x: x - 27, y: y + 170 },
+    { sprite: "sofa-navy-left", x: x + width + 26, y: y + 170 },
     { sprite: "sofa-navy", x: x + width / 2, y: y + 192 },
   ];
   return { ctx: decorContext(map), around };
