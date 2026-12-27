@@ -1,111 +1,129 @@
 import type { MeetingInfo, ScheduledMeeting } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
+import type { PageRect } from "../game/office-scene";
 import { t } from "../i18n";
 import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
+import { MapCard } from "./map-card";
 import { minutesUntil } from "./schedule-time";
+import "./meeting-card.css";
 
-/** A reunião e o quadro da sala em que você está (#122, #119), no alto à esquerda. Os botões de conduzir são só de quem conduz. */
-export function MeetingBar({
-  meeting,
-  mine,
-  hostName,
-  hasMeetings = true,
-  onStart,
-  onInvite,
-  onClose,
-  onEnd,
-  onBoard,
-}: {
+export interface MeetingProps {
   /** null: ninguém iniciou uma reunião nesta sala. */
   meeting: MeetingInfo | null;
   mine: boolean;
   hostName: string;
-  /** Servidor entende reuniões (#122); se falso, mostra só o quadro. */
-  hasMeetings?: boolean;
+  /** Quem dá para convidar, e se já tem convite. */
+  people: readonly { id: number; name: string; invited: boolean }[];
   onStart(): void;
-  onInvite(): void;
+  onInvite(id: number): void;
   onClose(closed: boolean): void;
   onEnd(): void;
-  /** Presente quando o servidor suporta o quadro branco (#119). */
-  onBoard?: () => void;
-}) {
-  /** Com algo no quadro reservado, a própria faixa confirma antes de abrir a porta ou encerrar (#119). */
-  const [pendingAction, setPendingAction] = useState<"open" | "end" | null>(null);
-  const erases = meeting?.closed === true && meeting.boardUsed === true;
+}
 
-  useEffect(() => {
-    if (!mine || !erases) setPendingAction(null);
-  }, [mine, erases]);
-
-  const button = (label: string, onClick: () => void, paper: "azul" | "amarelo" | "escuro-2" = "azul") => (
+function BarButton({ label, paper = "azul", onClick }: { label: string; paper?: "azul" | "amarelo" | "verde" | "escuro-2"; onClick(): void }) {
+  return (
     <PostIt paper={paper} size="pequeno" class="wf-botao" label={label} hint={null} onClick={onClick}>
       {label}
     </PostIt>
   );
+}
 
-  if (!meeting) {
-    return (
-      <div class="meeting-bar is-empty">
-        {hasMeetings && button(t("meeting.start"), onStart)}
-        {onBoard && button(t("board.button"), onBoard)}
-      </div>
-    );
-  }
+/** A reunião da sala em que você está (#122): iniciar, ou de quem ela é. Os botões de conduzir são só de quem conduz. */
+function MeetingControls({ meeting, mine, hostName, people, onStart, onInvite, onClose, onEnd }: MeetingProps) {
+  /** Com algo no quadro reservado, o próprio cartão confirma antes de abrir a porta ou encerrar (#119). */
+  const [pendingAction, setPendingAction] = useState<"open" | "end" | null>(null);
+  const erases = meeting?.closed === true && meeting.boardUsed === true;
+  const [inviting, setInviting] = useState(false);
+
+  useEffect(() => {
+    if (!mine || !erases) setPendingAction(null);
+    if (!mine) setInviting(false);
+  }, [mine, erases]);
+
+  if (!meeting) return <BarButton label={t("meeting.start")} paper="verde" onClick={onStart} />;
 
   if (pendingAction !== null && mine && erases) {
-    const confirmLabel = t(pendingAction === "open" ? "meeting.open" : "meeting.end");
     return (
-      <div class="notice meeting-bar" role="group" aria-label={t("meeting.region")}>
+      <>
         <span class="meeting-title">{t("board.secretEraseConfirm")}</span>
-        {button(
-          confirmLabel,
-          () => {
-            const action = pendingAction;
-            setPendingAction(null);
-            if (action === "open") onClose(false);
-            else onEnd();
-          },
-          "amarelo",
-        )}
-        {button(t("common.cancel"), () => setPendingAction(null), "escuro-2")}
-      </div>
+        <div class="meeting-actions">
+          <BarButton
+            label={t(pendingAction === "open" ? "meeting.open" : "meeting.end")}
+            paper="amarelo"
+            onClick={() => {
+              const action = pendingAction;
+              setPendingAction(null);
+              if (action === "open") onClose(false);
+              else onEnd();
+            }}
+          />
+          <BarButton label={t("common.cancel")} paper="escuro-2" onClick={() => setPendingAction(null)} />
+        </div>
+      </>
     );
   }
 
   return (
-    <div class="notice meeting-bar" role="group" aria-label={t("meeting.region")}>
+    <>
       <span class="meeting-title">
         {mine ? t("meeting.yours") : t("meeting.of", { name: hostName })}
         {meeting.closed && <span class="meeting-closed">{t("map.closed")}</span>}
       </span>
-      {onBoard && button(t("board.button"), onBoard)}
-      {mine && button(t("meeting.invite"), onInvite)}
-      {mine &&
-        button(t(meeting.closed ? "meeting.open" : "meeting.close"), () => {
-          if (erases) setPendingAction("open");
-          else onClose(!meeting.closed);
-        })}
-      {mine &&
-        button(t("meeting.end"), () => {
-          if (erases) setPendingAction("end");
-          else onEnd();
-        })}
+      {mine && (
+        <div class="meeting-actions">
+          <BarButton label={t("meeting.invite")} onClick={() => setInviting(!inviting)} />
+          <BarButton
+            label={t(meeting.closed ? "meeting.open" : "meeting.close")}
+            onClick={() => {
+              if (erases) setPendingAction("open");
+              else onClose(!meeting.closed);
+            }}
+          />
+          <BarButton
+            label={t("meeting.end")}
+            onClick={() => {
+              if (erases) setPendingAction("end");
+              else onEnd();
+            }}
+          />
+        </div>
+      )}
+      {mine && inviting && <InvitePicker people={people} onInvite={onInvite} />}
+    </>
+  );
+}
+
+/** A reunião no cartão preso à TV da sala (#150). */
+export function MeetingCard({ rect, onDismiss, ...meeting }: MeetingProps & { rect(): PageRect | null; onDismiss(): void }) {
+  return (
+    <MapCard class="reuniao-cartao" label={t("meeting.region")} rect={rect} onClose={onDismiss}>
+      <MeetingControls {...meeting} />
+    </MapCard>
+  );
+}
+
+/** Num mapa próprio, o que a parede da sala não tem fica no alto da tela: a reunião, sem uma TV, e o quadro (#119), sem um quadro. */
+export function MeetingBar({ meeting, onBoard }: { meeting: MeetingProps | null; onBoard?: () => void }) {
+  return (
+    <div class={`meeting-bar ${meeting?.meeting ? "notice" : "is-empty"}`} role="group" aria-label={t("meeting.region")}>
+      {meeting && <MeetingControls {...meeting} />}
+      {onBoard && <BarButton label={t("board.button")} onClick={onBoard} />}
     </div>
   );
 }
 
 /** Quem convidar (#122): uma linha por pessoa, com o botão escrito. */
-export function InvitePicker({ people, invited, onInvite }: { people: readonly { id: number; name: string }[]; invited(id: number): boolean; onInvite(id: number): void }) {
+function InvitePicker({ people, onInvite }: Pick<MeetingProps, "people" | "onInvite">) {
   return (
-    <div class="people-panel" role="dialog" aria-label={t("meeting.inviteTitle")}>
+    <div class="meeting-guests" role="group" aria-label={t("meeting.inviteTitle")}>
       <p class="people-title">{t("meeting.inviteTitle")}</p>
       {people.length === 0 && <p class="people-meeting">{t("meeting.nobody")}</p>}
       <ul class="people-list">
-        {people.map(({ id, name }) => (
+        {people.map(({ id, name, invited }) => (
           <li key={id} class="invite-line">
             <span class="person-name">{name}</span>
-            {invited(id) ? (
+            {invited ? (
               <span class="invite-done">{t("meeting.invitedMark")}</span>
             ) : (
               <PostIt paper="verde" size="pequeno" class="wf-botao" label={t("meeting.inviteName", { name })} hint={null} onClick={() => onInvite(id)}>

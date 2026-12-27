@@ -253,11 +253,6 @@
   outline-offset: 2px;
 }
 
-:is(.decor-cor, .decor-desenho):focus-visible {
-  outline: 3px solid var(--wf-amarelo);
-  outline-offset: 2px;
-}
-
 .decor-motivo:not(:empty) {
   padding: 6px 13px 8px;
   border-radius: 10px;

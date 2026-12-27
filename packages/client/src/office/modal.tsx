@@ -45,7 +45,7 @@ export function Modal({
   look?: "pausa" | "ficha";
   /** Uma seta "Voltar" antes do título. */
   onBack?: () => void;
-  /** Sem o anel de foco, até a pessoa usar o teclado para andar (o menu do Esc, #82). */
+  /** O item com o foco não sai do lugar até a pessoa usar o teclado para andar (o menu do Esc, #82). */
   quietFocus?: boolean;
   class?: string;
   /** Logo depois do título. */

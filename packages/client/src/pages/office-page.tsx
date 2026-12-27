@@ -14,6 +14,7 @@ import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
 import { Aviso } from "../office/aviso";
 import { ClaimDeskModal } from "../office/claim-desk-modal";
 import { GameView } from "../game/game-view";
+import { meetingTvs } from "../game/meeting-tv";
 import { MoveSender } from "../game/move-sender";
 import { RemoteInput } from "../office/remote-input";
 import type { OfficeScene, OfficeSceneDeps, WalkRequest } from "../game/office-scene";
@@ -47,7 +48,7 @@ import { PrOrder, prsToSend } from "../office/pr";
 import { QuotaTip } from "../office/quota-text";
 import { createVoice, gainBetween, voiceMark, type Voice } from "../voice";
 import { usePushToTalk } from "../voice/push-to-talk";
-import { InvitePicker, KnockBar, KnockRequests, MeetingBar, MeetingInvite, ScheduleAlerts } from "../office/meeting-bar";
+import { KnockBar, KnockRequests, MeetingBar, MeetingCard, MeetingInvite, ScheduleAlerts } from "../office/meeting-bar";
 import { ScheduleModal } from "../office/schedule-modal";
 import { minutesUntil } from "../office/schedule-time";
 import { VoiceBar } from "../office/voice-bar";
@@ -475,8 +476,15 @@ export function OfficePage() {
   const musicCardRef = useRef(musicCard);
   musicCardRef.current = musicCard;
   const closeMusicCard = useCallback(() => setMusicCard(false), []);
+  /** A sala com o cartão da reunião aberto na TV dela (#150). */
+  const [tvCard, setTvCard] = useState<string | null>(null);
+  const tvCardRef = useRef(tvCard);
+  tvCardRef.current = tvCard;
+  const closeTvCard = useCallback(() => setTvCard(null), []);
   useEffect(() => {
-    if (busy || decorating) closeMusicCard();
+    if (!busy && !decorating) return;
+    closeMusicCard();
+    closeTvCard();
   }, [busy, decorating]);
   // Como o CI do PR acabou (#120): aparece com a pessoa na janela, ou quando ela volta, pela notificação ou não.
   useEffect(() => {
@@ -564,11 +572,6 @@ export function OfficePage() {
   }, []);
   /** A lista "Quem está aqui" aberta pelo "N online" (#62). */
   const [peopleOpen, setPeopleOpen] = useState(false);
-  /** A lista aberta pelo "Convidar" da reunião (#122) só serve para convidar. */
-  const [inviting, setInviting] = useState(false);
-  useEffect(() => {
-    if (!peopleOpen) setInviting(false);
-  }, [peopleOpen]);
   /** O último pedido de ir até alguém: cada `nonce` novo a cena anda de novo. */
   const [walkTo, setWalkTo] = useState<{ target: WalkRequest; nonce: number } | null>(null);
   /** Aviso curto quando não há caminho até quem foi escolhido na lista (#62). */
@@ -840,6 +843,7 @@ export function OfficePage() {
           voice.leave();
           music.sync(null);
           closeMusicCard();
+          closeTvCard();
           screen.disconnected();
         }
         if (endedRef.current) return;
@@ -849,6 +853,7 @@ export function OfficePage() {
         voice.leave();
         music.sync(null);
         closeMusicCard();
+        closeTvCard();
         screen.disconnected();
         closeBoard();
         decor.drop();
@@ -961,6 +966,7 @@ export function OfficePage() {
         onRoom: (room) => {
           // A conversa só some com o roomLeft do servidor; aqui a aba se esconde (fora) ou é escolhida (ao entrar).
           setMyRoom(room);
+          setTvCard((open) => (open === room ? open : null));
           if (room !== null) setActiveTab("room");
         },
         onKnockable: setKnockable,
@@ -974,6 +980,12 @@ export function OfficePage() {
           setWalkTo((previous) => ({ target: { board: boardId }, nonce: (previous?.nonce ?? 0) + 1 }));
         },
         onBoard: openBoard,
+        onTvClick: (room) => {
+          if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
+          if (tvCardRef.current === room) return closeTvCard();
+          setWalkTo((previous) => ({ target: { tv: room }, nonce: (previous?.nonce ?? 0) + 1 }));
+        },
+        onTv: setTvCard,
         onMusicClick: () => {
           if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
           if (musicCardRef.current) return closeMusicCard();
@@ -1328,6 +1340,23 @@ export function OfficePage() {
   const hasSchedule = state.features.includes(FEATURE_SCHEDULE);
   const hasBoard = state.features.includes(FEATURE_BOARD);
   const roomMeeting = myRoom === null ? null : (state.meetings.get(myRoom) ?? null);
+  /** A reunião da sala em que você está, para a TV dela (#150). */
+  const roomControls =
+    hasMeetings && myRoom !== null && state.room === myRoom && state.me
+      ? {
+          meeting: roomMeeting,
+          mine: roomMeeting?.hostId === state.me.id,
+          hostName: state.hostName(myRoom),
+          onStart: () => connection.current?.meeting({ type: "meetingStart", room: myRoom }),
+          people: peopleRows(state).flatMap(({ id, name, me }) => (me ? [] : [{ id, name, invited: roomMeeting?.guests.includes(id) === true }])),
+          onInvite: (toId: number) => connection.current?.meeting({ type: "meetingInvite", room: myRoom, toId }),
+          onClose: (closed: boolean) => connection.current?.meeting({ type: "meetingClose", room: myRoom, closed }),
+          onEnd: () => connection.current?.meeting({ type: "meetingEnd", room: myRoom }),
+        }
+      : null;
+  /** Um mapa próprio pode ter uma sala sem TV ou sem quadro na parede: ali, os botões ficam no alto. */
+  const barMeeting = office && !meetingTvs(office.map).some(({ room }) => room === myRoom) ? roomControls : null;
+  const barBoard = hasBoard && office && myRoom !== null && state.room === myRoom && !office.map.boards.some(({ room }) => room === myRoom) ? () => openBoard(myRoom) : undefined;
   const hosted = [...state.meetings.values()].find((meeting) => meeting.hostId === state.me?.id);
   const othersMeeting = [...state.meetings.values()].find((meeting) => meeting.hostId !== state.me?.id);
   const goTo = (target: WalkRequest) => {
@@ -1468,30 +1497,8 @@ export function OfficePage() {
           {hosted?.knocks && !busy && !state.choosing && (
             <KnockRequests people={hosted.knocks} onAnswer={(fromId, letIn) => connection.current?.meeting({ type: "knockAnswer", room: hosted.room, fromId, letIn })} />
           )}
-          {(hasMeetings || hasBoard) && myRoom !== null && state.room === myRoom && !state.choosing && !decorating && (
-            <MeetingBar
-              meeting={hasMeetings ? roomMeeting : null}
-              mine={roomMeeting?.hostId === state.me.id}
-              hostName={state.hostName(myRoom)}
-              hasMeetings={hasMeetings}
-              onStart={() => connection.current?.meeting({ type: "meetingStart", room: myRoom })}
-              onInvite={() => {
-                setInviting(!inviting);
-                setPeopleOpen(!inviting);
-              }}
-              onClose={(closed) => connection.current?.meeting({ type: "meetingClose", room: myRoom, closed })}
-              onEnd={() => connection.current?.meeting({ type: "meetingEnd", room: myRoom })}
-              onBoard={hasBoard ? () => openBoard(myRoom) : undefined}
-            />
-          )}
-          {peopleOpen && !state.choosing && inviting && hosted && (
-            <InvitePicker
-              people={peopleRows(state).filter((row) => !row.me)}
-              invited={(id) => hosted.guests.includes(id)}
-              onInvite={(toId) => connection.current?.meeting({ type: "meetingInvite", room: hosted.room, toId })}
-            />
-          )}
-          {peopleOpen && !state.choosing && !(inviting && hosted) && (
+          {(barMeeting || barBoard) && !state.choosing && !decorating && <MeetingBar meeting={barMeeting} onBoard={barBoard} />}
+          {peopleOpen && !state.choosing && (
             <PeopleVoicePanel
               voice={hasVoice ? voice.controller : null}
               stateOf={(id) => state.players.get(id)?.voice}
@@ -1702,6 +1709,9 @@ export function OfficePage() {
               }
             />
           </>
+        )}
+        {roomControls && tvCard !== null && tvCard === myRoom && !busy && !decorating && !state.choosing && (
+          <MeetingCard {...roomControls} rect={() => sceneNow()?.tvRect(tvCard) ?? null} onDismiss={closeTvCard} />
         )}
         {musicCard && !busy && !decorating && !state.choosing && (
           <MusicCard music={music} voice={voice.controller} scene={sceneNow} onSkip={(to, from) => connection.current?.skipMusic(to, from)} onClose={closeMusicCard} />

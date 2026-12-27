@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { enterMeetingRoom, leaveMeetingRoom, startOffice, walkToMeetingDoor, type Office } from "./support/office.js";
+import { enterMeetingRoom, leaveMeetingRoom, openTv, startOffice, walkToMeetingDoor, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -95,14 +95,17 @@ test("reunião marcada: marcar, avisos soon e now, ir para a sala, entrada autom
 
   // Ana entra na sala: a reunião começa sozinha, e ana fecha a porta.
   await enterMeetingRoom(ana);
+  await openTv(ana);
   await expect(bar(ana)).toContainText("Sua reunião", { timeout: 10_000 });
   await button(ana, "Fechar a sala").click();
   await expect.poll(() => door(caio)).toMatchObject({ closed: true });
 
   // Bia clica em "Ir para a sala": anda até a sala, entra com o convite pronto e o aviso some.
   await biaAlert.getByRole("button", { name: "Ir para a sala", exact: true }).click();
-  await expect(bar(bia)).toContainText("Reunião de ana", { timeout: 15_000 });
   await expect(biaAlert).toHaveCount(0);
+  await expect.poll(async () => (await placeOf(bia, "bia")).y, { timeout: 15_000 }).toBeLessThan(ROOM_BOTTOM);
+  await openTv(bia);
+  await expect(bar(bia)).toContainText("Reunião de ana");
 
   // Caio (dono, mas não convidado) é barrado na porta fechada.
   await walkToMeetingDoor(caio);
@@ -172,6 +175,7 @@ test("reunião marcada: marcar, avisos soon e now, ir para a sala, entrada autom
 
   // Caio inicia uma reunião na sala antes do horário de ana.
   await enterMeetingRoom(caio);
+  await openTv(caio);
   await button(caio, "Iniciar reunião").click();
   await expect(bar(caio)).toContainText("Sua reunião");
 

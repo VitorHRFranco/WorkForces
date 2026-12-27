@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { PNG } from "pngjs";
-import { enterMeetingRoom, startOffice, stays, walkTo, type Office } from "./support/office.js";
+import { enterMeetingRoom, openTv, startOffice, stays, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -137,6 +137,7 @@ test("arrastar move a câmera sem abrir nada, andar a traz de volta, e em qualqu
   caio.move({ x: 640, y: 420 });
   await office.startAgent(ana);
   await enterMeetingRoom(bia);
+  await openTv(bia);
   await button(bia, "Iniciar reunião").click();
   await button(bia, "Fechar a sala").click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Hook).__workforces.doors().some((door) => door.closed))).toBe(true);

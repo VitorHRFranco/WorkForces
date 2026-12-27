@@ -26,6 +26,7 @@ import looks  # noqa: E402
 import people_pieces  # noqa: E402
 import plans  # noqa: E402
 import sides  # noqa: E402
+import tv  # noqa: E402
 from source import LPC_DIR, REPO, T, lpc, trim  # noqa: E402
 
 WALL_FILL = (58, 52, 70, 255)  # #3a3446, por baixo das bordas do topo da parede
@@ -194,7 +195,7 @@ def build_props():
     for name, box in plants.items():
         props[f"deco-{name}"] = (trim(planter.crop(box)), None)  # no chão, sem bloquear a passagem
     props |= looks.build_office_props() | furniture.build_furniture()
-    props |= devices.build_devices(props)
+    props |= devices.build_devices(props) | tv.build_tv(props)
     return props | sides.build_sides(props, furniture.WOODS)
 
 

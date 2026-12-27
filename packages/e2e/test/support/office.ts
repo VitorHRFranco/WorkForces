@@ -840,6 +840,40 @@ export async function enterMeetingRoom(page: Page, x = 860): Promise<void> {
   await walkTo(page, { x, y: 262 }, ["x"]);
 }
 
+type WallHook = { __workforces: { tvs(): ({ room: string; shows: string } & Point)[]; boardScreenPoint(id: string): Point | null } };
+
+/** Clica em algo da parede da sala. Fora da tela, o mapa é afastado antes. */
+async function clickWall(page: Page, spot: () => Promise<Point | null>): Promise<void> {
+  const { width, height } = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  /** Onde ele está, com o zoom e a câmera já parados; null fora da tela. */
+  const resting = async () => {
+    const before = await spot();
+    await page.waitForTimeout(150);
+    const at = await spot();
+    return at && before && Math.hypot(at.x - before.x, at.y - before.y) < 1 && at.x > 0 && at.x < width && at.y > 0 && at.y < height ? at : null;
+  };
+  if (!(await resting())) {
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.wheel(0, 3000);
+    await expect.poll(resting).not.toBeNull();
+  }
+  const { x, y } = (await resting())!;
+  await page.mouse.click(x, y);
+}
+
+/** Abre o cartão da reunião na TV da sala (#150), com a pessoa já dentro dela. Aberto, não faz nada. */
+export async function openTv(page: Page): Promise<void> {
+  const card = page.getByRole("group", { name: "Reunião", exact: true });
+  if (!(await card.isVisible())) await clickWall(page, () => page.evaluate(() => (window as unknown as WallHook).__workforces.tvs()[0] ?? null));
+  await expect(card).toBeVisible();
+}
+
+/** Abre o quadro na parede da sala (#119), com a pessoa já dentro dela. */
+export async function openWallBoard(page: Page): Promise<void> {
+  await clickWall(page, () => page.evaluate(() => (window as unknown as WallHook).__workforces.boardScreenPoint("quadro-reuniao")));
+  await expect(page.getByRole("dialog", { name: "Quadro branco" })).toBeVisible();
+}
+
 /** Sai da sala de reunião pela porta e volta ao salão. */
 export async function leaveMeetingRoom(page: Page): Promise<void> {
   await walkTo(page, { x: 992, y: 262 }, ["x"]);

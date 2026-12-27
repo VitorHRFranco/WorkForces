@@ -1,0 +1,31 @@
+/* A reunião no cartão da TV da sala (#150): o título numa linha, os botões embaixo e, ao convidar, a lista de pessoas. */
+.reuniao-cartao {
+  display: grid;
+  gap: 10px;
+  max-width: min(420px, calc(100% - 16px));
+  padding: 12px 14px;
+  color: var(--wf-text);
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+}
+
+.meeting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meeting-guests {
+  flex: 1 0 100%;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.meeting-guests .people-title,
+.meeting-guests .people-meeting {
+  margin-inline: 0;
+}
+
+.meeting-guests .invite-line {
+  padding-inline: 0;
+}

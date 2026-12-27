@@ -40,6 +40,11 @@
   src: url("/fonts/jetbrains-mono-700.woff2") format("woff2");
 }
 
+/* O foco do teclado não ganha borda (#150): o Tab, ou uma janela que abre já com o foco num botão, parecia ter escolhido um item. */
+:where(:focus) {
+  outline: none;
+}
+
 :root {
   --wf-bg: #1b1e1f;
   --wf-panel: #222627;

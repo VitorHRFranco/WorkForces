@@ -116,6 +116,7 @@ Os arquivos originais estão em `assets/ulpc/`, sem modificação, com o `CREDIT
 - `assets/map/*.tmj`: os mapas do escritório, um por planta e visual, gerados por `tools/art/build_art.py --map` e editáveis no [Tiled](https://www.mapeditor.org/).
 - As peças que só aparecem ao decorar: rack, armários, flipchart, mesas redondas e altas, pingue-pongue, pebolim, pufes, divisórias de vidro soltas, parede verde, quadro de tarefas, mural de cortiça, relógios de vários lugares, placa de saída, extintor, bandeira do Brasil e tapetes lisos, desenhadas em `tools/art/furniture.py`.
 - Os aparelhos de som do lounge (#125): toca-discos, rádio, toca-fitas e caixa de som, desenhados em `tools/art/devices.py`. A mesa de madeira embaixo deles é a do LPC (Table, Ornate Wood).
+- As imagens da TV da sala de reunião durante uma reunião (#150), desenhadas em `tools/art/tv.py`. A TV em volta delas é a do LPC (TV, Widescreen).
 - Os chapéus do personagem: boné, gorro de lã, chapéu de bruxa, chapéu de palha, tiara de rena e orelhas de gato, desenhados em `tools/art/people_pieces.py`.
 - `packages/protocol/src/props-atlas.ts`: posição, área de colisão e assentos de cada móvel no atlas.
 

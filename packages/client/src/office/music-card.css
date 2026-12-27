@@ -1,39 +1,9 @@
-/* A posição vem do `transform`, a cada quadro, e `--ponta` diz onde está o aparelho. */
 .musica-cartao {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0 8px;
-  width: max-content;
   min-width: 254px;
-  max-width: min(320px, calc(100% - 16px));
-  padding: 11px 12px 12px 16px;
-  border: 1px solid var(--wf-line);
-  border-radius: 12px;
-  background: var(--wf-escuro);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-}
-
-.musica-cartao::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: calc(var(--ponta, 50%) - 8px);
-  border: 8px solid transparent;
-  border-top-color: var(--wf-escuro);
-  border-bottom: 0;
-}
-
-.musica-cartao.is-embaixo::after {
-  top: auto;
-  bottom: 100%;
-  border: 8px solid transparent;
-  border-top: 0;
-  border-bottom-color: var(--wf-escuro);
 }
 
 .musica-faixa {
