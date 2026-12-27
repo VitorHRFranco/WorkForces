@@ -1,0 +1,89 @@
+/* A posição vem do `transform`, a cada quadro, e `--ponta` diz onde está o aparelho. */
+.musica-cartao {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 8px;
+  width: max-content;
+  min-width: 254px;
+  max-width: min(320px, calc(100% - 16px));
+  padding: 11px 12px 12px 16px;
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  background: var(--wf-escuro);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.musica-cartao::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(var(--ponta, 50%) - 8px);
+  border: 8px solid transparent;
+  border-top-color: var(--wf-escuro);
+  border-bottom: 0;
+}
+
+.musica-cartao.is-embaixo::after {
+  top: auto;
+  bottom: 100%;
+  border: 8px solid transparent;
+  border-top: 0;
+  border-bottom-color: var(--wf-escuro);
+}
+
+.musica-faixa {
+  display: grid;
+  margin-right: 8px;
+}
+
+.musica-faixa > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.musica-faixa b {
+  font: 600 17px/1.3 var(--wf-font-titulo);
+}
+
+.musica-faixa small {
+  color: var(--wf-text-2);
+  font: 400 16px/1.2 var(--wf-font-mao);
+}
+
+.musica-cartao > .wf-postit .wf-postit-face {
+  padding: 8px 9px;
+}
+
+.musica-tempo {
+  grid-column: 1 / -1;
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: linear-gradient(var(--wf-amarelo), var(--wf-amarelo)) 0 / var(--tocado, 0%) 100% no-repeat var(--wf-line);
+}
+
+.musica-aviso {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 11px;
+}
+
+.musica-aviso p {
+  margin: 0;
+  color: var(--wf-text-2);
+  font: 400 16px/1.2 var(--wf-font-mao);
+}
+
+.musica-aviso .wf-postit {
+  flex: none;
+  font: 600 16px/1.2 var(--wf-font-titulo);
+}

@@ -50,6 +50,9 @@ export const ICONS = {
   desfazer: "<path d=\"M9.2 3.2 11.4 5.4 8.8 8H14a6.5 6.5 0 0 1 0 13H7v-3.2h7a3.3 3.3 0 0 0 0-6.6H8.8l2.6 2.6-2.2 2.2L2.8 9.6z\"></path>",
   refazer: "<path d=\"M14.8 3.2 12.6 5.4 15.2 8H10a6.5 6.5 0 0 0 0 13h7v-3.2h-7a3.3 3.3 0 0 1 0-6.6h5.2l-2.6 2.6 2.2 2.2 6.4-6.4z\"></path>",
   girar: "<path d=\"M12 3.5a8.5 8.5 0 0 1 6.4 2.9L21 3.8v8h-8l3.1-3.1A5.3 5.3 0 1 0 17.2 13h3.3A8.5 8.5 0 1 1 12 3.5z\"></path>",
+  /* O cartão da música do lounge (#125): faixa anterior e próxima. */
+  anterior: "<path d=\"M4.5 4.5h3.2v15H4.5z\"></path><path d=\"M20 5.2v13.6a1 1 0 0 1-1.6.8l-9-6.8a1 1 0 0 1 0-1.6l9-6.8a1 1 0 0 1 1.6.8z\"></path>",
+  proxima: "<path d=\"M16.3 4.5h3.2v15h-3.2z\"></path><path d=\"M4 5.2v13.6a1 1 0 0 0 1.6.8l9-6.8a1 1 0 0 0 0-1.6l-9-6.8a1 1 0 0 0-1.6.8z\"></path>",
   lixeira: "<path d=\"M9 2.5h6l1 2h4.5v3h-17v-3H8z\"></path><path fill-rule=\"evenodd\" d=\"M5 9h14l-1 11a2 2 0 0 1-2 1.8H8A2 2 0 0 1 6 20zm4 2.5.4 7.5H11l-.3-7.5zm4.3 0L13 19h1.6l.4-7.5z\"></path>",
 } as const;
 

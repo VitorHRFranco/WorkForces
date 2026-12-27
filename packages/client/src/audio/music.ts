@@ -67,7 +67,10 @@ export function createMusic(stored: AppBridge["prefs"]["music"] | undefined, wor
     get loaded() {
       return loaded;
     },
-    sync: (state) => rules.sync(state),
+    sync: (state) => {
+      rules.sync(state);
+      for (const listener of listeners) listener();
+    },
     now: () => rules.now(),
     preview: apply,
     save: (next) => {

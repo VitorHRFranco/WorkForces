@@ -1,7 +1,7 @@
-import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, WalkGrid, inDeskArea, inZone, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, WalkGrid, inDeskArea, inMusic, inZone, musicPieceOf, pieceImage, type DeskSpot, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { deskTarget, findPath, personTarget } from "../src/game/walk-grid";
-import { OFFICE } from "./fixtures/maps";
+import { deskTarget, findPath, musicSpots, personTarget } from "../src/game/walk-grid";
+import { MAPS, OFFICE } from "./fixtures/maps";
 
 const { map, walls, jambs, furniture } = OFFICE;
 const { widthPx, heightPx } = map;
@@ -240,5 +240,27 @@ describe("mesas fechadas na grade (#109)", () => {
     for (let cy = 0; cy < grid.rows; cy++) for (let cx = 0; cx < grid.cols; cx++) if (grid.free({ cx, cy })) free++;
     expect(free).toBeGreaterThan(2500);
     expect(seen.size).toBe(free);
+  });
+});
+
+describe("até o aparelho de som do lounge (#125)", () => {
+  it.each(MAPS.map((office) => [office.file, office] as const))("em %s, a pessoa para dentro do lounge, perto dele e sem o tapar", (_file, { map, solids }) => {
+    const grid = new WalkGrid(map.widthPx, map.heightPx, solids);
+    const device = musicPieceOf(map)!;
+    const spots = musicSpots(grid, map, device, map.spawn).filter((spot) => findPath(grid, map.spawn, spot));
+    const { x, y } = spots[0]!;
+    expect(inMusic(map, { x, y }, false)).toBe(true);
+    expect(Math.hypot(x - device.x, y - device.y)).toBeLessThan(64);
+    // O boneco tem uns 24 px de largura e 48 de altura, a partir dos pés.
+    const { width } = pieceImage(device);
+    expect(Math.abs(x - device.x) >= width / 2 + 10 || y >= device.y + 46, `${x - device.x}, ${y - device.y}`).toBe(true);
+  });
+
+  it("cercado de móveis, vai para o chão livre mais perto", () => {
+    const { map, solids } = OFFICE;
+    const device = musicPieceOf(map)!;
+    const boxed = new WalkGrid(map.widthPx, map.heightPx, [...solids, { x: device.x - 60, y: device.y - 20, width: 120, height: 80 }]);
+    const [spot] = musicSpots(boxed, map, device, map.spawn);
+    expect(inMusic(map, spot!, false)).toBe(true);
   });
 });

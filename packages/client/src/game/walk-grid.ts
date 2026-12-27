@@ -1,4 +1,4 @@
-import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, inDeskArea, seatDistance, type DeskSpot, type Point, type Seat, type WalkCell, type WalkGrid } from "@workforces/protocol";
+import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, inDeskArea, inMusic, pieceImage, seatDistance, type DeskSpot, type MapProp, type OfficeMap, type Point, type Seat, type WalkCell, type WalkGrid } from "@workforces/protocol";
 
 /** Para quem não tem mesa, o alvo fica 16 px abaixo dos pés da pessoa. */
 const PERSON_TARGET_OFFSET_Y = 16;
@@ -206,4 +206,36 @@ export function deskTarget(grid: WalkGrid, desk: DeskSpot, seats: readonly Seat[
 /** Destino para ir até alguém sem mesa: célula livre mais perto de 16 px abaixo da pessoa. */
 export function personTarget(grid: WalkGrid, at: Point): Point | null {
   return grid.nearestFree({ x: at.x, y: at.y + PERSON_TARGET_OFFSET_Y });
+}
+
+/** Até onde do aparelho de som a pessoa para, e o espaço que o boneco dela ocupa na tela, a partir dos pés. */
+const MUSIC_REACH = 64;
+const PERSON_HALF_WIDTH = 12;
+const PERSON_HEIGHT = 48;
+/** Quantos lugares tentar: um pode ficar atrás de um móvel. */
+const MUSIC_SPOTS = 8;
+
+/**
+ * Onde parar para mexer no aparelho de som (#125), do melhor ao pior: perto dele e do lado de quem chega, sem tapar o aparelho nem
+ * ficar onde a pessoa sentaria sozinha. Por último, o chão livre mais perto.
+ */
+export function musicSpots(grid: WalkGrid, map: Pick<OfficeMap, "music" | "seats">, device: MapProp, from: Point): Point[] {
+  const { width } = pieceImage(device);
+  const spots: { point: Point; far: number }[] = [];
+  const first = grid.cellOf({ x: device.x - MUSIC_REACH, y: device.y - MUSIC_REACH });
+  const last = grid.cellOf({ x: device.x + MUSIC_REACH, y: device.y + MUSIC_REACH });
+  for (let cy = first.cy; cy <= last.cy; cy++) {
+    for (let cx = first.cx; cx <= last.cx; cx++) {
+      if (!grid.free({ cx, cy })) continue;
+      const point = grid.center({ cx, cy });
+      const far = Math.hypot(point.x - device.x, point.y - device.y);
+      const beside = Math.abs(point.x - device.x) >= width / 2 + PERSON_HALF_WIDTH || point.y >= device.y + PERSON_HEIGHT;
+      if (far >= MUSIC_REACH || !beside || !inMusic(map, point, false)) continue;
+      if (map.seats.some((seat) => seatDistance(seat, point) <= SIT_RADIUS + ARRIVE_PX)) continue;
+      // A distância até quem chega só desempata.
+      spots.push({ point, far: far + Math.hypot(point.x - from.x, point.y - from.y) / 1000 });
+    }
+  }
+  const near = grid.nearestFree(device);
+  return [...spots.sort((a, b) => a.far - b.far).slice(0, MUSIC_SPOTS).map(({ point }) => point), ...(near && inMusic(map, near, false) ? [near] : [])];
 }

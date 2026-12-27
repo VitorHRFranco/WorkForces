@@ -11,7 +11,7 @@ describe("símbolos cheios (#29)", () => {
       "expulsar", "banir", "promover", "rebaixar", "recado", "ajustes", "voltar", "menu",
       "microfone", "microfoneMudo", "headset", "headsetMudo", "som", "somMudo", "monitor", "monitorBarrado",
       "cutucar", "olhoBarrado", "expandir", "calendario", "novidades",
-      "decorar", "desfazer", "refazer", "girar", "lixeira",
+      "decorar", "desfazer", "refazer", "girar", "anterior", "proxima", "lixeira",
     ]);
   });
 
