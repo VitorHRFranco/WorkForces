@@ -456,12 +456,12 @@ export class OfficeScene extends Phaser.Scene {
       .setDepth(BUBBLE_DEPTH + 1)
       .setVisible(false);
     this.nudgeTip = this.add
-      .text(0, 0, "", { fontFamily: "Fredoka, sans-serif", fontSize: "12px", fontStyle: "600", color: "#fbfaf5", resolution: 1, ...OUTLINE, strokeThickness: 3 })
+      .text(0, 0, "", { fontFamily: "Fredoka, sans-serif", fontSize: "15px", fontStyle: "600", color: "#fbfaf5", resolution: 1, ...OUTLINE, strokeThickness: 3 })
       .setOrigin(0, 0)
       .setDepth(BUBBLE_DEPTH + 1)
       .setVisible(false);
     // A letra é a dos botões: sem esperar por ela, o primeiro texto sairia em outra.
-    void document.fonts.load("600 12px Fredoka").then(() => this.nudgeTip.active && this.nudgeTip.updateText());
+    void document.fonts.load("600 15px Fredoka").then(() => this.nudgeTip.active && this.nudgeTip.updateText());
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => {
       this.placeOnPixel(this.player, this.nameTag);
       // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.

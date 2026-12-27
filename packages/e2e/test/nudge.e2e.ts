@@ -64,12 +64,13 @@ test("cutucar quem saiu da tela: notificação que traz o app de volta; Ocupado 
   const pokes = new Set<string | null>();
   await expect.poll(async () => pokes.add(await hand(biaPage)).size, { intervals: [40] }).toBe(2);
   const beside = (await tipRect(biaPage))!;
-  // Colado na mão, pequeno e do mesmo tamanho em qualquer zoom.
+  // Colado na mão, menor que ela e do mesmo tamanho em qualquer zoom.
   expect(beside.x0 - point.x).toBeGreaterThan(27);
   expect(beside.x0 - point.x).toBeLessThan(34);
-  expect((beside.y0 + beside.y1) / 2).toBeCloseTo(point.y + 3, -1);
+  expect((beside.y0 + beside.y1) / 2).toBeCloseTo(point.y + 4, -1);
   const width = beside.x1 - beside.x0;
-  expect(width).toBeLessThan(80);
+  expect(width).toBeLessThan(100);
+  expect(beside.y1 - beside.y0).toBeLessThan(24);
   await biaPage.mouse.move(point.x + 4, point.y + 6);
   await expect.poll(async () => Math.round((await tipRect(biaPage))!.x0 - beside.x0)).toBe(4);
   expect(Math.round((await tipRect(biaPage))!.y0 - beside.y0)).toBe(6);
