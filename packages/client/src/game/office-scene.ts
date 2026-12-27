@@ -7,6 +7,7 @@ import { AI_LOGOS } from "../theme/ai-logos";
 import { slide } from "./collide";
 import { blockedZones, keepOut, shutRooms } from "./closed-desks";
 import { shownAreas, type DeskArea } from "./desk-area";
+import { besideHand, isPoking, nudgeCursor } from "./nudge-cursor";
 import { nudgeTarget, type MapPerson } from "./person-click";
 import { HOVER_BODY, hoverTarget } from "../office/hover-tip";
 import { deskNotes } from "./desk-note";
@@ -231,6 +232,8 @@ export interface WorkforcesHook {
   mapScreenPoint(x: number, y: number): Point;
   /** O texto da dica ao passar o mouse agora: a cota do robô (#92); null sem dica. */
   hoverTip(): string | null;
+  /** O retângulo dela em coordenadas da página. */
+  hoverTipRect(): PageRect | null;
   /** O texto da bolha de mensagem sobre a pessoa com esse nome agora (#76); null sem bolha de mensagem. */
   bubbleOf(name: string): string | null;
   /** O resumo da folha que a página monta para a aparência, com as peças lidas pelo navegador (#21). */
@@ -285,6 +288,8 @@ export class OfficeScene extends Phaser.Scene {
   private myBubble!: BubbleView;
   /** A dica com o recado ao passar o mouse no personagem (#77). */
   private tip!: Phaser.GameObjects.Text;
+  /** As letras ao lado da mão que cutuca (#152). */
+  private nudgeTip!: Phaser.GameObjects.Text;
   /** Os recados desenhados nas mesas agora (#105). */
   private shownNotes: ReadonlyMap<string, string> = new Map();
   private dir: Direction = "down";
@@ -328,6 +333,9 @@ export class OfficeScene extends Phaser.Scene {
   private areasKey = "";
   /** Quem o clique cutucaria agora (#110). */
   private nudgeId: number | null = null;
+  /** Desde quando a mão do cursor cutuca (#152), e se ela está do outro lado, por falta de espaço para o nome. */
+  private nudgeSince = 0;
+  private nudgeFlipped = false;
   /** A porta em que o clique bateria agora (#123). */
   private knockDoor: MapDoor | null = null;
   /** A sala em cuja porta fechada você está, e a da porta até onde está andando para bater. */
@@ -447,6 +455,13 @@ export class OfficeScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setDepth(BUBBLE_DEPTH + 1)
       .setVisible(false);
+    this.nudgeTip = this.add
+      .text(0, 0, "", { fontFamily: "Fredoka, sans-serif", fontSize: "15px", fontStyle: "600", color: "#fbfaf5", resolution: 1, ...OUTLINE, strokeThickness: 3 })
+      .setOrigin(0, 0)
+      .setDepth(BUBBLE_DEPTH + 1)
+      .setVisible(false);
+    // A letra é a dos botões: sem esperar por ela, o primeiro texto sairia em outra.
+    void document.fonts.load("600 15px Fredoka").then(() => this.nudgeTip.active && this.nudgeTip.updateText());
     this.events.on(Phaser.Scenes.Events.POST_UPDATE, () => {
       this.placeOnPixel(this.player, this.nameTag);
       // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.
@@ -595,7 +610,14 @@ export class OfficeScene extends Phaser.Scene {
       doors: () => this.doorsShown.map((door, index) => ({ ...door, way: this.doors[index]!.way })),
       pieces: () => [...this.pieceImages.keys()].map(({ sprite, x, y }) => ({ sprite, x, y })),
       mapScreenPoint: (x, y) => this.toPage(x, y),
-      hoverTip: () => (this.tip.visible ? this.tip.text : null),
+      hoverTip: () => [this.tip, this.nudgeTip].find((tip) => tip.visible)?.text ?? null,
+      hoverTipRect: () => {
+        const shown = [this.tip, this.nudgeTip].find((tip) => tip.visible);
+        if (!shown) return null;
+        const { left, top, right, bottom } = shown.getBounds();
+        const [from, to] = [this.toPage(left, top), this.toPage(right, bottom)];
+        return { x0: from.x, y0: from.y, x1: to.x, y1: to.y };
+      },
       bubbleOf: (name) => {
         const person = [...this.deps.state.players.values()].find((player) => player.name === name);
         const content = person ? this.bubbles.content(person.id, false, performance.now()) : null;
@@ -870,7 +892,7 @@ export class OfficeScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     this.setZoom(this.animated() ? glide(this.zoom, this.targetZoom, delta) : this.targetZoom);
-    this.updateDeskHighlight();
+    this.updateDeskHighlight(time);
     this.animateMusic(time);
     this.updateTvs();
     this.updateWallHint(time);
@@ -1052,15 +1074,14 @@ export class OfficeScene extends Phaser.Scene {
   private updateHoverTip(): void {
     const { state } = this.deps;
     const at = this.choosingShown || this.draft ? null : this.hoverPoint();
+    this.nudgeTip.setVisible(false);
     if (this.hoverPr) {
       const badge = this.hoverPr.image.getBounds();
       this.showTip(prTip(this.hoverPr.pr), { x: badge.centerX, y: badge.bottom }, badge.top - 2);
       return;
     }
-    const nudged = this.nudgeId === null ? undefined : this.remotes.get(this.nudgeId);
-    if (nudged && this.nudgeId !== null) {
-      const name = state.players.get(this.nudgeId)?.name ?? "";
-      this.showTip(t("nudge.action", { name }), nudged.sprite, nudged.name.y - nudged.name.displayHeight - 1);
+    if (at && this.nudgeId !== null) {
+      this.showNudgeTip(t("nudge.action", { name: state.players.get(this.nudgeId)?.name ?? "" }), at);
       return;
     }
     const entry = at ? this.robotEntryAt(this.toPage(at.x, at.y)) : null;
@@ -1096,6 +1117,20 @@ export class OfficeScene extends Phaser.Scene {
       return;
     }
     this.tip.setVisible(false);
+  }
+
+  /** "Cutucar Fulano" anda junto com o mouse, colado na mão do cursor (#152); como ela, não muda de tamanho com o zoom. */
+  private showNudgeTip(text: string, at: Point): void {
+    this.tip.setVisible(false);
+    if (this.nudgeTip.text !== text) this.nudgeTip.setText(text);
+    const { worldView: view, zoom } = this.cameras.main;
+    this.nudgeTip.setScale(1 / zoom);
+    const { displayWidth: width, displayHeight: height } = this.nudgeTip;
+    const { x, y, flipped } = besideHand(at, { width, height }, view, 1 / zoom);
+    this.nudgeFlipped = flipped;
+    // Num pixel inteiro da tela: cada ponto da letra cai num pixel, e ela sai lisa.
+    const whole = (value: number, from: number) => from + Math.round((value - from) * zoom) / zoom;
+    this.nudgeTip.setPosition(whole(x - width / 2, view.x), whole(y - height, view.y)).setVisible(true);
   }
 
   /** A dica com a base em `above`, sem sair da tela: sem espaço em cima, ela vai para baixo dos pés do robô ou da pessoa. */
@@ -1271,25 +1306,28 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** Contorno branco na mesa livre sob o ponteiro (#68), só num servidor que deixa trocar de mesa, e na TV e no quadro da sala (#150); o cursor vira a mãozinha. */
-  private updateDeskHighlight(): void {
+  private updateDeskHighlight(time: number): void {
     const { state } = this.deps;
     const { map } = this;
     this.input.activePointer.updateWorldPoint(this.cameras.main);
     const at = this.draft ? null : this.hoverPoint();
     // Com alguém para cutucar sob o mouse (#110), o clique é dele: a mesa livre não se acende.
     this.hoverPr = this.prBadgeAt(at);
-    this.nudgeId = this.hoverPr ? null : this.nudgeTargetAt(at);
+    const nudgeId = this.hoverPr ? null : this.nudgeTargetAt(at);
+    if (nudgeId !== this.nudgeId) this.nudgeSince = time;
+    this.nudgeId = nudgeId;
+    const hand = nudgeId === null ? null : nudgeCursor(isPoking(time - this.nudgeSince, this.animated()), this.nudgeFlipped);
     this.knockDoor = !this.hoverPr && this.nudgeId === null ? this.knockDoorAt(at) : null;
     this.hoverBoard = !this.hoverPr && this.nudgeId === null && !this.knockDoor ? this.boardAt(at) : null;
     this.hoverTv = !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard ? this.meetingTvAt(at) : null;
     this.hoverMusic = !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard && !this.hoverTv && this.musicAt(at);
     const zone = at && !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard && !this.hoverTv && !this.hoverMusic ? highlightedDesk(map, state.desks, at, state.features.includes(FEATURE_CLAIM_DESK)) : null;
-    const target = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.hoverPr ? "pr" : this.nudgeId !== null ? "pessoa" : this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : this.hoverTv ? `tv ${this.hoverTv.room}` : this.hoverMusic ? "som" : "";
+    const target = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.hoverPr ? "pr" : (hand ?? (this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : this.hoverTv ? `tv ${this.hoverTv.room}` : this.hoverMusic ? "som" : ""));
     const key = this.press?.dragging ? "arraste" : this.draft ? this.pieceCursor(this.draft) : target;
     if (key === this.highlightKey) return;
     this.highlightKey = key;
     this.deskHighlight.clear();
-    this.input.setDefaultCursor(key === "arraste" ? "grabbing" : key === "peça" ? "grab" : key ? "pointer" : "default");
+    this.input.setDefaultCursor(key === "arraste" ? "grabbing" : key === "peça" ? "grab" : key === hand ? hand : key ? "pointer" : "default");
     const onWall = this.hoverTv ? pieceImage(this.hoverTv.prop) : this.hoverBoard?.zone;
     if (onWall && key === target) {
       const { x, y, width, height } = onWall;
@@ -1348,7 +1386,13 @@ export class OfficeScene extends Phaser.Scene {
     const target = this.nudgeTargetAt(at);
     const door = this.knockDoorAt(at);
     const board = this.boardAt(at);
-    if (target !== null) return () => this.deps.onPersonClick(target);
+    if (target !== null) {
+      return () => {
+        // A mão cutuca na hora do clique.
+        this.nudgeSince = this.time.now;
+        this.deps.onPersonClick(target);
+      };
+    }
     if (door) return () => this.deps.onDoorClick(door.id);
     if (board) return () => this.clickWall(board.room, () => this.deps.onBoardClick(board.id));
     const tv = this.meetingTvAt(at);
