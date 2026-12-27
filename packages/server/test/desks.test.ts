@@ -192,7 +192,7 @@ describe("DeskStyleStore (#63)", () => {
     const accounts = createAccountServices(db, Date.now);
     const ana = await createUser(accounts, "ana");
     const bia = await createUser(accounts, "bia");
-    const style = { v: 1, desk: "gray", laptop: "light", plant: "flowers" } as const;
+    const style = { v: 1, desk: "gray", laptop: "light", plant: "flowers", toy: "duck" } as const;
     expect(accounts.deskStyles.get(ana.id)).toBeNull();
     accounts.deskStyles.set(ana.id, style);
     expect(accounts.deskStyles.get(ana.id)).toEqual(style);

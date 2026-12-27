@@ -10,8 +10,8 @@ import { SIT_RADIUS, feetBlocked, feetBox, seatDistance } from "../src/walk.js";
 const MAPS = new URL("../../../assets/map/", import.meta.url);
 const maps = readdirSync(MAPS).filter((file) => file.endsWith(".tmj")).map((file) => parseOfficeMap(JSON.parse(readFileSync(new URL(file, MAPS), "utf8"))));
 const sprites = DECOR_ITEMS.flatMap((item) => item.turns.flat().map(({ sprite }) => sprite));
-/** As mesas, os vasinhos e as cadeiras delas, a mesa e a TV da reunião (com as imagens dela) e a soleira do lounge ficam com a planta; os outros são quadros da animação do aparelho de som. */
-const FIXED = /^(desk-|pot-|chair-|board-table-|meeting-table$|tv(-[1-7])?$|threshold$|music-.*-[123]$)/;
+/** As mesas, o que vai em cima e as cadeiras delas, a mesa e a TV da reunião (com as imagens dela) e a soleira do lounge ficam com a planta; os outros são quadros da animação do aparelho de som. */
+const FIXED = /^(desk-|pot-|toy-|chair-|board-table-|meeting-table$|tv(-[1-7])?$|threshold$|music-.*-[123]$)/;
 
 describe("o catálogo de decorar (#127)", () => {
   it("cada desenho existe no atlas, aparece uma vez só, e toda peça tem nome e aba", () => {
@@ -33,6 +33,13 @@ describe("o catálogo de decorar (#127)", () => {
     expect(missing).toEqual([]);
     expect(maps.flatMap((map) => map.props).filter(({ sprite }) => !FIXED.test(sprite) && itemOf(sprite) === null)).toEqual([]);
     expect(sprites.filter((sprite) => FIXED.test(sprite))).toEqual([]);
+  });
+
+  it("as Flores vêm num vaso inteiro, que bloqueia a passagem como os outros (#156)", () => {
+    for (const { sprite } of DECOR_ITEMS.find((item) => item.id === "flowers")!.turns.flat()) {
+      expect(propDef(sprite)!.h, sprite).toBeGreaterThan(40);
+      expect(propDef(sprite)!.solid, sprite).toEqual(propDef("plant-fern")!.solid);
+    }
   });
 
   it("as viradas e as cores de uma peça vão todas para o mesmo lugar", () => {

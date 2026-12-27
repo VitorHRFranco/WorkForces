@@ -1,4 +1,4 @@
-import { type MessageKey, appearanceKey, BEARDS, BROWS, DEFAULT_ROBOT_STYLE, DESK_COLORS, DESK_PLANTS, FEET, GLASSES, HATS, LAPTOP_COLORS, ROBOT_ACCESSORIES, ROBOT_COLORS, RenameRequest, TOPS, type Appearance, type DeskStyle, type RobotStyle } from "@workforces/protocol";
+import { type MessageKey, appearanceKey, BEARDS, BROWS, DEFAULT_ROBOT_STYLE, DESK_COLORS, DESK_PLANTS, DESK_TOYS, FEET, GLASSES, HATS, LAPTOP_COLORS, ROBOT_ACCESSORIES, ROBOT_COLORS, RenameRequest, TOPS, type Appearance, type DeskStyle, type RobotStyle } from "@workforces/protocol";
 import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
@@ -267,7 +267,7 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
   const conteudo = () => {
     switch (aba) {
       case "mesa": {
-        const row = <K extends "desk" | "laptop" | "plant">(kind: K, title: MessageKey, values: readonly DeskStyle[K][]) => (
+        const row = <K extends "desk" | "laptop" | "plant" | "toy">(kind: K, title: MessageKey, values: readonly DeskStyle[K][]) => (
           <>
             <h3 class="cz-titulo">{t(title)}</h3>
             <div class="cz-pecas">
@@ -293,6 +293,7 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
             {row("desk", "cz.desk.color", DESK_COLORS)}
             {row("laptop", "cz.desk.laptop", LAPTOP_COLORS)}
             {row("plant", "cz.desk.plant", DESK_PLANTS)}
+            {row("toy", "cz.desk.toy", DESK_TOYS)}
           </>
         );
       }

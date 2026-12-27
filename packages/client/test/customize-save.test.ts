@@ -108,7 +108,7 @@ describe("saveProfile — nome", () => {
 });
 
 describe("saveProfile: estilo da mesa (#63)", () => {
-  const style = { v: 1, desk: "white", laptop: "dark", plant: "flowers" } as const;
+  const style = { v: 1, desk: "white", laptop: "dark", plant: "flowers", toy: "duck" } as const;
 
   it("com estilo, grava no perfil e manda ao escritório junto", async () => {
     const setDeskStyle = okProfile();

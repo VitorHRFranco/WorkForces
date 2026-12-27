@@ -40,6 +40,17 @@ export function liftClear(box: Box, others: readonly Box[]): Box {
   }
 }
 
+/** O nome do dono (7 px, com o contorno) e uma folga. */
+const PLATE_HEIGHT = 12;
+
+/**
+ * O que fica acima do ponto da plaquinha: o nome e, na mesa fechada, a placa "fechada" em cima dele (embaixo ela cobriria o que
+ * está na mesa, #156). `sign` é a base da placa e `top` é o alto da pilha, onde o recado começa.
+ */
+export function plateStack(signHeight: number | null): { sign: number; top: number } {
+  return { sign: -PLATE_HEIGHT, top: -PLATE_HEIGHT - (signHeight ?? 0) };
+}
+
 /** Onde cada robô aparece (spec 8): nas posições da mesa do dono, na ordem do rótulo; o resto vira "+N". */
 export function layoutDesks(map: OfficeMap, desks: ReadonlyMap<string, DeskInfo>, agents: Iterable<AgentInfo>): DeskView[] {
   const byOwner = new Map<number, AgentInfo[]>();

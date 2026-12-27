@@ -1,6 +1,6 @@
 import type { AgentInfo, DeskInfo, OfficeMap } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { layoutDesks, liftClear, robotLook } from "../src/game/desk-layout";
+import { layoutDesks, liftClear, plateStack, robotLook } from "../src/game/desk-layout";
 import { setLang } from "../src/i18n";
 
 // Os textos esperados aqui estão em português.
@@ -57,6 +57,17 @@ describe("liftClear", () => {
     expect(liftClear(badge, [name])).toEqual(box(10, 25));
     // O post-it, em qualquer ordem.
     expect(liftClear(badge, [box(0, 12, 30, 20), name])).toEqual(box(10, 2));
+  });
+});
+
+describe("plateStack", () => {
+  it("a placa \"fechada\" fica acima do nome, e não sobre o que está na mesa; o recado sobe para cima dela (#156)", () => {
+    const open = plateStack(null);
+    const closed = plateStack(11);
+    expect(open.top).toBeLessThan(0);
+    // A base da placa encosta no alto do nome, e o alto da pilha é o da placa.
+    expect(closed.sign).toBe(open.top);
+    expect(closed.top).toBe(open.top - 11);
   });
 });
 

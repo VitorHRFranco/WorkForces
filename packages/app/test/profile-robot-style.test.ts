@@ -24,7 +24,7 @@ describe("ProfileStore: estilo do robô (#75)", () => {
   });
 
   it("gravar o estilo não apaga o nome, a aparência nem o estilo da mesa", () => {
-    const deskStyle = { v: 1, desk: "black", laptop: "light", plant: "bromeliad" } as const;
+    const deskStyle = { v: 1, desk: "black", laptop: "light", plant: "bromeliad", toy: "duck" } as const;
     const store = new ProfileStore(file);
     store.setAppearance(LEGACY[2]!);
     store.setName("ana");

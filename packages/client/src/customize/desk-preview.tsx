@@ -1,13 +1,13 @@
 import { propDef, propOrigin, type DeskStyle } from "@workforces/protocol";
 import { useEffect, useRef } from "preact/hooks";
-import { decoBase, deskSprites } from "../game/desk-style-view";
+import { deskSprites } from "../game/desk-style-view";
 
 /** Escala da prévia: os pixels do atlas, inteiros e sem suavizar. */
 const SCALE = 4;
-/** Largura e altura, em pixels do atlas: a mesa (58 × 43) e o vasinho, que passa um pouco do alto dela. */
+/** Largura e altura, em pixels do atlas: a mesa (58 × 43) e o que vai em cima, que passa um pouco do alto dela. */
 const WIDTH = 60;
 const HEIGHT = 48;
-/** A base da mesa na prévia; a do vasinho sai dela pelo mesmo `decoBase` do mapa. */
+/** A base da mesa na prévia; a do que vai em cima sai dela, como no mapa. */
 const DESK_BASE = { x: 30, y: HEIGHT - 1 };
 
 let atlas: Promise<HTMLImageElement> | null = null;
@@ -22,7 +22,7 @@ const loadAtlas = (): Promise<HTMLImageElement> =>
     image.src = "/sprites/props.png";
   }));
 
-/** A prévia da mesa da aba Mesa (#63): a mesa e o vasinho tirados do mesmo atlas do mapa. */
+/** A prévia da mesa da aba Mesa (#63): a mesa e o que vai em cima, tirados do mesmo atlas do mapa. */
 export function DeskPreview({ style }: { style: DeskStyle }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -41,12 +41,12 @@ export function DeskPreview({ style }: { style: DeskStyle }) {
           context.drawImage(image, def.x, def.y, def.w, def.h, (base.x - origin.x) * SCALE, (base.y - origin.y) * SCALE, def.w * SCALE, def.h * SCALE);
         };
         draw(sprites.desk, DESK_BASE);
-        if (sprites.deco) draw(sprites.deco, decoBase(DESK_BASE));
+        for (const { sprite, offset } of sprites.things) draw(sprite, { x: DESK_BASE.x + offset.x, y: DESK_BASE.y + offset.y });
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [style.desk, style.laptop, style.plant]);
+  }, [style.desk, style.laptop, style.plant, style.toy]);
   return <canvas ref={canvas} class="cz-mesa-previa" width={WIDTH * SCALE} height={HEIGHT * SCALE} aria-hidden="true" />;
 }
