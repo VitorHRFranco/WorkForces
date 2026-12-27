@@ -19,6 +19,97 @@ export interface NewsRelease {
  */
 export const NEWS: readonly NewsRelease[] = [
   {
+    version: "0.6.0",
+    items: [
+      {
+        title: { "pt-BR": "Plantas prontas", en: "Ready-made floor plans" },
+        text: {
+          "pt-BR": "Escolha a planta, o visual e o piso ao criar o escritório, ou troque depois em “Meu escritório” → “Configurar”.",
+          en: "Choose the plan, the look and the floor when you create an office, or change them later in “My office” → “Configure”.",
+        },
+      },
+      {
+        title: { "pt-BR": "Decorar o escritório", en: "Decorate the office" },
+        text: {
+          "pt-BR": "Em “Escritório” → “Decorar”, o dono e os admins colocam, giram e trocam os móveis. Ao salvar, todos veem na hora.",
+          en: "In “Office” → “Decorate”, the owner and admins place, turn and swap furniture. Once saved, everyone sees it right away.",
+        },
+      },
+      {
+        title: { "pt-BR": "Mais opções para o personagem", en: "More options for your character" },
+        text: {
+          "pt-BR": "Cor dos olhos, 18 cabelos, roupas, chapéus, peças de festa e 23 outfits prontos, em “Personalizar”.",
+          en: "Eye colors, 18 hairstyles, clothes, hats, holiday pieces and 23 ready-made outfits, in “Customize”.",
+        },
+      },
+      {
+        title: { "pt-BR": "Música no lounge", en: "Music in the lounge" },
+        text: {
+          "pt-BR": "Entre no lounge para ouvir. Clique no aparelho de som para ver qual é a faixa e trocá-la para todos ali.",
+          en: "Walk into the lounge to listen. Click the music player to see the track and change it for everyone there.",
+        },
+      },
+      {
+        title: { "pt-BR": "A TV conduz a reunião", en: "The TV runs the meeting" },
+        text: {
+          "pt-BR": "Clique na TV da sala para iniciar a reunião, convidar e fechar a sala. Com reunião, ela fica ligada.",
+          en: "Click the TV in the meeting room to start the meeting, invite people and close the room. It stays on during meetings.",
+        },
+      },
+      {
+        title: { "pt-BR": "Plantas e enfeites na mesa", en: "Plants and decorations on your desk" },
+        text: {
+          "pt-BR": "Cinco plantas em vasinhos e doze enfeites para pôr ao lado do notebook, em “Personalizar” → “Mesa”.",
+          en: "Five small potted plants and twelve decorations to put next to your laptop, in “Customize” → “Desk”.",
+        },
+      },
+    ],
+    fixes: [
+      {
+        title: { "pt-BR": "Todos precisam da 0.6.0", en: "Everyone needs 0.6.0" },
+        text: {
+          "pt-BR": "Quem está na 0.5.0 não entra num escritório da 0.6.0, nem o contrário. Atualize também o servidor dedicado.",
+          en: "People on 0.5.0 can't enter a 0.6.0 office, or the other way around. Update your dedicated server too.",
+        },
+      },
+      {
+        title: { "pt-BR": "Cutucar com a mão", en: "Nudge with a hand" },
+        text: {
+          "pt-BR": "Ao passar o mouse em uma pessoa no mapa, o cursor vira uma mão apontando, com o nome dela ao lado.",
+          en: "When you hover over someone on the map, the cursor becomes a pointing hand, with their name next to it.",
+        },
+      },
+      {
+        title: { "pt-BR": "Quem cria já é o dono", en: "Whoever creates it is the owner" },
+        text: {
+          "pt-BR": "Quem cria um escritório passa a ser o dono já na primeira vez que entra.",
+          en: "Whoever creates an office becomes its owner the first time they go in.",
+        },
+      },
+      {
+        title: { "pt-BR": "Ir até alguém", en: "Going to someone" },
+        text: {
+          "pt-BR": "O personagem não trava mais na quina de um móvel ao ir sozinho até uma pessoa.",
+          en: "Your character no longer gets stuck on the corner of a piece of furniture on the way to a person.",
+        },
+      },
+      {
+        title: { "pt-BR": "Novidades em abas", en: "What's new in tabs" },
+        text: {
+          "pt-BR": "O que é novo fica em uma aba, e as melhorias e correções, em outra.",
+          en: "New things are in one tab, and improvements and fixes in another.",
+        },
+      },
+      {
+        title: { "pt-BR": "Créditos mais simples", en: "Simpler credits" },
+        text: {
+          "pt-BR": "Só as categorias e os nomes de quem fez. As licenças ficam recolhidas no fim.",
+          en: "Just the categories and the names of who made it. The licenses are folded at the end.",
+        },
+      },
+    ],
+  },
+  {
     version: "0.5.0",
     items: [
       {
