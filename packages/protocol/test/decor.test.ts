@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DecorPieces, MAX_DECOR, checkDecor, decorContext, decorProblem, fitDecor, isLoose, loosePieces, withDecor, type DecorPiece } from "../src/decor.js";
+import { DecorPieces, MAX_DECOR, checkDecor, decorContext, decorProblem, fitDecor, isLoose, loosePieces, pieceFoot, withDecor, type DecorPiece } from "../src/decor.js";
 import { parseOfficeMap, type OfficeMap, type Seat } from "../src/map.js";
 
 const MAPS = new URL("../../../assets/map/", import.meta.url);
@@ -62,9 +62,9 @@ function closedDoor() {
   const map = load("open-corporate.tmj");
   const { x, y, width } = map.doors[0]!.zone;
   const around: DecorPiece[] = [
-    { sprite: "sofa-navy-right", x: x - 16, y: y + 140 },
-    { sprite: "sofa-navy-left", x: x + width + 16, y: y + 140 },
-    { sprite: "sofa-navy", x: x + width / 2, y: y + 162 },
+    { sprite: "sofa-navy-right", x: x - 16, y: y + 170 },
+    { sprite: "sofa-navy-left", x: x + width + 16, y: y + 170 },
+    { sprite: "sofa-navy", x: x + width / 2, y: y + 192 },
   ];
   return { ctx: decorContext(map), around };
 }
@@ -83,6 +83,16 @@ describe("onde uma peça não pode ficar", () => {
   it("fora do escritório", () => {
     expect(at("bin", -40, 200)).toBe("outside");
     expect(at("bin", 440, map.heightPx + 40)).toBe("outside");
+  });
+
+  it("uma peça funda encosta na parede, mas não entra nela", () => {
+    const floor = 96; // onde acaba a parede de cima
+    for (const [sprite, x] of [["sofa-navy-right", 688], ["pingpong-side", 688], ["reception-white-left", 688]] as const) {
+      const depth = pieceFoot({ sprite, x: 0, y: 0 }).height;
+      expect(at(sprite, x, floor + 20), sprite).toBe("wall");
+      expect(at(sprite, x, floor + depth - 9), sprite).toBe("wall");
+      expect(at(sprite, x, floor + depth - 8), sprite).toBeNull();
+    }
   });
 
   it("um móvel em cima da parede, e um quadro fora dela", () => {

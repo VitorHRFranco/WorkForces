@@ -170,6 +170,8 @@ export function decorContext(map: OfficeMap): DecorContext {
 /** Quanto de um quadro pode passar da face da parede em cima, e de cada lado. */
 const FRAME_ABOVE = 8;
 const FRAME_SIDE = 4;
+/** Quanto do fundo de um móvel pode ficar dentro da parede em que ele encosta. */
+const WALL_LEAN = 8;
 /** Quanto do chão fica livre antes e depois do vão de uma porta. */
 const DOOR_CLEAR = 16;
 /** Metade do lado do quadrado livre em volta de onde as pessoas aparecem. */
@@ -192,8 +194,10 @@ function placeProblem({ map, fixed, faces }: DecorContext, piece: DecorPiece, ot
   }
   const partition = isPartition(piece.sprite);
   const foot = pieceFoot(piece);
-  const strip = { ...foot, y: piece.y - FOOT, height: FOOT };
-  if (map.walls.some((wall) => overlap(wall, partition ? shrink(strip, 3) : strip))) return "wall";
+  // Uma divisória corre pela parede: dela só conta a base.
+  const deep = partition ? FOOT : Math.max(FOOT, foot.height - WALL_LEAN);
+  const base = { ...foot, y: piece.y - deep, height: deep };
+  if (map.walls.some((wall) => overlap(wall, partition ? shrink(base, 3) : base))) return "wall";
   if (map.doors.some(({ zone }) => overlap(foot, { ...zone, y: zone.y - DOOR_CLEAR, height: DOOR_FOOT + 2 * DOOR_CLEAR }))) return "door";
   const inDesk = partition
     ? map.desks.some(({ slots }) => slots.some((slot) => overlap(foot, { x: slot.x - 6, y: slot.y - 8, width: 12, height: 8 })))
