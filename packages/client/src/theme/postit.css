@@ -117,11 +117,6 @@
   opacity: 0.5;
 }
 
-.wf-postit:focus-visible {
-  outline: 3px solid #ffe24a;
-  outline-offset: 3px;
-}
-
 /* Papéis claros: tinta escura. */
 .wf-p-amarelo {
   --paper: var(--wf-amarelo);

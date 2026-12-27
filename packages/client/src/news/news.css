@@ -26,15 +26,6 @@
   color: #fff;
 }
 
-.modal.news :focus-visible {
-  outline: 3px solid var(--wf-lilas);
-  outline-offset: 2px;
-}
-
-.modal.news.is-foco-calmo :focus-visible {
-  outline: none;
-}
-
 .news-versions {
   position: absolute;
   top: 18px;

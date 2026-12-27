@@ -56,7 +56,7 @@ export function PauseMenu({
   music?: Music;
 }) {
   /**
-   * O foco já entra no primeiro item (o Enter vale na hora), mas o anel só aparece quando a pessoa anda com o teclado:
+   * O foco já entra no primeiro item (o Enter vale na hora), mas ele só sai do lugar quando a pessoa anda com o teclado:
    * logo depois do Esc ele parecia uma opção selecionada.
    */
   const [keyboard, setKeyboard] = useState(false);

@@ -190,11 +190,6 @@ code {
   background: rgb(0 0 0 / 14%);
 }
 
-.update-banner button:focus-visible {
-  outline: 2px solid #16181a;
-  outline-offset: 2px;
-}
-
 .office {
   display: flex;
   flex-direction: column;
@@ -1599,12 +1594,6 @@ button.person-row:focus-visible {
   text-decoration: underline;
 }
 
-.chat-name:focus-visible {
-  outline: 2px solid var(--wf-verde);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
-
 /* As abas do chat (#76): a geral e uma por conversa privada, com o selo das não lidas. */
 .chat-tabs {
   display: flex;
@@ -1684,12 +1673,6 @@ button.person-row:focus-visible {
   color: var(--wf-text);
 }
 
-.chat-tab-close:focus-visible,
-.chat-tab-button:focus-visible {
-  outline: 2px solid var(--wf-verde);
-  outline-offset: 1px;
-}
-
 /* A pessoa da aba saiu: o aviso visível (e lido junto com o campo). */
 .chat-fora {
   margin: -4px 0 0;
@@ -1750,7 +1733,6 @@ button.person-row:focus-visible {
 .chat-reaction:focus-visible {
   background: var(--wf-panel-2);
   border-color: var(--wf-verde);
-  outline: none;
 }
 
 .chat-reaction:active {
@@ -1810,7 +1792,6 @@ button.person-row:focus-visible {
 }
 
 .chat input:focus {
-  outline: none;
   border-color: var(--wf-verde);
 }
 
@@ -2068,12 +2049,6 @@ button.cz-amostra[aria-pressed="true"],
 .cz-outra.is-chosen {
   outline: 3px solid var(--wf-escolhido);
   outline-offset: 2px;
-}
-
-button.cz-amostra:focus-visible,
-.cz-outra:has(input:focus-visible) {
-  outline: 3px solid #ffe24a;
-  outline-offset: 3px;
 }
 
 .cz-outra {
@@ -2380,7 +2355,6 @@ button.cz-amostra:focus-visible,
 }
 
 .launcher :is(input, select):focus {
-  outline: none;
   border-bottom-color: var(--wf-amarelo);
 }
 
@@ -2898,11 +2872,6 @@ button.launcher-link:hover {
   outline-offset: 2px;
 }
 
-.amostra:focus-visible {
-  outline: 3px solid #fbfaf5;
-  outline-offset: 2px;
-}
-
 .wf-postit.host-modo {
   width: 100%;
   --dob: 15px;
@@ -3171,15 +3140,6 @@ button.launcher-link:hover {
 
 .modal.is-ficha h2 {
   color: var(--wf-ink);
-}
-
-.modal.is-ficha :focus-visible {
-  outline: 3px solid var(--wf-ink);
-  outline-offset: 3px;
-}
-
-.modal.is-foco-calmo :focus-visible {
-  outline: none;
 }
 
 /* O modo Ocupado (#106): o escritório continua atrás, desfocado e sem os botões, até a pessoa voltar. */
@@ -3570,9 +3530,7 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   color: var(--wf-text-2);
 }
 
-.allow-ai:focus-visible,
-.allow-person:hover,
-.allow-person:focus-visible {
+.allow-person:hover {
   outline: 2px solid var(--wf-amarelo, #ffd84d);
 }
 
@@ -3653,11 +3611,6 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 
 .voice-button:hover {
   --paper: #33393a;
-}
-
-.voice-button:focus-visible {
-  outline: 3px solid var(--wf-text);
-  outline-offset: 1px;
 }
 
 .voice-button.is-off {

@@ -20,16 +20,8 @@ export function NewsModal({ since, current, action, onClose }: { since: string |
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
-  // O botão já nasce com o foco (o Modal o daria às versões), sem o anel até a pessoa usar o teclado para andar.
-  const [keyboard, setKeyboard] = useState(false);
-  useEffect(() => {
-    foot.current?.querySelector("button")?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Tab") setKeyboard(true);
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, []);
+  // O botão já nasce com o foco (o Modal o daria às versões).
+  useEffect(() => foot.current?.querySelector("button")?.focus(), []);
 
   // A altura é a do conteúdo, até o limite do CSS, e desliza da anterior para a nova.
   const height = useRef(0);
@@ -51,7 +43,7 @@ export function NewsModal({ since, current, action, onClose }: { since: string |
   };
 
   return (
-    <Modal title={t("news.title", { version })} class="news" actions={null} quietFocus={!keyboard} onClose={onClose}>
+    <Modal title={t("news.title", { version })} class="news" actions={null} onClose={onClose}>
       <div
         class="news-versions"
         role="tablist"

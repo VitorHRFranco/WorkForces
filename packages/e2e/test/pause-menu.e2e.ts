@@ -23,16 +23,20 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   await expect(pause).toHaveAttribute("aria-labelledby", /.+/);
   const cont = pause.getByRole("button", { name: "Continuar" });
   await expect(cont).toBeFocused();
-  // O anel de foco só aparece quando a pessoa anda pelo teclado: depois do Esc parecia seleção (#82).
+  // O foco não desenha borda: depois do Esc, ela parecia seleção (#82), e nem andando pelo teclado ela aparece (#150).
   const ring = () => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
+  const tilt = () => page.evaluate(() => getComputedStyle(document.activeElement!).transform);
   expect(await ring()).toBe("none");
+  expect(await tilt()).toBe("none");
   // O Tab não anda entre os botões; quem anda são as setas, e o Enter escolhe (#117).
   await page.keyboard.press("Tab");
   await expect(cont).toBeFocused();
   expect(await ring()).toBe("none");
   await page.keyboard.press("ArrowDown");
   await expect(pause.getByRole("button", { name: "Configurações" })).toBeFocused();
-  await expect.poll(ring).toBe("solid");
+  // Quem anda pelas setas vê o item escolhido sair do lugar.
+  await expect.poll(tilt).not.toBe("none");
+  expect(await ring()).toBe("none");
   await page.keyboard.press("ArrowUp");
   await expect(cont).toBeFocused();
   await cont.click();

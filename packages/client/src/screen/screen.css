@@ -88,11 +88,6 @@
   cursor: help;
 }
 
-.share-warning-icon:focus-visible {
-  outline: 3px solid var(--wf-text);
-  outline-offset: 2px;
-}
-
 .share-warning-text {
   position: absolute;
   top: calc(100% + 4px);
@@ -146,11 +141,6 @@
   border-color: var(--wf-amarelo);
   background: var(--wf-amarelo);
   color: var(--wf-ink);
-}
-
-.share-tab:focus-visible {
-  outline: 3px solid var(--wf-text);
-  outline-offset: 1px;
 }
 
 /* A mesma altura nas duas abas: a janela não pula ao trocar. */
@@ -239,11 +229,6 @@
 
 .share-source[aria-pressed="true"] {
   border-color: var(--wf-amarelo);
-}
-
-.share-source:focus-visible {
-  outline: 3px solid var(--wf-text);
-  outline-offset: 1px;
 }
 
 .share-thumb {
@@ -362,11 +347,6 @@
   color: var(--wf-ink);
 }
 
-.screen-invite:focus-visible {
-  outline: 3px solid var(--wf-text);
-  outline-offset: -5px;
-}
-
 .screen-mirror {
   display: flex;
   flex-direction: column;
@@ -449,11 +429,6 @@
 
 .screen-tool.is-danger:hover {
   --paper: #5a2723;
-}
-
-.screen-tool:focus-visible {
-  outline: 3px solid var(--wf-text);
-  outline-offset: 1px;
 }
 
 .screen-tool .screen-tip {

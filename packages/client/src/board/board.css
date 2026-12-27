@@ -179,11 +179,6 @@
   outline-offset: 2px;
 }
 
-.board-note:focus-visible {
-  outline: 3px solid #1f2324;
-  outline-offset: 3px;
-}
-
 .board-note-body {
   position: relative;
   width: 100%;
@@ -264,11 +259,6 @@
   outline-offset: 1px;
 }
 
-.board-note-swatch:focus-visible {
-  outline: 3px solid #ffe24a;
-  outline-offset: 2px;
-}
-
 .board-note-remove {
   margin-left: 2px;
   padding: 2px 8px;
@@ -285,11 +275,6 @@
 
 .board-note-remove:hover {
   background: #9c2810;
-}
-
-.board-note-remove:focus-visible {
-  outline: 3px solid #ffe24a;
-  outline-offset: 2px;
 }
 
 .board-toast {
@@ -343,11 +328,6 @@
   outline-offset: 2px;
 }
 
-.board-pen-swatch:focus-visible {
-  outline: 3px solid #ffe24a;
-  outline-offset: 3px;
-}
-
 .board-new-label {
   font-family: var(--wf-font-titulo);
   font-weight: 600;
@@ -386,11 +366,6 @@
 
 .board-size.is-on {
   background: var(--wf-amarelo);
-}
-
-.board-size:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 1px;
 }
 
 .board-size-dot {
