@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { pieceImage } from "../src/decor.js";
-import { DOOR_FOOT, inZone, parseOfficeMap, roomAt } from "../src/map.js";
+import { DOOR_FOOT, inZone, parseOfficeMap, roomAt, type Rect } from "../src/map.js";
 import {
   NEW_DESIGN,
   OFFICE_FLOORS,
@@ -114,6 +114,33 @@ describe("o piso (#126)", () => {
       }
     }
     expect(loose).toEqual([]);
+  });
+
+  it.each(OFFICE_PLANS.flatMap((plan) => OFFICE_LOOKS.map((look) => [plan, look] as const)))("%s em %s: as cadeiras encostam na mesa de reunião, e o que é de parede ou de canto não fica solto no meio", (plan, look) => {
+    const map = parseOfficeMap(load(plan, look));
+    const touches = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const byWall = (area: Rect) => map.walls.some((wall) => touches(area, wall));
+    const around = ({ x, y, width, height }: Rect, px: number): Rect => ({ x: x - px, y: y - px, width: width + 2 * px, height: height + 2 * px });
+
+    const table = pieceImage(map.props.find(({ sprite }) => /^(board|meeting)-table/.test(sprite))!);
+    const chairs = map.props.filter((prop) => /^chair-/.test(prop.sprite) && roomAt(map, prop) === "reuniao").map(pieceImage);
+    expect(chairs).toHaveLength(8);
+    // Os 17 px de baixo do desenho da mesa são os pés e a sombra: a cadeira encosta no tampo.
+    const top = around({ ...table, height: table.height - 17 }, 1);
+    expect(chairs.filter((chair) => !touches(chair, top))).toEqual([]);
+
+    const loose = map.props.filter((piece) => {
+      const image = pieceImage(piece);
+      // As costas do sofá ficam na parede; a cozinha e a geladeira, na frente dela; plantas, luminárias e arquivos, por perto.
+      if (/^sofa/.test(piece.sprite)) {
+        const [dx, dy] = piece.sprite.endsWith("-left") ? [16, 0] : piece.sprite.endsWith("-right") ? [-16, 0] : piece.sprite.endsWith("-back") ? [0, 16] : [0, -16];
+        return !byWall({ ...image, x: image.x + dx!, y: image.y + dy! });
+      }
+      if (/^(kitchen|fridge)/.test(piece.sprite)) return !byWall(image);
+      return /^(plant|tree|fern|floor-lamp|lamp|filing)/.test(piece.sprite) && !byWall(around(image, 24));
+    });
+    expect(loose.map(({ sprite, x, y }) => `${sprite} em ${x},${y}`)).toEqual([]);
+    expect(map.props.filter(({ sprite }) => /^fridge/.test(sprite) && sprite !== "fridge-front")).toEqual([]);
   });
 
   it.each(OFFICE_LOOKS)("open em %s: o vão da porta da sala tem o piso do lounge, porque o salão não chega ali", (look) => {

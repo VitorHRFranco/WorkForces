@@ -43,6 +43,15 @@ def rectangles(cells):
     return sorted(done, key=lambda rect: (rect[1], rect[0]))
 
 
+# Onde se senta em cada sofá, pelo lado para que ele está virado: o mesmo que cada peça tem em props-atlas.ts.
+SOFA_SEATS = {
+    "": [(-22, 8, "down"), (22, 8, "down")],
+    "-back": [(-22, -12, "up"), (22, -12, "up")],
+    "-left": [(-6, -44, "left"), (-6, -12, "left")],
+    "-right": [(6, -44, "right"), (6, -12, "right")],
+}
+
+
 class Plan:
     def __init__(self, cols, rows, spawn):
         self.cols, self.rows, self.spawn = cols, rows, spawn
@@ -90,17 +99,23 @@ class Plan:
             self.props += [(styles[(i + i // 4) % len(styles)], ux + 32, uy + 51), ("chair-back", ux + 32, uy + 72)]
 
     def meeting_chairs(self, cx, y):
+        """Quatro cadeiras de cada lado, encostadas no tampo: as de baixo cobrem os pés da mesa e a sombra dela."""
         spots = [cx - 58 + 36 * i for i in range(4)]
-        self.props += [("chair-front", x, y - 36) for x in spots] + [("chair-back", x, y + 40) for x in spots]
-        self.seats += [(x, y - 32, "down") for x in spots] + [(x, y + 38, "up") for x in spots]
+        self.props += [("chair-front", x, y - 36) for x in spots] + [("chair-back", x, y + 12) for x in spots]
+        self.seats += [(x, y - 32, "down") for x in spots] + [(x, y + 10, "up") for x in spots]
 
-    def lounge_seats(self, cx, y):
-        self.seats += [(cx - 22, y + 8, "down"), (cx + 22, y + 8, "down"), (cx - 30, y + 92, "up"), (cx + 30, y + 92, "up")]
+    def sofa(self, x, y, side=""):
+        """Um sofá de costas para uma parede. `side`: de frente, "-back" (virado para cima), "-left" ou "-right"."""
+        color = {"corporate": "navy", "studio": "leather"}.get(self.look, "green")
+        self.props.append(("sofa" if color == "green" and not side else f"sofa-{color}{side}", x, y))
+        self.seats += [(x + dx, y + dy, way) for dx, dy, way in SOFA_SEATS[side]]
 
-    def lounge(self, cx, y, sofa="sofa", table="coffee-table", armchair="armchair-back"):
-        """Sofá, mesinha e duas poltronas."""
-        self.props += [(sofa, cx, y), (table, cx, y + 44), (armchair, cx - 30, y + 96), (armchair, cx + 30, y + 96)]
-        self.lounge_seats(cx, y)
+    def corner_lounge(self, right, bottom):
+        """O lounge no canto de baixo, à direita: dois sofás em L, a mesinha entre eles e a luminária, ou a planta, no canto."""
+        self.sofa(right - 15, bottom - 70, "-left")
+        self.sofa(right - 92, bottom - 2, "-back")
+        corner = {"corporate": ("tree-white", 0), "studio": ("lamp-tall", 6)}.get(self.look, ("floor-lamp", 6))
+        self.props += [("low-table-white" if self.look == "corporate" else "coffee-table", right - 92, bottom - 68), (corner[0], right - 16, bottom - corner[1])]
 
     def office(self, look):
         """O que os visuais de escritório têm igual em toda planta."""
@@ -114,9 +129,6 @@ class Plan:
     def boardroom(self, cx, y):
         self.props.append((self.pick("board-table-dark", "board-table-light"), cx, y + 4))
         self.meeting_chairs(cx, y)
-
-    def office_lounge(self, cx, y):
-        self.lounge(cx, y, *self.pick(("sofa-navy", "low-table-white", "armchair-navy"), ("sofa-leather", "coffee-table", "armchair-leather")))
 
     def windows(self, *spots):
         """Janelas na parede de cima: (centro, largura), alternando as duas vistas."""
@@ -258,15 +270,16 @@ def classic_cozy(p):
         ("painting-b", 610, 361), ("poster-a", 668, 362), ("painting-a", 866, 361), ("poster-b", 926, 364),
     ]
     p.meeting_chairs(944, 190)
-    p.lounge_seats(648, 142)
+    p.seats += [(626, 150, "down"), (670, 150, "down"), (618, 234, "up"), (678, 234, "up")]
 
 
 def classic_office(p):
     p.zone(18, 0, 25, 9, "lounge")
     p.zone(26, 0, 33, 9, "meeting")
     p.boardroom(944, 190)
-    p.office_lounge(648, 150)
-    p.props += [("tv", 940, 81), ("whiteboard", 1015, 82), ("sign-dark", 866, 366)]
+    p.sofa(630, 136)
+    p.sofa(591, 232, "-right")
+    p.props += [(p.pick("low-table-white", "coffee-table"), 652, 190), ("tv", 940, 81), ("whiteboard", 1015, 82), ("sign-dark", 866, 366)]
     if p.look == "corporate":
         p.cubicles(False)
         p.windows((94, 92), (194, 92), (440, 60))
@@ -280,7 +293,7 @@ def classic_office(p):
         p.props += [
             ("bin", 178, 104), ("sign-light", 250, 66), ("water-cooler", 334, 104), ("copier", 436, 106), ("filing-2-dark", 490, 106),
             ("tree-dark", 48, 122), ("fern-dark", 46, 274), ("tree-dark", 528, 122),
-            ("window-black-60-1", 616, 82), ("kitchen-dark", 738, 110), ("vending", 778, 202), ("tree-dark", 780, 280), ("lamp-tall", 588, 150),
+            ("window-black-60-1", 616, 82), ("kitchen-dark", 738, 110), ("vending", 778, 202), ("tree-dark", 780, 280), ("lamp-tall", 588, 282),
             ("fern-dark", 846, 282), ("fern-dark", 1040, 282), ("tree-dark", 594, 404),
         ]
 
@@ -306,7 +319,7 @@ def compact_cozy(p):
         ("painting-a", 132, 77), ("poster-a", 200, 74), ("poster-b", 252, 76), ("copier", 332, 106), ("water-cooler", 384, 104),
         ("plant-tree", 50, 126), ("plant-fern", 50, 290), ("plant-fern", 380, 250),
         ("tv", 540, 81), ("whiteboard", 624, 82), ("meeting-table", 560, 172), ("plant-fern", 466, 250), ("plant-fern", 654, 250),
-        ("painting-b", 582, 329), ("poster-b", 644, 332), ("floor-lamp", 530, 440), ("sofa", 614, 384), ("coffee-table", 614, 424), ("armchair-back", 552, 440),
+        ("painting-b", 582, 329), ("poster-b", 644, 332), ("floor-lamp", 656, 442), ("sofa", 614, 384), ("coffee-table", 614, 424), ("armchair-back", 552, 440),
         ("rug-plain-navy", 600, 446),
     ]
     p.meeting_chairs(560, 172)
@@ -327,7 +340,7 @@ def compact_office(p):
         p.windows((104, 124))
         p.props += [
             ("copier", 202, 106), ("clock", 244, 56), ("bin", 246, 104), ("kitchen-white", 334, 108),
-            ("filing-2", 390, 268), ("tree-white", 394, 440), ("fern-white", 466, 250), ("fern-white", 654, 250),
+            ("filing-2", 390, 268), ("tree-white", 48, 444), ("fern-white", 466, 250), ("fern-white", 654, 250),
         ]
     else:
         p.windows((112, 92))
@@ -361,37 +374,37 @@ def open_cozy(p):
     p.furnish("desk-wood", "desk-white")
     p.props += [
         ("painting-a", 120, 77), ("poster-a", 212, 74), ("bookcase", 344, 108), ("painting-b", 460, 73), ("poster-b", 556, 76),
-        ("copier", 660, 106), ("water-cooler", 716, 104), ("plant-tree", 48, 126), ("plant-tree", 344, 312), ("plant-fern", 344, 440), ("plant-tree", 344, 600),
+        ("copier", 660, 106), ("water-cooler", 716, 104), ("plant-tree", 48, 126),
         ("tv", 908, 81), ("whiteboard", 1004, 82), ("meeting-table", 928, 190), ("plant-fern", 816, 284), ("plant-fern", 1040, 284),
-        ("poster-a", 836, 362), ("painting-b", 992, 361), ("vending", 1034, 404), ("floor-lamp", 812, 470),
-        ("plant-tree", 742, 634), ("plant-fern", 814, 624), ("plant-tree", 1040, 632), LOUNGE_SILL,
+        ("poster-a", 836, 362), ("painting-b", 992, 361), ("vending", 1034, 404),
+        ("plant-tree", 742, 634), ("plant-fern", 814, 624), LOUNGE_SILL,
     ]
     p.meeting_chairs(928, 190)
-    p.lounge(880, 476)
+    p.corner_lounge(1056, 640)
 
 
 def open_office(p):
     p.zone(25, 0, 33, 9, "meeting")
     p.zone(24, 10, 33, 20, "lounge")
     p.boardroom(928, 190)
-    p.office_lounge(900, 500)
+    p.corner_lounge(1056, 640)
     p.props += [("tv", 908, 81), ("whiteboard", 1004, 82), LOUNGE_SILL]
     if p.look == "corporate":
         p.cubicles("last")
         p.windows((100, 124), (240, 124), (478, 92))
         p.props += [
             ("filing-3", 344, 106), ("clock", 344, 48), ("copier", 406, 106), ("dashboard", 562, 74), ("water-cooler", 609, 104), ("sign-dark", 690, 66),
-            ("reception-white", 698, 222), ("fern-white", 752, 128), ("tree-white", 344, 312), ("filing-2", 344, 440), ("tree-white", 344, 610),
-            ("fern-white", 816, 284), ("fern-white", 1040, 284), ("kitchen-white", 826, 404), ("fridge", 1004, 398), ("vending-navy", 1036, 404),
-            ("tree-white", 742, 634), ("fern-white", 814, 632), ("tree-white", 1040, 640),
+            ("reception-white", 698, 222), ("fern-white", 752, 128),
+            ("fern-white", 816, 284), ("fern-white", 1040, 284), ("kitchen-white", 826, 404), ("fridge-front", 1004, 398), ("vending-navy", 1036, 404),
+            ("tree-white", 742, 634), ("fern-white", 814, 632),
         ]
     else:
         p.windows((128, 124), (268, 124), (524, 92))
         p.props += [
             ("filing-2-dark", 372, 106), ("clock", 402, 52), ("copier", 432, 106), ("water-cooler", 602, 104), ("sign-light", 690, 66),
-            ("reception-wood", 698, 222), ("fern-dark", 752, 128), ("tree-dark", 50, 122), ("tree-dark", 344, 312), ("fern-dark", 344, 440), ("tree-dark", 344, 610),
-            ("fern-dark", 816, 284), ("fern-dark", 1040, 284), ("kitchen-dark", 826, 404), ("fridge", 1004, 398), ("vending", 1036, 404),
-            ("tree-dark", 742, 634), ("fern-dark", 814, 632), ("tree-dark", 1040, 640), ("lamp-tall", 836, 494),
+            ("reception-wood", 698, 222), ("fern-dark", 752, 128), ("tree-dark", 50, 122),
+            ("fern-dark", 816, 284), ("fern-dark", 1040, 284), ("kitchen-dark", 826, 404), ("fridge-front", 1004, 398), ("vending", 1036, 404),
+            ("tree-dark", 742, 634), ("fern-dark", 814, 632),
         ]
 
 
@@ -421,7 +434,7 @@ def rooms_cozy(p):
     for i, color in enumerate(("rug-blue", "carpet", "rug-gray", "rug-purple", "rug-navy")):
         p.floor(9 * (i % 3) + 1, 13 * (i // 3), 9 * (i % 3) + 9, 13 * (i // 3) + 8, color, main=True)
     p.floor(28, 0, 36, 8, "tile")
-    p.floor(22, 14, 31, 20, "rug-red")
+    p.floor(29, 16, 36, 21, "rug-red")
     p.furnish("desk-wood", "desk-white")
     for i, (x, top) in enumerate(ROOM_CORNERS):
         if top:
@@ -433,19 +446,19 @@ def rooms_cozy(p):
     p.props += [
         ("tv", 1000, 81), ("whiteboard", 1100, 82), ("meeting-table", 1024, 176), ("plant-fern", 912, 250), ("plant-fern", 1136, 250),
         ("poster-a", 236, 330), ("bookcase", 356, 364), ("poster-b", 520, 332), ("copier", 640, 362), ("painting-b", 808, 329), ("painting-a", 940, 333),
-        ("water-cooler", 1082, 364), ("vending", 1124, 372), ("floor-lamp", 780, 506), ("plant-tree", 640, 500), ("plant-fern", 640, 660), ("plant-tree", 1128, 664),
+        ("water-cooler", 1082, 364), ("vending", 1124, 372), ("plant-tree", 640, 500), ("plant-fern", 640, 660),
     ]
     p.meeting_chairs(1024, 176)
-    p.lounge(848, 512)
+    p.corner_lounge(1152, 672)
 
 
 def rooms_office(p):
     p.zone(1, 9, 36, 13, "corridor")
     p.zone(19, 13, 36, 21, "corridor")
     p.zone(28, 0, 36, 8, "meeting")
-    p.props.append((f"rug-large-{p.pick('graphite', 'rust')}", 848, 640))
+    p.props.append((f"rug-large-{p.pick('graphite', 'rust')}", 1040, 668))
     p.boardroom(1024, 176)
-    p.office_lounge(848, 526)
+    p.corner_lounge(1152, 672)
     tone = p.pick("white", "dark")
     filing = p.pick("filing-2", "filing-2-dark")
     for i, (x, top) in enumerate(ROOM_CORNERS):
@@ -457,11 +470,9 @@ def rooms_office(p):
             p.props += [("dashboard", x + 216, 74) if p.look == "corporate" and i != 1 else ("whiteboard", x + 216, 82), (f"tree-{tone}", x + 272, 246), (filing, x + 58, 246)]
     p.props += [
         ("tv", 1000, 81), ("whiteboard", 1100, 82), (f"fern-{tone}", 912, 246), (f"fern-{tone}", 1136, 246),
-        ("water-cooler", 512, 362), ("bin", 576, 360), ("copier", 616, 362), ("sign-dark", 904, 334), (p.pick("vending-navy", "vending"), 1124, 372),
-        (p.pick("reception-white", "reception-wood"), 700, 486), ("fridge", 1020, 476), (f"kitchen-{tone}", 1094, 480), (f"tree-{tone}", 640, 660), (f"tree-{tone}", 1128, 664),
+        ("water-cooler", 510, 362), ("sign-dark", 604, 334), (f"kitchen-{tone}", 848, 370), ("fridge-front", 922, 366), (p.pick("vending-navy", "vending"), 956, 372),
+        ("copier", 1104, 362), ("bin", 1141, 360), (p.pick("reception-white", "reception-wood"), 676, 486), (f"tree-{tone}", 640, 660),
     ]
-    if p.look == "studio":
-        p.props.append(("lamp-tall", 784, 520))
 
 
 # ----------------------------------------------------------------
