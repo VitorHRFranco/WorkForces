@@ -16,7 +16,7 @@ import { BubbleBoard } from "./chat-bubble";
 import { layoutDesks, liftClear, robotAccessoryKey, robotLook, robotTextureKey, type Box } from "./desk-layout";
 import { highlightedDesk } from "./desk-click";
 import { chooseView, decoBase, deskPropOf, deskSprites } from "./desk-style-view";
-import { Floor, HELD_FITS, HELD_REFUSED, HELD_TINT, SPRITE_DEPTH, pieceDepth, resettle } from "./decor-view";
+import { ARROW_ROWS, Floor, HELD_FITS, HELD_REFUSED, HELD_TINT, SPRITE_DEPTH, arrowBob, arrowTip, onArrow, pieceDepth, resettle } from "./decor-view";
 import type { MoveState } from "./move-sender";
 import { composeSheet, sheetDigest, sheetTop, type Rgba } from "./compose";
 import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, nameAboveFeet, poseFrames, poseOf, type PoseKind } from "./people";
@@ -92,6 +92,9 @@ const PLATE_FOOT = 2;
 /** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), um quadro na parede (#119), ou o aparelho de som (#125). */
 export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string } | { music: true };
 
+/** O amarelo e o escuro do tema, na seta em cima do aparelho de som. */
+const ARROW_COLOR = 0xffe24a;
+const ARROW_EDGE = 0x23272a;
 /** Os quadros da animação do aparelho de som (#125), e quantos por segundo. */
 const MUSIC_FRAMES = 4;
 const MUSIC_FPS = 5;
@@ -240,6 +243,9 @@ export class OfficeScene extends Phaser.Scene {
   private heldImage: Phaser.GameObjects.Image | null = null;
   /** O chão que a peça na mão ocupa: verde onde ela cabe, vermelho onde não. */
   private heldMark!: Phaser.GameObjects.Graphics;
+  /** A seta que mostra que dá para trocar o aparelho de som (#125). */
+  private swapArrow!: Phaser.GameObjects.Graphics;
+  private swapArrowKey = "";
   /** Quanto da tela, embaixo, a bandeja de peças cobre. */
   private trayHeight = 0;
   private nameTag!: Phaser.GameObjects.Text;
@@ -486,6 +492,7 @@ export class OfficeScene extends Phaser.Scene {
     this.deskAreas = this.add.graphics().setDepth(SPRITE_DEPTH - 2);
     this.deskHighlight = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
     this.heldMark = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
+    this.swapArrow = this.add.graphics().setDepth(SMALL_TEXT_DEPTH);
     this.input.on(Phaser.Input.Events.GAME_OVER, () => (this.pointerInside = true));
     this.input.on(Phaser.Input.Events.GAME_OUT, () => (this.pointerInside = false));
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
@@ -825,6 +832,7 @@ export class OfficeScene extends Phaser.Scene {
     this.setZoom(this.animated() ? glide(this.zoom, this.targetZoom, delta) : this.targetZoom);
     this.updateDeskHighlight();
     this.animateMusic(time);
+    this.updateSwapArrow(time);
     // Escolhendo a mesa (#68): o próprio personagem não está no escritório (não anda, não senta, não manda posição).
     if (!this.choosingShown) this.updateMe(time, delta);
     this.updateRemotes(delta);
@@ -1196,7 +1204,7 @@ export class OfficeScene extends Phaser.Scene {
   private pieceCursor(draft: Draft): "arraste" | "peça" | "" {
     if (draft.held?.following) return "arraste";
     const at = this.hoverPoint();
-    return at && (draft.at(at, this.opaque) !== null || (draft.held?.problem && this.onPiece(draft.held.piece, at))) ? "peça" : "";
+    return at && (this.draftPieceAt(draft, at) !== null || (draft.held?.problem && this.onPiece(draft.held.piece, at))) ? "peça" : "";
   }
 
   /**
@@ -1669,12 +1677,35 @@ export class OfficeScene extends Phaser.Scene {
     if (draft.held?.following) return { click: () => void draft.drop() };
     const waiting = draft.held?.problem ? draft.held.piece : null;
     if (!waiting || !this.onPiece(waiting, at)) {
-      const index = draft.at(at, this.opaque);
+      const index = this.draftPieceAt(draft, at);
       if (index === null) return { click: () => draft.release() };
       if (index !== draft.held?.slot) draft.pick(index);
     }
     const { piece } = draft.held!;
     return { click: () => {}, grab: { x: at.x - piece.x, y: at.y - piece.y } };
+  }
+
+  /** A peça do rascunho neste ponto. A seta em cima do aparelho de som vale como ele. */
+  private draftPieceAt(draft: Draft, at: Point): number | null {
+    return draft.devices.find((index) => onArrow(draft.pieces[index]!, at, this.labelSize)) ?? draft.at(at, this.opaque);
+  }
+
+  /** Em Decorar, uma seta flutua em cima do aparelho de som: ele não está na bandeja, e sem ela nada diz que dá para trocá-lo. */
+  private updateSwapArrow(time: number): void {
+    const { draft, labelSize: size } = this;
+    const tips = draft ? draft.devices.map((index) => arrowTip(draft.pieces[index]!)) : [];
+    this.swapArrow.y = this.animated() ? -arrowBob(time) * size : 0;
+    const key = tips.length === 0 ? "" : `${size};${tips.map(({ x, y }) => `${x},${y}`).join(";")}`;
+    if (key === this.swapArrowKey) return;
+    this.swapArrowKey = key;
+    this.swapArrow.clear();
+    for (const { x, y } of tips) {
+      // O contorno primeiro, e a cor por cima.
+      for (const [color, edge] of [[ARROW_EDGE, 1], [ARROW_COLOR, 0]] as const) {
+        this.swapArrow.fillStyle(color, 1);
+        ARROW_ROWS.forEach((width, row) => this.swapArrow.fillRect(x - (width / 2 + edge) * size, y - (row + 2 + edge) * size, (width + 2 * edge) * size, (1 + 2 * edge) * size));
+      }
+    }
   }
 
   private onPiece(piece: DecorPiece, at: Point): boolean {

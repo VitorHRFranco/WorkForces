@@ -279,6 +279,15 @@ describe("o aparelho de som no rascunho (#125)", () => {
     expect(d.stays).toBe(false);
   });
 
+  it("a seta mostra onde ele está, menos enquanto ele é o escolhido", () => {
+    const { d, slot } = chosen();
+    expect(d.devices).toEqual([]);
+    d.release();
+    expect(d.devices).toEqual([slot]);
+    d.pick(d.pieces.findIndex(({ sprite }) => sprite === "bin"));
+    expect(d.devices).toEqual([slot]);
+  });
+
   it("arrastar, as setas, girar e Delete não mexem nele nem gastam um Desfazer", () => {
     const { d, slot } = chosen();
     d.moveTo({ x: device.x + 40, y: device.y });

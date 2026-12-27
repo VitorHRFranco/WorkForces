@@ -5,6 +5,8 @@ import { positionOf, startOffice, stays, walkTo } from "./support/office.js";
 const SIZE = { width: 1240, height: 800 };
 /** O toca-discos na mesa do lounge da planta Clássica: um ponto no meio dele. */
 const DEVICE = { x: 648, y: 164 };
+/** A seta que flutua em cima dele, em Decorar. */
+const ARROW = { x: 648, y: 143 };
 
 type Hook = {
   __wfMusic: { state(): { track: string | null; at: number; gain: number } };
@@ -30,8 +32,8 @@ async function zoomOut(page: Page): Promise<void> {
   await page.mouse.wheel(0, 3000);
   await expect.poll(() => page.evaluate(() => (window as unknown as Hook).__workforces.view().zoom)).toBe(1);
 }
-async function clickDevice(page: Page): Promise<void> {
-  const at = await page.evaluate(({ x, y }) => (window as unknown as Hook).__workforces.mapScreenPoint(x, y), DEVICE);
+async function clickDevice(page: Page, point = DEVICE): Promise<void> {
+  const at = await page.evaluate(({ x, y }) => (window as unknown as Hook).__workforces.mapScreenPoint(x, y), point);
   await page.mouse.move(at.x, at.y, { steps: 3 });
   await page.mouse.click(at.x, at.y);
 }
@@ -222,7 +224,9 @@ test("em Decorar dá para trocar o aparelho por outro, e ele não sai do lounge 
     await button(ana, "Escritório").click();
     await button(ana, "Decorar").click();
     await expect(ana.getByRole("heading", { name: "Decorando o escritório" })).toBeVisible();
-    await clickDevice(ana);
+    // A seta em cima dele mostra que dá para trocá-lo, e o clique nela o escolhe.
+    await ana.screenshot({ path: "test-results/musica-seta.png" });
+    await clickDevice(ana, ARROW);
     await expect(ana.getByText("Fica sempre neste lugar.")).toBeVisible();
     await expect(button(ana, "Tirar (Del)")).toHaveCount(0);
     await ana.keyboard.press("Delete");

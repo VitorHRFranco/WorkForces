@@ -69,6 +69,11 @@ export class Draft {
     return this.hand !== null && isMusicPiece(this.hand.piece.sprite);
   }
 
+  /** O lugar na lista dos aparelhos de som que dá para trocar: todos, menos o que já é o escolhido. */
+  get devices(): number[] {
+    return this.list.flatMap(({ sprite }, index) => (isMusicPiece(sprite) && index !== this.hand?.slot ? [index] : []));
+  }
+
   /** As peças no lugar, sem a que está na mão. */
   get shown(): readonly DecorPiece[] {
     const slot = this.hand?.slot ?? null;

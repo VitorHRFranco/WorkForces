@@ -1,6 +1,6 @@
-import { SIT_RADIUS, feetBlocked, inZone, withDecor, type DecorPiece, type Point } from "@workforces/protocol";
+import { SIT_RADIUS, feetBlocked, inZone, pieceImage, withDecor, type DecorPiece, type Point } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { Floor, pieceDepth, resettle, seatDepth } from "../src/game/decor-view";
+import { ARROW_BOB, Floor, arrowBob, arrowTip, onArrow, pieceDepth, resettle, seatDepth } from "../src/game/decor-view";
 import { OFFICE } from "./fixtures/maps";
 
 const { map } = OFFICE;
@@ -115,5 +115,30 @@ describe("a ordem do desenho", () => {
     }
     const front = { sprite: "sofa-blue", ...SPOT };
     expect(floorWith(front).depthAt({ x: SPOT.x, y: SPOT.y - 24 }, null)).toBe(pieceDepth(front) - 24);
+  });
+});
+
+describe("a seta em cima do aparelho de som, em Decorar (#125)", () => {
+  const device = { sprite: "music-vinyl-wood", x: 648, y: 186 };
+  const tip = arrowTip(device);
+
+  it("aponta para o meio dele, sem o tapar", () => {
+    expect(tip.x).toBe(device.x);
+    expect(tip.y).toBeLessThan(pieceImage(device).y);
+    expect(tip.y).toBeGreaterThan(pieceImage(device).y - 6);
+  });
+
+  it("sobe e desce de leve, sem encostar nele", () => {
+    const lifts = Array.from({ length: 40 }, (_, i) => arrowBob(i * 50));
+    expect(Math.min(...lifts)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...lifts)).toBeLessThanOrEqual(ARROW_BOB);
+    expect(Math.max(...lifts) - Math.min(...lifts)).toBeGreaterThan(ARROW_BOB * 0.9);
+  });
+
+  it("o clique nela vale como o clique no aparelho, também de longe, quando ela cresce", () => {
+    expect(onArrow(device, { x: tip.x, y: tip.y - 6 }, 1)).toBe(true);
+    expect(onArrow(device, { x: tip.x, y: tip.y - 24 }, 1)).toBe(false);
+    expect(onArrow(device, { x: tip.x, y: tip.y - 24 }, 2)).toBe(true);
+    expect(onArrow(device, { x: tip.x + 12, y: tip.y - 6 }, 1)).toBe(false);
   });
 });

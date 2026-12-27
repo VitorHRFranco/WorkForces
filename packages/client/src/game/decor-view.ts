@@ -1,4 +1,4 @@
-import { WALK_CELL, WalkGrid, doorJambs, feetBlocked, inZone, mapBorders, pieceImage, propDef, reachable, solidRect, type MapProp, type OfficeMap, type Point, type Rect, type Seat } from "@workforces/protocol";
+import { WALK_CELL, WalkGrid, doorJambs, feetBlocked, inZone, mapBorders, pieceImage, propDef, reachable, solidRect, type DecorPiece, type MapProp, type OfficeMap, type Point, type Rect, type Seat } from "@workforces/protocol";
 import { seatAt } from "./seating";
 
 // A cena com os móveis trocados (#127): o que barra a passagem, para onde vai quem estava no lugar de um móvel e quem aparece na
@@ -132,3 +132,25 @@ export function seatDepth(map: Pick<OfficeMap, "props">, seat: Seat): number {
 export const HELD_FITS = 0x38d973;
 export const HELD_REFUSED = 0xe5484d;
 export const HELD_TINT = 0xff8080;
+
+/** A seta em cima do aparelho de som, em Decorar (#125): em pixels do mapa, da ponta para cima. */
+export const ARROW_ROWS = [1, 3, 5, 7, 9, 3, 3, 3, 3];
+/** Quanto ela sobe, e em quanto tempo sobe e desce. */
+export const ARROW_BOB = 4;
+const ARROW_BOB_MS = 1_200;
+/** A folga entre a ponta e o aparelho. */
+const ARROW_GAP = 3;
+
+export function arrowTip(device: DecorPiece): Point {
+  return { x: device.x, y: pieceImage(device).y - ARROW_GAP };
+}
+
+export function arrowBob(time: number): number {
+  return ((1 - Math.cos((time / ARROW_BOB_MS) * 2 * Math.PI)) / 2) * ARROW_BOB;
+}
+
+/** O ponto está na seta deste aparelho? `size`: de longe, ela cresce como os nomes. */
+export function onArrow(device: DecorPiece, at: Point, size: number): boolean {
+  const tip = arrowTip(device);
+  return Math.abs(at.x - tip.x) <= (Math.max(...ARROW_ROWS) / 2 + 1) * size && at.y <= tip.y && at.y >= tip.y - (ARROW_ROWS.length + 1 + ARROW_BOB) * size;
+}
