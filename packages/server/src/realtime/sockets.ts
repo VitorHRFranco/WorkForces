@@ -25,6 +25,7 @@ import {
   FEATURE_SCHEDULE,
   FEATURE_BOARD,
   FEATURE_DECOR,
+  FEATURE_MUSIC,
   FEATURE_SCREEN,
   SCREEN_MAX_MESSAGE,
   atDoorOf,
@@ -55,6 +56,7 @@ import { canClearBoard, type Boards } from "./boards.js";
 import type { Decor } from "./decor.js";
 import { SLOW_CLIENT_BYTES, type BridgeLink, type ClientLink, type Hub, type WatchResult } from "./hub.js";
 import { Meetings } from "./meetings.js";
+import { LoungeMusic } from "./music.js";
 import { NudgeGate } from "./nudge.js";
 import { PrivateLog } from "./private-log.js";
 import { ByteBudget, MessageRate } from "./rate.js";
@@ -120,6 +122,8 @@ const SCHEDULE_REQUESTS_PER_SECOND = MEETING_REQUESTS_PER_SECOND;
 const BOARD_MESSAGES_PER_SECOND = 30;
 /** Pedidos de decorar por segundo (#127), somados; o excesso é descartado sem derrubar. */
 const DECOR_REQUESTS_PER_SECOND = 5;
+/** Pedidos de passar a música por segundo (#125); o excesso é descartado sem derrubar. */
+const MUSIC_SKIPS_PER_SECOND = 5;
 /** O app manda no máximo 10/s; fora da cota do quadro, para o ponteiro nunca tomar a vez de um traço. */
 const BOARD_CURSORS_PER_SECOND = 12;
 /** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
@@ -167,6 +171,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
   const clientServer = new WebSocketServer({ noServer: true, maxPayload: CLIENT_MAX_PAYLOAD });
   const voiceServer = new WebSocketServer({ noServer: true, maxPayload: VOICE_MAX_PAYLOAD });
   const voice = new VoiceRelay(world, ctx.now);
+  const music = new LoungeMusic(ctx.now);
   const screenServer = new WebSocketServer({ noServer: true, maxPayload: SCREEN_MAX_MESSAGE });
   const screens = new ScreenRelay(
     world,
@@ -202,7 +207,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; agentPr: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; decor: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; agentPr: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; decor: MessageRate; music: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget }>();
   const nudges = new NudgeGate();
   /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
   const invites = new NudgeGate();
@@ -456,6 +461,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         schedule: new MessageRate(SCHEDULE_REQUESTS_PER_SECOND, 1000, ctx.now),
         board: new MessageRate(BOARD_MESSAGES_PER_SECOND, 1000, ctx.now),
         decor: new MessageRate(DECOR_REQUESTS_PER_SECOND, 1000, ctx.now),
+        music: new MessageRate(MUSIC_SKIPS_PER_SECOND, 1000, ctx.now),
         cursor: new MessageRate(BOARD_CURSORS_PER_SECOND, 1000, ctx.now),
         voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
@@ -680,11 +686,12 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR, FEATURE_DECOR],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR, FEATURE_DECOR, FEATURE_MUSIC],
         meetings: meetings.rooms().map((room) => meetingFor(user.id, room)!),
         ...(choosing ? { choosing: true } : {}),
         map: deps.mapMark,
         decor: decor.state(),
+        music: music.state(),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
     const enter = () => {
@@ -731,7 +738,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, agentPr: agentPrRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, decor: decorRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, agentPr: agentPrRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, decor: decorRate, music: musicRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -972,6 +979,13 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         const result = isAdminUser(user.id) ? decor.save(user.id, message.rev, message.pieces) : "turn";
         if (result === "saved") hub.broadcast({ type: "decorUpdated", ...decor.state(), by: { id: user.id, name: world.nameOf(user) } });
         else link.send({ type: "decorRefused", reason: result });
+        return;
+      }
+      if (message.type === "musicSkip") {
+        // Passar a música (#125): só quem a ouve, no lounge; no modo Ocupado ela fica muda.
+        if (!musicRate.allow() || !world.hearsMusic(user.id) || world.statusOf(user.id) === "busy") return;
+        const changed = music.skip(message.to, message.from);
+        if (changed) hub.broadcast({ type: "musicChanged", ...changed });
         return;
       }
       if (message.type === "boardCursorMove") {

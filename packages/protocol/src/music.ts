@@ -1,7 +1,9 @@
+import { z } from "zod";
 import { itemOf } from "./decor-catalog.js";
 import { inZone, type MapProp, type OfficeMap, type Point } from "./map.js";
 
-// A música do lounge (#125): onde ela toca e o aparelho de som em cima da mesa.
+// A música do lounge (#125): onde ela toca, o aparelho de som em cima da mesa e a faixa de agora, que é a mesma para todos. O servidor
+// só guarda qual é e desde quando: as músicas (`LOUNGE_TRACKS`) vêm com o app.
 
 /** Quanto se afastar da área para a música parar: quem está parado na borda não a liga e desliga. */
 export const MUSIC_LEAVE_PX = 24;
@@ -19,4 +21,33 @@ export function isMusicPiece(sprite: string): boolean {
 /** O aparelho que mostra a música e troca a faixa: o primeiro dentro de uma área; null num mapa sem ele. */
 export function musicPieceOf(map: Pick<OfficeMap, "music" | "props">): MapProp | null {
   return map.props.find((prop) => isMusicPiece(prop.sprite) && inMusic(map, prop, false)) ?? null;
+}
+
+/** O servidor guarda a faixa de agora e deixa quem está no lounge passar para outra (#125). */
+export const FEATURE_MUSIC = "music";
+
+const TrackId = z.string().max(40);
+/** A faixa de agora: o id dela em `LOUNGE_TRACKS` e em que segundo está. */
+export const MusicState = z.object({ track: TrackId, at: z.number().min(0) });
+export type MusicState = z.infer<typeof MusicState>;
+
+/**
+ * Passa para a próxima faixa ou volta à anterior, para todos. `from` é a que a pessoa está vendo: se já não é a de agora, nada muda, e
+ * dois cliques juntos passam uma só. Só vai a um servidor que anunciou `FEATURE_MUSIC`.
+ */
+export const MusicSkip = z.object({ type: z.literal("musicSkip"), to: z.enum(["next", "previous"]), from: TrackId });
+/** Alguém passou a faixa; vai a todos. No fim de cada uma, a próxima entra sem aviso: o app faz a mesma conta (`trackAt`). */
+export const MusicChanged = MusicState.extend({ type: z.literal("musicChanged") });
+
+/** Onde a lista está `elapsed` segundos depois de `from`: no fim de uma faixa entra a próxima, e no da última, a primeira. */
+export function trackAt(tracks: readonly { seconds: number }[], from: { index: number; at: number }, elapsed: number): { index: number; at: number } {
+  const total = tracks.reduce((sum, { seconds }) => sum + seconds, 0);
+  let { index } = from;
+  // Um relógio que voltou não volta a música.
+  let at = from.at + (Math.max(0, elapsed) % total);
+  while (at >= tracks[index]!.seconds) {
+    at -= tracks[index]!.seconds;
+    index = (index + 1) % tracks.length;
+  }
+  return { index, at };
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DECOR_ITEMS, itemOf } from "../src/decor-catalog.js";
 import { withDecor } from "../src/decor.js";
 import { inZone, parseOfficeMap } from "../src/map.js";
-import { MUSIC_LEAVE_PX, inMusic, isMusicPiece, musicPieceOf } from "../src/music.js";
+import { MUSIC_LEAVE_PX, inMusic, isMusicPiece, musicPieceOf, trackAt } from "../src/music.js";
 import { propDef, solidRect } from "../src/props.js";
 import { WalkGrid, doorJambs, reachable } from "../src/walk.js";
 
@@ -92,5 +92,23 @@ describe("o aparelho de som (#125)", () => {
     const other = withDecor(map, [{ sprite: "music-radio-white", x, y }]);
     expect(other.music).toEqual(map.music);
     expect(musicPieceOf(other)).toEqual({ sprite: "music-radio-white", x, y });
+  });
+});
+
+describe("a faixa de agora (#125)", () => {
+  const tracks = [{ seconds: 100 }, { seconds: 50.5 }, { seconds: 30 }];
+
+  it("anda dentro da faixa, vira para a próxima e, depois da última, volta à primeira", () => {
+    expect(trackAt(tracks, { index: 0, at: 0 }, 0)).toEqual({ index: 0, at: 0 });
+    expect(trackAt(tracks, { index: 0, at: 10 }, 60)).toEqual({ index: 0, at: 70 });
+    expect(trackAt(tracks, { index: 0, at: 10 }, 90)).toEqual({ index: 1, at: 0 });
+    expect(trackAt(tracks, { index: 1, at: 50 }, 1)).toEqual({ index: 2, at: 0.5 });
+    expect(trackAt(tracks, { index: 2, at: 29 }, 11)).toEqual({ index: 0, at: 10 });
+  });
+
+  it("um escritório aberto há meses, ou um relógio que voltou, não a perdem", () => {
+    expect(trackAt(tracks, { index: 1, at: 10 }, 180.5 * 1_000_000)).toMatchObject({ index: 1 });
+    expect(trackAt(tracks, { index: 1, at: 10 }, 180.5 * 1_000_000).at).toBeCloseTo(10, 3);
+    expect(trackAt(tracks, { index: 1, at: 10 }, -5)).toEqual({ index: 1, at: 10 });
   });
 });

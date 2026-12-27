@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inZone, roomAt, roomRefuses, canShareAt, screenPlaceAt, type ScreenPlace, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inMusic, inZone, roomAt, roomRefuses, canShareAt, screenPlaceAt, type ScreenPlace, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -294,6 +294,12 @@ export class World {
   roomOf(userId: number): string | null {
     const pos = this.position(userId);
     return pos ? roomAt(this.map, pos) : null;
+  }
+
+  /** A pessoa está onde a música do lounge toca (#125)? Conta a folga de quem está saindo. */
+  hearsMusic(userId: number): boolean {
+    const pos = this.position(userId);
+    return pos !== null && inMusic(this.map, pos, true);
   }
 
   /** Onde uma tela compartilhada alcança a pessoa (#118); null se ela não está na sala nem numa mesa com dono. */
