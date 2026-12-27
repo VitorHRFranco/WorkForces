@@ -97,7 +97,7 @@ const items = {
   still: ["wall", [looks("still-almond", "still-vase", "still-roses", "still-table")]],
   abstract: ["wall", [looks("painting-a", "painting-b")]],
   poster: ["wall", [looks("poster-a", "poster-b")]],
-  flag: ["wall", [looks("flag-rainbow", "flag-progress", "flag-bi", "flag-ace", "flag-trans", "flag-nonbinary")]],
+  flag: ["wall", [looks("flag-brazil")]],
   mirror: ["wall", [looks("mirror-wide", "mirror-round")]],
   "green-wall": ["wall", [looks("green-wall", "green-wall-small")]],
   clock: ["wall", [looks("clock")]],

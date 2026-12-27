@@ -234,6 +234,30 @@ def cork_board():
     return im
 
 
+def brazil_flag():
+    """A bandeira do Brasil nas proporções oficiais (20 x 14 módulos, aqui de 2,5 px), com a borda escura das peças de parede."""
+    w, h, m = 50, 35, 2.5
+    im, d = canvas(w, h)
+    green, yellow, blue, white = (rgb(c) for c in ("#1f8a43", "#f2c51d", "#24408e", "#eef0ea"))
+    cx, cy = w / 2, h / 2
+    for y in range(h):
+        for x in range(w):
+            px, py = x + 0.5 - cx, y + 0.5 - cy
+            c = green
+            if abs(px) / (8.3 * m) + abs(py) / (5.3 * m) <= 1:
+                c = yellow
+            if px * px + py * py <= (3.5 * m) ** 2:
+                # A faixa: um arco com o centro embaixo e à esquerda do círculo.
+                arc = ((px + 2 * m) ** 2 + (py - 7 * m) ** 2) ** 0.5
+                c = white if 7.75 * m <= arc <= 8.55 * m else blue
+            if x in (0, w - 1) or y in (0, h - 1):
+                c = shade(c, -26)
+            d.point((x, y), fill=c)
+    for x, y in ((20, 20), (24, 19), (28, 20), (22, 22), (26, 22), (24, 24), (29, 23), (28, 13)):
+        d.point((x, y), fill=white)
+    return im
+
+
 def exit_sign():
     im, d = canvas(34, 15)
     g = rgb("#1f9a57")
@@ -387,7 +411,7 @@ def office():
 
 
 def wall():
-    landscape, still, flags, mirrors = (lpc(f"{WALL_ITEMS}{name}.png") for name in ("Paintings, Landscape", "Paintings, Still Life", "Pride Flags", "Mirrors"))
+    landscape, still, mirrors = (lpc(f"{WALL_ITEMS}{name}.png") for name in ("Paintings, Landscape", "Paintings, Still Life", "Mirrors"))
     pieces = {
         "landscape-waterfall": cut(landscape, 12, 0, 40, 32),
         "landscape-wave": cut(landscape, 72, 0, 50, 32),
@@ -409,9 +433,8 @@ def wall():
         "world-clocks": world_clocks(),
         "exit-sign": exit_sign(),
         "extinguisher": extinguisher(),
+        "flag-brazil": brazil_flag(),
     }
-    for i, name in enumerate(("rainbow", "progress", "bi", "ace", "trans", "nonbinary")):
-        pieces[f"flag-{name}"] = cut(flags, i % 2 * 64, i // 2 * 32, 64, 32)
     return {name: (image, None) for name, image in pieces.items()}
 
 

@@ -916,7 +916,7 @@ export const en = {
   "decor.item.still": "Still life",
   "decor.item.abstract": "Abstract painting",
   "decor.item.poster": "Poster",
-  "decor.item.flag": "Flag",
+  "decor.item.flag": "Flag of Brazil",
   "decor.item.mirror": "Mirror",
   "decor.item.green-wall": "Green wall",
   "decor.item.clock": "Clock",

@@ -918,7 +918,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "decor.item.still": "Natureza-morta",
   "decor.item.abstract": "Quadro abstrato",
   "decor.item.poster": "Pôster",
-  "decor.item.flag": "Bandeira",
+  "decor.item.flag": "Bandeira do Brasil",
   "decor.item.mirror": "Espelho",
   "decor.item.green-wall": "Jardim vertical",
   "decor.item.clock": "Relógio",

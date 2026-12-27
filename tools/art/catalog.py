@@ -130,7 +130,6 @@ STATIC_FILES = [
     "Objects/Wall Items/Mirrors.png",
     "Objects/Wall Items/Paintings, Landscape.png",
     "Objects/Wall Items/Paintings, Still Life.png",
-    "Objects/Wall Items/Pride Flags.png",
 ]
 
 PALETTE_FILE = "_ Palette/palette.json"
