@@ -26,7 +26,7 @@ describe("as regras de escrita (#93)", () => {
     for (const lang of ["en", "pt-BR"] as const) {
       for (const [key, text] of Object.entries(CATALOGS[lang])) check(text, `${lang} ${key}`);
       // As novidades de cada versão (#137) seguem as mesmas regras.
-      for (const { version, items } of NEWS) for (const { title, text } of items) for (const value of [title[lang], text[lang]]) check(value, `${lang} news@${version}`);
+      for (const { version, items, fixes } of NEWS) for (const { title, text } of [...items, ...fixes]) for (const value of [title[lang], text[lang]]) check(value, `${lang} news@${version}`);
     }
   };
 

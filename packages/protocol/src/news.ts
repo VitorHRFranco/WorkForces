@@ -1,15 +1,16 @@
 import type { Lang } from "./i18n/index.js";
 
-/** Uma novidade: o título (até 40 letras) e uma frase (até 140). */
+/** Uma mudança: o título (até 40 letras) e uma ou duas frases (até 140). */
 export interface NewsItem {
   title: Record<Lang, string>;
   text: Record<Lang, string>;
 }
 
-/** As novidades de uma versão, até 6. */
+/** O que mudou numa versão, até 6 de cada: `items`, as coisas novas, e `fixes`, as melhorias e correções (#154). */
 export interface NewsRelease {
   version: string;
   items: readonly NewsItem[];
+  fixes: readonly NewsItem[];
 }
 
 /**
@@ -63,6 +64,36 @@ export const NEWS: readonly NewsRelease[] = [
         },
       },
     ],
+    fixes: [
+      {
+        title: { "pt-BR": "Portas", en: "Doors" },
+        text: {
+          "pt-BR": "O lounge e a sala de reunião agora ficam lado a lado, com portas para o corredor. As mesas continuam as mesmas.",
+          en: "The lounge and the meeting room are now side by side, with doors onto the corridor. The desks are still the same.",
+        },
+      },
+      {
+        title: { "pt-BR": "Tab mostra quem está online", en: "Tab shows who's online" },
+        text: {
+          "pt-BR": "No escritório, Tab abre e fecha a lista. Nas janelas, as setas para cima e para baixo andam entre os botões.",
+          en: "In the office, Tab opens and closes the list. In its windows, the up and down arrows move between buttons.",
+        },
+      },
+      {
+        title: { "pt-BR": "Cantos da parede", en: "Wall corners" },
+        text: {
+          "pt-BR": "Em alguns cantos, dava para entrar na parede. Não dá mais.",
+          en: "In some corners, you could walk into the wall. Not anymore.",
+        },
+      },
+      {
+        title: { "pt-BR": "Enter que abre o chat", en: "Enter to open the chat" },
+        text: {
+          "pt-BR": "Em computadores lentos, o Enter podia se perder. Agora ele abre o chat também neles.",
+          en: "On slow computers, the Enter key could get lost. Now it opens the chat there too.",
+        },
+      },
+    ],
   },
   {
     version: "0.4.1",
@@ -82,6 +113,7 @@ export const NEWS: readonly NewsRelease[] = [
         },
       },
     ],
+    fixes: [],
   },
   {
     version: "0.4.0",
@@ -114,6 +146,8 @@ export const NEWS: readonly NewsRelease[] = [
           en: "Click a person on the map, or the hand button in “N online”, to call someone who is away from the app, even if they muted the sound.",
         },
       },
+    ],
+    fixes: [
       {
         title: { "pt-BR": "Ausente é automático", en: "Away is automatic" },
         text: {
@@ -126,6 +160,20 @@ export const NEWS: readonly NewsRelease[] = [
         text: {
           "pt-BR": "Para conversar, chegue perto da mesa da pessoa.",
           en: "To talk, walk up to the person's desk.",
+        },
+      },
+      {
+        title: { "pt-BR": "Mesa fechada barra a entrada", en: "A closed desk keeps people out" },
+        text: {
+          "pt-BR": "Antes, fechar a mesa só escondia o terminal dos seus agentes. Agora também impede que entrem.",
+          en: "Closing your desk used to only hide your agents' terminal. Now it also stops people from coming in.",
+        },
+      },
+      {
+        title: { "pt-BR": "Telas no visual novo", en: "Screens in the new look" },
+        text: {
+          "pt-BR": "A de carregar, a de escritório que não respondeu, a de quem foi expulso ou banido e vários botões.",
+          en: "The loading screen, the ones for an office that doesn't respond or being kicked or banned, and several buttons.",
         },
       },
     ],
@@ -141,6 +189,7 @@ export const NEWS: readonly NewsRelease[] = [
         },
       },
     ],
+    fixes: [],
   },
   {
     version: "0.3.0",
@@ -167,13 +216,6 @@ export const NEWS: readonly NewsRelease[] = [
         },
       },
       {
-        title: { "pt-BR": "Terminal mais rápido", en: "Faster terminal" },
-        text: {
-          "pt-BR": "Em “Meus agentes”, a letra aparece logo depois da tecla, e a tela rola com mais fluidez.",
-          en: "In “My agents”, letters show up right after you press the key, and the screen scrolls more smoothly.",
-        },
-      },
-      {
         title: { "pt-BR": "Cores no chat", en: "Chat colors" },
         text: {
           "pt-BR": "Cada pessoa tem a sua cor, e as menções ficaram em lilás.",
@@ -185,6 +227,29 @@ export const NEWS: readonly NewsRelease[] = [
         text: {
           "pt-BR": "Geral, Gráficos e Sons, cada um na sua aba.",
           en: "General, Graphics and Sounds, each in its own tab.",
+        },
+      },
+    ],
+    fixes: [
+      {
+        title: { "pt-BR": "Terminal mais rápido", en: "Faster terminal" },
+        text: {
+          "pt-BR": "Em “Meus agentes”, a letra aparece logo depois da tecla, e a tela rola com mais fluidez.",
+          en: "In “My agents”, letters show up right after you press the key, and the screen scrolls more smoothly.",
+        },
+      },
+      {
+        title: { "pt-BR": "Aceleração por GPU", en: "GPU acceleration" },
+        text: {
+          "pt-BR": "O terminal usa a placa de vídeo. Se a tela falhar ou piscar, desligue em Esc → “Configurações” → “Gráficos”.",
+          en: "The terminal uses your graphics card. If the screen glitches or flickers, turn it off in Esc → “Settings” → “Graphics”.",
+        },
+      },
+      {
+        title: { "pt-BR": "Textos revisados", en: "Revised texts" },
+        text: {
+          "pt-BR": "Nomes mais claros no app todo, em português e em inglês.",
+          en: "Clearer names across the app, in English and Portuguese.",
         },
       },
     ],
@@ -213,6 +278,8 @@ export const NEWS: readonly NewsRelease[] = [
           en: "The agent's screen keeps up with what it writes, even when it never stops writing.",
         },
       },
+    ],
+    fixes: [
       {
         title: { "pt-BR": "“Chamar agente” corrigido", en: "“Call agent” fixed" },
         text: {

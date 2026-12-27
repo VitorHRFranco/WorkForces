@@ -1,5 +1,6 @@
 /*
- * As novidades da versão (#137): do roxo escuro ao preto, com os botões das versões presos na lateral esquerda. A altura é a do
+ * As novidades da versão (#137): do roxo escuro ao preto, com os botões das versões presos na lateral esquerda e, em cada versão, as
+ * abas do que é novo e do que foi arrumado (#154). A altura é a do
  * conteúdo, até o limite de todo modal; passando dele, só a lista rola. O alto fica parado: a folha cresce para baixo, e os botões
  * não fogem do mouse.
  */
@@ -76,6 +77,44 @@
   background: var(--wf-amarelo);
 }
 
+.news-release {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.news-kinds {
+  flex: none;
+  display: flex;
+  gap: 20px;
+  margin: 4px 0 14px;
+  border-bottom: 1px solid #523a80;
+}
+
+.news-kind {
+  margin-bottom: -1px;
+  padding: 0 0 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #b9a8d8;
+  font-family: var(--wf-font-titulo);
+  font-weight: 500;
+  font-size: 15px;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+
+.news-kind:hover {
+  color: #fff;
+}
+
+.news-kind[aria-selected="true"] {
+  border-bottom-color: var(--wf-amarelo);
+  color: #fff;
+}
+
 .news-list {
   min-height: 0;
   overflow-y: auto;
@@ -88,7 +127,7 @@
 }
 
 /* No deslize da altura, a barra de rolagem piscaria. */
-.is-sizing > .news-list {
+.is-sizing .news-list {
   overflow: hidden;
 }
 
@@ -102,7 +141,8 @@
   animation: none;
 }
 
-.sem-animacao .news-version {
+.sem-animacao .news-version,
+.sem-animacao .news-kind {
   transition: none;
 }
 
