@@ -167,7 +167,7 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
   const [aba, setAba] = useState<Aba>("corpo");
   const [roupa, setRoupa] = useState<Roupa>("cima");
   const [extra, setExtra] = useState<Extra>("chapeu");
-  /** A parte aberta da categoria; null, a de onde está o que a pessoa usa. Trocar de categoria volta para null. */
+  /** A parte aberta da categoria; null, a de onde está o que a pessoa usa. Escolher uma peça fica na parte aberta, e trocar de categoria volta para null. */
   const [parte, setParte] = useState<Parte | null>(null);
   const irPara = (change: () => void) => {
     change();
@@ -210,7 +210,10 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
               value={hat?.style ?? null}
               paper={paper}
               labelOf={nameOf(t("cz.noneM"))}
-              onChange={(style) => setLook((current) => withHat(current, style))}
+              onChange={(style) => {
+                setParte(active);
+                setLook((current) => withHat(current, style));
+              }}
             />
           )}
         </>
@@ -386,7 +389,10 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
                   value={look.beard}
                   paper={paper}
                   labelOf={nameOf(t("cz.noneM"))}
-                  onChange={(beard) => set({ beard: beard as Appearance["beard"] })}
+                  onChange={(beard) => {
+                    setParte(active);
+                    set({ beard: beard as Appearance["beard"] });
+                  }}
                 />
               </>
             ) : (
@@ -455,7 +461,10 @@ export function CustomizeScreen({ mode, initial, initialDeskStyle = null, initia
             value={now}
             paper={paper}
             labelOf={(id) => (id === null ? t("cz.outfits.before") : outfitLabel(id))}
-            onChange={(id) => setLook((current) => dress(current, id))}
+            onChange={(id) => {
+              setParte(active);
+              setLook((current) => dress(current, id));
+            }}
           />
         );
         const idsOf = (group: OutfitGroup) => wearable.filter((outfit) => outfit.group === group).map((outfit) => outfit.id);

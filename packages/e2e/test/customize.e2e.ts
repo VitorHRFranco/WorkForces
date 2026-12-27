@@ -201,6 +201,39 @@ test("Como eu estava devolve a roupa, e a saia só existe no Feminino (#128, #12
   await office.closeApp(app);
 });
 
+test("tirar uma peça festiva deixa a pessoa em Festivos, sem pular de parte (#129)", async () => {
+  const profile: Appearance = { ...LEGACY[0], body: "masculine", beard: "santa-beard", hat: { style: "reindeer", color: "Red" } };
+  const { app, page } = await office.launchApp({ name: "ana", profile });
+  await page.getByRole("button", { name: "Personalizar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Personalizar" });
+  const option = (name: string) => dialog.getByRole("button", { name, exact: true });
+  const chosen = (name: string) => expect(option(name)).toHaveAttribute("aria-pressed", "true");
+
+  // A tela abre em Festivos, onde está o que a pessoa usa, e continua ali.
+  await option("Extras").click();
+  await chosen("Festivos");
+  await option("Nenhum").click();
+  await chosen("Nenhum");
+  await chosen("Festivos");
+
+  await option("Rosto").click();
+  await chosen("Festivos");
+  await option("Nenhum").click();
+  await chosen("Nenhum");
+  await chosen("Festivos");
+
+  await option("Outfits").click();
+  await option("Festivos").click();
+  await option("Bruxa").click();
+  await option("Corpo").click();
+  await option("Outfits").click();
+  await chosen("Bruxa");
+  await option("Como eu estava").click();
+  await chosen("Como eu estava");
+  await chosen("Festivos");
+  await office.closeApp(app);
+});
+
 test("perfil que não grava: a primeira vez deixa continuar, e o Personalizar ainda cancela", async () => {
   const { app, page } = await office.launchApp({ profile: "broken" });
   await expect(page.getByRole("heading", { name: "Seu personagem" })).toBeVisible();
