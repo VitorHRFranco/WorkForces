@@ -1,4 +1,4 @@
-import { Appearance, LEGACY, appearanceKey, isSkirt } from "@workforces/protocol";
+import { Appearance, LEGACY, RAMPS, appearanceKey, isSkirt } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { withBody } from "../src/customize/options";
 import { OUTFITS, isWearing, outfitLabel, outfitsFor, undress, wearOutfit, type Outfit } from "../src/customize/outfits";
@@ -20,6 +20,20 @@ describe("outfits (#128, #129)", () => {
     }
     const count = (group: Outfit["group"]) => OUTFITS.filter((one) => one.group === group).length;
     expect([count("work"), count("casual"), count("christmas"), count("halloween"), count("junina")]).toEqual([6, 8, 3, 3, 3]);
+  });
+
+  it("a calça de nenhum outfit se confunde com a pele", () => {
+    const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+    const apart = (one: string, other: string) => Math.hypot(...rgb(one).map((value, i) => value - rgb(other)[i]!));
+    const tones = (family: "skin" | "clothing", color: string) => (RAMPS[family].named as unknown as Record<string, readonly string[]>)[color]!.slice(3, 5);
+    for (const { id, wear } of OUTFITS) {
+      if (isSkirt(wear.legs.style) || wear.legs.color.startsWith("#")) continue;
+      const legs = tones("clothing", wear.legs.color);
+      for (const skin of Object.keys(RAMPS.skin.named)) {
+        const far = Math.max(...tones("skin", skin).map((tone, i) => apart(tone, legs[i]!)));
+        expect(far, `${id} na pele ${skin}`).toBeGreaterThanOrEqual(35);
+      }
+    }
   });
 
   it("os três de saia só aparecem no Feminino", () => {
