@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SoundPrefs } from "./app-bridge.js";
 import { itemOf } from "./decor-catalog.js";
 import { inZone, type MapProp, type OfficeMap, type Point } from "./map.js";
 
@@ -22,6 +23,9 @@ export function isMusicPiece(sprite: string): boolean {
 export function musicPieceOf(map: Pick<OfficeMap, "music" | "props">): MapProp | null {
   return map.props.find((prop) => isMusicPiece(prop.sprite) && inMusic(map, prop, false)) ?? null;
 }
+
+/** Ligada: ela só toca no lounge, então ninguém é pego de surpresa na própria mesa. */
+export const DEFAULT_MUSIC: SoundPrefs = { on: true, volume: 0.4 };
 
 /** O servidor guarda a faixa de agora e deixa quem está no lounge passar para outra (#125). */
 export const FEATURE_MUSIC = "music";

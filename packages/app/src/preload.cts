@@ -106,6 +106,10 @@ const bridge: AppBridge = {
       get: () => ipcRenderer.invoke("app:soundsGet"),
       set: (prefs) => ipcRenderer.invoke("app:soundsSet", prefs),
     },
+    music: {
+      get: () => ipcRenderer.invoke("app:musicGet"),
+      set: (prefs) => ipcRenderer.invoke("app:musicSet", prefs),
+    },
     voice: {
       get: () => ipcRenderer.invoke("app:voiceGet"),
       set: (prefs) => ipcRenderer.invoke("app:voiceSet", prefs),

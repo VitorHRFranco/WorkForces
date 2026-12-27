@@ -48,3 +48,26 @@ describe("ProfileStore: sons de interface (#65)", () => {
     }
   });
 });
+
+describe("ProfileStore: a música do lounge (#125)", () => {
+  it("num perfil de antes dela, ligada a 40 %; gravar uma não mexe na outra", () => {
+    writeFileSync(file, JSON.stringify({ sounds: { on: false, volume: 0.9 } }));
+    const store = new ProfileStore(file);
+    expect(store.music()).toEqual({ on: true, volume: 0.4 });
+    store.setMusic({ on: false, volume: 0.2 });
+    store.setSounds({ on: true, volume: 0.7 });
+    expect(new ProfileStore(file).music()).toEqual({ on: false, volume: 0.2 });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ sounds: { on: true, volume: 0.7 }, music: { on: false, volume: 0.2 } });
+  });
+
+  it("um arquivo mexido à mão cai no padrão dela, campo a campo", () => {
+    for (const [music, expected] of [
+      ["sim", { on: true, volume: 0.4 }],
+      [{ on: "não", volume: 0.3 }, { on: true, volume: 0.3 }],
+      [{ on: false, volume: 7 }, { on: false, volume: 0.4 }],
+    ] as const) {
+      writeFileSync(file, JSON.stringify({ music }));
+      expect(new ProfileStore(file).music()).toEqual(expected);
+    }
+  });
+});

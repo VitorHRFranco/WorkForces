@@ -81,6 +81,11 @@ export class VoiceController {
     return this.deps.now() - (this.heardAt.get(playerId) ?? Number.NEGATIVE_INFINITY) < SPEAKING_MS;
   }
 
+  /** A pessoa está ouvindo a voz de alguém agora: a música do lounge abaixa (#125). */
+  get hearingSomeone(): boolean {
+    return [...this.heardAt.keys()].some((id) => this.isSpeaking(id));
+  }
+
   isSilenced(playerId: number): boolean {
     return this.silenced.has(playerId);
   }

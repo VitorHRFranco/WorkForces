@@ -1,6 +1,6 @@
 import { DEFAULT_VOICE_PREFS, type VoicePrefs, type VoiceState } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PTT_IDLE_MS, VoiceController } from "../src/voice/controller";
+import { PTT_IDLE_MS, SPEAKING_MS, VoiceController } from "../src/voice/controller";
 
 const OPUS = new Uint8Array([1]);
 beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
@@ -37,6 +37,24 @@ function setup(prefs: Partial<VoicePrefs> = {}) {
 }
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const failure = (name: string) => Object.assign(new Error(name), { name });
+
+describe("alguém falando por perto, para a música do lounge (#125)", () => {
+  it("vale enquanto se ouve a pessoa; quem está longe ou foi silenciado não conta", async () => {
+    const { controller, world } = setup();
+    expect(controller.hearingSomeone).toBe(false);
+    controller.heard(7, 1, OPUS);
+    expect(controller.hearingSomeone).toBe(true);
+    await vi.advanceTimersByTimeAsync(SPEAKING_MS + 1);
+    expect(controller.hearingSomeone).toBe(false);
+    world.gain = 0;
+    controller.heard(7, 2, OPUS);
+    expect(controller.hearingSomeone).toBe(false);
+    world.gain = 1;
+    controller.toggleSilence(7);
+    controller.heard(7, 3, OPUS);
+    expect(controller.hearingSomeone).toBe(false);
+  });
+});
 
 describe("o som da tela compartilhada (#118)", () => {
   it("segue o headset e o Ocupado", () => {
