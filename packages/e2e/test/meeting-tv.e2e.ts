@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { enterMeetingRoom, leaveMeetingRoom, openTv, positionOf, startOffice, walkTo, type Office } from "./support/office.js";
+import { enterMeetingRoom, leaveMeetingRoom, openTv, openWallBoard, positionOf, startOffice, walkTo, type Office } from "./support/office.js";
 
 const MAPS = fileURLToPath(new URL("../../../assets/map/", import.meta.url));
 /** A sala vai até o pé da parede do corredor, na soleira da porta. */
@@ -11,8 +11,9 @@ const ROOM_BOTTOM = 384;
 /** Do corredor, a TV só cabe numa janela mais alta que a dos outros testes. */
 const SIZE = { width: 1240, height: 800 };
 
-type Hook = { __workforces: { tvs(): { shows: string; x: number; y: number }[]; hoverTip(): string | null; doors(): { id: string; closed: boolean }[] } };
+type Hook = { __workforces: { tvs(): { shows: string; x: number; y: number }[]; wallHints(): number; hoverTip(): string | null; doors(): { id: string; closed: boolean }[] } };
 const tv = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.tvs()[0]!);
+const wallHints = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.wallHints());
 const hoverTip = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.hoverTip());
 const card = (page: Page) => page.getByRole("group", { name: "Reunião", exact: true });
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -50,6 +51,8 @@ test("a TV da sala conduz a reunião: o clique leva até ela, o cartão abre e f
   await ana.mouse.click(far.x, far.y);
   await expect(button(ana, "Iniciar reunião")).toBeVisible({ timeout: 15_000 });
   expect((await positionOf(ana, "ana"))!.y).toBeLessThan(160);
+  // Quem já foi até a TV não precisa que ela pisque.
+  expect(await wallHints(ana)).toBe(0);
 
   // O Esc fecha o cartão sem abrir a pausa, e o clique na TV o abre e fecha.
   await ana.keyboard.press("Escape");
@@ -86,6 +89,30 @@ test("a TV da sala conduz a reunião: o clique leva até ela, o cartão abre e f
   await walkTo(ana, { x: 850, y: 262 }, ["x", "y"]);
   await leaveMeetingRoom(ana);
   await expect(card(ana)).toHaveCount(0);
+});
+
+test("quem entra na sala vê a TV e o quadro piscarem por um instante, e o foco do teclado não põe borda nos itens do quadro (#150)", async () => {
+  office = await startOffice();
+  const ana = await office.login(await office.account("ana"));
+  expect(await wallHints(ana)).toBe(0);
+  await enterMeetingRoom(ana);
+  // Da porta, os dois ainda estão fora da tela: eles esperam aparecer para piscar.
+  expect((await tv(ana)).y).toBeLessThan(0);
+  await ana.waitForTimeout(3_000);
+  expect(await wallHints(ana)).toBe(0);
+  await walkTo(ana, { x: 850, y: 170 }, ["x", "y"]);
+  await expect.poll(() => wallHints(ana)).toBe(2);
+  await expect.poll(() => wallHints(ana)).toBe(0);
+
+  await openWallBoard(ana);
+  const board = ana.getByRole("dialog", { name: "Quadro branco" });
+  await expect(board).toBeVisible();
+  const focused = () => ana.evaluate(() => ({ inBoard: document.activeElement?.closest('[role="dialog"]') != null, ring: getComputedStyle(document.activeElement!).outlineStyle }));
+  await expect.poll(focused).toEqual({ inBoard: true, ring: "none" });
+  for (let step = 0; step < 6; step++) {
+    await ana.keyboard.press("ArrowDown");
+    expect(await focused()).toEqual({ inBoard: true, ring: "none" });
+  }
 });
 
 test("num mapa próprio sem TV nem quadro na parede, os botões da sala ficam no alto (#150)", async () => {

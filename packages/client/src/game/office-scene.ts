@@ -1,4 +1,4 @@
-import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, boardSpot, deskAt, deskRefuses, inMusic, isLoose, musicPieceOf, parseDeskStyle, pieceFoot, pieceImage, propDef, propOrigin, roomAt, roomRefuses, withDecor, type AgentInfo, type Appearance, type DecorPiece, type DecorState, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type PrCi, type PullRequest, type Reaction, type Seat, type WalkGrid } from "@workforces/protocol";
+import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, boardSpot, deskAt, deskRefuses, inMusic, isLoose, musicPieceOf, parseDeskStyle, pieceFoot, pieceImage, propDef, propOrigin, roomAt, roomRefuses, withDecor, type AgentInfo, type Appearance, type DecorPiece, type DecorState, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Rect, type PrCi, type PullRequest, type Reaction, type Seat, type WalkGrid } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { Draft } from "../decor/draft";
 import type { OfficeState } from "../office/office-state";
@@ -32,6 +32,7 @@ import { statusAlpha, statusColor } from "./status-dot";
 import { ICON_PATHS, type VoiceMark } from "./voice-mark";
 import { Track, WALK_SPEED } from "./track";
 import { deskTarget, findPath, musicSpots, personTarget } from "./walk-grid";
+import { WALL_HINT_MS, hintInView, hintRects, wallHint } from "./wall-hint";
 import { meetingTvs, tvAt, tvFrame, tvSpots, type MeetingTv } from "./meeting-tv";
 import { DRAG_PX, NORMAL_ZOOM, glide, keyZoom, labelScale, wheelZoom, zoomKey } from "./zoom";
 import { prTip } from "../office/pr";
@@ -59,6 +60,9 @@ const ROBOT_SIZE = { width: 24, height: 28 };
 const LABEL_HEIGHT = 9;
 /** A distância da dica da cota (#92) ao robô: o nome dele fica à vista. */
 const ROBOT_TIP_GAP = 11;
+/** O brilho em volta da TV e do quadro da sala (#150): um contorno por pixel, cada vez mais fraco para fora. */
+const WALL_GLOW_COLOR = 0x5fb4e6;
+const WALL_GLOW = [0.9, 0.7, 0.5, 0.32, 0.16];
 /** Pixels por segundo: a mesma com que o boneco dos outros segue o caminho (#58). */
 const SPEED = WALK_SPEED;
 const SMALL_TEXT_DEPTH = 9_000;
@@ -219,6 +223,8 @@ export interface WorkforcesHook {
   boardScreenPoint(boardId: string): Point | null;
   /** A TV de cada sala (#150): o que ela mostra ("tv": apagada) e o meio dela em coordenadas da página. */
   tvs(): { room: string; shows: string; x: number; y: number }[];
+  /** Quantas coisas da parede da sala piscam agora para quem acabou de entrar (#150). */
+  wallHints(): number;
   /** As peças da decoração no mapa agora (#127), sem a que está na mão. */
   pieces(): { sprite: string; x: number; y: number }[];
   /** Um ponto do mapa em coordenadas da página. */
@@ -334,6 +340,9 @@ export class OfficeScene extends Phaser.Scene {
   /** A TV de cada sala (#150), e a que está sob o mouse. */
   private tvs: (MeetingTv & { image: Phaser.GameObjects.Image })[] = [];
   private hoverTv: MeetingTv | null = null;
+  /** O retângulo suave que pisca em volta da TV e do quadro da sala em que a pessoa acabou de entrar; `since` null: ainda fora da tela. */
+  private wallGlow!: Phaser.GameObjects.Graphics;
+  private hintedWall: { rects: Rect[]; since: number | null } | null = null;
   /** O que abrir ao fim da caminhada até a parede de uma sala: o quadro ou a TV dela. */
   private wallOnArrival: { room: string; open(room: string): void } | null = null;
   /** O aparelho de som do lounge (#125), se ele está sob o mouse, e se a caminhada é até ele. */
@@ -502,6 +511,7 @@ export class OfficeScene extends Phaser.Scene {
     // O contorno da mesa livre (#68): no chão, abaixo de móveis e pessoas.
     this.deskAreas = this.add.graphics().setDepth(SPRITE_DEPTH - 2);
     this.deskHighlight = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
+    this.wallGlow = this.add.graphics().setDepth(SPRITE_DEPTH - 1).setVisible(false);
     this.heldMark = this.add.graphics().setDepth(SPRITE_DEPTH - 1);
     this.swapArrow = this.add.graphics().setDepth(SMALL_TEXT_DEPTH);
     this.input.on(Phaser.Input.Events.GAME_OVER, () => (this.pointerInside = true));
@@ -542,6 +552,7 @@ export class OfficeScene extends Phaser.Scene {
           const { x, y, width, height } = pieceImage(prop);
           return { room, shows: image.frame.name, ...this.toPage(x + width / 2, y + height / 2) };
         }),
+      wallHints: () => (this.hintedWall && this.hintedWall.since !== null ? this.hintedWall.rects.length : 0),
       robotScreenPoint: (ownerName) => {
         const entry = this.robotSprites.find((candidate) => candidate.ownerName === ownerName);
         return entry ? this.toPage(entry.robot.x, entry.robot.y - ROBOT_SIZE.height / 2) : null;
@@ -862,6 +873,7 @@ export class OfficeScene extends Phaser.Scene {
     this.updateDeskHighlight();
     this.animateMusic(time);
     this.updateTvs();
+    this.updateWallHint(time);
     this.updateSwapArrow(time);
     // Escolhendo a mesa (#68): o próprio personagem não está no escritório (não anda, não senta, não manda posição).
     if (!this.choosingShown) this.updateMe(time, delta);
@@ -995,6 +1007,36 @@ export class OfficeScene extends Phaser.Scene {
       const frame = tvFrame(image.frame.name, this.deps.state.meetings.get(room)?.hostId ?? null, this.animated(), Date.now());
       if (image.frame.name !== frame && this.ensurePropFrame(frame)) image.setFrame(frame, false, false);
     }
+  }
+
+  /** Quem entra na sala vê a TV e o quadro dela piscarem de leve, para notar que dá para clicar neles; quem já vai até um deles, não. */
+  private hintWall(room: string | null): void {
+    const { features } = this.deps.state;
+    const rects = room === null || this.wallOnArrival !== null ? [] : hintRects(this.map, room, { tv: features.includes(FEATURE_MEETING), board: features.includes(FEATURE_BOARD) });
+    this.hintedWall = null;
+    this.wallGlow.setVisible(false);
+    if (rects.length === 0) return;
+    this.hintedWall = { rects, since: null };
+    this.wallGlow.clear();
+    for (const { x, y, width, height } of rects) {
+      for (const [index, alpha] of WALL_GLOW.entries()) this.wallGlow.lineStyle(1, WALL_GLOW_COLOR, alpha).strokeRect(x - index - 0.5, y - index - 0.5, width + 2 * index + 1, height + 2 * index + 1);
+    }
+  }
+
+  /** O brilho começa quando os dois aparecem na tela, e some no fim do tempo dele ou quando a pessoa começa a decorar. */
+  private updateWallHint(time: number): void {
+    const hint = this.hintedWall;
+    if (!hint) return;
+    if (this.draft || (hint.since !== null && time - hint.since > WALL_HINT_MS)) {
+      this.hintedWall = null;
+      this.wallGlow.setVisible(false);
+      return;
+    }
+    if (hint.since === null) {
+      if (!hintInView(hint.rects, this.cameras.main.worldView)) return;
+      hint.since = time;
+    }
+    this.wallGlow.setVisible(true).setAlpha(wallHint(time - hint.since, this.animated()));
   }
 
   /** O clique no que está na parede de uma sala; com ela fechada para a pessoa, vale como o clique na porta (#123). */
@@ -1163,6 +1205,7 @@ export class OfficeScene extends Phaser.Scene {
     const room = roomAt(this.map, position);
     if (room !== this.room) {
       this.room = room;
+      this.hintWall(room);
       this.deps.onRoom(room);
     }
     const knockable = state.features.includes(FEATURE_KNOCK) ? (map.rooms.find(({ id }) => state.isShut(id) && atDoorOf(map, id, position))?.id ?? null) : null;
@@ -1227,7 +1270,7 @@ export class OfficeScene extends Phaser.Scene {
     this.player.setPosition(back.x, back.y);
   }
 
-  /** Contorno branco na mesa livre sob o ponteiro (#68), só num servidor que deixa trocar de mesa, e na TV da sala (#150); o cursor vira a mãozinha. */
+  /** Contorno branco na mesa livre sob o ponteiro (#68), só num servidor que deixa trocar de mesa, e na TV e no quadro da sala (#150); o cursor vira a mãozinha. */
   private updateDeskHighlight(): void {
     const { state } = this.deps;
     const { map } = this;
@@ -1247,8 +1290,9 @@ export class OfficeScene extends Phaser.Scene {
     this.highlightKey = key;
     this.deskHighlight.clear();
     this.input.setDefaultCursor(key === "arraste" ? "grabbing" : key === "peça" ? "grab" : key ? "pointer" : "default");
-    if (this.hoverTv && key === target) {
-      const { x, y, width, height } = pieceImage(this.hoverTv.prop);
+    const onWall = this.hoverTv ? pieceImage(this.hoverTv.prop) : this.hoverBoard?.zone;
+    if (onWall && key === target) {
+      const { x, y, width, height } = onWall;
       this.deskHighlight.lineStyle(2, 0xffffff, 1).strokeRect(x - 1, y - 1, width + 2, height + 2);
     }
     if (!zone) return;
