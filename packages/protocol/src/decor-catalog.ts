@@ -35,6 +35,9 @@ const NAMED: Readonly<Record<string, string>> = {
   "armchair-black-back": "armchair-navy",
   "armchair-brown-back": "armchair-leather",
   "bin-gray": "bin",
+  // Nas plantas prontas, estes dois já olham para a direita.
+  "fridge-right": "fridge",
+  "water-cooler-right": "water-cooler",
 };
 
 /** As cores de uma virada: o nome do desenho é `<peça>-<cor><fim>`. */
@@ -47,45 +50,54 @@ const colors = (prefix: string, swatches: Readonly<Record<string, string>>, end 
 /** Opções que a cor não explica: a tela mostra o desenho de cada uma. */
 const looks = (...sprites: string[]): DecorVariant[] => sprites.map((sprite) => ({ color: sprite, sprite }));
 
+/** As mesmas opções em cada virada: o nome do desenho é `<opção><fim>`, e a opção é a "cor" que se mantém ao girar. */
+const sides = (ends: readonly string[], ...names: string[]): DecorVariant[][] =>
+  ends.map((end) => names.map((name) => ({ color: name, sprite: NAMED[`${name}${end}`] ?? `${name}${end}` })));
+/** De frente, para a direita, de costas e para a esquerda. */
+const AROUND = ["", "-right", "-back", "-left"];
+const AROUND_NAMED = ["-front", "-right", "-back", "-left"];
+/** A peça igual dos dois lados: deitada e ao comprido. */
+const ACROSS = ["", "-side"];
+
 const WINDOWS = ["steel", "black"].flatMap((frame) => [60, 92, 124].flatMap((width) => [1, 2].map((view) => `window-${frame}-${width}-${view}`)));
 
 const items = {
   tree: ["plant", [looks("tree-white", "tree-dark", "plant-tree")]],
   fern: ["plant", [looks("fern-white", "fern-dark", "plant-fern")]],
   flowers: ["plant", [looks("deco-flowers", "deco-bromeliad")]],
-  planter: ["plant", [looks("planter-fern", "planter-flowers")]],
+  planter: ["plant", sides(ACROSS, "planter-fern", "planter-flowers")],
 
-  sofa: ["seat", ["", "-right", "-back", "-left"].map((side) => colors("sofa", SOFA, side))],
-  armchair: ["seat", ["-front", "-right", "-back", "-left"].map((side) => colors("armchair", FABRIC, side))],
+  sofa: ["seat", AROUND.map((side) => colors("sofa", SOFA, side))],
+  armchair: ["seat", AROUND_NAMED.map((side) => colors("armchair", FABRIC, side))],
   "office-chair": ["seat", ["front", "right", "back", "left"].map((side) => [{ color: "black", sprite: `office-chair-${side}` }])],
   ottoman: ["seat", [colors("ottoman", FABRIC)]],
   beanbag: ["seat", [colors("beanbag", FABRIC)]],
   stool: ["seat", [colors("stool", FABRIC)]],
 
-  "coffee-table": ["table", [looks("low-table-white", "coffee-table")]],
+  "coffee-table": ["table", sides(ACROSS, "low-table-white", "coffee-table")],
   "round-table": ["table", [colors("round-table", TOP)]],
   "high-table": ["table", [colors("high-table", TOP)]],
-  "end-table": ["table", [colors("end-table", WOOD)]],
-  pingpong: ["table", [looks("pingpong")]],
-  foosball: ["table", [looks("foosball")]],
+  "end-table": ["table", ACROSS.map((side) => colors("end-table", WOOD, side))],
+  pingpong: ["table", sides(ACROSS, "pingpong")],
+  foosball: ["table", sides(ACROSS, "foosball")],
 
-  reception: ["office", [looks("reception-white", "reception-wood")]],
-  filing: ["office", [looks("filing-2", "filing-2-dark", "filing-3")]],
-  bookcase: ["office", [looks("bookcase")]],
-  rack: ["office", [looks("rack")]],
-  locker: ["office", [looks("locker-blue", "locker-color")]],
-  copier: ["office", [looks("copier")]],
-  flipchart: ["office", [looks("flipchart")]],
+  reception: ["office", sides(AROUND, "reception-white", "reception-wood")],
+  filing: ["office", sides(AROUND, "filing-2", "filing-2-dark", "filing-3")],
+  bookcase: ["office", sides(AROUND, "bookcase")],
+  rack: ["office", sides(AROUND, "rack")],
+  locker: ["office", sides(AROUND, "locker-blue", "locker-color")],
+  copier: ["office", sides(AROUND, "copier")],
+  flipchart: ["office", sides(AROUND, "flipchart")],
   cubicle: ["office", [looks("cubicle-back", "cubicle-half"), looks("cubicle-side")]],
   "glass-divider": ["office", [colors("glass-divider", FRAME), colors("glass-divider", FRAME, "-side")]],
   lamp: ["office", [looks("floor-lamp", "lamp-tall", "lamp-arc", "lamp-wood", "lamp-blue", "lamp-paper")]],
   box: ["office", [looks("box")]],
   bin: ["office", [colors("bin", BIN)]],
 
-  counter: ["pantry", [looks("kitchen-white", "kitchen-dark")]],
-  fridge: ["pantry", [looks("fridge")]],
-  vending: ["pantry", [looks("vending", "vending-navy")]],
-  water: ["pantry", [looks("water-cooler")]],
+  counter: ["pantry", sides(AROUND, "kitchen-white", "kitchen-dark")],
+  fridge: ["pantry", sides(AROUND_NAMED, "fridge")],
+  vending: ["pantry", sides(AROUND, "vending", "vending-navy")],
+  water: ["pantry", sides(AROUND_NAMED, "water-cooler")],
 
   window: ["wall", [looks(...WINDOWS)]],
   sign: ["wall", [looks("sign-dark", "sign-light")]],
@@ -106,8 +118,8 @@ const items = {
   extinguisher: ["wall", [looks("extinguisher")]],
 
   "rug-plain": ["rug", [colors("rug-plain", PLAIN_RUG), colors("rug-plain", PLAIN_RUG, "-tall")]],
-  "rug-diamond": ["rug", [colors("rug-diamond", DIAMOND_RUG)]],
-  "rug-vine": ["rug", [colors("rug-vine", VINE_RUG)]],
+  "rug-diamond": ["rug", ACROSS.map((side) => colors("rug-diamond", DIAMOND_RUG, side))],
+  "rug-vine": ["rug", ACROSS.map((side) => colors("rug-vine", VINE_RUG, side))],
 } as const satisfies Record<string, readonly [DecorCategory, readonly (readonly DecorVariant[])[]]>;
 
 export type DecorItemId = keyof typeof items;

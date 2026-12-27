@@ -43,8 +43,43 @@ describe("o catálogo de decorar (#127)", () => {
     expect(["sofa-navy-right", "sofa-navy-back", "sofa-navy-left"].map(turned)).toEqual(["sofa-navy-back", "sofa-navy-left", "sofa-navy"]);
     expect(turned("armchair-black-right")).toBe("armchair-navy"); // a poltrona preta de costas, com o nome de sempre
     expect(turned("cubicle-half")).toBe("cubicle-side"); // sem a mesma opção na outra virada: a primeira dela
-    expect(turned("fridge")).toBeNull();
+    expect(turned("box")).toBeNull();
     expect(turned("desk-wood")).toBeNull();
+  });
+
+  it("só não gira o que é igual por todos os lados e o que fica na parede", () => {
+    const still = DECOR_ITEMS.filter((item) => item.turns.length === 1 && item.category !== "wall").map(({ id }) => id);
+    expect(still).toEqual(["tree", "fern", "flowers", "ottoman", "beanbag", "stool", "round-table", "high-table", "lamp", "box", "bin"]);
+    expect(DECOR_ITEMS.filter((item) => item.category === "wall" && item.turns.length > 1)).toEqual([]);
+  });
+
+  it("quem gira a peça continua na opção que escolheu, e quatro vezes trazem de volta a mesma", () => {
+    for (const item of DECOR_ITEMS.filter(({ id }) => id !== "cubicle")) {
+      for (const { sprite, color } of item.turns[0]!) {
+        const around = [sprite];
+        for (let i = 0; i < 4; i++) around.push(turned(around.at(-1)!) ?? sprite);
+        expect(around[4], sprite).toBe(sprite);
+        expect(new Set(around.map((name) => itemOf(name)!.color)), sprite).toEqual(new Set([color]));
+      }
+    }
+    // A geladeira e o bebedouro das plantas prontas estão de lado: o nome deles, já gravado, é o do lado direito.
+    expect(["fridge-front", "fridge", "fridge-back", "fridge-left"].map(turned)).toEqual(["fridge", "fridge-back", "fridge-left", "fridge-front"]);
+    expect(turned("water-cooler")).toBe("water-cooler-back");
+    expect(turned("locker-color-back")).toBe("locker-color-left");
+  });
+
+  it("de lado, a peça comprida ocupa o chão ao comprido", () => {
+    const foot = (sprite: string) => propDef(sprite)!.solid!.slice(2);
+    for (const [front, side] of [["bookcase", "bookcase-right"], ["reception-white", "reception-white-left"], ["kitchen-dark", "kitchen-dark-right"], ["pingpong", "pingpong-side"], ["coffee-table", "coffee-table-side"]]) {
+      const [width, depth] = foot(front!);
+      const [sideWidth, sideDepth] = foot(side!);
+      expect(width!, front).toBeGreaterThan(depth!);
+      expect(sideDepth!, side).toBeGreaterThan(sideWidth!);
+    }
+    for (const rug of ["rug-vine-blue", "rug-diamond-blue"]) {
+      const [flat, turnedRug] = [propDef(rug)!, propDef(turned(rug)!)!];
+      expect([turnedRug.w, turnedRug.h]).toEqual([flat.h, flat.w]);
+    }
   });
 
   it("trocar a cor mantém a virada", () => {

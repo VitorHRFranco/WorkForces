@@ -475,7 +475,7 @@ def build_office_props():
         "sofa-leather": (trim(sofa.crop((320, 128, 416, 192))), [-46, -20, 92, 20]),
         "armchair-navy": (trim(armchair.crop((96, 160, 128, 192))), [-12, -8, 24, 8]),
         "armchair-leather": (trim(armchair.crop((96, 128, 128, 160))), [-12, -8, 24, 8]),
-        "vending-navy": (trim(lpc(FURNITURE + "Vending Machine.png").crop((112, 0, 152, 64))), [-20, -20, 40, 20]),
+        "vending-navy": (trim(lpc(FURNITURE + "Vending Machine.png").crop((112, 0, 144, 64))), [-16, -20, 32, 20]),
         "lamp-tall": (trim(lpc(FURNITURE + "Lighting, Floor.png").crop((0, 128, 32, 182))), [-6, -6, 12, 6]),
         "bin": (trim(lpc(FURNITURE + "Bin.png").crop((64, 64, 96, 96))), None),
         "fridge": (trim(lpc(FURNITURE + "Fridge.png").crop((0, 0, 32, 64))), [-14, -14, 28, 14]),

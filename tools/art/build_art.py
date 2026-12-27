@@ -23,6 +23,7 @@ import catalog  # noqa: E402
 import furniture  # noqa: E402
 import looks  # noqa: E402
 import plans  # noqa: E402
+import sides  # noqa: E402
 from source import LPC_DIR, REPO, T, lpc, trim  # noqa: E402
 
 WALL_FILL = (58, 52, 70, 255)  # #3a3446, por baixo das bordas do topo da parede
@@ -176,7 +177,7 @@ def build_props():
         "floor-lamp": (trim(lpc(looks.FURNITURE + "Lighting, Floor.png").crop((0, 0, 32, 54))), [-6, -6, 12, 6]),
         "water-cooler": (trim(lpc(looks.FURNITURE + "Water Cooler.png").crop((0, 0, 32, 64))), [-10, -10, 20, 10]),
         "copier": (trim(lpc(looks.FURNITURE + "Copy Machine.png").crop((0, 0, 64, 64))), [-28, -18, 56, 18]),
-        "vending": (trim(lpc(looks.FURNITURE + "Vending Machine.png").crop((16, 0, 56, 64))), [-20, -20, 40, 20]),
+        "vending": (trim(lpc(looks.FURNITURE + "Vending Machine.png").crop((16, 0, 48, 64))), [-16, -20, 32, 20]),
         "tv": (trim(lpc(looks.FURNITURE + "TV, Widescreen.png").crop((230, 0, 316, 64))), None),
         "whiteboard": (whiteboard(), None),
         "painting-a": (trim(paint.crop((35, 3, 94, 46))), None),
@@ -190,7 +191,8 @@ def build_props():
             props[f"desk-{color}-{laptop_color}"] = (styled_desk(color, laptop_color), [-29, -21, 58, 21])
     for name, box in plants.items():
         props[f"deco-{name}"] = (trim(planter.crop(box)), None)  # no chão, sem bloquear a passagem
-    return props | looks.build_office_props() | furniture.build_furniture()
+    props |= looks.build_office_props() | furniture.build_furniture()
+    return props | sides.build_sides(props, furniture.WOODS)
 
 
 # ---------------------------------------------------------------- portas (sprites/doors.png)
