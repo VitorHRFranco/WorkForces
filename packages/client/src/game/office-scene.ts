@@ -18,8 +18,8 @@ import { highlightedDesk } from "./desk-click";
 import { chooseView, decoBase, deskPropOf, deskSprites } from "./desk-style-view";
 import { Floor, HELD_FITS, HELD_REFUSED, HELD_TINT, SPRITE_DEPTH, pieceDepth, resettle } from "./decor-view";
 import type { MoveState } from "./move-sender";
-import { composeSheet, sheetDigest, type Rgba } from "./compose";
-import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, poseFrames, poseOf, type PoseKind } from "./people";
+import { composeSheet, sheetDigest, sheetTop, type Rgba } from "./compose";
+import { FOOT_Y, PERSON_FRAME, animKey, appearanceOf, nameAboveFeet, poseFrames, poseOf, type PoseKind } from "./people";
 import { PERSON_TEXTURE_PREFIX, PeopleTextures } from "./people-textures";
 import { boardAt } from "./board-spot";
 import { DOOR_FRAME, DOOR_TOP, doorCapFrame, doorImage, doorSignAt, doorViews, knockDoorAt, knockSpots, nextCapAlpha, nextDoorStep, type DoorView, type DoorWay } from "./doors";
@@ -64,8 +64,6 @@ const SMALL_TEXT_DEPTH = 9_000;
 const LABEL_DEPTH = 10_000;
 /** As bolhas do chat ficam acima de tudo do mapa, nomes incluídos (#57). */
 const BUBBLE_DEPTH = LABEL_DEPTH + 1;
-/** Altura do nome acima dos pés. */
-const NAME_ABOVE_FEET = 50;
 const DIRECTIONS: Direction[] = ["up", "down", "left", "right"];
 /** Todos os arquivos de sprites/parts/: as peças de todos os corpos e as camadas de trás. */
 const PART_FILES: string[] = Object.values(PARTS).flatMap((entry) => {
@@ -244,7 +242,9 @@ export class OfficeScene extends Phaser.Scene {
   /** A `appearance` do seu jogador de onde a sua folha saiu (undefined antes de ele aparecer no estado). */
   private appearanceSource: unknown = undefined;
   /** As folhas das aparências em cena, montadas uma vez cada. */
-  private people!: PeopleTextures<HTMLCanvasElement>;
+  private people!: PeopleTextures<Rgba>;
+  /** A altura do nome acima dos pés de quem usa cada folha: um chapéu alto o leva para cima (#129). */
+  private readonly nameHeights = new Map<string, number>();
   /** Os pixels de cada peça carregada, lidos uma vez. */
   private readonly partPixels = new Map<string, Rgba>();
   /** As imagens das peças, guardadas fora do Phaser: elas só são lidas para montar as folhas, nunca desenhadas (#21). */
@@ -369,7 +369,7 @@ export class OfficeScene extends Phaser.Scene {
       this.textures.remove(key);
     }
     this.people = new PeopleTextures({
-      compose: (appearance) => this.composePerson(appearance),
+      compose: (appearance) => composeSheet(appearance, (file) => this.partRgba(file)),
       register: (key, sheet) => this.registerPerson(key, sheet),
       unregister: (key) => this.unregisterPerson(key),
     });
@@ -1279,7 +1279,7 @@ export class OfficeScene extends Phaser.Scene {
     const x = this.snap(person.x);
     const y = this.snap(person.y);
     person.setDisplayOrigin(PERSON_FRAME / 2 + person.x - x, FOOT_Y + person.y - y);
-    name.setScale(this.labelSize).setPosition(x, y - NAME_ABOVE_FEET);
+    name.setScale(this.labelSize).setPosition(x, y - (this.nameHeights.get(person.texture.key) ?? nameAboveFeet(FOOT_Y)));
   }
 
   /**
@@ -1340,9 +1340,8 @@ export class OfficeScene extends Phaser.Scene {
     return rgba;
   }
 
-  /** A folha de uma aparência, montada num canvas. */
-  private composePerson(appearance: Appearance): HTMLCanvasElement {
-    const sheet = composeSheet(appearance, (file) => this.partRgba(file));
+  /** Uma folha montada, num canvas. */
+  private sheetCanvas(sheet: Rgba): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
     canvas.width = sheet.width;
     canvas.height = sheet.height;
@@ -1354,8 +1353,9 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** Registra a folha como textura recortada em quadros de 64x64 (numerados linha a linha) e cria as animações das 12 poses. */
-  private registerPerson(key: string, sheet: HTMLCanvasElement): void {
-    const texture = this.textures.addCanvas(key, sheet)!;
+  private registerPerson(key: string, sheet: Rgba): void {
+    this.nameHeights.set(key, nameAboveFeet(sheetTop(sheet)));
+    const texture = this.textures.addCanvas(key, this.sheetCanvas(sheet))!;
     this.pixelArt.add(key);
     this.smoothen(key);
     const columns = sheet.width / PERSON_FRAME;
@@ -1382,6 +1382,7 @@ export class OfficeScene extends Phaser.Scene {
       for (const kind of POSES) this.anims.remove(animKey(key, { kind, dir }));
     }
     this.pixelArt.delete(key);
+    this.nameHeights.delete(key);
     this.textures.remove(key);
   }
 

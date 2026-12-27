@@ -5,6 +5,18 @@ export const PERSON_FRAME = 64;
 /** Linha dos pés dentro do quadro: a posição de uma pessoa no mapa é a dos pés. */
 export const FOOT_Y = 62;
 
+/** Altura do nome acima dos pés. */
+const NAME_ABOVE_FEET = 50;
+
+/**
+ * Quantos pixels acima dos pés fica o nome de quem tem o desenho começando na linha `top` do quadro: a altura de sempre, e mais para
+ * quem usa um cabelo ou um chapéu que passa dela (com 2 px de folga: sentada, a pessoa fica 2 px mais alta).
+ */
+export function nameAboveFeet(top: number): number {
+  const tall = FOOT_Y - top;
+  return tall > NAME_ABOVE_FEET ? tall + 2 : NAME_ABOVE_FEET;
+}
+
 const COLUMNS = 12;
 const ROWS: Record<Direction, number> = { up: 0, left: 1, down: 2, right: 3 };
 const WALK = [0, 1, 2, 3, 4, 5, 6, 7];

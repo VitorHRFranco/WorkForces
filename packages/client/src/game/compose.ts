@@ -9,12 +9,17 @@ export interface Rgba {
 
 export type Family = keyof typeof RAMPS;
 
-/** Uma camada da aparência: o slot do `LAYER_ORDER` que a gerou, o arquivo da peça (em `sprites/parts/`), a família de cores e a rampa de destino. */
+/**
+ * Uma camada da aparência: o slot do `LAYER_ORDER` que a gerou, o arquivo da peça (em `sprites/parts/`), a família de cores e a rampa
+ * de destino. Num chapéu, `covers` diz que ele esconde o cabelo acima da aba, e `up`, quantos pixels a tiara sobe com este cabelo.
+ */
 export interface Layer {
   slot: string;
   file: string;
   family: Family;
   to: readonly string[];
+  covers?: boolean;
+  up?: number;
 }
 
 /** Lado da folha de uma pessoa: 12 colunas e 4 linhas de quadros de 64 px. */
@@ -27,6 +32,8 @@ interface PartEntry {
   file?: string;
   byBody?: Record<Body, string>;
   behind?: string;
+  covers?: boolean;
+  lift?: number;
 }
 const parts: Record<string, PartEntry> = PARTS;
 
@@ -169,6 +176,10 @@ export function layersOf(appearance: Appearance): Layer[] {
       case "head":
         layers.push({ slot, file: fileOf(slot, body), family: "skin", to: skinRamp });
         break;
+      case "eyes":
+        // O azul é o que já vem desenhado na cabeça.
+        if (appearance.eyes !== "Blue") layers.push({ slot, file: fileOf(slot, body), family: "eyes", to: rampFor("eyes", appearance.eyes) });
+        break;
       case "feet":
       case "legs":
       case "top":
@@ -194,6 +205,12 @@ export function layersOf(appearance: Appearance): Layer[] {
         break;
       case "hair":
         layers.push({ slot, file: fileOf(hair.style, body), family: "hair", to: hairRamp });
+        break;
+      case "hat":
+        if (appearance.hat) {
+          const covers = parts[appearance.hat.style]!.covers === true;
+          layers.push({ ...clothing(slot, appearance.hat.style, appearance.hat.color), covers, up: covers ? 0 : (parts[hair.style]!.lift ?? 0) });
+        }
         break;
       default: {
         // Uma camada nova em LAYER_ORDER sem caso aqui não compila (#21).
@@ -222,21 +239,64 @@ function over(under: Uint8ClampedArray, top: Uint8ClampedArray): void {
   }
 }
 
+/** Lado de um quadro da folha. */
+export const FRAME = 64;
+
+/** Sobe o desenho de cada quadro `by` pixels. Serve para a folha inteira e para um quadro só. */
+function raise(image: Rgba, by: number): Rgba {
+  if (by === 0) return image;
+  const line = image.width * 4;
+  const data = new Uint8ClampedArray(image.data.length);
+  for (let top = 0; top < image.height; top += FRAME) data.set(image.data.subarray((top + by) * line, (top + FRAME) * line), top * line);
+  return { width: image.width, height: image.height, data };
+}
+
+/** O cabelo embaixo de um chapéu: some o que passaria acima da aba, a linha mais larga dele. Quadro a quadro, na folha inteira ou num quadro só. */
+export function underHat(hair: Rgba, hat: Rgba): Rgba {
+  const { width, height } = hair;
+  const data = new Uint8ClampedArray(hair.data);
+  for (let top = 0; top < height; top += FRAME) {
+    for (let left = 0; left < width; left += FRAME) {
+      let brim = top;
+      let widest = 1;
+      for (let y = top; y < top + FRAME; y++) {
+        let wide = 0;
+        for (let x = left; x < left + FRAME; x++) if (hat.data[(y * width + x) * 4 + 3]) wide++;
+        if (wide >= widest) [brim, widest] = [y, wide];
+      }
+      for (let y = top; y < brim; y++) data.fill(0, (y * width + left) * 4, (y * width + left + FRAME) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
+/** Cada camada já na cor dela, com o chapéu no lugar e o cabelo embaixo dele. `cut` recorta a peça antes (um quadro só, por exemplo). */
+function paintLayers(appearance: Appearance, part: (file: string) => Rgba, cut: (sheet: Rgba) => Rgba): { slot: string; image: Rgba }[] {
+  const layers = layersOf(appearance);
+  const painted = layers.map((layer) => {
+    const sheet = part(layer.file);
+    if (sheet.width !== SHEET_WIDTH || sheet.height !== SHEET_HEIGHT) {
+      throw new Error(`a peça ${layer.file} tem ${sheet.width}x${sheet.height}, e não ${SHEET_WIDTH}x${SHEET_HEIGHT}`);
+    }
+    return { slot: layer.slot, image: raise(recolor(cut(sheet), RAMPS[layer.family].reference, layer.to), layer.up ?? 0) };
+  });
+  const hat = painted[layers.findIndex((layer) => layer.covers)];
+  if (!hat) return painted;
+  return painted.map((layer) => (layer.slot === "hair" || layer.slot === "hair-behind" ? { ...layer, image: underHat(layer.image, hat.image) } : layer));
+}
+
 /** A folha de uma pessoa (768x256): cada camada recolorida da rampa de referência da família e posta por cima da anterior. */
 export function composeSheet(appearance: Appearance, part: (file: string) => Rgba): Rgba {
   const data = new Uint8ClampedArray(SHEET_WIDTH * SHEET_HEIGHT * 4);
-  for (const layer of layersOf(appearance)) {
-    const image = part(layer.file);
-    if (image.width !== SHEET_WIDTH || image.height !== SHEET_HEIGHT) {
-      throw new Error(`a peça ${layer.file} tem ${image.width}x${image.height}, e não ${SHEET_WIDTH}x${SHEET_HEIGHT}`);
-    }
-    over(data, recolor(image, RAMPS[layer.family].reference, layer.to).data);
-  }
+  for (const { image } of paintLayers(appearance, part, (sheet) => sheet)) over(data, image.data);
   return { width: SHEET_WIDTH, height: SHEET_HEIGHT, data };
 }
 
-/** Lado de um quadro da folha. */
-export const FRAME = 64;
+/** A linha mais alta com desenho da pessoa parada de frente, dentro do quadro. */
+export function sheetTop(sheet: Rgba): number {
+  const { data } = cropCell(sheet, 8, 2);
+  return Math.floor(data.findIndex((value, i) => i % 4 === 3 && value > 0) / 4 / FRAME);
+}
 
 /** Recorta a célula (col, row) de uma folha. */
 function cropCell(sheet: Rgba, col: number, row: number): Rgba {
@@ -255,16 +315,8 @@ function cropCell(sheet: Rgba, col: number, row: number): Rgba {
  */
 export function composeFrame(appearance: Appearance, part: (file: string) => Rgba, col = 0, row = 2): { image: Rgba; layers: { slot: string; image: Rgba }[] } {
   const data = new Uint8ClampedArray(FRAME * FRAME * 4);
-  const layers: { slot: string; image: Rgba }[] = [];
-  for (const layer of layersOf(appearance)) {
-    const sheet = part(layer.file);
-    if (sheet.width !== SHEET_WIDTH || sheet.height !== SHEET_HEIGHT) {
-      throw new Error(`a peça ${layer.file} tem ${sheet.width}x${sheet.height}, e não ${SHEET_WIDTH}x${SHEET_HEIGHT}`);
-    }
-    const image = recolor(cropCell(sheet, col, row), RAMPS[layer.family].reference, layer.to);
-    layers.push({ slot: layer.slot, image });
-    over(data, image.data);
-  }
+  const layers = paintLayers(appearance, part, (sheet) => cropCell(sheet, col, row));
+  for (const { image } of layers) over(data, image.data);
   return { image: { width: FRAME, height: FRAME, data }, layers };
 }
 

@@ -599,7 +599,6 @@ export const PARTS = {
   "santa-beard": {
     "family": "hair",
     "file": "santa-beard.png",
-    "fixed": true,
   },
   "shirt-10": {
     "family": "clothing",

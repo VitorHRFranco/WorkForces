@@ -67,7 +67,7 @@ def stacked(*layers):
 
 def fixed(color, tone, family="clothing"):
     """O tom (0 a 5) de uma cor fixa: o app não o troca, então ele não pode ser um dos tons de referência da família."""
-    chosen = RAMPS["clothing"]["named"][color][max(0, min(5, tone))]
+    chosen = RAMPS[family]["named"][color][max(0, min(5, tone))]
     if chosen in RAMPS[family]["reference"]:
         raise ValueError(f"{color} {tone} ({chosen}) é um tom de referência de {family}: mudaria com a cor da peça")
     return chosen
@@ -106,7 +106,7 @@ def ulpc_piece(piece):
         trim = swap(ulpc_band(files[(None, "trim")], dy), {tone: fixed("White", i) for i, tone in enumerate(ULPC_TONES["clothing"])})
         return {(None, ""): stacked(cap, trim)}
     if piece.get("fixed"):  # a barba do Papai Noel é sempre branca
-        white = dict(zip(ULPC_TONES["hair"], RAMPS["hair"]["named"]["White"]))
+        white = {tone: fixed("White", i, "hair") for i, tone in enumerate(ULPC_TONES["hair"])}
         return {key: swap(ulpc_band(paths, dy), white) for key, paths in files.items()}
     return {key: to_reference(ulpc_band(paths, dy), piece["family"]) for key, paths in files.items()}
 

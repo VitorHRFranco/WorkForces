@@ -413,7 +413,7 @@ def legacy_appearances():
 
 def parts_index(parts):
     """Para cada peça: a família, o arquivo (ou um por corpo), a camada de trás quando houver, e o que os chapéus precisam saber:
-    `covers` (o chapéu esconde o cabelo acima da aba), `lift` (quanto a tiara sobe com este cabelo) e `fixed` (não muda de cor)."""
+    `covers` (ele esconde o cabelo acima da aba) e `lift` (quanto a tiara sobe com este cabelo)."""
     index = {}
     pieces = [*catalog.PIECES, {"id": "eyes", "family": "eyes"}, *catalog.EXTRA_PIECES]
     for piece in pieces:
@@ -425,9 +425,8 @@ def parts_index(parts):
             entry["byBody"] = {body: part_name(name, body, "") for body in catalog.BODIES}
         if part_name(name, None, "_Behind") in parts:
             entry["behind"] = part_name(name, None, "_Behind")
-        for flag in ("covers", "fixed"):
-            if flag in piece:
-                entry[flag] = piece[flag]
+        if "covers" in piece:
+            entry["covers"] = piece["covers"]
         if name in hair_styles():
             lift = people_pieces.hair_lift(parts, part_name, name)
             if lift:
