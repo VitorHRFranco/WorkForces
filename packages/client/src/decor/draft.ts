@@ -1,4 +1,4 @@
-import { MAX_DECOR, decorContext, decorProblem, loosePieces, pieceImage, propDef, recolored, turned, type DecorContext, type DecorPiece, type DecorProblem, type DecorState, type MapProp, type OfficeMap, type Point } from "@workforces/protocol";
+import { MAX_DECOR, decorContext, decorProblem, isMusicPiece, loosePieces, pieceImage, propDef, recolored, turned, withDevices, type DecorContext, type DecorPiece, type DecorProblem, type DecorState, type MapProp, type OfficeMap, type Point } from "@workforces/protocol";
 
 /** A grade em que as peças andam, em pixels do mapa. */
 export const DECOR_GRID = 8;
@@ -43,7 +43,7 @@ export class Draft {
     this.rev = state.rev;
     this.rules = decorContext(map);
     this.original = loosePieces(map);
-    this.start = this.list = state.pieces ?? this.original;
+    this.start = this.list = state.pieces ? withDevices(map, state.pieces) : this.original;
   }
 
   subscribe(listener: () => void): () => void {
@@ -62,6 +62,16 @@ export class Draft {
 
   get held(): Held | null {
     return this.hand;
+  }
+
+  /** A escolhida é um aparelho de som (#125): dá para trocar por outro, mas não mover, nem tirar. */
+  get stays(): boolean {
+    return this.hand !== null && isMusicPiece(this.hand.piece.sprite);
+  }
+
+  /** O lugar na lista dos aparelhos de som que dá para trocar: todos, menos o que já é o escolhido. */
+  get devices(): number[] {
+    return this.list.flatMap(({ sprite }, index) => (isMusicPiece(sprite) && index !== this.hand?.slot ? [index] : []));
   }
 
   /** As peças no lugar, sem a que está na mão. */
@@ -122,7 +132,7 @@ export class Draft {
 
   /** Leva a peça na mão até este ponto da base dela, na grade de onde ela estava. */
   moveTo(at: Point): void {
-    if (!this.hand) return;
+    if (!this.hand || this.stays) return;
     const { piece, slot, following } = this.hand;
     const to = this.snap(at);
     const next = this.placed({ ...piece, ...to }, slot, true);
@@ -144,7 +154,7 @@ export class Draft {
 
   /** As setas: move a escolhida, passando por cima do que não pode. */
   nudge(dx: number, dy: number): void {
-    if (!this.hand) return;
+    if (!this.hand || this.stays) return;
     const { piece, slot, following } = this.hand;
     this.hand = { piece: { ...piece, x: piece.x + dx, y: piece.y + dy }, slot, problem: null, following };
     this.hand.problem = this.problemOf(this.hand.piece, slot);
@@ -174,7 +184,7 @@ export class Draft {
 
   /** Tira a peça escolhida do escritório. */
   remove(): void {
-    if (!this.hand) return;
+    if (!this.hand || this.stays) return;
     const { slot } = this.hand;
     this.hand = null;
     if (slot !== null) this.change(this.list.filter((_, index) => index !== slot));

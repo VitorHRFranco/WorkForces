@@ -1,5 +1,6 @@
 import type { GhState, SoundPrefs } from "@workforces/protocol";
 import { useEffect, useRef, useState } from "preact/hooks";
+import type { Music } from "../audio/music";
 import { uiSound } from "../audio/ui-sound";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
@@ -10,6 +11,7 @@ import { Modal } from "./modal";
 import type { Voice } from "../voice";
 import { pauseAfterKey, type PauseView, type SettingsTab } from "./pause-state";
 import { SettingsTabs } from "./settings-tabs";
+import { MusicSettings } from "./music-settings";
 import { VoiceSettings, VoiceVolume } from "./voice-settings";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
@@ -36,6 +38,7 @@ export function PauseMenu({
   onComputers,
   onLeave,
   voice,
+  music,
 }: {
   view: Exclude<PauseView, null>;
   onViewChange: (next: Exclude<PauseView, null>) => void;
@@ -49,6 +52,8 @@ export function PauseMenu({
   onLeave: () => void;
   /** A conversa por voz (#89); ausente num escritório que não a tem. */
   voice?: Voice;
+  /** A música do lounge (#125); ausente num escritório que não a tem. */
+  music?: Music;
 }) {
   /**
    * O foco já entra no primeiro item (o Enter vale na hora), mas o anel só aparece quando a pessoa anda com o teclado:
@@ -414,9 +419,10 @@ export function PauseMenu({
                     onInput={(event) => previewSounds({ ...currentSounds, volume: Number(event.currentTarget.value) / 100 })}
                   />
                 </label>
+                {voice && <VoiceVolume voice={voice} />}
+                {music && <MusicSettings music={music} />}
                 {voice && (
                   <>
-                    <VoiceVolume voice={voice} />
                     <h3 class="pause-section">{t("prefs.communication")}</h3>
                     <VoiceSettings voice={voice} />
                   </>

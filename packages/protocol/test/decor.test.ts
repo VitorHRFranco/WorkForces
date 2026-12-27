@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DecorPieces, MAX_DECOR, checkDecor, decorContext, decorProblem, fitDecor, isLoose, loosePieces, pieceFoot, pieceImage, withDecor, type DecorPiece } from "../src/decor.js";
 import { parseOfficeMap, type OfficeMap, type Seat } from "../src/map.js";
+import { isMusicPiece, musicPieceOf } from "../src/music.js";
 
 const MAPS = new URL("../../../assets/map/", import.meta.url);
 const load = (file: string): OfficeMap => parseOfficeMap(JSON.parse(readFileSync(new URL(file, MAPS), "utf8")));
@@ -37,10 +38,10 @@ describe.each(maps)("a decoração de fábrica de %s (#127)", (_file, map) => {
     expect(fitDecor(ctx, pieces)).toEqual({ pieces, dropped: [] });
   });
 
-  it("vazio também vale, e aí não sobra assento de sofá", () => {
+  it("vazio também vale: fica só o aparelho de som, e não sobra assento de sofá", () => {
     const empty = withDecor(map, []);
     expect(checkDecor(decorContext(map), [])).toBeNull();
-    expect(empty.props.every((prop) => !isLoose(map, prop))).toBe(true);
+    expect(empty.props.filter((prop) => isLoose(map, prop))).toEqual([musicPieceOf(map)]);
     const mine = (seat: Seat) => map.desks.some(({ zone }) => seat.x >= zone.x && seat.x <= zone.x + zone.width && seat.y >= zone.y && seat.y <= zone.y + zone.height);
     const meeting = (seat: Seat) => map.rooms.some(({ zone }) => seat.x >= zone.x && seat.x <= zone.x + zone.width && seat.y >= zone.y && seat.y <= zone.y + zone.height);
     expect(empty.seats.filter((seat) => !mine(seat) && !meeting(seat))).toEqual([]);
@@ -150,6 +151,38 @@ describe("onde uma peça não pode ficar", () => {
     for (const piece of around) expect(decorProblem(ctx, piece, []), piece.sprite).toBeNull();
     expect(decorProblem(ctx, around[2]!, around.slice(0, 2))).toBe("path");
     expect(checkDecor(ctx, around)).toEqual({ index: 2, problem: "path" });
+  });
+});
+
+describe("o aparelho de som fica sempre no lugar dele (#125)", () => {
+  const map = load("classic-corporate.tmj");
+  const ctx = decorContext(map);
+  const { x, y } = musicPieceOf(map)!;
+  const radio = { sprite: "music-radio-wood", x, y };
+  const bin = { sprite: "bin", x: 440, y: 288 };
+  const devices = (pieces: DecorPiece[]) => withDecor(map, pieces).props.filter(({ sprite }) => isMusicPiece(sprite));
+
+  it("qualquer aparelho vale ali, e uma lista sem nenhum mostra o da planta", () => {
+    for (const table of ["wood", "white"]) for (const device of ["vinyl", "radio", "tape", "speaker"]) expect(checkDecor(ctx, [{ sprite: `music-${device}-${table}`, x, y }, bin])).toBeNull();
+    expect(devices([bin, radio])).toEqual([radio]);
+    expect(checkDecor(ctx, [bin])).toBeNull();
+    expect(devices([bin])).toEqual([musicPieceOf(map)]);
+  });
+
+  it("fora do lugar, ou dois, não valem; nem outra peça em cima dele, esteja ou não na lista", () => {
+    expect(checkDecor(ctx, [{ ...radio, x: x + 8 }])).toEqual({ index: 0, problem: "stays" });
+    expect(checkDecor(ctx, [radio, { ...radio, sprite: "music-tape-wood" }])).toEqual({ index: 1, problem: "occupied" });
+    expect(checkDecor(ctx, [{ sprite: "coffee-table", x, y }])).toEqual({ index: 0, problem: "occupied" });
+    expect(decorProblem(ctx, { sprite: "coffee-table", x, y }, [radio])).toBe("occupied");
+    expect(decorProblem(ctx, radio, [bin])).toBeNull();
+  });
+
+  it("uma decoração guardada antes dele, com outra mesa ali, perde só essa mesa; o aparelho escolhido fica, na mesma ordem", () => {
+    const table = { sprite: "coffee-table", x, y };
+    expect(fitDecor(ctx, [table, bin])).toEqual({ pieces: [bin], dropped: [table] });
+    expect(fitDecor(ctx, [bin, table, radio])).toEqual({ pieces: [bin, radio], dropped: [table] });
+    const lost = { ...radio, x: x + 8 };
+    expect(fitDecor(ctx, [lost, bin])).toEqual({ pieces: [bin], dropped: [lost] });
   });
 });
 

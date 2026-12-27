@@ -1,9 +1,10 @@
-import { DECOR_ITEMS, MAX_DECOR, checkDecor, decorContext, loosePieces, pieceImage, propDef, type DecorPiece } from "@workforces/protocol";
+import { DECOR_ITEMS, MAX_DECOR, checkDecor, decorContext, isMusicPiece, loosePieces, musicPieceOf, pieceImage, propDef, type DecorPiece } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { Draft } from "../src/decor/draft";
 import { OFFICE } from "./fixtures/maps";
 
-const { map } = OFFICE;
+/** Sem o aparelho de som, que entra sozinho em todo rascunho: os testes dele estão no fim. */
+const map = { ...OFFICE.map, props: OFFICE.map.props.filter(({ sprite }) => !isMusicPiece(sprite)) };
 /** O meio do corredor: chão livre à volta. */
 const SPOT = { x: 440, y: 288 };
 const DOOR = map.doors[0]!.zone;
@@ -255,5 +256,65 @@ describe("a peça sob o clique", () => {
     const under = new Draft(map, { rev: 0, pieces: [{ sprite: "rug-diamond-blue", x: desk.x, y: desk.y }] });
     expect(under.at(middle(desk), solid)).toBeNull();
     expect(under.at(middle(desk), (sprite) => !sprite.startsWith("desk-"))).toBe(0);
+  });
+});
+
+describe("o aparelho de som no rascunho (#125)", () => {
+  const office = OFFICE.map;
+  const device = musicPieceOf(office)!;
+  const chosen = () => {
+    const d = new Draft(office, { rev: 0, pieces: [BIN] });
+    const slot = d.pieces.findIndex(({ sprite }) => isMusicPiece(sprite));
+    d.pick(slot);
+    return { d, slot };
+  };
+
+  it("entra sozinho numa decoração que não o tem, e isso não conta como mudança", () => {
+    const { d } = chosen();
+    expect(d.pieces).toHaveLength(2);
+    expect(d.held).toMatchObject({ piece: device, problem: null });
+    expect(d.stays).toBe(true);
+    expect(d.changed).toBe(false);
+    d.pick(d.pieces.findIndex(({ sprite }) => sprite === "bin"));
+    expect(d.stays).toBe(false);
+  });
+
+  it("a seta mostra onde ele está, menos enquanto ele é o escolhido", () => {
+    const { d, slot } = chosen();
+    expect(d.devices).toEqual([]);
+    d.release();
+    expect(d.devices).toEqual([slot]);
+    d.pick(d.pieces.findIndex(({ sprite }) => sprite === "bin"));
+    expect(d.devices).toEqual([slot]);
+  });
+
+  it("arrastar, as setas, girar e Delete não mexem nele nem gastam um Desfazer", () => {
+    const { d, slot } = chosen();
+    d.moveTo({ x: device.x + 40, y: device.y });
+    expect(d.drop()).toBe(true);
+    d.nudge(8, 0);
+    d.turn();
+    d.remove();
+    expect(d.pieces[slot]).toEqual(device);
+    expect(d.held).toMatchObject({ slot, following: false });
+    expect(d.canUndo).toBe(false);
+  });
+
+  it("trocar o aparelho muda o desenho no mesmo lugar, e desfazer volta", () => {
+    const { d, slot } = chosen();
+    d.recolor("music-speaker-white");
+    expect(d.pieces[slot]).toEqual({ ...device, sprite: "music-speaker-white" });
+    expect(d.held!.problem).toBeNull();
+    expect(d.changed).toBe(true);
+    d.undo();
+    expect(d.pieces[slot]).toEqual(device);
+  });
+
+  it("na lista de uma pessoa, voltar ao original traz o toca-discos", () => {
+    const { d } = chosen();
+    d.recolor("music-tape-wood");
+    d.reset();
+    expect(d.pieces).toContainEqual(device);
+    expect(d.result()).toBeNull();
   });
 });

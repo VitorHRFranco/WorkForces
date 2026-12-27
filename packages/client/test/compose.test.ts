@@ -227,23 +227,25 @@ describe("chapéus (#129)", () => {
     new Set(differing(composeSheet({ ...look, hair: { ...look.hair, color: "Raven" } }, part), composeSheet({ ...look, hair: { ...look.hair, color: "White" } }, part)));
 
   it("o que cobre a cabeça esconde o cabelo acima da aba, e o de baixo continua", () => {
+    const bare = new Map(hairs.map((hair) => [hair, visibleHair({ ...plain, hair: { style: hair, color: "Raven" }, hat: null })]));
     for (const style of HATS.filter(covers)) {
       const hat = part(`${style}.png`);
       for (const hair of hairs) {
         const look: Appearance = { ...plain, hair: { style: hair, color: "Raven" }, hat: { style, color: "Red" } };
         const visible = visibleHair(look);
-        const before = visibleHair({ ...look, hat: null });
+        const before = bare.get(hair)!;
         for (const [col, row] of [[8, 2], [3, 3], [11, 1], [11, 2], [0, 0]] as const) {
           const solid = (x: number, y: number) => hat.data[((row * 64 + y) * 768 + col * 64 + x) * 4 + 3] !== 0;
           const has = (set: Set<number>, x: number, y: number) => set.has((row * 64 + y) * 768 + col * 64 + x);
           const widths = Array.from({ length: 64 }, (_, y) => Array.from({ length: 64 }, (_, x) => solid(x, y)).filter(Boolean).length);
           const brim = widths.lastIndexOf(Math.max(...widths));
+          const wrong: string[] = [];
           for (let y = 0; y < 64; y++) {
             for (let x = 0; x < 64; x++) {
-              if (y < brim) expect(has(visible, x, y), `${style} com ${hair}, quadro ${col},${row}, pixel ${x},${y}`).toBe(false);
-              if (y > brim + 6) expect(has(visible, x, y)).toBe(has(before, x, y));
+              if (y < brim ? has(visible, x, y) : y > brim + 6 && has(visible, x, y) !== has(before, x, y)) wrong.push(`${x},${y}`);
             }
           }
+          expect(wrong, `${style} com ${hair}, quadro ${col},${row}`).toEqual([]);
         }
       }
     }

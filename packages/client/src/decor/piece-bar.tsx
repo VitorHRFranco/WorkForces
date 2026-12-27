@@ -47,7 +47,7 @@ export function PieceBar({ draft, scene, bottom }: { draft: Draft; scene: () => 
       {held && place && (
         <div class="decor-barra" ref={bar} role="group" aria-label={t(`decor.item.${place.item.id}`)}>
           {variants.length > 1 && (
-            <div class="decor-opcoes">
+            <div class={draft.stays ? "decor-opcoes decor-aparelhos" : "decor-opcoes"}>
               {variants.map(({ color, sprite, swatch }, index) => {
                 const label = t("decor.variant", { n: index + 1, total: variants.length });
                 return (
@@ -56,6 +56,7 @@ export function PieceBar({ draft, scene, bottom }: { draft: Draft; scene: () => 
                   </button>
                 );
               })}
+              {draft.stays && <p>{t("decor.problem.stays")}</p>}
             </div>
           )}
           {turned(held.piece.sprite) !== null && (
@@ -63,9 +64,11 @@ export function PieceBar({ draft, scene, bottom }: { draft: Draft; scene: () => 
               <Icon name="girar" size={20} />
             </PostIt>
           )}
-          <PostIt paper="vermelho" size="pequeno" label={t("decor.remove")} onClick={() => draft.remove()}>
-            <Icon name="lixeira" size={20} />
-          </PostIt>
+          {!draft.stays && (
+            <PostIt paper="vermelho" size="pequeno" label={t("decor.remove")} onClick={() => draft.remove()}>
+              <Icon name="lixeira" size={20} />
+            </PostIt>
+          )}
         </div>
       )}
       <p class="decor-motivo" ref={why} role="status">

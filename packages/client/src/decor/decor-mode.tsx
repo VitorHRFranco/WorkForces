@@ -135,9 +135,9 @@ export function DecorMode({ draft, scene, saving, keyboard, onSave, onLeave }: {
           ))}
         </div>
         <div class="decor-linha">
-          {/* Chave por aba: cada uma começa do começo da fileira. */}
+          {/* Chave por aba: cada uma começa do começo da fileira. O aparelho de som é um só, e já está no lounge. */}
           <div key={category} class="decor-pecas" onWheel={(event) => (event.currentTarget.scrollLeft += event.deltaY)}>
-            {DECOR_ITEMS.filter((item) => item.category === category).map((item) => (
+            {DECOR_ITEMS.filter((item) => item.category === category && item.id !== "music").map((item) => (
               <PostIt
                 key={item.id}
                 paper="neutro"

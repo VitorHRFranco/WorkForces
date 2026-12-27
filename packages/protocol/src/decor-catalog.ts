@@ -80,6 +80,8 @@ const items = {
   "end-table": ["table", ACROSS.map((side) => colors("end-table", WOOD, side))],
   pingpong: ["table", sides(ACROSS, "pingpong")],
   foosball: ["table", sides(ACROSS, "foosball")],
+  // O aparelho de som do lounge (#125): fica sempre no lugar dele, e só o desenho muda.
+  music: ["table", [looks(...["wood", "white"].flatMap((table) => ["vinyl", "radio", "tape", "speaker"].map((device) => `music-${device}-${table}`)))]],
 
   reception: ["office", sides(AROUND, "reception-white", "reception-wood")],
   filing: ["office", sides(AROUND, "filing-2", "filing-2-dark", "filing-3")],

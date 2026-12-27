@@ -103,6 +103,8 @@ export interface OfficeMap {
   doorStyle: DoorStyle;
   /** Os quadros brancos, na ordem do mapa; vazio num mapa sem objetos `board` (#119). */
   boards: MapBoard[];
+  /** Onde a música do lounge toca (#125); vazio num mapa sem objetos `music`. */
+  music: Rect[];
   /** Nome do arquivo da imagem do tileset, ao lado do .tmj. */
   tilesetImage: string;
 }
@@ -261,8 +263,14 @@ export function parseOfficeMap(raw: unknown): OfficeMap {
     boards.push({ id, zone, room });
   }
 
+  // A área de música também é opcional (#125): sem retângulo ou fora do mapa, é ignorada.
+  const music = objects
+    .filter((candidate) => kindOf(candidate) === "music")
+    .map(({ x, y, width = 0, height = 0 }) => ({ x, y, width, height }))
+    .filter((area) => area.width > 0 && area.height > 0 && insideRect(area));
+
   const backgroundColor = tiled.backgroundcolor && COLOR_PATTERN.test(tiled.backgroundcolor) ? tiled.backgroundcolor : null;
-  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, walls, spawn, desks, seats, props, rooms, doors, doorStyle: isDoorStyle(doorStyle) ? doorStyle : "wood", boards, tilesetImage };
+  return { tileSize, cols: tiled.width, rows: tiled.height, widthPx, heightPx, backgroundColor, walls, spawn, desks, seats, props, rooms, doors, doorStyle: isDoorStyle(doorStyle) ? doorStyle : "wood", boards, music, tilesetImage };
 }
 
 function readTileset(value: unknown, tileSize: number): string {

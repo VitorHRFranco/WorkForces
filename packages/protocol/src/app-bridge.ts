@@ -121,7 +121,7 @@ export interface ScreenSource {
   thumbnail: string;
 }
 
-/** Preferências de som deste computador (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
+/** Ligar e o volume (de 0 a 1) neste computador: dos sons de interface (#65) ou da música do lounge (#125). */
 export interface SoundPrefs {
   on: boolean;
   volume: number;
@@ -293,6 +293,8 @@ export interface AppBridge {
     zoom: { get(): Promise<number>; set(zoom: number): Promise<void> };
     /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
     sounds: { get(): Promise<SoundPrefs>; set(prefs: SoundPrefs): Promise<void> };
+    /** A música do lounge (#125): `DEFAULT_MUSIC` por padrão. */
+    music: { get(): Promise<SoundPrefs>; set(prefs: SoundPrefs): Promise<void> };
     /** A conversa por voz (#89): apertar para falar com V e headset ligado por padrão. */
     voice: { get(): Promise<VoicePrefs>; set(prefs: VoicePrefs): Promise<void> };
   };

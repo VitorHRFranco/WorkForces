@@ -115,6 +115,7 @@ Os arquivos originais estão em `assets/ulpc/`, sem modificação, com o `CREDIT
 - Os móveis e os pisos dos visuais de escritório: janelas, baias, balcões, letreiro, arquivos, painel, relógio, mesas de reunião e de centro, quadro branco, vasos, portas, divisórias de vidro, carpetes em placa, cimento e porcelanato, desenhados em `tools/art/looks.py` e `tools/art/build_art.py`. A copa leva a cafeteira do LPC, os vasos levam as plantas dele, e a parede do Estúdio, o tijolo dele.
 - `assets/map/*.tmj`: os mapas do escritório, um por planta e visual, gerados por `tools/art/build_art.py --map` e editáveis no [Tiled](https://www.mapeditor.org/).
 - As peças que só aparecem ao decorar: rack, armários, flipchart, mesas redondas e altas, pingue-pongue, pebolim, pufes, divisórias de vidro soltas, parede verde, quadro de tarefas, mural de cortiça, relógios de vários lugares, placa de saída, extintor, bandeira do Brasil e tapetes lisos, desenhadas em `tools/art/furniture.py`.
+- Os aparelhos de som do lounge (#125): toca-discos, rádio, toca-fitas e caixa de som, desenhados em `tools/art/devices.py`. A mesa de madeira embaixo deles é a do LPC (Table, Ornate Wood).
 - Os chapéus do personagem: boné, gorro de lã, chapéu de bruxa, chapéu de palha, tiara de rena e orelhas de gato, desenhados em `tools/art/people_pieces.py`.
 - `packages/protocol/src/props-atlas.ts`: posição, área de colisão e assentos de cada móvel no atlas.
 
@@ -156,6 +157,17 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 ## Logo do WorkForces (PolyForm Internal Use 1.0.0, como o resto do repositório)
 
 - `packages/client/public/brand/logo.svg`, `packages/client/public/brand/logo-48.png` e `packages/app/release/icon.png`: a caneca "WF", desenhada pixel a pixel em `tools/art/logo.py`.
+
+## HoliznaCC0 (CC0)
+
+As seis músicas do lounge (#125) são de [HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/), sob [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Vêm da [Lo-Fi and Chill (Collection)](https://opengameart.org/node/161819), publicada no OpenGameArt; a licença foi conferida lá e na página de cada faixa no Free Music Archive. Cada arquivo foi preparado por `tools/sound/music.py` (silêncio das pontas cortado, fade, normalização a −20 LUFS, Opus estéreo de 64 kbps, `.ogg`), e `packages/protocol/src/lounge-tracks.ts` guarda a ordem e a duração:
+
+- `packages/client/public/music/windows-down.ogg`: [Windows Down](https://freemusicarchive.org/music/holiznacc0/lazy-summer-lofi-1/windows-downmp3);
+- `packages/client/public/music/2-hour-delay.ogg`: [2 Hour Delay](https://freemusicarchive.org/music/holiznacc0/winter-lofi/2-hour-delay-1);
+- `packages/client/public/music/morning-coffee.ogg`: [Morning Coffee](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/morning-coffee);
+- `packages/client/public/music/creature-comforts.ogg`: [Creature Comforts](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/creature-comforts);
+- `packages/client/public/music/something-in-the-air.ogg`: [Something In the Air](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/something-in-the-air);
+- `packages/client/public/music/glad-to-be-stuck-inside.ogg`: [Glad To Be Stuck Inside](https://freemusicarchive.org/music/holiznacc0/lo-fi-and-chill/glad-to-be-stuck-insidemp3).
 
 ## Kenney (CC0)
 

@@ -58,7 +58,7 @@ class Plan:
         self.cells = {(x, y) for x in range(cols) for y in (0, rows - 1)} | {(x, y) for y in range(rows) for x in (0, cols - 1)}
         self.look = "cozy"
         self.zones, self.doors, self.desks, self.seats, self.props = [], [], [], [], []
-        self.room = self.board = None
+        self.room = self.board = self.music = None
 
     # ---- a planta
 
@@ -80,6 +80,10 @@ class Plan:
     def meeting_room(self, x0, y0, x1, y1, board):
         """A sala vai até o pé da porta: quem não pode entrar para no corredor, na frente dela. `board`: o centro da base do quadro."""
         self.room, self.board = (x0, y0, x1, y1), board
+
+    def music_area(self, x, y, width, height):
+        """Onde a música do lounge toca (#125): longe das mesas e da sala de reunião, com o aparelho de som dentro."""
+        self.music = (x, y, width, height)
 
     # ---- a decoração
 
@@ -115,7 +119,7 @@ class Plan:
         self.sofa(right - 15, bottom - 70, "-left")
         self.sofa(right - 92, bottom - 2, "-back")
         corner = {"corporate": ("tree-white", 0), "studio": ("lamp-tall", 6)}.get(self.look, ("floor-lamp", 6))
-        self.props += [("low-table-white" if self.look == "corporate" else "coffee-table", right - 92, bottom - 68), (corner[0], right - 16, bottom - corner[1])]
+        self.props += [("music-vinyl-white" if self.look == "corporate" else "music-vinyl-wood", right - 92, bottom - 68), (corner[0], right - 16, bottom - corner[1])]
 
     def office(self, look):
         """O que os visuais de escritório têm igual em toda planta."""
@@ -205,6 +209,8 @@ class Plan:
         for col, row, name, room in self.doors:
             add("door", col * T, row * T, name, 2 * T, T, **({"room": room} if room else {}))
         add("board", self.board[0] - 32, self.board[1] - 42, "quadro-reuniao", 64, 42, room="reuniao")
+        x, y, width, height = self.music
+        add("music", x, y, "musica", width, height)
         return objects
 
     def tmj(self, names, tileset_size):
@@ -252,6 +258,7 @@ def classic():
     p.door(30, 9, "porta-reuniao", "reuniao")
     p.add_desks([(40 + 120 * i, uy) for uy in (128, 320) for i in range(4)])
     p.meeting_room(800, 0, 1056, 384, board=(1015, 82))
+    p.music_area(576, 32, 224, 288)
     return p
 
 
@@ -264,7 +271,7 @@ def classic_cozy(p):
         ("painting-a", 133, 77), ("poster-a", 368, 74), ("poster-b", 429, 76), ("painting-b", 627, 73),
         ("copier", 232, 106), ("water-cooler-front", 292, 104),
         ("plant-tree", 48, 126), ("plant-fern", 46, 276), ("plant-fern", 526, 126),
-        ("bookcase", 752, 108), ("sofa", 648, 142), ("coffee-table", 648, 186), ("armchair-back", 618, 238),
+        ("bookcase", 752, 108), ("sofa", 648, 142), ("music-vinyl-wood", 648, 186), ("armchair-back", 618, 238),
         ("armchair-back", 678, 238), ("floor-lamp", 590, 136), ("plant-tree", 782, 282), ("vending-left", 785, 214),
         ("tv", 940, 81), ("whiteboard", 1015, 82), ("meeting-table", 944, 190), ("plant-fern", 846, 284), ("plant-fern", 1040, 284),
         ("painting-b", 610, 361), ("poster-a", 668, 362), ("painting-a", 866, 361), ("poster-b", 926, 364),
@@ -279,7 +286,7 @@ def classic_office(p):
     p.boardroom(944, 190)
     p.sofa(630, 136)
     p.sofa(591, 232, "-right")
-    p.props += [(p.pick("low-table-white", "coffee-table"), 652, 190), ("tv", 940, 81), ("whiteboard", 1015, 82), ("sign-dark", 866, 366)]
+    p.props += [(p.pick("music-vinyl-white", "music-vinyl-wood"), 652, 190), ("tv", 940, 81), ("whiteboard", 1015, 82), ("sign-dark", 866, 366)]
     if p.look == "corporate":
         p.cubicles(False)
         p.windows((94, 92), (194, 92), (440, 60))
@@ -308,6 +315,7 @@ def compact():
     p.door(15, 8, "porta-reuniao", "reuniao")
     p.add_desks([(ux, uy) for uy in (120, 304) for ux in (64, 224)])
     p.meeting_room(416, 0, 672, 352, board=(624, 82))
+    p.music_area(528, 352, 144, 112)
     return p
 
 
@@ -319,7 +327,7 @@ def compact_cozy(p):
         ("painting-a", 132, 77), ("poster-a", 200, 74), ("poster-b", 252, 76), ("copier", 332, 106), ("water-cooler-front", 384, 104),
         ("plant-tree", 50, 126), ("plant-fern", 50, 290), ("plant-fern", 380, 250),
         ("tv", 540, 81), ("whiteboard", 624, 82), ("meeting-table", 560, 172), ("plant-fern", 466, 250), ("plant-fern", 654, 250),
-        ("painting-b", 582, 329), ("poster-b", 644, 332), ("floor-lamp", 656, 442), ("sofa", 614, 384), ("coffee-table", 614, 424), ("armchair-back", 552, 440),
+        ("painting-b", 582, 329), ("poster-b", 644, 332), ("floor-lamp", 656, 442), ("sofa", 614, 384), ("music-vinyl-wood", 614, 424), ("armchair-back", 552, 440),
         ("rug-plain-navy", 600, 446),
     ]
     p.meeting_chairs(560, 172)
@@ -331,7 +339,7 @@ def compact_office(p):
     p.boardroom(560, 176)
     tone = p.pick("navy", "leather")
     p.props += [
-        (f"sofa-{tone}", 614, 388), (p.pick("low-table-white", "coffee-table"), 614, 428), (f"armchair-{tone}", 552, 440),
+        (f"sofa-{tone}", 614, 388), (p.pick("music-vinyl-white", "music-vinyl-wood"), 614, 428), (f"armchair-{tone}", 552, 440),
         ("tv", 540, 81), ("whiteboard", 624, 82), (f"rug-plain-{p.pick('graphite', 'rust')}", 600, 446),
     ]
     p.seats += [(592, 396, "down"), (636, 396, "down"), (552, 436, "up")]
@@ -364,6 +372,7 @@ def open_plan():
     p.door(28, 9, "porta-reuniao", "reuniao")
     p.add_desks([(ux, uy) for uy in (128, 312, 496) for ux in (56, 176, 392, 512)])
     p.meeting_room(768, 0, 1056, 384, board=(1004, 82))
+    p.music_area(784, 384, 272, 256)
     return p
 
 
@@ -426,6 +435,7 @@ def rooms():
     p.door(31, 8, "porta-reuniao", "reuniao")
     p.add_desks([(x + dx, top + (124 if top else 104)) for x, top in ROOM_CORNERS for dx in (44, 164)])
     p.meeting_room(864, 0, 1184, 352, board=(1100, 82))
+    p.music_area(912, 496, 240, 176)
     return p
 
 

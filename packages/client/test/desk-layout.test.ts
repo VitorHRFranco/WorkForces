@@ -19,6 +19,7 @@ const map: OfficeMap = {
   seats: [],
   props: [],
   rooms: [], doors: [], doorStyle: "wood", boards: [],
+  music: [],
   desks: [
     { id: "mesa-1", zone: { x: 0, y: 0, width: 96, height: 64 }, slots: [{ x: 40, y: 8 }, { x: 56, y: 8 }, { x: 56, y: 24 }] },
     { id: "mesa-2", zone: { x: 112, y: 0, width: 96, height: 64 }, slots: [{ x: 150, y: 8 }] },

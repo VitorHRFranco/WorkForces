@@ -1,7 +1,8 @@
 import { FEATURE_ADMIN, FEATURE_AGENT_PR, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
+  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, inMusic, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
+import { createMusic, type Music } from "../audio/music";
 import { uiSound } from "../audio/ui-sound";
 import { BoardModal, noticeText as boardNoticeText } from "../board/board-modal";
 import { BoardState } from "../board/board-state";
@@ -25,6 +26,7 @@ import { BusyOverlay } from "../office/busy-overlay";
 import { ChatBox } from "../office/chat-box";
 import { shouldAlert } from "../office/mention-alert";
 import type { ChatTabId } from "../office/chat-tabs";
+import { MusicCard } from "../office/music-card";
 import { AgentContextMenu, type AgentMenuTarget } from "../office/agent-context-menu";
 import { AgentMenu } from "../office/agent-menu";
 import { ComputersModal } from "../office/computers-modal";
@@ -454,6 +456,28 @@ export function OfficePage() {
     [],
   );
   useEffect(() => () => voice.dispose(), [voice]);
+  // A música do lounge (#125): a cena diz onde a pessoa está, e o servidor, qual é a faixa.
+  const inLounge = useRef(false);
+  const windowHidden = useRef(document.visibilityState === "hidden");
+  const music = useMemo<Music>(
+    () =>
+      createMusic(bridge?.prefs?.music, () => ({
+        inside: inLounge.current,
+        speaking: voice.controller.hearingSomeone || voice.controller.talking,
+        quiet: busyRef.current || windowHidden.current || !voice.controller.prefs.hearing,
+        outputId: voice.controller.prefs.outputId,
+      })),
+    [voice],
+  );
+  useEffect(() => () => music.dispose(), [music]);
+  /** O cartão da música, em cima do aparelho de som. */
+  const [musicCard, setMusicCard] = useState(false);
+  const musicCardRef = useRef(musicCard);
+  musicCardRef.current = musicCard;
+  const closeMusicCard = useCallback(() => setMusicCard(false), []);
+  useEffect(() => {
+    if (busy || decorating) closeMusicCard();
+  }, [busy, decorating]);
   // Como o CI do PR acabou (#120): aparece com a pessoa na janela, ou quando ela volta, pela notificação ou não.
   useEffect(() => {
     let here = document.hasFocus();
@@ -756,6 +780,7 @@ export function OfficePage() {
           if (watchingRef.current) conn.watch(watchingRef.current);
           decor.reconnected();
           if (state.features.includes(FEATURE_VOICE) && !state.choosing) voice.enter();
+          music.sync(message.music ?? null);
           if (modalRef.current === "schedule") {
             if (state.features.includes(FEATURE_SCHEDULE)) conn.schedule({ type: "scheduleOpen" });
             else setModal(null);
@@ -791,6 +816,8 @@ export function OfficePage() {
           message.type === "screenEnded"
         ) {
           screen.apply(message);
+        } else if (message.type === "musicChanged") {
+          music.sync(message);
         } else if (message.type === "playerLeft") {
           voice.controller.left(message.playerId);
         } else if (message.type === "playerStatusNote" && message.playerId === state.me?.id) {
@@ -811,6 +838,8 @@ export function OfficePage() {
         setReconnecting(status === "reconnecting");
         if (status === "reconnecting") {
           voice.leave();
+          music.sync(null);
+          closeMusicCard();
           screen.disconnected();
         }
         if (endedRef.current) return;
@@ -818,6 +847,8 @@ export function OfficePage() {
       },
       onEnd: (reason) => {
         voice.leave();
+        music.sync(null);
+        closeMusicCard();
         screen.disconnected();
         closeBoard();
         decor.drop();
@@ -851,6 +882,7 @@ export function OfficePage() {
     const onHidden = (hidden: boolean) => {
       applyStatus(statusSignal.hidden(hidden, Date.now()));
       screen.setWindowHidden(hidden);
+      windowHidden.current = hidden;
     };
     const onVisibility = () => onHidden(document.visibilityState === "hidden");
     document.addEventListener("visibilitychange", onVisibility);
@@ -908,6 +940,9 @@ export function OfficePage() {
         tilesUrl: `/map/${office.map.tilesetImage}`,
         onMove: (move) => {
           myPosition.current = move;
+          inLounge.current = inMusic(office.map, move, inLounge.current);
+          // Fora do lounge não se passa a faixa: o cartão fecha com a música.
+          if (!inLounge.current) closeMusicCard();
           setShareSpot(placeKey(screenPlaceAt(office.map, state.desks, move)));
           moves.update(move);
         },
@@ -939,6 +974,12 @@ export function OfficePage() {
           setWalkTo((previous) => ({ target: { board: boardId }, nonce: (previous?.nonce ?? 0) + 1 }));
         },
         onBoard: openBoard,
+        onMusicClick: () => {
+          if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
+          if (musicCardRef.current) return closeMusicCard();
+          setWalkTo((previous) => ({ target: { music: true }, nonce: (previous?.nonce ?? 0) + 1 }));
+        },
+        onMusic: () => setMusicCard(music.now() !== null),
         onShutRoom: (room) => showChatToast(t("meeting.shut", { name: state.hostName(room) })),
         // Cutucar no mapa (#110): os avisos são os mesmos do botão em "N online".
         onPersonClick: (playerId) => {
@@ -1662,6 +1703,9 @@ export function OfficePage() {
             />
           </>
         )}
+        {musicCard && !busy && !decorating && !state.choosing && (
+          <MusicCard music={music} voice={voice.controller} scene={sceneNow} onSkip={(to, from) => connection.current?.skipMusic(to, from)} onClose={closeMusicCard} />
+        )}
         {decor.draft && (
           <DecorMode
             draft={decor.draft}
@@ -1823,6 +1867,7 @@ export function OfficePage() {
           }}
           onLeave={() => navigate("/")}
           voice={hasVoice ? voice : undefined}
+          music={state.features.includes(FEATURE_MUSIC) && office && office.map.music.length > 0 ? music : undefined}
         />
       )}
     </div>

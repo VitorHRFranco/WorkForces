@@ -108,6 +108,11 @@ export class OfficeConnection {
     return this.send(message);
   }
 
+  /** Passa a música do lounge para todos (#125): só vai a um servidor que anunciou `FEATURE_MUSIC`. */
+  skipMusic(to: "next" | "previous", from: string): boolean {
+    return this.send({ type: "musicSkip", to, from });
+  }
+
   /** O PR do seu agente para os colegas (#120). Só vai a um servidor que anunciou `FEATURE_AGENT_PR`: quem chama confere. */
   setAgentPr(agentId: string, pr: PullRequest | null): boolean {
     return this.send({ type: "setAgentPr", agentId, pr });

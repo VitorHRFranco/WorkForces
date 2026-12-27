@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { compareVersions, isLang, parseAppearance, parseDeskStyle, parseRobotStyle, parseVoicePrefs, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs, type VoicePrefs } from "@workforces/protocol";
+import { DEFAULT_MUSIC, compareVersions, isLang, parseAppearance, parseDeskStyle, parseRobotStyle, parseVoicePrefs, USER_NAME_PATTERN, type Appearance, type DeskStyle, type Lang, type RobotStyle, type SoundPrefs, type VoicePrefs } from "@workforces/protocol";
 import { writeFileAtomic } from "./atomic-write.js";
 
 const DEFAULT_SOUNDS: SoundPrefs = { on: true, volume: 0.5 };
@@ -20,7 +20,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "voice" | "animations" | "gpu" | "zoom" | "newsSeen" | "sharePrs", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "music" | "voice" | "animations" | "gpu" | "zoom" | "newsSeen" | "sharePrs", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -109,17 +109,35 @@ export class ProfileStore {
 
   /** Sons de interface (#65): ligados por padrão, volume de 0 a 1 (padrão 0,5). */
   sounds(): SoundPrefs {
-    const value = this.read().sounds;
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return { ...DEFAULT_SOUNDS };
-    const raw = value as Record<string, unknown>;
-    const on = typeof raw.on === "boolean" ? raw.on : DEFAULT_SOUNDS.on;
-    const volume = typeof raw.volume === "number" && Number.isFinite(raw.volume) && raw.volume >= 0 && raw.volume <= 1 ? raw.volume : DEFAULT_SOUNDS.volume;
-    return { on, volume };
+    return this.soundPrefs("sounds", DEFAULT_SOUNDS);
   }
 
   setSounds(prefs: SoundPrefs): void {
-    const volume = Number.isFinite(prefs.volume) ? Math.min(1, Math.max(0, prefs.volume)) : DEFAULT_SOUNDS.volume;
-    this.write("sounds", { on: prefs.on, volume });
+    this.setSoundPrefs("sounds", prefs, DEFAULT_SOUNDS);
+  }
+
+  /** A música do lounge (#125): ligada por padrão, com o volume de `DEFAULT_MUSIC`. */
+  music(): SoundPrefs {
+    return this.soundPrefs("music", DEFAULT_MUSIC);
+  }
+
+  setMusic(prefs: SoundPrefs): void {
+    this.setSoundPrefs("music", prefs, DEFAULT_MUSIC);
+  }
+
+  /** O que falta ou não vale cai no padrão, campo a campo. */
+  private soundPrefs(field: "sounds" | "music", fallback: SoundPrefs): SoundPrefs {
+    const value = this.read()[field];
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return { ...fallback };
+    const raw = value as Record<string, unknown>;
+    const on = typeof raw.on === "boolean" ? raw.on : fallback.on;
+    const volume = typeof raw.volume === "number" && Number.isFinite(raw.volume) && raw.volume >= 0 && raw.volume <= 1 ? raw.volume : fallback.volume;
+    return { on, volume };
+  }
+
+  private setSoundPrefs(field: "sounds" | "music", prefs: SoundPrefs, fallback: SoundPrefs): void {
+    const volume = Number.isFinite(prefs.volume) ? Math.min(1, Math.max(0, prefs.volume)) : fallback.volume;
+    this.write(field, { on: prefs.on, volume });
   }
 
   /** A conversa por voz (#89): o que falta ou não vale cai no padrão, campo a campo. */

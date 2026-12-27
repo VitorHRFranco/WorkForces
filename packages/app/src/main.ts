@@ -23,7 +23,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { AgentLabel, designFile, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest } from "@workforces/protocol";
+import { AgentLabel, designFile, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest, type SoundPrefs } from "@workforces/protocol";
 import { boardImageFilename, validateBoardPng } from "./board-save.js";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
@@ -147,6 +147,9 @@ process.on("unhandledRejection", (reason) => {
   logger.error("app", "promessa rejeitada sem tratamento", reason);
 });
 
+// A música do lounge (#125) não faz do app um tocador de mídia: a tecla de pausar do teclado continua sendo do Spotify, e o WorkForces
+// não aparece na lista de tocadores do Windows (nem no MPRIS, no Linux).
+app.commandLine.appendSwitch("disable-features", "HardwareMediaKeyHandling,MediaSessionService");
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 // `--quit` é para a instância aberta (pelo second-instance). Sem nenhuma aberta, sai logo: não abre janela nem cria nada.
@@ -1128,14 +1131,15 @@ async function start(): Promise<void> {
     profile.setGpu(on);
   });
   handle("app:soundsGet", () => profile.sounds());
-  handle("app:soundsSet", (value) => {
+  const soundPrefs = (value: unknown): SoundPrefs => {
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("argumento inválido");
-    const raw = value as { on?: unknown; volume?: unknown };
-    if (typeof raw.on !== "boolean" || typeof raw.volume !== "number" || !Number.isFinite(raw.volume) || raw.volume < 0 || raw.volume > 1) {
-      throw new Error("argumento inválido");
-    }
-    profile.setSounds({ on: raw.on, volume: raw.volume });
-  });
+    const { on, volume } = value as { on?: unknown; volume?: unknown };
+    if (typeof on !== "boolean" || typeof volume !== "number" || !Number.isFinite(volume) || volume < 0 || volume > 1) throw new Error("argumento inválido");
+    return { on, volume };
+  };
+  handle("app:soundsSet", (value) => profile.setSounds(soundPrefs(value)));
+  handle("app:musicGet", () => profile.music());
+  handle("app:musicSet", (value) => profile.setMusic(soundPrefs(value)));
   handle("app:voiceGet", () => profile.voice());
   handle("app:voiceSet", (value) => {
     if (typeof value !== "object" || value === null) throw new Error("argumento inválido");

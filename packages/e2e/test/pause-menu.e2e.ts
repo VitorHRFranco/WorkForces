@@ -69,6 +69,8 @@ test("Esc abre a pausa, Continuar fecha e Configurações controla sons e avisos
   await expect(settings.getByRole("heading", { name: "Comunicação" })).toBeVisible();
   await expect(soundsOn).toBeChecked();
   await expect(volume).toBeVisible();
+  await expect(settings.getByRole("checkbox", { name: "Música do lounge" })).toBeChecked();
+  await expect(settings.getByRole("slider", { name: "Volume da música" })).toHaveValue("40");
   // A folha cresce só para baixo: as abas não fogem do mouse.
   expect(Math.abs((await tabTop()) - top)).toBeLessThan(1);
   await page.screenshot({ path: "test-results/config-sons.png" });

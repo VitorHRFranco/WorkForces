@@ -213,6 +213,22 @@
   border-right: 1px solid var(--wf-line);
 }
 
+/* Os oito aparelhos de som: a mesa de madeira em cima, a branca embaixo. */
+.decor-aparelhos {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  padding-right: 0;
+  border-right: 0;
+}
+
+.decor-aparelhos p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--wf-text-2);
+  font: 400 16px/1.2 var(--wf-font-mao);
+  text-align: center;
+}
+
 .decor-cor,
 .decor-desenho {
   padding: 0;

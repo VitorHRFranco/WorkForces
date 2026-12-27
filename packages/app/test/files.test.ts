@@ -33,6 +33,14 @@ describe("servePageFile", () => {
     expect(index.headers.get("content-security-policy")).toBe(PAGE_CSP);
   });
 
+  it("a música do lounge toca de um `blob:` da própria página, e só ela ganhou essa folga (#125)", () => {
+    const rules = new Map(PAGE_CSP.split("; ").map((rule) => [rule.split(" ")[0], rule.split(" ").slice(1).join(" ")]));
+    expect(rules.get("media-src")).toBe("'self' blob:");
+    expect(rules.get("default-src")).toBe("'self'");
+    expect(rules.get("script-src")).toBe("'self' 'wasm-unsafe-eval'");
+    expect(rules.get("connect-src")).toBe("'self'");
+  });
+
   it("rota da página recebe o index; arquivo que falta dá 404", async () => {
     for (const path of ["/office", "/invite/abc"]) {
       const res = await servePageFile(clientDir, path, "GET");
