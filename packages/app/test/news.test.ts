@@ -2,7 +2,7 @@ import type { NewsRelease } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { pendingNews } from "../src/news.js";
 
-const LIST: NewsRelease[] = ["0.6.0", "0.5.0", "0.4.1", "0.4.0"].map((version) => ({ version, items: [] }));
+const LIST: NewsRelease[] = ["0.6.0", "0.5.0", "0.4.1", "0.4.0"].map((version) => ({ version, items: [], fixes: [] }));
 const pending = (newsSeen: string | null, current: string, firstTime = false) => pendingNews({ newsSeen, firstTime }, current, LIST);
 
 describe("pendingNews (#137)", () => {
