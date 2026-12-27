@@ -63,7 +63,7 @@ test("decorar: colocar, virar, trocar a cor, tirar e salvar; os outros veem na h
 
     // Na frente de uma porta ela não fica: diz por quê, e o clique não a coloca.
     await put(ana, "Mesas e jogos", "Mesa alta", 736, 330);
-    await expect(reason(ana)).toHaveText("Fecha a passagem da porta.");
+    await expect(reason(ana)).toHaveText("Atrapalha a porta.");
     expect(await piecesOf(ana)).toEqual(original);
     await expect(button(ana, "Salvar")).toBeDisabled();
     await ana.keyboard.press("Escape");

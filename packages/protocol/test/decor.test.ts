@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DecorPieces, MAX_DECOR, checkDecor, decorContext, decorProblem, fitDecor, isLoose, loosePieces, pieceFoot, withDecor, type DecorPiece } from "../src/decor.js";
+import { DecorPieces, MAX_DECOR, checkDecor, decorContext, decorProblem, fitDecor, isLoose, loosePieces, pieceFoot, pieceImage, withDecor, type DecorPiece } from "../src/decor.js";
 import { parseOfficeMap, type OfficeMap, type Seat } from "../src/map.js";
 
 const MAPS = new URL("../../../assets/map/", import.meta.url);
@@ -83,6 +83,21 @@ describe("onde uma peça não pode ficar", () => {
   it("fora do escritório", () => {
     expect(at("bin", -40, 200)).toBe("outside");
     expect(at("bin", 440, map.heightPx + 40)).toBe("outside");
+  });
+
+  it("no giro das folhas de uma porta, que abertas passam do vão; ao lado delas, pode", () => {
+    const ground = door.y + 96 + 8;
+    const half = pieceFoot({ sprite: "bin", x: 0, y: 0 }).width / 2;
+    for (const [free, taken] of [[door.x - 12 - half, door.x - 11 - half], [door.x + door.width + 12 + half, door.x + door.width + 11 + half]] as const) {
+      expect(at("bin", taken, ground)).toBe("door");
+      expect(at("bin", free, ground)).not.toBe("door");
+      // Mais para dentro da sala, a folha já não chega.
+      expect(at("bin", taken, ground + 28)).not.toBe("door");
+    }
+    // Na parede, a folha aberta cobriria o quadro.
+    const frame = pieceImage({ sprite: "clock", x: 0, y: 0 }).width / 2;
+    expect(at("clock", Math.ceil(door.x - 12 - frame) + 1, door.y + 80)).toBe("door");
+    expect(at("clock", Math.floor(door.x - 12 - frame), door.y + 80)).toBeNull();
   });
 
   it("uma peça funda encosta na parede, mas não entra nela", () => {

@@ -847,7 +847,7 @@ export const en = {
   "decor.problem.wall": "There's a wall here.",
   "decor.problem.notWall": "This piece goes on a wall.",
   "decor.problem.desk": "This space belongs to a desk.",
-  "decor.problem.door": "It blocks the door.",
+  "decor.problem.door": "It gets in the way of the door.",
   "decor.problem.entrance": "This is where people appear when they join.",
   "decor.problem.occupied": "There's already a piece here.",
   "decor.problem.path": "It blocks the way to part of the office.",

@@ -849,7 +849,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "decor.problem.wall": "Tem uma parede aqui.",
   "decor.problem.notWall": "Esta peça fica na parede.",
   "decor.problem.desk": "Este espaço é de uma mesa.",
-  "decor.problem.door": "Fecha a passagem da porta.",
+  "decor.problem.door": "Atrapalha a porta.",
   "decor.problem.entrance": "É aqui que as pessoas aparecem ao entrar.",
   "decor.problem.occupied": "Já tem uma peça aqui.",
   "decor.problem.path": "Fecha o caminho até uma parte do escritório.",

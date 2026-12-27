@@ -174,6 +174,11 @@ const FRAME_SIDE = 4;
 const WALL_LEAN = 8;
 /** Quanto do chão fica livre antes e depois do vão de uma porta. */
 const DOOR_CLEAR = 16;
+/** As folhas que abrem para baixo passam dos 90 graus: quanto elas saem de cada lado do vão, e até onde chegam na frente da parede. */
+const LEAF_SIDE = 12;
+const LEAF_REACH = 28;
+/** O chão que as folhas de uma porta varrem ao abrir. */
+const leaves = (zone: Rect): Rect => ({ x: zone.x - LEAF_SIDE, y: zone.y + DOOR_FOOT, width: zone.width + 2 * LEAF_SIDE, height: LEAF_REACH });
 /** Metade do lado do quadrado livre em volta de onde as pessoas aparecem. */
 const ENTRANCE = 20;
 
@@ -189,6 +194,7 @@ function placeProblem({ map, fixed, faces }: DecorContext, piece: DecorPiece, ot
     for (let y = Math.floor((image.y + FRAME_ABOVE) / size); y <= Math.floor((piece.y - 1) / size); y++) {
       for (let x = Math.floor((image.x + FRAME_SIDE) / size); x <= Math.floor((image.x + image.width - FRAME_SIDE - 1) / size); x++) if (!faces.has(`${x},${y}`)) return "notWall";
     }
+    if (map.doors.some(({ zone }) => overlap(image, { ...leaves(zone), y: zone.y, height: DOOR_FOOT }))) return "door";
     const slim = shrink(image, 2);
     return [...fixed, ...others].some((other) => placeOf(other.sprite) === "wall" && overlap(slim, pieceImage(other))) ? "occupied" : null;
   }
@@ -198,7 +204,7 @@ function placeProblem({ map, fixed, faces }: DecorContext, piece: DecorPiece, ot
   const deep = partition ? FOOT : Math.max(FOOT, foot.height - WALL_LEAN);
   const base = { ...foot, y: piece.y - deep, height: deep };
   if (map.walls.some((wall) => overlap(wall, partition ? shrink(base, 3) : base))) return "wall";
-  if (map.doors.some(({ zone }) => overlap(foot, { ...zone, y: zone.y - DOOR_CLEAR, height: DOOR_FOOT + 2 * DOOR_CLEAR }))) return "door";
+  if (map.doors.some(({ zone }) => overlap(foot, { ...zone, y: zone.y - DOOR_CLEAR, height: DOOR_FOOT + 2 * DOOR_CLEAR }) || overlap(foot, leaves(zone)))) return "door";
   const inDesk = partition
     ? map.desks.some(({ slots }) => slots.some((slot) => overlap(foot, { x: slot.x - 6, y: slot.y - 8, width: 12, height: 8 })))
     : map.desks.some(({ zone }) => overlap(foot, zone));

@@ -116,6 +116,14 @@ describe("o piso (#126)", () => {
     expect(loose).toEqual([]);
   });
 
+  it.each(OFFICE_LOOKS)("open em %s: o vão da porta da sala tem o piso do lounge, porque o salão não chega ali", (look) => {
+    const json = load("open", look);
+    const main = property(json, "mainArea") as number[][];
+    const { x, width, y } = parseOfficeMap(json).doors[0]!.zone;
+    const under = [y + 32, y + 64].flatMap((py) => [x, x + width - 32].map((px) => ({ x: px / 32, y: py / 32 })));
+    expect(under.filter((cell) => main.some(([x0, y0, w, h]) => cell.x >= x0! && cell.x < x0! + w! && cell.y >= y0! && cell.y < y0! + h!))).toEqual([]);
+  });
+
   it("sem piso escolhido, ou num mapa próprio, o mapa é o mesmo", () => {
     const json = load("open", "studio");
     expect(withFloor(json, null)).toBe(json);

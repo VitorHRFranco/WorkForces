@@ -4,7 +4,7 @@
   {"sprite": "clock", "x": 298, "y": 48},
   {"sprite": "dashboard", "x": 376, "y": 76},
   {"sprite": "cork-board", "x": 446, "y": 76},
-  {"sprite": "exit-sign", "x": 676, "y": 340},
+  {"sprite": "exit-sign", "x": 674, "y": 340},
   {"sprite": "cubicle-half", "x": 73, "y": 154},
   {"sprite": "cubicle-side", "x": 34, "y": 194},
   {"sprite": "cubicle-half", "x": 193, "y": 154},

@@ -24,7 +24,7 @@
   {"sprite": "reception-wood", "x": 698, "y": 222},
   {"sprite": "office-chair-front", "x": 698, "y": 192},
   {"sprite": "foosball", "x": 704, "y": 408},
-  {"sprite": "kitchen-dark", "x": 832, "y": 404},
+  {"sprite": "kitchen-dark", "x": 826, "y": 404},
   {"sprite": "fridge", "x": 1004, "y": 398},
   {"sprite": "vending", "x": 1036, "y": 404},
   {"sprite": "high-table-wood", "x": 1000, "y": 456},
@@ -40,10 +40,10 @@
   {"sprite": "tree-dark", "x": 742, "y": 634},
   {"sprite": "pingpong", "x": 984, "y": 600},
   {"sprite": "tree-dark", "x": 1040, "y": 640},
-  {"sprite": "bin-black", "x": 904, "y": 408},
+  {"sprite": "bin-black", "x": 980, "y": 408},
   {"sprite": "landscape-wave", "x": 840, "y": 74},
   {"sprite": "flipchart", "x": 1032, "y": 168},
   {"sprite": "fern-dark", "x": 816, "y": 284},
   {"sprite": "fern-dark", "x": 1040, "y": 284},
-  {"sprite": "extinguisher", "x": 976, "y": 364}
+  {"sprite": "extinguisher", "x": 982, "y": 364}
 ]
