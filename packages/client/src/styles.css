@@ -744,7 +744,7 @@ button.person-row:focus-visible {
   font-weight: 600;
 }
 
-/* A reunião da sala (#122): o que está acontecendo e os botões de quem conduz. */
+/* Os avisos de reunião no alto da tela (#122), e os controles dela num mapa próprio sem TV na sala. */
 .meeting-bar {
   display: flex;
   flex-wrap: wrap;

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { PLAN_DESKS, type OfficePlan, type Point } from "@workforces/protocol";
 import WebSocket from "ws";
-import { PASSWORD, closeApp, freePort, launchApp, pickFirstFreeDesk, positionOf, startOffice, waitArrived, walkTo } from "./support/office.js";
+import { PASSWORD, closeApp, freePort, launchApp, openTv, openWallBoard, pickFirstFreeDesk, positionOf, startOffice, waitArrived, walkTo } from "./support/office.js";
 
 const MAPS = fileURLToPath(new URL("../../../assets/map/", import.meta.url));
 /** Ligar sobe o servidor, e trocar a planta o reinicia. */
@@ -105,7 +105,7 @@ test.describe("as plantas do escritório (#126)", () => {
     await walkTo(bia, { x: 1024, y: 390 }, ["x"]);
     await walkTo(bia, { x: 1024, y: 236 }, ["y"]);
     const board = bia.getByRole("dialog", { name: "Quadro branco" });
-    await bia.getByRole("button", { name: "Quadro", exact: true }).click();
+    await openWallBoard(bia);
     await board.getByRole("button", { name: "Novo post-it (amarelo)" }).click();
     const surface = (await bia.locator(".board-surface").boundingBox())!;
     await bia.mouse.click(surface.x + surface.width / 2, surface.y + surface.height / 2);
@@ -156,7 +156,7 @@ test.describe("as plantas do escritório (#126)", () => {
     expect([await deskOf(bia), await freeDesks(bia)]).toEqual(["mesa-2", PLAN_DESKS.compact - 2]);
     await bia.locator(".chat-button").waitFor();
     await walkTo(bia, { x: 512, y: 236 });
-    await bia.getByRole("button", { name: "Quadro", exact: true }).click();
+    await openWallBoard(bia);
     await expect(board.locator(".board-note-body")).toContainText("Pauta da sprint");
     await bia.keyboard.press("Escape");
     await enter();
@@ -198,6 +198,7 @@ test.describe("as plantas do escritório (#126)", () => {
         expect(await freeDesks(ana)).toBe(PLAN_DESKS[plan]);
         await pickFirstFreeDesk(ana);
         for (const [x, y, axis] of way) await walkTo(ana, { x, y }, [axis]);
+        await openTv(ana);
         await ana.getByRole("button", { name: "Iniciar reunião" }).click();
         await ana.getByRole("button", { name: "Fechar a sala" }).click();
         await expect(ana.getByRole("button", { name: "Abrir a sala" })).toBeVisible();

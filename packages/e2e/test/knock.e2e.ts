@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { enterMeetingRoom, startOffice, walkTo, walkToMeetingDoor, type Office } from "./support/office.js";
+import { enterMeetingRoom, openTv, positionOf, startOffice, walkTo, walkToMeetingDoor, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -17,6 +17,8 @@ const doorPoint = (page: Page) => page.evaluate(() => (window as unknown as Hook
 const hoverTip = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.hoverTip());
 const shut = (page: Page) => page.evaluate(() => (window as unknown as Hook).__workforces.doors().find((door) => door.id === "porta-reuniao")!.closed);
 const knocks = (page: Page) => page.evaluate(() => (window as unknown as Hook).__wfSounds.played().filter((sound) => sound === "knock").length);
+/** A sala vai até o pé da parede do corredor, na soleira da porta. */
+const ROOM_BOTTOM = 384;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 type Marks = { __wfNotifications?: { title: string }[] };
 const notifications = (app: ElectronApplication) => app.evaluate(() => ((globalThis as unknown as Marks).__wfNotifications ?? []).map((n) => n.title));
@@ -26,6 +28,7 @@ test("bater na porta da reunião fechada: quem conduz deixa entrar ou não (#123
   const bia = await office.login(await office.account("bia"));
   const caio = await office.login(await office.account("caio"));
   await enterMeetingRoom(ana);
+  await openTv(ana);
   await button(ana, "Iniciar reunião").click();
   await button(ana, "Fechar a sala").click();
   await expect.poll(() => shut(bia)).toBe(true);
@@ -50,8 +53,8 @@ test("bater na porta da reunião fechada: quem conduz deixa entrar ou não (#123
   await expect(request).toHaveCount(0);
   await expect(bia.locator(".meeting-invite")).toContainText("ana deixou você entrar");
   await button(bia, "Entrar").click();
-  await expect(bia.getByRole("group", { name: "Reunião", exact: true })).toContainText("Reunião de ana", { timeout: 15_000 });
   await expect(bia.locator(".meeting-invite")).toHaveCount(0);
+  await expect.poll(async () => (await positionOf(bia, "bia"))!.y, { timeout: 15_000 }).toBeLessThan(ROOM_BOTTOM);
 
   // Caio bate pelo botão. Bia, na sala, ouve, mas não responde; ana não abre.
   await walkToMeetingDoor(caio);

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { enterMeetingRoom, startOffice, stubSaveImage, walkTo, type Office } from "./support/office.js";
+import { enterMeetingRoom, openTv, openWallBoard, startOffice, stubSaveImage, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 let exportDir: string;
@@ -83,12 +83,9 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   const bia = await office.login(await office.account("bia"));
   const caio = await office.login(await office.account("caio"));
 
-  // Caio, fora da sala, não tem o botão "Quadro".
-  await expect(button(caio, "Quadro")).toHaveCount(0);
-
   // Ana entra na sala, chega perto do fundo (enquadrando o quadro na janela 960×640) e abre clicando na parede.
   await enterMeetingRoom(ana);
-  await expect(button(ana, "Quadro")).toBeVisible();
+  await expect(button(ana, "Quadro")).toHaveCount(0);
   await walkTo(ana, { x: 850, y: 128 }, ["x", "y"]);
   const wallPoint = (await boardPoint(ana))!;
   expect(wallPoint).not.toBeNull();
@@ -120,9 +117,9 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await expect(anaEditor).toBeFocused();
   await anaEditor.fill("Pauta da sprint");
 
-  // Bia entra na sala e abre o quadro pelo botão "Quadro": vê o post-it e que ana está mexendo.
+  // Bia entra na sala e abre o quadro: vê o post-it e que ana está mexendo.
   await enterMeetingRoom(bia, 900);
-  await button(bia, "Quadro").click();
+  await openWallBoard(bia);
   const biaDialog = boardDialog(bia);
   await expect(biaDialog).toBeVisible();
   await expect(biaDialog.locator(".board-note-body")).toContainText("Pauta da sprint");
@@ -238,6 +235,7 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   // Ana fecha o quadro (Esc), inicia reunião e fecha a sala: bia (com o quadro aberto) recebe o reservado em branco.
   await ana.keyboard.press("Escape");
   await expect(anaDialog).toHaveCount(0);
+  await openTv(ana);
   await button(ana, "Iniciar reunião").click();
   await button(ana, "Fechar a sala").click();
 
@@ -253,7 +251,7 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await bia.keyboard.press("Escape");
   await expect(biaDialog.locator(".board-note-body")).toContainText("Assunto reservado");
 
-  // Ana abre a porta: a faixa pede confirmação inline (sem confirm()), e ao confirmar o quadro da sala volta intacto.
+  // Ana abre a porta: o cartão pede confirmação inline (sem confirm()), e ao confirmar o quadro da sala volta intacto.
   await button(ana, "Abrir a sala").click();
   const anaBar = ana.getByRole("group", { name: "Reunião", exact: true });
   await expect(anaBar).toContainText("O quadro desta reunião será apagado.");
@@ -265,7 +263,7 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await expect.poll(() => drawnPixels(bia)).toBeGreaterThan(20);
 
   // Ana limpa o quadro: ele esvazia nas duas telas, e só bia recebe o aviso de quem limpou.
-  if (!(await anaDialog.isVisible())) await button(ana, "Quadro").click();
+  if (!(await anaDialog.isVisible())) await openWallBoard(ana);
   await anaDialog.getByRole("button", { name: "Limpar quadro", exact: true }).click();
   await anaDialog.getByRole("button", { name: "Limpar", exact: true }).click();
   await expect(biaDialog.locator(".board-toast")).toHaveText("ana limpou o quadro");
@@ -280,8 +278,8 @@ test("quadro branco: parede, post-it preso, desenho real, desfazer, reservado, P
   await expect(biaDialog).toHaveCount(0);
   await bia.locator(".office-online").click();
   await bia.locator(".people-list").getByText("caio").click();
-  await button(bia, "Quadro").click();
+  const passing = (await boardPoint(bia))!;
+  await bia.mouse.click(passing.x, passing.y);
   await expect(biaDialog).toBeVisible();
   await expect(biaDialog).toHaveCount(0, { timeout: 15_000 });
-  await expect(button(bia, "Quadro")).toHaveCount(0);
 });
