@@ -55,3 +55,6 @@ export function trackAt(tracks: readonly { seconds: number }[], from: { index: n
   }
   return { index, at };
 }
+
+/** O intervalo entre duas trocas de faixa no escritório inteiro: clicar sem parar não vira barulho para os outros. */
+export const MUSIC_GAP_MS = 1_000;

@@ -1,7 +1,7 @@
-import { FEATURE_MUSIC, LOUNGE_TRACKS, MUSIC_LEAVE_PX } from "@workforces/protocol";
+import { FEATURE_MUSIC, LOUNGE_TRACKS, MUSIC_GAP_MS, MUSIC_LEAVE_PX } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadMap } from "../src/map/load-map.js";
-import { LoungeMusic, MUSIC_GAP_MS } from "../src/realtime/music.js";
+import { LoungeMusic } from "../src/realtime/music.js";
 import { clientSocket, pickerSocket, startLiveServer, type LiveServer, type TestSocket } from "./helpers/live.js";
 import { REPO_MAP, createUser } from "./helpers/setup.js";
 

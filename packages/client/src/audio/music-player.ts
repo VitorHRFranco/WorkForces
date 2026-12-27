@@ -84,7 +84,8 @@ export class FilePlayer implements OutputPlayer {
   }
 
   state(): ReturnType<MusicHook["state"]> {
-    return { track: this.open?.id ?? null, at: this.position() ?? 0, gain: this.gain?.gain.value ?? 0 };
+    // Com o contexto parado, o `gain` do Chromium fica no último valor do sumiço, e não no zero pedido.
+    return { track: this.open?.id ?? null, at: this.position() ?? 0, gain: (this.open && this.gain?.gain.value) ?? 0 };
   }
 
   close(): void {

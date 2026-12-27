@@ -1,7 +1,4 @@
-import { LOUNGE_TRACKS, trackAt, type MusicState } from "@workforces/protocol";
-
-/** O intervalo entre duas trocas de faixa no escritório inteiro: clicar sem parar não vira barulho para os outros. */
-export const MUSIC_GAP_MS = 1_000;
+import { LOUNGE_TRACKS, MUSIC_GAP_MS, trackAt, type MusicState } from "@workforces/protocol";
 
 /**
  * A música do lounge (#125): qual faixa toca e desde quando, a mesma para o escritório inteiro. Fica só na memória: quando o servidor

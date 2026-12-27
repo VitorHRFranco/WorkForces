@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { MUSIC_GAP_MS } from "@workforces/protocol";
 import type { Music } from "../audio/music";
 import type { OfficeScene } from "../game/office-scene";
 import { t } from "../i18n";
@@ -37,6 +38,8 @@ export function MusicCard({ music, voice, scene, onSkip, onClose }: { music: Mus
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const [, setTick] = useState(0);
+  const waiting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(waiting.current), []);
   useVoiceVersion(voice);
   useEffect(() => {
     const redraw = () => setTick((tick) => tick + 1);
@@ -90,6 +93,17 @@ export function MusicCard({ music, voice, scene, onSkip, onClose }: { music: Mus
   const now = music.now();
   if (!now) return null;
   const { track, at } = now;
+  /** O clique logo depois de uma troca espera o segundo que o servidor pede entre duas, em vez de se perder. */
+  const skip = (to: "next" | "previous") => {
+    clearTimeout(waiting.current);
+    const send = () => {
+      const current = music.now();
+      if (current) onSkip(to, current.track.id);
+    };
+    const wait = MUSIC_GAP_MS - (music.now()?.at ?? 0) * 1000;
+    if (wait > 0) waiting.current = setTimeout(send, wait);
+    else send();
+  };
   const note = music.loaded ? cardNote({ on: music.prefs.on, hearing: voice.prefs.hearing }) : null;
   return (
     <div class="musica-cartao" ref={box} role="group" aria-label={t("music.card")}>
@@ -97,10 +111,10 @@ export function MusicCard({ music, voice, scene, onSkip, onClose }: { music: Mus
         <b title={track.title}>{track.title}</b>
         <small>{track.artist}</small>
       </div>
-      <PostIt paper="neutro" size="pequeno" label={t("music.previous")} onClick={() => onSkip("previous", track.id)}>
+      <PostIt paper="neutro" size="pequeno" label={t("music.previous")} onClick={() => skip("previous")}>
         <Icon name="anterior" size={22} />
       </PostIt>
-      <PostIt paper="amarelo" size="pequeno" label={t("music.next")} onClick={() => onSkip("next", track.id)}>
+      <PostIt paper="amarelo" size="pequeno" label={t("music.next")} onClick={() => skip("next")}>
         <Icon name="proxima" size={22} />
       </PostIt>
       <i class="musica-tempo" style={{ "--tocado": `${(at / track.seconds) * 100}%` }} />
