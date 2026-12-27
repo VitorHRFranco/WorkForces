@@ -125,7 +125,8 @@ ART = {
         ..kddddddddk.
         ...kkkkkkkk..
     """),
-    # O bonequinho não é desenho do projeto: é uma arte de terceiros, recortada do fundo e reduzida (assets/CREDITS.md).
+    # O bonequinho não é desenho do projeto: vem de um GIF de terceiros, de autoria não identificada, recortado do fundo e
+    # reduzido. Sai a pedido de quem o fez.
     "toy-figure": ({"k": "#100a08", "a": "#1b1210", "b": "#572812", "c": "#8c3b19", "d": "#924421", "e": "#a25a2b", "f": "#a8582c", "g": "#b2612f", "h": "#bf6c38", "i": "#c5752e", "j": "#c97f41", "l": "#d99e47", "m": "#ecc65f", "n": "#fbf2d0", "o": "#fbf6d1"}, """
         ......aaa..
         .....ammma.

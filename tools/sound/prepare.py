@@ -7,7 +7,7 @@ Uso:
 --end corta o original nesse ponto (em segundos, antes de tudo): tira uma cauda que não serve, como o chiado da porta.
 --gain muda o volume depois da normalização (em dB): o "tum" de abrir fica 4 dB abaixo dos outros, para ser suave.
 
-Os sons de fora são da Kenney, sob CC0 (assets/CREDITS.md), baixados do OpenGameArt:
+Os sons de fora são da Kenney, sob CC0, baixados do OpenGameArt:
 - door.ogg: doorOpen_1.ogg do RPG Sound Pack (opengameart.org/content/50-rpg-sound-effects), com --end 0.55 --fade-out 0.06
   --lowpass 3500 (fica só a abertura da madeira, sem o chiado do fim);
 - bloop.ogg: drop_004.ogg do Interface Sounds (opengameart.org/content/interface-sounds).

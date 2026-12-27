@@ -15,12 +15,12 @@ test("Créditos pela tela inicial", async () => {
   await page.getByRole("button", { name: "Créditos", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Créditos" });
   await expect(dialog).toBeVisible();
-  for (const text of ["Arte", "Eliza Wyatt", "LPC Revised", "HoliznaCC0", "Fredoka", "Simple Icons"]) await expect(dialog).toContainText(text);
-  // As bibliotecas são muitas: ficam recolhidas até alguém querer ver.
+  for (const text of ["Criação", "Arte", "Eliza Wyatt", "Emojis", "Twemoji"]) await expect(dialog).toContainText(text);
+  // De onde veio cada coisa e as licenças ficam recolhidas até alguém querer ver.
   const phaser = dialog.getByText("phaser", { exact: true });
   await expect(phaser).toBeHidden();
-  await dialog.getByText("Bibliotecas", { exact: true }).click();
-  await expect(phaser).toBeVisible();
+  await dialog.getByText("Licenças", { exact: true }).click();
+  for (const text of ["OGA-BY 3.0", "CC-BY 4.0", "RNNoise", "phaser"]) await expect(dialog.getByText(text, { exact: true }).first()).toBeVisible();
   await dialog.getByRole("button", { name: "Fechar" }).click();
   await expect(dialog).toBeHidden();
   await office.closeApp(app);

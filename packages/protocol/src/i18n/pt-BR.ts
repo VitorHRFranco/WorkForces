@@ -706,7 +706,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "spawn.no-answer": "O agente não respondeu. Veja o motivo na janela dele (se estiver minimizada, procure na barra de tarefas).",
   "spawn.unsupported": "Chamar agente só funciona no Windows e no Linux.",
   "credits.title": "Créditos",
-  "credits.libraries": "Bibliotecas",
+  "credits.licenses": "Licenças",
   "credits.seeLicense": "Ver a licença",
   "piece.medium-01": "Liso médio",
   "piece.medium-02": "Cacheado",

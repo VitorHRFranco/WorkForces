@@ -704,7 +704,7 @@ export const en = {
   "spawn.no-answer": "The agent didn't respond. See why in its window (if it's minimized, look in the taskbar).",
   "spawn.unsupported": "Calling agents only works on Windows and Linux.",
   "credits.title": "Credits",
-  "credits.libraries": "Libraries",
+  "credits.licenses": "Licenses",
   "credits.seeLicense": "See the license",
   "piece.medium-01": "Medium straight",
   "piece.medium-02": "Curly",

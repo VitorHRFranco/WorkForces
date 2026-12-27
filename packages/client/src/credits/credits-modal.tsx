@@ -2,12 +2,11 @@ import libraries from "virtual:bibliotecas";
 import { useState } from "preact/hooks";
 import { Modal } from "../office/modal";
 import creditsText from "../../../../assets/CREDITS.md?raw";
-import { parseCredits, type Block, type Inline } from "./credits-md";
+import { splitCredits, type Block, type Inline } from "./credits-md";
 import { t } from "../i18n";
 
 // O CREDITS.md entra no build como texto e é lido uma vez; o leitor devolve dados, e aqui eles viram nós (nunca innerHTML).
-// O título do arquivo fica de fora: a janela já tem o dela.
-const blocks = parseCredits(creditsText).filter((block) => block.kind !== "heading" || block.level > 1);
+const { people, licenses } = splitCredits(creditsText);
 
 function Inlines({ content }: { content: Inline[] }) {
   return (
@@ -75,23 +74,26 @@ function LicenseText({ text }: { text: string }) {
 }
 
 /**
- * A janela "Créditos" (spec 13), como os de um jogo: o CREDITS.md, com os nomes embaixo de cada categoria, e as bibliotecas que
- * vão no app, recolhidas, cada uma com a sua licença.
+ * A janela "Créditos" (spec 13), como os de um jogo: os nomes embaixo de cada categoria e, recolhidas, as licenças: as do
+ * CREDITS.md e a de cada biblioteca que vai no app.
  */
 export function CreditsModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t("credits.title")} onClose={onClose} wide>
       <div class="creditos">
-        {blocks.map((block, index) => (
+        {people.map((block, index) => (
           <BlockView key={index} block={block} />
         ))}
-        <details class="creditos-bibliotecas">
-          <summary>{t("credits.libraries")}</summary>
+        <details class="creditos-licencas">
+          <summary>{t("credits.licenses")}</summary>
+          {licenses.map((block, index) => (
+            <BlockView key={index} block={block} />
+          ))}
           <ul class="creditos-libs">
             {libraries.map((library) => (
               <li key={library.name}>
                 <span>
-                  <strong>{library.name}</strong> {library.version} · {library.license}
+                  <strong>{library.name}</strong> {library.version && `${library.version} `}· {library.license}
                 </span>
                 {library.text !== null && <LicenseText text={library.text} />}
               </li>

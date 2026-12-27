@@ -116,3 +116,13 @@ export function parseCredits(md: string): Block[] {
   }
   return blocks;
 }
+
+/**
+ * O CREDITS.md nas duas partes da janela: as categorias com os nomes, e o que vem na última seção (de onde veio cada coisa e as
+ * licenças), que fica recolhido. O título do arquivo sai, porque a janela já tem o dela.
+ */
+export function splitCredits(md: string): { people: Block[]; licenses: Block[] } {
+  const blocks = parseCredits(md).filter((block) => block.kind !== "heading" || block.level > 1);
+  const last = blocks.findLastIndex((block) => block.kind === "heading");
+  return { people: blocks.slice(0, last), licenses: blocks.slice(last + 1) };
+}

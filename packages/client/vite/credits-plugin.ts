@@ -107,6 +107,17 @@ export function collectLibraries(packageDirs: string[], extras: { from: string; 
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** O que vai no app sem ser um pacote instalado, e cuja licença exige o texto dela junto (em assets/licenses). */
+const BUNDLED = [
+  { name: "Lobe Icons", license: "MIT", file: "lobe-icons.txt" },
+  { name: "RNNoise", license: "BSD-3-Clause", file: "rnnoise.txt" },
+  { name: "rnnoise-wasm", license: "Apache-2.0", file: "rnnoise-wasm.txt" },
+];
+
+export function bundledWorks(repoRoot: string): Library[] {
+  return BUNDLED.map(({ name, license, file }) => ({ name, version: "", license, text: readFileSync(join(repoRoot, "assets", "licenses", file), "utf8") }));
+}
+
 /** O módulo virtual `virtual:bibliotecas`: a lista de bibliotecas dos Créditos, montada no build. */
 export function creditsPlugin(repoRoot: string): Plugin {
   const dirs = ["client", "app", "bridge", "server", "protocol"].map((name) => join(repoRoot, "packages", name));
@@ -118,7 +129,8 @@ export function creditsPlugin(repoRoot: string): Plugin {
       // No dev, a lista se refaz quando um package.json do monorepo muda: chamado aqui, o Vite liga os arquivos a este módulo.
       for (const dir of dirs) this.addWatchFile(join(dir, "package.json"));
       // O Electron é devDependency do app, mas é o runtime que vai no instalador.
-      return `export default ${JSON.stringify(collectLibraries(dirs, [{ from: join(repoRoot, "packages", "app"), name: "electron" }]))};`;
+      const libraries = [...collectLibraries(dirs, [{ from: join(repoRoot, "packages", "app"), name: "electron" }]), ...bundledWorks(repoRoot)];
+      return `export default ${JSON.stringify(libraries.sort((a, b) => a.name.localeCompare(b.name)))};`;
     },
   };
 }

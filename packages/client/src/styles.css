@@ -2634,7 +2634,7 @@ button.launcher-link:hover {
   }
 }
 
-/* Os Créditos (spec 13), como os de um jogo: as categorias e os nomes no meio, e as bibliotecas no fim. */
+/* Os Créditos (spec 13), como os de um jogo: as categorias e os nomes no meio, e as licenças recolhidas no fim. */
 .creditos {
   max-height: 70vh;
   overflow-y: auto;
@@ -2666,7 +2666,6 @@ button.launcher-link:hover {
   color: var(--wf-azul);
 }
 
-/* De onde veio e a licença: miúdo, embaixo dos nomes. */
 .creditos p {
   max-width: 640px;
   margin: 10px auto 0;
@@ -2693,7 +2692,7 @@ button.launcher-link:hover {
   color: var(--wf-text);
 }
 
-.creditos-bibliotecas > summary {
+.creditos-licencas > summary {
   margin: 36px 0 12px;
   font-family: var(--wf-font-titulo);
   font-size: 20px;
@@ -2703,6 +2702,7 @@ button.launcher-link:hover {
 
 .creditos-libs {
   list-style: none;
+  margin-top: 24px;
   padding: 0;
   display: grid;
   gap: 6px;
