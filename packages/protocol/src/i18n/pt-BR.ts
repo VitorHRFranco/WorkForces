@@ -989,6 +989,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "decor.item.end-table": "Mesinha",
   "decor.item.pingpong": "Pingue-pongue",
   "decor.item.foosball": "Pebolim",
+  "decor.item.music": "Aparelho de som",
   "decor.item.reception": "Recepção",
   "decor.item.filing": "Arquivo",
   "decor.item.bookcase": "Estante",

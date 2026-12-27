@@ -61,6 +61,7 @@ describe("chaves e visual do robô na cena (#75)", () => {
       seats: [],
       props: [],
       rooms: [], doors: [], doorStyle: "wood", boards: [],
+      music: [],
       desks: [
         { id: "mesa-1", zone: { x: 0, y: 0, width: 64, height: 64 }, slots: [{ x: 32, y: 32 }] },
         { id: "mesa-2", zone: { x: 80, y: 0, width: 64, height: 64 }, slots: [{ x: 112, y: 32 }] },

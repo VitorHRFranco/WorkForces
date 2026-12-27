@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog  # noqa: E402
+import devices  # noqa: E402
 import furniture  # noqa: E402
 import looks  # noqa: E402
 import people_pieces  # noqa: E402
@@ -193,6 +194,7 @@ def build_props():
     for name, box in plants.items():
         props[f"deco-{name}"] = (trim(planter.crop(box)), None)  # no chão, sem bloquear a passagem
     props |= looks.build_office_props() | furniture.build_furniture()
+    props |= devices.build_devices(props)
     return props | sides.build_sides(props, furniture.WOODS)
 
 

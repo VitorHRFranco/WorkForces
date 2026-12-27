@@ -14,6 +14,7 @@ export * from "./props.js";
 export * from "./walk.js";
 export * from "./decor-catalog.js";
 export * from "./decor.js";
+export * from "./music.js";
 export * from "./desk-bubble.js";
 export * from "./meeting.js";
 export * from "./schedule.js";

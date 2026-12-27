@@ -10,8 +10,8 @@ import { SIT_RADIUS, feetBlocked, feetBox, seatDistance } from "../src/walk.js";
 const MAPS = new URL("../../../assets/map/", import.meta.url);
 const maps = readdirSync(MAPS).filter((file) => file.endsWith(".tmj")).map((file) => parseOfficeMap(JSON.parse(readFileSync(new URL(file, MAPS), "utf8"))));
 const sprites = DECOR_ITEMS.flatMap((item) => item.turns.flat().map(({ sprite }) => sprite));
-/** As mesas, as cadeiras delas, a mesa e a TV da reunião e a soleira do lounge: ficam com a planta. */
-const FIXED = /^(desk-|chair-|board-table-|meeting-table$|tv$|threshold$)/;
+/** As mesas, as cadeiras delas, a mesa e a TV da reunião e a soleira do lounge ficam com a planta; os outros são quadros da animação do aparelho de som. */
+const FIXED = /^(desk-|chair-|board-table-|meeting-table$|tv$|threshold$|music-.*-[123]$)/;
 
 describe("o catálogo de decorar (#127)", () => {
   it("cada desenho existe no atlas, aparece uma vez só, e toda peça tem nome e aba", () => {
@@ -50,7 +50,7 @@ describe("o catálogo de decorar (#127)", () => {
 
   it("só não gira o que é igual por todos os lados e o que fica na parede", () => {
     const still = DECOR_ITEMS.filter((item) => item.turns.length === 1 && item.category !== "wall").map(({ id }) => id);
-    expect(still).toEqual(["tree", "fern", "flowers", "ottoman", "beanbag", "stool", "round-table", "high-table", "lamp", "box", "bin"]);
+    expect(still).toEqual(["tree", "fern", "flowers", "ottoman", "beanbag", "stool", "round-table", "high-table", "music", "lamp", "box", "bin"]);
     expect(DECOR_ITEMS.filter((item) => item.category === "wall" && item.turns.length > 1)).toEqual([]);
   });
 

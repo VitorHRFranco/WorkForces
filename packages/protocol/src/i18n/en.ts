@@ -987,6 +987,7 @@ export const en = {
   "decor.item.end-table": "Side table",
   "decor.item.pingpong": "Ping-pong table",
   "decor.item.foosball": "Foosball table",
+  "decor.item.music": "Music player",
   "decor.item.reception": "Reception desk",
   "decor.item.filing": "Filing cabinet",
   "decor.item.bookcase": "Bookcase",
