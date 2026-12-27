@@ -688,8 +688,26 @@ def shrink(image):
 
 
 def fewer_colors(image):
-    """256 cores: um terço dos bytes, sem diferença à vista."""
-    return image.quantize(256, method=Image.Quantize.FASTOCTREE)
+    """256 cores: um terço dos bytes, sem diferença à vista. A conta é daqui, e não do `quantize`: num empate, ele escolhe uma cor no
+    Windows e outra no Linux, e a conferência da CI acusava a diferença."""
+    colors = sorted((color, count) for count, color in image.getcolors(image.width * image.height))
+    groups = {}
+    for color, count in colors:
+        groups.setdefault(tuple(channel >> 3 for channel in color), []).append((color, count))
+    ranked = sorted(groups.items(), key=lambda group: (-sum(count for _, count in group[1]), group[0]))[:256]
+    palette, index = [], {}
+    for i, (_, members) in enumerate(ranked):
+        total = sum(count for _, count in members)
+        palette.append(tuple((2 * sum(color[c] * count for color, count in members) + total) // (2 * total) for c in range(4)))
+        index |= {color: i for color, _ in members}
+    for color, _ in colors:
+        if color not in index:
+            index[color] = min(range(len(palette)), key=lambda i: (sum((a - b) ** 2 for a, b in zip(palette[i], color)), i))
+    small = Image.new("P", image.size)
+    small.putpalette(bytes(channel for color in palette for channel in color), "RGBA")
+    raw = image.tobytes()
+    small.putdata([index[tuple(raw[i:i + 4])] for i in range(0, len(raw), 4)])
+    return small
 
 
 def build_previews(tmj, tileset, props, doors):
