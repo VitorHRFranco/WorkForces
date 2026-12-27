@@ -1,4 +1,4 @@
-// Gerado por tools/art/build_art.py a partir de assets/lpc. Não edite.
+// Gerado por tools/art/build_art.py a partir de assets/lpc e assets/ulpc. Não edite.
 
 /** Versão do catálogo: muda quando uma aparência guardada pode deixar de valer. */
 export const CATALOG_VERSION = 1;
@@ -13,19 +13,27 @@ export const CLOTHING_COLORS = ["Aegean", "Amber", "Amethyst", "Apple", "Apricot
 
 export const METALS = ["Brass", "Bronze", "Copper", "Gold", "Iron", "Silver", "Steel"] as const;
 
-export const HAIR_STYLES = ["medium-01", "medium-02", "medium-03", "medium-04", "medium-05", "medium-06", "medium-07", "medium-08", "medium-09", "medium-10", "short-01", "short-02", "short-03", "short-04", "short-05", "short-06", "short-07", "short-08"] as const;
+export const EYE_COLORS = ["Blue", "Light Blue", "Green", "Hazel", "Brown", "Dark Brown", "Gray", "Black", "Violet"] as const;
 
-export const BEARDS = ["facial-01", "facial-02", "facial-03", "facial-04", "facial-05", "facial-06", "facial-07"] as const;
+export const HAIR_STYLES = ["medium-01", "medium-02", "medium-03", "medium-04", "medium-05", "medium-06", "medium-07", "medium-08", "medium-09", "medium-10", "short-01", "short-02", "short-03", "short-04", "short-05", "short-06", "short-07", "short-08", "short-09", "short-10", "short-11", "short-12", "medium-11", "medium-12", "long-01", "long-02", "long-03", "long-04", "long-05", "long-06", "long-07", "tied-01", "tied-02", "tied-03", "tied-04", "tied-05"] as const;
+
+export const BEARDS = ["facial-01", "facial-02", "facial-03", "facial-04", "facial-05", "facial-06", "facial-07", "santa-beard"] as const;
 
 export const BROWS = ["brows-01", "brows-02"] as const;
 
-export const TOPS = ["shirt-01", "shirt-02", "shirt-03", "shirt-04", "shirt-05", "shirt-06", "shirt-07", "shirt-08", "shirt-09"] as const;
+export const TOPS = ["shirt-01", "shirt-02", "shirt-03", "shirt-04", "shirt-05", "shirt-06", "shirt-07", "shirt-08", "shirt-09", "shirt-10", "shirt-11", "shirt-12", "shirt-13", "shirt-14", "shirt-15", "shirt-16", "shirt-17", "santa-coat", "christmas-sweater", "skeleton-top", "pumpkin-sweater"] as const;
 
-export const LEGS = ["pants-01", "pants-02", "pants-03", "pants-04", "pants-05", "shorts-01", "shorts-02"] as const;
+export const LEGS = ["pants-01", "pants-02", "pants-03", "pants-04", "pants-05", "shorts-01", "shorts-02", "skirt-01", "skirt-02", "skirt-03", "skeleton-pants", "patched-pants", "junina-skirt"] as const;
 
-export const FEET = ["shoes", "boots", "socks-ankle", "socks-high"] as const;
+export const FEET = ["shoes", "boots", "socks-ankle", "socks-high", "sneakers", "sandals", "boots-folded", "boots-rimmed"] as const;
 
 export const GLASSES = ["glasses-01", "glasses-02"] as const;
+
+export const HATS = ["cap", "beanie", "santa-hat", "elf-hat", "reindeer", "witch-hat", "cat-ears", "straw-hat"] as const;
+
+export const FESTIVE = ["santa-beard", "santa-coat", "christmas-sweater", "skeleton-top", "pumpkin-sweater", "skeleton-pants", "patched-pants", "junina-skirt", "santa-hat", "elf-hat", "reindeer", "witch-hat", "cat-ears", "straw-hat"] as const;
+
+export const SKIRTS = ["skirt-01", "skirt-02", "skirt-03", "junina-skirt"] as const;
 
 export const RAMPS = {
   "skin": {
@@ -159,6 +167,20 @@ export const RAMPS = {
       "Steel": ["#1b192b", "#484152", "#726b7e", "#867e7f", "#a8b3b8"],
     },
   },
+  "eyes": {
+    "reference": ["#18506f", "#4f8fba", "#6cdce7"],
+    "named": {
+      "Blue": ["#18506f", "#4f8fba", "#6cdce7"],
+      "Light Blue": ["#2b6f94", "#73bed3", "#c9f1f0"],
+      "Green": ["#19452e", "#468232", "#a8ca58"],
+      "Hazel": ["#61380f", "#ad6f1c", "#f3c35f"],
+      "Brown": ["#3e1a10", "#7f4c31", "#d38b59"],
+      "Dark Brown": ["#1f0f10", "#442725", "#8a5a44"],
+      "Gray": ["#343043", "#6a7587", "#c7cfcc"],
+      "Black": ["#0f1218", "#29253a", "#6a7587"],
+      "Violet": ["#33205a", "#7a4fb0", "#d3b0ee"],
+    },
+  },
 } as const;
 
 export const PARTS = {
@@ -185,38 +207,47 @@ export const PARTS = {
     "family": "hair",
     "file": "medium-02.png",
     "behind": "medium-02-behind.png",
+    "lift": 2,
   },
   "medium-03": {
     "family": "hair",
     "file": "medium-03.png",
+    "lift": 2,
   },
   "medium-04": {
     "family": "hair",
     "file": "medium-04.png",
+    "lift": 3,
   },
   "medium-05": {
     "family": "hair",
     "file": "medium-05.png",
+    "lift": 2,
   },
   "medium-06": {
     "family": "hair",
     "file": "medium-06.png",
+    "lift": 4,
   },
   "medium-07": {
     "family": "hair",
     "file": "medium-07.png",
+    "lift": 2,
   },
   "medium-08": {
     "family": "hair",
     "file": "medium-08.png",
+    "lift": 1,
   },
   "medium-09": {
     "family": "hair",
     "file": "medium-09.png",
+    "lift": 5,
   },
   "medium-10": {
     "family": "hair",
     "file": "medium-10.png",
+    "lift": 5,
   },
   "short-01": {
     "family": "hair",
@@ -225,18 +256,22 @@ export const PARTS = {
   "short-02": {
     "family": "hair",
     "file": "short-02.png",
+    "lift": 1,
   },
   "short-03": {
     "family": "hair",
     "file": "short-03.png",
+    "lift": 2,
   },
   "short-04": {
     "family": "hair",
     "file": "short-04.png",
+    "lift": 1,
   },
   "short-05": {
     "family": "hair",
     "file": "short-05.png",
+    "lift": 2,
   },
   "short-06": {
     "family": "hair",
@@ -245,10 +280,12 @@ export const PARTS = {
   "short-07": {
     "family": "hair",
     "file": "short-07.png",
+    "lift": 4,
   },
   "short-08": {
     "family": "hair",
     "file": "short-08.png",
+    "lift": 4,
   },
   "facial-01": {
     "family": "hair",
@@ -455,15 +492,298 @@ export const PARTS = {
     "family": "metal",
     "file": "glasses-02.png",
   },
+  "eyes": {
+    "family": "eyes",
+    "byBody": {
+      "feminine": "feminine-eyes.png",
+      "masculine": "masculine-eyes.png",
+    },
+  },
+  "short-09": {
+    "family": "hair",
+    "file": "short-09.png",
+    "lift": 7,
+  },
+  "short-10": {
+    "family": "hair",
+    "file": "short-10.png",
+    "lift": 2,
+  },
+  "short-11": {
+    "family": "hair",
+    "file": "short-11.png",
+    "lift": 2,
+  },
+  "short-12": {
+    "family": "hair",
+    "file": "short-12.png",
+    "lift": 1,
+  },
+  "medium-11": {
+    "family": "hair",
+    "file": "medium-11.png",
+  },
+  "medium-12": {
+    "family": "hair",
+    "file": "medium-12.png",
+    "behind": "medium-12-behind.png",
+    "lift": 5,
+  },
+  "long-01": {
+    "family": "hair",
+    "file": "long-01.png",
+    "lift": 2,
+  },
+  "long-02": {
+    "family": "hair",
+    "file": "long-02.png",
+  },
+  "long-03": {
+    "family": "hair",
+    "file": "long-03.png",
+    "lift": 1,
+  },
+  "long-04": {
+    "family": "hair",
+    "file": "long-04.png",
+    "behind": "long-04-behind.png",
+    "lift": 1,
+  },
+  "long-05": {
+    "family": "hair",
+    "file": "long-05.png",
+    "behind": "long-05-behind.png",
+    "lift": 1,
+  },
+  "long-06": {
+    "family": "hair",
+    "file": "long-06.png",
+    "behind": "long-06-behind.png",
+    "lift": 3,
+  },
+  "long-07": {
+    "family": "hair",
+    "file": "long-07.png",
+    "behind": "long-07-behind.png",
+    "lift": 1,
+  },
+  "tied-01": {
+    "family": "hair",
+    "file": "tied-01.png",
+    "behind": "tied-01-behind.png",
+    "lift": 2,
+  },
+  "tied-02": {
+    "family": "hair",
+    "file": "tied-02.png",
+    "behind": "tied-02-behind.png",
+    "lift": 5,
+  },
+  "tied-03": {
+    "family": "hair",
+    "file": "tied-03.png",
+    "lift": 1,
+  },
+  "tied-04": {
+    "family": "hair",
+    "file": "tied-04.png",
+    "behind": "tied-04-behind.png",
+    "lift": 1,
+  },
+  "tied-05": {
+    "family": "hair",
+    "file": "tied-05.png",
+    "behind": "tied-05-behind.png",
+    "lift": 7,
+  },
+  "santa-beard": {
+    "family": "hair",
+    "file": "santa-beard.png",
+    "fixed": true,
+  },
+  "shirt-10": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-shirt-10.png",
+      "masculine": "masculine-shirt-10.png",
+    },
+  },
+  "shirt-11": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-shirt-11.png",
+      "masculine": "masculine-shirt-11.png",
+    },
+  },
+  "shirt-12": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-shirt-12.png",
+      "masculine": "masculine-shirt-12.png",
+    },
+  },
+  "shirt-13": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-shirt-13.png",
+      "masculine": "masculine-shirt-13.png",
+    },
+  },
+  "shirt-14": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-shirt-14.png",
+      "masculine": "masculine-shirt-14.png",
+    },
+  },
+  "shirt-15": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-shirt-15.png",
+      "masculine": "masculine-shirt-15.png",
+    },
+  },
+  "shirt-16": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-shirt-16.png",
+      "masculine": "masculine-shirt-16.png",
+    },
+  },
+  "shirt-17": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-shirt-17.png",
+      "masculine": "masculine-shirt-17.png",
+    },
+  },
+  "santa-coat": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-santa-coat.png",
+      "masculine": "masculine-santa-coat.png",
+    },
+  },
+  "christmas-sweater": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-christmas-sweater.png",
+      "masculine": "masculine-christmas-sweater.png",
+    },
+  },
+  "skeleton-top": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-skeleton-top.png",
+      "masculine": "masculine-skeleton-top.png",
+    },
+  },
+  "pumpkin-sweater": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-pumpkin-sweater.png",
+      "masculine": "masculine-pumpkin-sweater.png",
+    },
+  },
+  "skirt-01": {
+    "family": "clothing",
+    "file": "skirt-01.png",
+  },
+  "skirt-02": {
+    "family": "clothing",
+    "file": "skirt-02.png",
+  },
+  "skirt-03": {
+    "family": "clothing",
+    "file": "skirt-03.png",
+  },
+  "skeleton-pants": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-skeleton-pants.png",
+      "masculine": "masculine-skeleton-pants.png",
+    },
+  },
+  "patched-pants": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-patched-pants.png",
+      "masculine": "masculine-patched-pants.png",
+    },
+  },
+  "junina-skirt": {
+    "family": "clothing",
+    "file": "junina-skirt.png",
+  },
+  "sneakers": {
+    "family": "clothing",
+    "byBody": {
+      "feminine": "feminine-sneakers.png",
+      "masculine": "masculine-sneakers.png",
+    },
+  },
+  "sandals": {
+    "family": "clothing",
+    "file": "sandals.png",
+  },
+  "boots-folded": {
+    "family": "clothing",
+    "file": "boots-folded.png",
+  },
+  "boots-rimmed": {
+    "family": "clothing",
+    "file": "boots-rimmed.png",
+  },
+  "cap": {
+    "family": "clothing",
+    "file": "cap.png",
+    "covers": true,
+  },
+  "beanie": {
+    "family": "clothing",
+    "file": "beanie.png",
+    "covers": true,
+  },
+  "santa-hat": {
+    "family": "clothing",
+    "file": "santa-hat.png",
+    "covers": true,
+  },
+  "elf-hat": {
+    "family": "clothing",
+    "file": "elf-hat.png",
+    "covers": true,
+  },
+  "reindeer": {
+    "family": "clothing",
+    "file": "reindeer.png",
+    "covers": false,
+  },
+  "witch-hat": {
+    "family": "clothing",
+    "file": "witch-hat.png",
+    "covers": true,
+  },
+  "cat-ears": {
+    "family": "clothing",
+    "file": "cat-ears.png",
+    "covers": false,
+  },
+  "straw-hat": {
+    "family": "clothing",
+    "file": "straw-hat.png",
+    "covers": true,
+  },
 } as const;
 
-export const LAYER_ORDER = ["hair-behind", "body", "feet", "legs", "top", "suspenders", "cardigan", "bowtie", "head", "brows", "beard", "glasses", "hair"] as const;
+export const LAYER_ORDER = ["hair-behind", "body", "feet", "legs", "top", "suspenders", "cardigan", "bowtie", "head", "eyes", "brows", "beard", "glasses", "hair", "hat"] as const;
 
 export const LEGACY = [
   {
     "v": 1,
     "body": "masculine",
     "skin": "Peach",
+    "eyes": "Blue",
     "hair": {
       "style": "short-02",
       "color": "Brown",
@@ -486,11 +806,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "feminine",
     "skin": "Bronze",
+    "eyes": "Blue",
     "hair": {
       "style": "medium-07",
       "color": "Black",
@@ -513,11 +835,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "masculine",
     "skin": "Coffee",
+    "eyes": "Blue",
     "hair": {
       "style": "short-05",
       "color": "Black",
@@ -540,11 +864,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "feminine",
     "skin": "Peach",
+    "eyes": "Blue",
     "hair": {
       "style": "medium-03",
       "color": "Blonde",
@@ -567,11 +893,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "masculine",
     "skin": "Tan",
+    "eyes": "Blue",
     "hair": {
       "style": "short-04",
       "color": "Chestnut",
@@ -594,11 +922,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "feminine",
     "skin": "Honey",
+    "eyes": "Blue",
     "hair": {
       "style": "medium-02",
       "color": "Raven",
@@ -621,11 +951,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "masculine",
     "skin": "Ivory",
+    "eyes": "Blue",
     "hair": {
       "style": "short-07",
       "color": "Black",
@@ -648,11 +980,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "feminine",
     "skin": "Brown",
+    "eyes": "Blue",
     "hair": {
       "style": "medium-09",
       "color": "Black",
@@ -675,11 +1009,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "masculine",
     "skin": "Porcelain",
+    "eyes": "Blue",
     "hair": {
       "style": "short-03",
       "color": "Orange",
@@ -702,11 +1038,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "feminine",
     "skin": "Tawny",
+    "eyes": "Blue",
     "hair": {
       "style": "medium-04",
       "color": "Brown",
@@ -729,11 +1067,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "masculine",
     "skin": "Brown",
+    "eyes": "Blue",
     "hair": {
       "style": "medium-06",
       "color": "Black",
@@ -756,11 +1096,13 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
   {
     "v": 1,
     "body": "feminine",
     "skin": "Porcelain",
+    "eyes": "Blue",
     "hair": {
       "style": "medium-08",
       "color": "Pink",
@@ -783,5 +1125,6 @@ export const LEGACY = [
     },
     "glasses": null,
     "bowtie": null,
+    "hat": null,
   },
 ] as const;

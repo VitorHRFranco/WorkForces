@@ -47,11 +47,11 @@ class VendorError(Exception):
 ATTEMPTS = 4
 
 
-def fetch(path, missing_ok=False):
+def fetch(path, missing_ok=False, raw=RAW):
     """Baixa um arquivo do LPC; None se não existir e missing_ok. Falha de rede tenta de novo, com uma pausa crescente."""
     for attempt in range(ATTEMPTS):
         try:
-            with urllib.request.urlopen(RAW + urllib.parse.quote(path), timeout=60) as response:
+            with urllib.request.urlopen(raw + urllib.parse.quote(path), timeout=60) as response:
                 return response.read()
         except urllib.error.HTTPError as error:
             if error.code == 404:
@@ -67,9 +67,9 @@ def fetch(path, missing_ok=False):
         time.sleep(2 ** attempt)
 
 
-def fetch_all(paths, missing_ok=False):
+def fetch_all(paths, missing_ok=False, raw=RAW):
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        return dict(zip(paths, pool.map(lambda p: fetch(p, missing_ok), paths)))
+        return dict(zip(paths, pool.map(lambda p: fetch(p, missing_ok, raw), paths)))
 
 
 def image(data):

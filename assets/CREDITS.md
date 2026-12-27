@@ -7,7 +7,7 @@ A arte do escritório vem do [LPC Revised](https://github.com/ElizaWy/LPC), no c
 - `assets/map/office.png`: piso, paredes e bordas;
 - `packages/client/public/sprites/props.png`: móveis e decoração, menos os de desenho próprio listados abaixo;
 - `packages/client/public/plans/`: as prévias das plantas, montadas com as mesmas peças;
-- `packages/client/public/sprites/parts/`: cada peça do personagem (corpo, cabeça, cabelos, barbas, roupas e acessórios) na cor de referência; o app troca as cores de cada peça pela cor que a pessoa escolhe e empilha as camadas;
+- `packages/client/public/sprites/parts/`: cada peça do personagem (corpo, cabeça, cabelos, barbas, roupas e acessórios) na cor de referência; o app troca as cores de cada peça pela cor que a pessoa escolhe e empilha as camadas. As peças que vêm do LPC Universal estão na seção dele, e os chapéus desenhados do zero, em "Desenho próprio";
 - `packages/client/test/fixtures/people-legacy.png`: as 12 pessoas de antes, montadas em camadas, guardadas para o teste que confere a montagem.
 
 Os arquivos originais que o projeto usa estão em `assets/lpc/`, sem modificação, no mesmo caminho do repositório de origem, junto com os `Credits.txt` de cada pasta (`assets/lpc/ORIGEM.md` diz de onde e quando vieram). Os créditos de cada peça vêm desses `Credits.txt`.
@@ -75,8 +75,39 @@ Todas as roupas e todos os cabelos partem do corpo e das animações originais d
 | Barbas e bigodes Facial Hair 01 a 07; sobrancelhas Eyebrows 01 e 02 | Coleção LPC Revised ³ | LPC Revised |
 | Camisas Shirt 01 a 09; cardigã Sweater 01; suspensório Accessory 01; calças Pants 01 a 05; bermudas Shorts 01 e 02; sapatos Shoes 01 e 02; meias Socks 01 e 02; gravata Neckwear 01 - Bowtie (nos dois corpos) | Eliza Wyatt (DeathsDarling) | LPC Revised |
 | Óculos Eyewear 01 - Glasses e Eyewear 02 - Halfmoon Glasses | Eliza Wyatt (DeathsDarling) | LPC Revised |
+| Camiseta listrada, camisa xadrez, moletom, paletó com gravata, casaco do Papai Noel, suéteres de Natal e de abóbora, blusa e calça de esqueleto, calça com remendos e tênis: estampas e detalhes pintados em `tools/art/people_pieces.py` por cima das camisas Shirt 01, 04 e 07, da calça Pants 03 e do sapato Shoes 01 | Eliza Wyatt (DeathsDarling), com a pintura do WorkForces | LPC Revised |
+| Cores dos olhos: a íris das cabeças Head 01 e Head 02, com a cor trocada | Stephen Challener (Redshrike), Eliza Wyatt (DeathsDarling) | [LPC Base Assets](https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles) |
 
 ³ O `Credits.txt` de `Characters/Hair` não tem entrada para as barbas, os bigodes e as sobrancelhas. Ficam creditados à coleção LPC Revised e a todos os artistas dela, listados acima.
+
+## LPC Universal (OGA-BY 3.0 e CC0)
+
+Parte dos cabelos, das roupas, dos calçados e dos chapéus do personagem vem da coleção [LPC Universal](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator), no commit `505d947928f051c420a5e7edd495e7649c21855c`. Só entram as peças que os autores liberam sob a [OGA-BY 3.0](https://static.opengameart.org/OGA-BY-3.0.txt) ou a [CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.pt-br), e é sob essa licença que o projeto usa cada uma. `tools/art/people_pieces.py` recorta as poses, encaixa as peças no corpo e troca as cores; elas continuam sob a mesma licença, em `packages/client/public/sprites/parts/`.
+
+Os arquivos originais estão em `assets/ulpc/`, sem modificação, com o `CREDITS.csv` da coleção, que traz os autores, as licenças e a origem de cada arquivo (`assets/ulpc/ORIGEM.md` diz de onde vieram).
+
+| Peça | Artistas | Licença | Origem |
+|---|---|---|---|
+| Cabelos Black power, Liso nos ombros e Dreadlocks longos | BlueCarrot16 | CC0 | [LPC Hair](https://opengameart.org/content/lpc-hair) |
+| Cabelos Cachos fechados e Franja de lado | JaidynReiman | OGA-BY 3.0 | [LPC Hairstyles and Extensions](https://opengameart.org/content/lpc-1-hairstyle-2-hair-extensions-3-previously-unofficially-released-hairstyles) |
+| Cabelos Liso com franja e Rabo de cavalo | Manuel Riecke (MrBeast), Joe White, JaidynReiman | OGA-BY 3.0 | [LPC Base Assets](https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles), [Ponytail and Plain Hairstyles](https://opengameart.org/content/ponytail-and-plain-hairstyles), [LPC Expanded Hair](https://opengameart.org/content/lpc-expanded-hair) |
+| Cabelo Cachos volumosos | JaidynReiman | OGA-BY 3.0 | [LPC Expanded XLong Hair](https://opengameart.org/content/lpc-expanded-xlong-hair) |
+| Cabelos Cacheado longo e Meio preso | Eliza Wyatt (ElizaWy) | OGA-BY 3.0 | [LPC Hair](https://opengameart.org/content/lpc-hair) |
+| Cabelo Longo liso | thecilekli, BlueCarrot16, JaidynReiman | CC0 | [LPC Long Straight Hair](https://opengameart.org/content/lpc-long-straight-hair-with-12-colors), [LPC Hair](https://opengameart.org/content/lpc-hair), [LPC Expanded Hair](https://opengameart.org/content/lpc-expanded-hair) |
+| Cabelo Longo repartido | thecilekli, BlueCarrot16 | CC0 | [LPC Long Straight Hair](https://opengameart.org/content/lpc-long-straight-hair-with-12-colors), [LPC Hair](https://opengameart.org/content/lpc-hair) |
+| Cabelo Longo ondulado | Nila122, JaidynReiman | OGA-BY 3.0 | [3 Hairs for LPC](https://opengameart.org/content/3-hairs-for-lpc), [LPC Expanded Hair](https://opengameart.org/content/lpc-expanded-hair) |
+| Cabelo Longo com franja | Stephen Challener (Redshrike), William.Thompsonj, Mandi Paugh, BlueCarrot16 | OGA-BY 3.0 | [LPC Sara](https://opengameart.org/content/lpc-sara), [LPC Hair](https://opengameart.org/content/lpc-hair), [LPC Expanded XLong Hair](https://opengameart.org/content/lpc-expanded-xlong-hair) |
+| Cabelo Muito longo | Nila122, JaidynReiman | OGA-BY 3.0 | [LPC Clothes and Hair](https://opengameart.org/content/lpc-clothes-and-hair), [LPC Expanded XLong Hair](https://opengameart.org/content/lpc-expanded-xlong-hair) |
+| Cabelo Rabo de cavalo alto | Eliza Wyatt (ElizaWy), BlueCarrot16, JaidynReiman | OGA-BY 3.0 | [LPC Hair](https://opengameart.org/content/lpc-hair), [LPC Expanded Hair](https://opengameart.org/content/lpc-expanded-hair) |
+| Cabelo Trança de lado | Nila122, Eliza Wyatt (ElizaWy) | OGA-BY 3.0 | [3 Hairs for LPC](https://opengameart.org/content/3-hairs-for-lpc), [LPC Hair](https://opengameart.org/content/lpc-hair) |
+| Cabelo Trança com elásticos | thecilekli, BlueCarrot16, JaidynReiman | CC0 | [LPC Long Tied Hair](https://opengameart.org/content/lpc-long-tied-hair-with-12-colors), [LPC Hair](https://opengameart.org/content/lpc-hair), [LPC Expanded Hair](https://opengameart.org/content/lpc-expanded-hair) |
+| Barba do Papai Noel | BlueCarrot16 | CC0 | [LPC Santa](https://opengameart.org/content/lpc-santa) |
+| Regata, regata com gola V, camisa sem manga e polo de manga longa | Eliza Wyatt (ElizaWy), JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax) | OGA-BY 3.0 | [LPC Revised Character Basics](https://opengameart.org/content/lpc-revised-character-basics), [LPC Expanded Simple Shirts](https://opengameart.org/content/lpc-expanded-simple-shirts), [LPC Expanded Sit, Run, Jump & More](https://opengameart.org/content/lpc-expanded-sit-run-jump-more) |
+| Saia curta, saia rodada e saia junina (a curta foi cortada, e a junina, pintada) | Matthew Krohn (makrohn), Lanea Zimmerman (Sharm), BlueCarrot16, Pierre Vigier (pvigier), Johannes Sjölund (wulax), Ahmad3366, JaidynReiman | OGA-BY 3.0 | [LPC Base Assets](https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles), [LPC Dress in Combat Poses](https://opengameart.org/content/lpc-dress-in-combat-poses), [LPC Clothing Updates](https://opengameart.org/content/lpc-clothing-updates), [LPC Medieval Fantasy Character Sprites](https://opengameart.org/content/lpc-medieval-fantasy-character-sprites) |
+| Saia longa | BlueCarrot16, Pierre Vigier (pvigier), Johannes Sjölund (wulax), Ahmad3366, JaidynReiman | OGA-BY 3.0 | [LPC Medieval Fantasy Character Sprites](https://opengameart.org/content/lpc-medieval-fantasy-character-sprites) |
+| Sandália | Nila122, JaidynReiman, Matthew Krohn (makrohn), Johannes Sjölund (wulax) | OGA-BY 3.0 | [LPC Roman Armor](https://opengameart.org/content/lpc-roman-armor), [LPC Clothing Updates](https://opengameart.org/content/lpc-clothing-updates), [LPC Expanded Socks & Shoes](https://opengameart.org/content/lpc-expanded-socks-shoes) |
+| Bota dobrada e bota com barra | JaidynReiman | OGA-BY 3.0 | [LPC Kimono](https://opengameart.org/content/lpc-kimono-relm), [LPC Expanded Socks & Shoes](https://opengameart.org/content/lpc-expanded-socks-shoes) |
+| Gorro do Papai Noel e gorro de duende | BlueCarrot16, JaidynReiman | OGA-BY 3.0 | [LPC Santa](https://opengameart.org/content/lpc-santa), [LPC Expanded Hats, Facial & Helmets](https://opengameart.org/content/lpc-expanded-hats-facial-helmets) |
 
 ## Desenho próprio (PolyForm Internal Use 1.0.0, como o resto do repositório; veja o `LICENSE`)
 
@@ -84,6 +115,7 @@ Todas as roupas e todos os cabelos partem do corpo e das animações originais d
 - Os móveis e os pisos dos visuais de escritório: janelas, baias, balcões, letreiro, arquivos, painel, relógio, mesas de reunião e de centro, quadro branco, vasos, portas, divisórias de vidro, carpetes em placa, cimento e porcelanato, desenhados em `tools/art/looks.py` e `tools/art/build_art.py`. A copa leva a cafeteira do LPC, os vasos levam as plantas dele, e a parede do Estúdio, o tijolo dele.
 - `assets/map/*.tmj`: os mapas do escritório, um por planta e visual, gerados por `tools/art/build_art.py --map` e editáveis no [Tiled](https://www.mapeditor.org/).
 - As peças que só aparecem ao decorar: rack, armários, flipchart, mesas redondas e altas, pingue-pongue, pebolim, pufes, divisórias de vidro soltas, parede verde, quadro de tarefas, mural de cortiça, relógios de vários lugares, placa de saída, extintor, bandeira do Brasil e tapetes lisos, desenhadas em `tools/art/furniture.py`.
+- Os chapéus do personagem: boné, gorro de lã, chapéu de bruxa, chapéu de palha, tiara de rena e orelhas de gato, desenhados em `tools/art/people_pieces.py`.
 - `packages/protocol/src/props-atlas.ts`: posição, área de colisão e assentos de cada móvel no atlas.
 
 ## Fontes (SIL Open Font License 1.1)
