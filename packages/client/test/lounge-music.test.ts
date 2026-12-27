@@ -75,19 +75,19 @@ describe("a música do lounge para quem está nele (#125)", () => {
     expect(player.take()).toEqual([`play ${first!.id} @70`, `ramp ${VOLUME} 1.5s`]);
   });
 
-  it("ao sair, some em 2,5 s e só então para", async () => {
+  it("ao sair, some em 1 s e só então para", async () => {
     await settle();
-    await pass(2400, AWAY);
-    expect(player.take()).toEqual(["ramp 0 2.5s"]);
+    await pass(900, AWAY);
+    expect(player.take()).toEqual(["ramp 0 1s"]);
     await pass(200, AWAY);
     expect(player.take()).toEqual(["stop"]);
   });
 
   it("voltando enquanto ela some, sobe de novo sem recomeçar", async () => {
     await settle();
-    await pass(1000, AWAY);
+    await pass(500, AWAY);
     await pass(5000);
-    expect(player.take()).toEqual(["ramp 0 2.5s", `ramp ${VOLUME} 1.5s`]);
+    expect(player.take()).toEqual(["ramp 0 1s", `ramp ${VOLUME} 1.5s`]);
   });
 
   it("sair antes de o arquivo abrir não deixa nada tocando", async () => {
@@ -125,11 +125,11 @@ describe("quando ela abaixa e quando se cala (#125)", () => {
     expect(player.take()).toEqual([`play ${first!.id} @67`, `ramp ${VOLUME} 1.5s`]);
   });
 
-  it("calar enquanto ela some ao sair não espera os 2,5 s", async () => {
+  it("calar enquanto ela some ao sair não espera o segundo inteiro", async () => {
     await settle();
     await pass(500, AWAY);
     await pass(400, { ...AWAY, quiet: true });
-    expect(player.take()).toEqual(["ramp 0 2.5s", "ramp 0 0.3s", "stop"]);
+    expect(player.take()).toEqual(["ramp 0 1s", "ramp 0 0.3s", "stop"]);
   });
 
   it("desligar cala em 0,3 s, ligar volta, e o volume vale na hora", async () => {

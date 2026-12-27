@@ -16,6 +16,17 @@ export interface OutputPlayer extends MusicPlayer {
   close(): void;
 }
 
+/** Os pontos da curva de quem some. */
+const FALL_POINTS = 33;
+
+/**
+ * De um volume até o silêncio, caindo mais no começo: o ouvido ouve uma descida por igual. Em linha reta, a música parece alta quase
+ * até o fim e então some de repente.
+ */
+export function fallCurve(from: number): Float32Array<ArrayBuffer> {
+  return Float32Array.from({ length: FALL_POINTS }, (_, index) => from * (1 - index / (FALL_POINTS - 1)) ** 2);
+}
+
 /**
  * Toca as músicas do lounge (#125). A página não pode abrir `app://` num `<audio>`: o arquivo vem por `fetch` e vira um `blob:`. Tocado
  * aos poucos, e não decodificado inteiro, que gastaria dezenas de MB por faixa.
@@ -56,6 +67,10 @@ export class FilePlayer implements OutputPlayer {
     const now = this.context.currentTime;
     const from = volume.value;
     volume.cancelScheduledValues(now);
+    if (gain === 0 && seconds > 0) {
+      volume.setValueCurveAtTime(fallCurve(from), now, seconds);
+      return;
+    }
     volume.setValueAtTime(from, now);
     volume.linearRampToValueAtTime(gain, now + seconds);
   }

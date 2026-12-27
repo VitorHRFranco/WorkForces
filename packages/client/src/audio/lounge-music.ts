@@ -2,7 +2,7 @@ import { DEFAULT_MUSIC, LOUNGE_TRACKS, trackAt, type LoungeTrack, type MusicStat
 
 /** As rampas, em segundos: entrar, sair, calar (mutar, Ocupado, desligar), trocar de faixa e mexer no volume. */
 const RISE_S = 1.5;
-const LEAVE_S = 2.5;
+const LEAVE_S = 1;
 const HUSH_S = 0.3;
 const SWAP_S = 0.5;
 const VOLUME_S = 0.05;
