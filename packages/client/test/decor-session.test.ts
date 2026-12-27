@@ -1,4 +1,4 @@
-import { FEATURE_DECOR, type ClientToServer, type DecorPiece, type ServerToClient } from "@workforces/protocol";
+import { FEATURE_DECOR, musicPieceOf, type ClientToServer, type DecorPiece, type ServerToClient } from "@workforces/protocol";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DecorSession } from "../src/decor/session";
 import { OfficeState } from "../src/office/office-state";
@@ -76,7 +76,8 @@ describe("a vez de decorar (#127)", () => {
     expect(sent).toEqual([{ type: "decorOpen" }]);
     expect(session.draft).toBeNull();
     turn(ANA);
-    expect(session.draft!.pieces).toEqual([BIN]);
+    // Com o aparelho de som, que fica sempre (#125).
+    expect(session.draft!.pieces).toEqual([musicPieceOf(OFFICE.map), BIN]);
     expect(session.draft!.rev).toBe(5);
     session.close();
     expect(sent.at(-1)).toEqual({ type: "decorClose" });

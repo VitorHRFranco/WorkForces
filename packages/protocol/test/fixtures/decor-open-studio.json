@@ -38,7 +38,7 @@
   {"sprite": "sofa-orange-back", "x": 856, "y": 616},
   {"sprite": "lamp-arc", "x": 928, "y": 488},
   {"sprite": "tree-dark", "x": 742, "y": 634},
-  {"sprite": "pingpong", "x": 984, "y": 600},
+  {"sprite": "pingpong", "x": 984, "y": 608},
   {"sprite": "tree-dark", "x": 1040, "y": 640},
   {"sprite": "bin-black", "x": 980, "y": 408},
   {"sprite": "landscape-wave", "x": 840, "y": 74},

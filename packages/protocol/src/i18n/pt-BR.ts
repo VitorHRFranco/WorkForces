@@ -950,6 +950,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "decor.problem.entrance": "É aqui que as pessoas aparecem ao entrar.",
   "decor.problem.occupied": "Já tem uma peça aqui.",
   "decor.problem.path": "Fecha o caminho até uma parte do escritório.",
+  "decor.problem.stays": "Fica sempre neste lugar.",
   "decor.leaveTitle": "Sair sem salvar?",
   "decor.leaveBody": "O que mudou na decoração se perde.",
   "decor.leaveYes": "Sair sem salvar",

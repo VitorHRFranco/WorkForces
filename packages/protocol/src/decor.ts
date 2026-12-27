@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { itemOf } from "./decor-catalog.js";
 import { DOOR_FOOT, inZone, type MapProp, type OfficeMap, type Point, type Rect, type Seat } from "./map.js";
+import { isMusicPiece } from "./music.js";
 import { propDef, propOrigin, solidRect } from "./props.js";
 import { ARRIVE_PX, SIT_RADIUS, WALK_CELL, WalkGrid, boardSpot, doorJambs, reachable } from "./walk.js";
 
@@ -43,7 +44,7 @@ export const DecorUpdated = DecorState.extend({ type: z.literal("decorUpdated"),
 export const DecorRefused = z.object({ type: z.literal("decorRefused"), reason: z.enum(["turn", "rev", "invalid"]) });
 
 /** Por que uma peça não pode ficar onde está. */
-export type DecorProblem = "outside" | "wall" | "notWall" | "desk" | "door" | "entrance" | "occupied" | "path";
+export type DecorProblem = "outside" | "wall" | "notWall" | "desk" | "door" | "entrance" | "occupied" | "path" | "stays";
 
 /** O móvel faz parte da decoração? As mesas, as cadeiras delas e o que é da reunião (mesa, TV e quadro branco) ficam com a planta. */
 export function isLoose(map: Pick<OfficeMap, "boards">, prop: MapProp): boolean {
@@ -54,6 +55,18 @@ export function isLoose(map: Pick<OfficeMap, "boards">, prop: MapProp): boolean 
 /** As peças que vieram com a planta. */
 export function loosePieces(map: Pick<OfficeMap, "boards" | "props">): DecorPiece[] {
   return map.props.filter((prop) => isLoose(map, prop)).map(({ sprite, x, y }) => ({ sprite, x: Math.round(x), y: Math.round(y) }));
+}
+
+/** Os aparelhos de som da planta: cada um fica sempre no lugar dele, e a decoração só troca o desenho (#125). */
+const devicesOf = (map: Pick<OfficeMap, "boards" | "props">): DecorPiece[] => loosePieces(map).filter(({ sprite }) => isMusicPiece(sprite));
+
+/** Os aparelhos da planta que não estão na lista: valem como vieram, e um escritório nunca fica sem o dele. */
+const missingDevices = (devices: readonly DecorPiece[], pieces: readonly DecorPiece[]): DecorPiece[] =>
+  devices.filter((device) => !pieces.some((piece) => isMusicPiece(piece.sprite) && piece.x === device.x && piece.y === device.y));
+
+/** A lista com os aparelhos que faltam nela. */
+export function withDevices(map: Pick<OfficeMap, "boards" | "props">, pieces: readonly DecorPiece[]): DecorPiece[] {
+  return [...missingDevices(devicesOf(map), pieces), ...pieces];
 }
 
 /** Os assentos que as peças trazem. */
@@ -69,7 +82,7 @@ export function withDecor(map: OfficeMap, pieces: readonly DecorPiece[] | null):
   if (pieces === null) return map;
   const gone = seatsOf(loosePieces(map));
   const fixed = map.seats.filter((seat) => !gone.some((other) => Math.hypot(other.x - seat.x, other.y - seat.y) <= SAME_SEAT_PX));
-  return { ...map, props: [...map.props.filter((prop) => !isLoose(map, prop)), ...pieces], seats: [...fixed, ...seatsOf(pieces)] };
+  return { ...map, props: [...map.props.filter((prop) => !isLoose(map, prop)), ...withDevices(map, pieces)], seats: [...fixed, ...seatsOf(pieces)] };
 }
 
 /** O que as regras precisam de um mapa, calculado uma vez só. */
@@ -77,6 +90,8 @@ export interface DecorContext {
   map: OfficeMap;
   /** Os móveis que ficam com a planta. */
   fixed: readonly MapProp[];
+  /** Os aparelhos de som da planta (#125). */
+  devices: readonly DecorPiece[];
   /** As casas de face de parede ("coluna,linha"), onde vão os quadros. */
   faces: ReadonlySet<string>;
   /** O que barra a passagem sem nenhuma peça. */
@@ -164,7 +179,7 @@ export function decorContext(map: OfficeMap): DecorContext {
     }),
     ...map.boards.map((board) => near(boardSpot(board), BOARD_FRONT)),
   ].filter((goal) => goal.length > 0);
-  return { map, fixed, faces: wallFaces(map), blocks, goals };
+  return { map, fixed, devices: devicesOf(map), faces: wallFaces(map), blocks, goals };
 }
 
 /** Quanto de um quadro pode passar da face da parede em cima, e de cada lado. */
@@ -183,7 +198,8 @@ const leaves = (zone: Rect): Rect => ({ x: zone.x - LEAF_SIDE, y: zone.y + DOOR_
 const ENTRANCE = 20;
 
 /** O que impede a peça de ficar ali, sem contar o caminho. */
-function placeProblem({ map, fixed, faces }: DecorContext, piece: DecorPiece, others: readonly DecorPiece[]): Exclude<DecorProblem, "path"> | null {
+function placeProblem({ map, fixed, devices, faces }: DecorContext, piece: DecorPiece, others: readonly DecorPiece[]): Exclude<DecorProblem, "path"> | null {
+  if (isMusicPiece(piece.sprite) && !devices.some(({ x, y }) => x === piece.x && y === piece.y)) return "stays";
   const image = pieceImage(piece);
   const place = placeOf(piece.sprite);
   // O topo de um móvel alto pode passar da borda de cima: o que conta é o pé.
@@ -228,29 +244,37 @@ function pathOpen(ctx: DecorContext, pieces: readonly DecorPiece[]): boolean {
 
 /** Por que a peça não pode ficar onde está, com as outras no lugar; null: pode. */
 export function decorProblem(ctx: DecorContext, piece: DecorPiece, others: readonly DecorPiece[]): DecorProblem | null {
-  const problem = placeProblem(ctx, piece, others);
+  const all = [...missingDevices(ctx.devices, [...others, piece]), ...others];
+  const problem = placeProblem(ctx, piece, all);
   if (problem || !solidRect(piece)) return problem;
-  return pathOpen(ctx, [...others, piece]) ? null : "path";
+  return pathOpen(ctx, [...all, piece]) ? null : "path";
 }
 
 /** A primeira peça da lista que não pode ficar onde está; null: a lista inteira vale. */
 export function checkDecor(ctx: DecorContext, pieces: readonly DecorPiece[]): { index: number; problem: DecorProblem } | null {
+  const missing = missingDevices(ctx.devices, pieces);
   for (const [index, piece] of pieces.entries()) {
-    const problem = placeProblem(ctx, piece, pieces.slice(0, index));
+    const problem = placeProblem(ctx, piece, [...missing, ...pieces.slice(0, index)]);
     if (problem) return { index, problem };
   }
-  return pathOpen(ctx, pieces) ? null : { index: pieces.length - 1, problem: "path" };
+  return pathOpen(ctx, [...missing, ...pieces]) ? null : { index: pieces.length - 1, problem: "path" };
 }
 
 /** O que ainda cabe de uma decoração guardada: uma regra ou um desenho pode ter mudado numa versão nova. */
 export function fitDecor(ctx: DecorContext, pieces: readonly DecorPiece[]): { pieces: DecorPiece[]; dropped: DecorPiece[] } {
   const kept: DecorPiece[] = [];
   const dropped: DecorPiece[] = [];
-  for (const piece of pieces) (placeProblem(ctx, piece, kept) ? dropped : kept).push(piece);
-  while (!pathOpen(ctx, kept)) {
+  const isDevice = ({ sprite }: DecorPiece) => isMusicPiece(sprite);
+  // Os aparelhos primeiro, com os que faltam: quem está no lugar de um deles é que sai.
+  const devices: DecorPiece[] = [];
+  for (const piece of pieces.filter(isDevice)) (placeProblem(ctx, piece, devices) ? dropped : devices).push(piece);
+  const standing = [...missingDevices(ctx.devices, devices), ...devices];
+  for (const piece of pieces.filter((piece) => !isDevice(piece))) (placeProblem(ctx, piece, [...standing, ...kept]) ? dropped : kept).push(piece);
+  while (!pathOpen(ctx, [...standing, ...kept])) {
     const last = kept.findLastIndex((piece) => solidRect(piece) !== null);
     if (last === -1) break;
     dropped.push(...kept.splice(last, 1));
   }
-  return { pieces: kept, dropped };
+  const stay = new Set([...devices, ...kept]);
+  return { pieces: pieces.filter((piece) => stay.has(piece)), dropped };
 }

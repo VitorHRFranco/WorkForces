@@ -948,6 +948,7 @@ export const en = {
   "decor.problem.entrance": "This is where people appear when they join.",
   "decor.problem.occupied": "There's already a piece here.",
   "decor.problem.path": "It blocks the way to part of the office.",
+  "decor.problem.stays": "Always stays here.",
   "decor.leaveTitle": "Leave without saving?",
   "decor.leaveBody": "Your changes to the decoration will be lost.",
   "decor.leaveYes": "Leave without saving",
