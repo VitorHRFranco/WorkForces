@@ -30,6 +30,8 @@ class FakeServer {
   readonly calls: string[] = [];
   readonly launches: ServerLaunch[] = [];
   readonly results: ServerStart[] = [];
+  /** Quem o app disse que é o dono, com o servidor no ar. */
+  readonly owners: string[] = [];
   private readonly exitListeners: Array<() => void> = [];
   private held: { release(): void } | null = null;
 
@@ -43,6 +45,10 @@ class FakeServer {
 
   async stop(): Promise<void> {
     this.calls.push("stop");
+  }
+
+  setOwner(name: string): void {
+    this.owners.push(name);
   }
 
   onExit(listener: () => void): void {
@@ -385,24 +391,27 @@ describe("Host", () => {
     expect(host.status().settings?.hasOfficePassword).toBe(false);
   });
 
-  it("a conta do anfitrião vira o admin do servidor embutido (WF_ADMINS) a partir do próximo ligar (#42)", async () => {
+  it("a conta do anfitrião vira o admin do servidor embutido na hora, e no próximo ligar vem no WF_ADMINS (#42, #127)", async () => {
     const { host, server } = setup();
     await host.configure(LAN);
     await host.turnOn();
     expect(server.launches[0]).toMatchObject({ admins: null });
     host.setHostAccount("ana");
     expect(saved()).toMatchObject({ hostAccount: "ana" });
+    // Já nesta vez (#127): quem acabou de criar o escritório decora sem desligar e ligar.
+    expect(server.owners).toEqual(["ana"]);
     await host.turnOff();
     await host.turnOn();
     expect(server.launches[1]).toMatchObject({ admins: "ana" });
   });
 
   it("depois da primeira, outra conta entrando por este computador não vira admin (#46)", async () => {
-    const { host } = setup();
+    const { host, server } = setup();
     await host.configure(LAN);
     host.setHostAccount("ana");
     host.setHostAccount("conta-de-teste");
     expect(saved()).toMatchObject({ hostAccount: "ana" });
+    expect(server.owners).toEqual(["ana"]);
   });
 
   it("a conta do anfitrião que troca de nome continua admin: o host.json guarda o nome novo; outra conta não mexe", async () => {

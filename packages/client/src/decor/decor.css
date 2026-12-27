@@ -1,0 +1,252 @@
+/* Decorar o escritório (#127): a bandeja embaixo, a barra ao lado da peça e o título no alto. */
+
+/* O chat continua aqui atrás, com o que a pessoa escrevia; os avisos e a voz desviam da bandeja (--wf-bandeja, a altura dela). */
+.office.is-decorando .stage > :is(.chat, .chat-corner) {
+  visibility: hidden;
+}
+
+.office.is-decorando .office-top {
+  right: 12px;
+  align-items: center;
+}
+
+.office.is-decorando .stage > .voice-bar {
+  /* Vence a posição calculada para a barrinha no meio do mapa. */
+  left: auto !important;
+  right: 16px;
+  bottom: calc(var(--wf-bandeja) + 10px);
+  transform: none;
+}
+
+/* No canto, a dica abre para dentro da tela. */
+.office.is-decorando .voice-bar .screen-tip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.office.is-decorando .stage > .zoom-note {
+  bottom: calc(var(--wf-bandeja) + 32px);
+}
+
+.office.is-decorando .stage > .screen-toast {
+  bottom: calc(var(--wf-bandeja) + 76px);
+}
+
+:root:has(.decor-titulo) .wf-avisos {
+  top: calc(86px + var(--wf-faixa, 0px));
+}
+
+.office-top > .decor-titulo {
+  padding: 8px 18px 9px;
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  background: var(--wf-escuro);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  color: var(--wf-text);
+  text-align: center;
+  pointer-events: none;
+}
+
+.decor-titulo h2 {
+  margin: 0;
+  font: 600 18px/1.3 var(--wf-font-titulo);
+}
+
+.decor-titulo p {
+  margin: 0;
+  color: var(--wf-text-2);
+  font: 400 16px/1.25 var(--wf-font-mao);
+}
+
+.decor-bandeja {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  padding: 0 16px 4px;
+  border-top: 1px solid var(--wf-line);
+  background: var(--wf-panel);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
+  animation: decor-sobe 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes decor-sobe {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.sem-animacao .decor-bandeja {
+  animation: none;
+}
+
+.decor-abas {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: -20px;
+}
+
+.decor-abas .wf-postit {
+  height: 40px;
+  font: 600 16px var(--wf-font-titulo);
+}
+
+.decor-abas .wf-postit-face {
+  padding: 0 14px 2px;
+  white-space: nowrap;
+}
+
+.decor-abas .wf-postit.is-chosen {
+  transform: translateY(-4px);
+}
+
+.decor-linha {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.decor-pecas {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+  /* Com ou sem a barra de rolagem, a mesma altura: a bandeja não pula ao trocar de aba. */
+  height: 132px;
+  padding: 6px 30px 0 4px;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--wf-line) transparent;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent);
+}
+
+.decor-peca.wf-postit {
+  flex: none;
+  width: 118px;
+  height: 104px;
+}
+
+.decor-peca .wf-postit-face {
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 2px 8px;
+}
+
+.decor-peca b {
+  font: 400 15px/1 var(--wf-font-mao);
+  white-space: nowrap;
+}
+
+.decor-imagem {
+  display: grid;
+  place-items: center;
+}
+
+.decor-imagem > i {
+  display: block;
+  background-image: url("/sprites/props.png");
+  image-rendering: pixelated;
+}
+
+.decor-imagem > .is-menor {
+  image-rendering: auto;
+}
+
+/* Desfazer, refazer e voltar em cima; cancelar e salvar embaixo. */
+.decor-acoes {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(6, auto);
+  gap: 10px;
+}
+
+.decor-acoes .wf-postit {
+  grid-column: span 2;
+  min-height: 42px;
+  font: 600 15px var(--wf-font-titulo);
+}
+
+.decor-acoes .wf-postit:nth-child(n + 4) {
+  grid-column: span 3;
+}
+
+.decor-acoes .wf-postit-face {
+  gap: 6px;
+  padding: 4px 12px 7px;
+  white-space: nowrap;
+}
+
+/* Fora do fluxo e a partir do canto do palco: a posição vem do `transform`, a cada quadro. */
+.decor-barra,
+.decor-motivo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: max-content;
+  margin: 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.decor-barra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  background: var(--wf-escuro);
+}
+
+.decor-barra .wf-postit-face {
+  padding: 4px;
+}
+
+.decor-opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 330px;
+  padding-right: 10px;
+  border-right: 1px solid var(--wf-line);
+}
+
+.decor-cor,
+.decor-desenho {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.decor-cor {
+  width: 26px;
+  height: 26px;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+}
+
+.decor-desenho {
+  padding: 3px;
+  background: var(--wf-neutro);
+}
+
+:is(.decor-cor, .decor-desenho)[aria-pressed="true"] {
+  outline: 3px solid var(--wf-escolhido);
+  outline-offset: 2px;
+}
+
+:is(.decor-cor, .decor-desenho):focus-visible {
+  outline: 3px solid var(--wf-amarelo);
+  outline-offset: 2px;
+}
+
+.decor-motivo:not(:empty) {
+  padding: 6px 13px 8px;
+  border-radius: 10px;
+  background: #7b1f24;
+  color: #fff;
+  font: 600 16px/1.2 var(--wf-font-titulo);
+  pointer-events: none;
+}

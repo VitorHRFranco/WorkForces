@@ -119,7 +119,8 @@ export function ChatBox({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Enter" || isTypingTarget(document.activeElement as HTMLElement | null)) return;
       if (document.activeElement instanceof HTMLButtonElement) return; // Enter num botão focado aciona o botão
-      if (document.querySelector(".modal")) return;
+      // Decorando (#127), o chat fica escondido.
+      if (document.querySelector(".modal, .decor-bandeja")) return;
       event.preventDefault();
       show();
       input.current?.focus(); // já aberto: só foca; fechado, o efeito abaixo foca depois de abrir

@@ -94,6 +94,14 @@ describe("EmbeddedServer com o dublê", () => {
     expect(server.running()).toBe(false);
   });
 
+  it("setOwner conta ao servidor no ar quem é o dono; com ele desligado não faz nada (#127)", async () => {
+    const { server, logs } = fakeServer("ready");
+    server.setOwner("ana");
+    await server.start(launchFor(fakeEntry, 4700));
+    server.setOwner("bia");
+    await expect.poll(() => logs).toEqual(["[escritório] dono: bia"]);
+  });
+
   it("porta ocupada dá port-in-use", async () => {
     const { server } = fakeServer("port");
     expect(await server.start(launchFor(fakeEntry, 4700))).toEqual({ ok: false, error: "port-in-use" });

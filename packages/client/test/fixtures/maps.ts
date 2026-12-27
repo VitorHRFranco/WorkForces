@@ -1,7 +1,4 @@
-import { parseOfficeMap, type OfficeMap, type Rect } from "@workforces/protocol";
-import { mapBorders } from "../../src/game/collide";
-import { doorJambs } from "../../src/game/doors";
-import { solidRect } from "../../src/game/props";
+import { doorJambs, mapBorders, parseOfficeMap, solidRect, type OfficeMap, type Rect } from "@workforces/protocol";
 
 /** Um mapa de assets/map/ e o que barra a passagem nele, como a cena do jogo monta. */
 export interface MapUnderTest {
@@ -16,11 +13,8 @@ export interface MapUnderTest {
 }
 
 function read(file: string, text: string): MapUnderTest {
-  const raw = JSON.parse(text) as { layers: { name: string; width: number; data: number[] }[] };
-  const map = parseOfficeMap(raw);
-  const size = map.tileSize;
-  const tiles = raw.layers.find((layer) => layer.name === "walls")!;
-  const walls = tiles.data.flatMap((tile, i) => (tile === 0 ? [] : [{ x: (i % tiles.width) * size, y: Math.floor(i / tiles.width) * size, width: size, height: size }]));
+  const map = parseOfficeMap(JSON.parse(text));
+  const { walls } = map;
   const jambs = map.doors.flatMap(doorJambs);
   const furniture = map.props.flatMap((prop) => {
     const rect = solidRect(prop);

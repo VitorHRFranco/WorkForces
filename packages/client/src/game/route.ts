@@ -1,7 +1,5 @@
-import type { Point } from "@workforces/protocol";
+import { ARRIVE_PX, type Point } from "@workforces/protocol";
 
-/** Chegou a um ponto da rota quando está a até 3 px dele. */
-export const ARRIVE_PX = 3;
 /** Sem andar `STUCK_PX` em `STUCK_MS`, a caminhada desiste (alguém ou algo está no caminho). */
 export const STUCK_MS = 600;
 export const STUCK_PX = 2;

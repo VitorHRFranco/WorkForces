@@ -79,7 +79,7 @@ code {
 
 /* Com "Meus agentes" aberto, a folha vai para o espaço que sobra à esquerda (a largura é a do .desk-panel). */
 .stage:has(> .desk-panel) > .office-fora {
-  right: calc(min(760px, max(480px, 100% - 404px), 100% - 24px) + 12px);
+  right: calc(min(760px, max(480px, 100% - 464px), 100% - 24px) + 12px);
 }
 
 .office-card {
@@ -1088,7 +1088,8 @@ button.person-row:focus-visible {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  /* `clip`, e não `hidden`: com `hidden` o navegador ainda rola o palco (e o jogo) até algo que passe da borda. */
+  overflow: clip;
 }
 
 .game {
@@ -1108,8 +1109,8 @@ button.person-row:focus-visible {
   top: 12px;
   right: 12px;
   bottom: 12px;
-  /* Encolhe para a pilha de botões caber à esquerda (380 px com um menu aberto; o avatar também fica fora, #10), até 480 px. */
-  width: min(760px, max(480px, calc(100% - 404px)), calc(100% - 24px));
+  /* Encolhe para a pilha de botões caber à esquerda (440 px com um menu aberto; o avatar também fica fora, #10), até 480 px. */
+  width: min(760px, max(480px, calc(100% - 464px)), calc(100% - 24px));
   display: flex;
   flex-direction: column;
   background: var(--wf-panel);

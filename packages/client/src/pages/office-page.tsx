@@ -66,6 +66,8 @@ import { appearanceOf } from "../game/people";
 import { sendProfileAppearance, sendProfileDeskStyle, sendProfileRobotStyle } from "../office/send-appearance";
 import { sendProfileName } from "../office/send-name";
 import { tabAction } from "../office/tab-key";
+import { DecorMode, DecorTakenModal, DecorTitle, LeaveDecorModal } from "../decor/decor-mode";
+import { DecorSession } from "../decor/session";
 import { Toast, useToast } from "../office/toast";
 import { watchTarget } from "../office/watch-target";
 import type { TerminalHandle } from "../terminal/terminal-panel";
@@ -173,6 +175,37 @@ export function OfficePage() {
   );
   const scene = useRef<OfficeScene | null>(null);
   const connection = useRef<OfficeConnection | null>(null);
+  /** Decorar o escritório (#127): a vez, e o rascunho de quem está decorando. */
+  const officeRef = useRef(office);
+  officeRef.current = office;
+  const showChatToastRef = useRef<(text: string) => void>(() => {});
+  const [, redrawDecor] = useState(0);
+  const decor = useMemo(
+    () =>
+      new DecorSession({
+        state,
+        map: () => officeRef.current?.map ?? null,
+        send: (message) => connection.current?.decor(message) ?? false,
+        onNotice: (key, params) => showChatToastRef.current(t(key, params)),
+      }),
+    [state],
+  );
+  useEffect(() => {
+    const off = decor.subscribe(() => redrawDecor((n) => n + 1));
+    return () => {
+      off();
+      decor.dispose();
+    };
+  }, [decor]);
+  const decorating = decor.draft !== null;
+  /** O que fazer depois de sair da decoração, com a pergunta na tela porque há mudanças por salvar. */
+  const [leavingDecor, setLeavingDecor] = useState<{ after?: () => void } | null>(null);
+  const leaveDecor = (after?: () => void) => {
+    if (decor.draft?.changed) return setLeavingDecor({ after });
+    decor.close();
+    after?.();
+  };
+  const sceneNow = useCallback(() => scene.current, []);
   const boardState = useMemo(() => {
     const board = new BoardState({
       me: () => ({ id: state.me?.id ?? 0, name: state.me?.name ?? "" }),
@@ -396,6 +429,7 @@ export function OfficePage() {
     setMentionToast(text);
     mentionTimer.current = setTimeout(() => setMentionToast(null), MENTION_TOAST_MS);
   }, []);
+  showChatToastRef.current = showChatToast;
   // A voz (#89): o controlador vive com a página; a conexão do escritório diz quando ligar e desligar.
   const mapRef = useRef<OfficeMap | null>(null);
   mapRef.current = office?.map ?? null;
@@ -720,6 +754,7 @@ export function OfficePage() {
           const note = noteKeeper.welcome(state.features, state.players.get(state.me?.id ?? -1)?.statusNote);
           if (note) sendNote(note.note);
           if (watchingRef.current) conn.watch(watchingRef.current);
+          decor.reconnected();
           if (state.features.includes(FEATURE_VOICE) && !state.choosing) voice.enter();
           if (modalRef.current === "schedule") {
             if (state.features.includes(FEATURE_SCHEDULE)) conn.schedule({ type: "scheduleOpen" });
@@ -785,6 +820,7 @@ export function OfficePage() {
         voice.leave();
         screen.disconnected();
         closeBoard();
+        decor.drop();
         if (reason === "unauthorized") navigate("/login", { replace: true });
         else if (reason === "origin") end(t("office.end.origin"));
         else if (reason === "full" || reason === "kicked" || reason === "banned" || reason === "outdated") {
@@ -931,7 +967,7 @@ export function OfficePage() {
   );
 
   /** As teclas do jogo: desligadas com um campo, um terminal ou um modal na frente. */
-  const gameKeys = !busy && !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
+  const gameKeys = !busy && !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current && !decorating && decor.takenBy === null;
   /** Falar por tecla também funciona com a tela de alguém em tela cheia (#118) e com o quadro branco aberto, menos enquanto a pessoa escreve num post-it (#119). */
   const pttKeys = !busy && !typing && !ownFocused && !deskFocused && (modal === null || modal === "board" || modal === "screen") && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
   usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && pttKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
@@ -960,7 +996,7 @@ export function OfficePage() {
   const zoneClosed = zone !== null && state.desks.get(zone)?.closed === true;
   // A própria mesa não abre o painel de visitante (o dono usa "Meus agentes"), e os dois painéis não aparecem juntos.
   const deskAgents =
-    zone !== null && zone !== dismissed && zone !== state.me?.deskId && !zoneClosed && !ownOpen && !endedRef.current ? state.agentsAtDesk(zone) : [];
+    zone !== null && zone !== dismissed && zone !== state.me?.deskId && !zoneClosed && !ownOpen && !decorating && !endedRef.current ? state.agentsAtDesk(zone) : [];
   const watched = watchTarget(deskAgents, selected);
   const isBlocked = watched !== null && blocked === watched;
   // A permissão acabou ou o painel mudou de agente: nada do que esperava para sair vai mais (#73).
@@ -1001,6 +1037,13 @@ export function OfficePage() {
   const isAdmin = (state.me?.isAdmin ?? false) && state.features.includes(FEATURE_ADMIN);
   const ready = me !== null && sceneDeps !== null && state.me !== null && loadError === null && endScreen === null;
 
+  // A decoração acabou (salva, cancelada ou perdida): a pergunta de sair some, e quem abriu pelo teclado volta ao "Escritório".
+  useEffect(() => {
+    if (decorating) return;
+    setLeavingDecor(null);
+    focusOfficeMenu();
+  }, [decorating]);
+
   // Os menus da pilha e a lista "Quem está aqui": um clique fora fecha.
   useEffect(() => {
     if (menu === null && !peopleOpen) return;
@@ -1022,8 +1065,8 @@ export function OfficePage() {
   // O listener entra uma vez e lê o estado de agora por uma ref, atualizada a cada render: um listener refeito por efeito
   // só seria trocado depois da pintura, e no Linux do CI o Esc chegava ao antigo (com a lista "N online" já aberta, ou a
   // pausa já fechada).
-  const escState = useRef({ ready, menu, peopleOpen, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, choosing: state.choosing });
-  escState.current = { ready, menu, peopleOpen, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, choosing: state.choosing };
+  const escState = useRef({ ready: ready && !decorating && decor.takenBy === null, menu, peopleOpen, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, choosing: state.choosing });
+  escState.current = { ready: ready && !decorating && decor.takenBy === null, menu, peopleOpen, ownFocused, claimDeskId, adminConfirm, isAdmin, bannedOpen, endScreen, deskFocused, choosing: state.choosing };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.repeat || event.isComposing || event.defaultPrevented) return;
@@ -1247,6 +1290,10 @@ export function OfficePage() {
   const hosted = [...state.meetings.values()].find((meeting) => meeting.hostId === state.me?.id);
   const othersMeeting = [...state.meetings.values()].find((meeting) => meeting.hostId !== state.me?.id);
   const goTo = (target: WalkRequest) => {
+    if (decorating) return leaveDecor(() => walk(target));
+    walk(target);
+  };
+  const walk = (target: WalkRequest) => {
     if (noPathTimer.current) clearTimeout(noPathTimer.current);
     setNoPathToast(false);
     setWalkTo((previous) => ({ target, nonce: (previous?.nonce ?? 0) + 1 }));
@@ -1254,10 +1301,11 @@ export function OfficePage() {
   const chatTab: ChatTabId =
     activeTab === "room" ? (roomChat && hasPrivateChat ? "room" : "office") : hasPrivateChat && activeTab !== "office" && openTabs.includes(activeTab) ? activeTab : "office";
   chatTabRef.current = chatTab;
-  const panelOpen = ownOpen || deskAgents.length > 0;
+  const ownShown = ownOpen && !decorating;
+  const panelOpen = ownShown || deskAgents.length > 0;
   const hasVoice = state.features.includes(FEATURE_VOICE);
   const spot = screenPanelSpot(stageWidth, panelOpen);
-  const showsScreen = hasScreen && screen.tile !== null && !state.choosing;
+  const showsScreen = hasScreen && screen.tile !== null && !state.choosing && !decorating;
   const beside = showsScreen && spot.beside;
   const canStopScreen = watchedScreen !== null && (isAdmin || (watchedScreen.place.kind === "room" && hosted?.room === watchedScreen.place.id));
   const screenView =
@@ -1277,7 +1325,7 @@ export function OfficePage() {
     );
 
   return (
-    <div class={busy ? "office is-ocupado" : "office"} inert={busy}>
+    <div class={busy ? "office is-ocupado" : decorating ? "office is-decorando" : "office"} inert={busy}>
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
@@ -1296,12 +1344,16 @@ export function OfficePage() {
             noPathTimer.current = setTimeout(() => setNoPathToast(false), NO_PATH_TOAST_MS);
           }}
         />
-        <div class="office-top" style={{ maxWidth: `${Math.min(topWidth(stageWidth, panelOpen), beside ? stageWidth - spot.right - spot.width - 24 : Infinity)}px` }}>
-          <OfficeStatus name={state.me.name} online={state.players.size} peopleOpen={peopleOpen && !state.choosing} onTogglePeople={() => setPeopleOpen(!peopleOpen)} disabled={state.choosing} />
+        <div class="office-top" style={decorating ? undefined : { maxWidth: `${Math.min(topWidth(stageWidth, panelOpen), beside ? stageWidth - spot.right - spot.width - 24 : Infinity)}px` }}>
+          {decor.draft ? (
+            <DecorTitle draft={decor.draft} />
+          ) : (
+            <OfficeStatus name={state.me.name} online={state.players.size} peopleOpen={peopleOpen && !state.choosing} onTogglePeople={() => setPeopleOpen(!peopleOpen)} disabled={state.choosing} />
+          )}
           {/* Um agente seu parado à sua espera: também dentro do app, porque a notificação do sistema pode estar desligada (#9). */}
           {[...state.attention].map(([agentId, kind]) => {
             const agent = state.agents.get(agentId);
-            if (kind !== "waiting" || !agent) return null;
+            if (kind !== "waiting" || !agent || decorating) return null;
             return (
               <button key={agentId} type="button" class="notice agent-waiting" title={t("agent.alertBody")} onClick={() => openAgent(agentId)}>
                 {t("agent.waiting", { name: agent.label })}
@@ -1327,7 +1379,7 @@ export function OfficePage() {
               </PostIt>
             </div>
           )}
-          {state.me.deskId === null && !state.choosing && (
+          {state.me.deskId === null && !state.choosing && !decorating && (
             <p class="notice" role="status">
               {t("office.noDesk")}
             </p>
@@ -1369,13 +1421,13 @@ export function OfficePage() {
               onDismiss={(id) => state.dismissScheduleAlert(id)}
             />
           )}
-          {knockable !== null && state.isShut(knockable) && !busy && !state.choosing && (
+          {knockable !== null && state.isShut(knockable) && !busy && !state.choosing && !decorating && (
             <KnockBar hostName={state.hostName(knockable)} waiting={state.knocking === knockable} onKnock={() => connection.current?.meeting({ type: "knock", room: knockable })} />
           )}
           {hosted?.knocks && !busy && !state.choosing && (
             <KnockRequests people={hosted.knocks} onAnswer={(fromId, letIn) => connection.current?.meeting({ type: "knockAnswer", room: hosted.room, fromId, letIn })} />
           )}
-          {(hasMeetings || hasBoard) && myRoom !== null && state.room === myRoom && !state.choosing && (
+          {(hasMeetings || hasBoard) && myRoom !== null && state.room === myRoom && !state.choosing && !decorating && (
             <MeetingBar
               meeting={hasMeetings ? roomMeeting : null}
               mine={roomMeeting?.hostId === state.me.id}
@@ -1437,73 +1489,85 @@ export function OfficePage() {
               }
             />
           )}
-          {systemPicks && screen.sharing && <OwnShareNotice screen={screen} viewers={screen.share?.viewers ?? 0} />}
+          {systemPicks && screen.sharing && !decorating && <OwnShareNotice screen={screen} viewers={screen.share?.viewers ?? 0} />}
           {!beside && screenView}
         </div>
         {beside && screenView}
         {/* Escolhendo a mesa ao entrar (#68): ainda fora do escritório, sem menus, painéis nem chat. */}
         {!state.choosing && (
           <>
-            <CornerStack
-              right={cornerRight(stageWidth, panelOpen)}
-              ownOpen={ownOpen}
-              onToggleOwn={() => {
-                setMenu(menuAfterStackClick(menu, "own"));
-                setOwnOpen(!ownOpen);
-              }}
-              onCustomize={() => {
-                setMenu(menuAfterStackClick(menu, "customize"));
-                returnToOffice.current = false;
-                setModal("customize");
-              }}
-              agentMenu={
-                <AgentMenu
-                  open={menu === "agent"}
-                  onToggle={() => setMenu(toggleMenu(menu, "agent"))}
-                  onClose={() => {
-                    if (menu !== null) uiSound.play("close");
-                    setMenu(null);
-                  }}
-                />
-              }
-              officeMenu={
-                <OfficeMenu
-                  open={menu === "office"}
-                  onToggle={() => setMenu(toggleMenu(menu, "office"))}
-                  onClose={() => setMenu(null)}
-                  desk={myDesk ?? null}
-                  status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
-                  onStatus={chooseStatus}
-                  note={state.features.includes(FEATURE_STATUS_NOTE) ? state.myStatusNote : undefined}
-                  onNote={() => {
-                    uiSound.play("open");
-                    setPeopleOpen(false);
-                    setModal("note");
-                  }}
-                  deskBubble={state.features.includes(FEATURE_DESK_BUBBLE)}
-                  onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
-                  onSchedule={
-                    hasSchedule
-                      ? () => {
-                          uiSound.play("open");
-                          setPeopleOpen(false);
-                          setScheduleNow(Date.now());
-                          setModal("schedule");
-                          connection.current?.schedule({ type: "scheduleOpen" });
-                        }
-                      : undefined
-                  }
-                  onPause={() => {
-                    uiSound.play("open");
-                    setPeopleOpen(false);
-                    setPause("main");
-                  }}
-                  onKeyboardChoice={() => {
-                    returnToOffice.current = true;
-                  }}
-                />
-              }
-            />
+            {!decorating && (
+              <CornerStack
+                right={cornerRight(stageWidth, panelOpen)}
+                ownOpen={ownOpen}
+                onToggleOwn={() => {
+                  setMenu(menuAfterStackClick(menu, "own"));
+                  setOwnOpen(!ownOpen);
+                }}
+                onCustomize={() => {
+                  setMenu(menuAfterStackClick(menu, "customize"));
+                  returnToOffice.current = false;
+                  setModal("customize");
+                }}
+                agentMenu={
+                  <AgentMenu
+                    open={menu === "agent"}
+                    onToggle={() => setMenu(toggleMenu(menu, "agent"))}
+                    onClose={() => {
+                      if (menu !== null) uiSound.play("close");
+                      setMenu(null);
+                    }}
+                  />
+                }
+                officeMenu={
+                  <OfficeMenu
+                    open={menu === "office"}
+                    onToggle={() => setMenu(toggleMenu(menu, "office"))}
+                    onClose={() => setMenu(null)}
+                    desk={myDesk ?? null}
+                    status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
+                    onStatus={chooseStatus}
+                    note={state.features.includes(FEATURE_STATUS_NOTE) ? state.myStatusNote : undefined}
+                    onNote={() => {
+                      uiSound.play("open");
+                      setPeopleOpen(false);
+                      setModal("note");
+                    }}
+                    deskBubble={state.features.includes(FEATURE_DESK_BUBBLE)}
+                    onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
+                    onSchedule={
+                      hasSchedule
+                        ? () => {
+                            uiSound.play("open");
+                            setPeopleOpen(false);
+                            setScheduleNow(Date.now());
+                            setModal("schedule");
+                            connection.current?.schedule({ type: "scheduleOpen" });
+                          }
+                        : undefined
+                    }
+                    onDecorate={
+                      decor.allowed
+                        ? () => {
+                            uiSound.play("open");
+                            setPeopleOpen(false);
+                            setOwnOpen(false);
+                            decor.open();
+                          }
+                        : undefined
+                    }
+                    onPause={() => {
+                      uiSound.play("open");
+                      setPeopleOpen(false);
+                      setPause("main");
+                    }}
+                    onKeyboardChoice={() => {
+                      returnToOffice.current = true;
+                    }}
+                  />
+                }
+              />
+            )}
             {hasVoice && (
               <VoiceBar voice={voice.controller} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} onMicSettings={bridge.voice.openMicSettings}>
                 {hasScreen && (
@@ -1519,7 +1583,7 @@ export function OfficePage() {
                 )}
               </VoiceBar>
             )}
-            {ownOpen && (
+            {ownShown && (
               <OwnPanel
                 onClose={closeOwn}
                 onFocusChange={setOwnFocused}
@@ -1597,6 +1661,16 @@ export function OfficePage() {
               }
             />
           </>
+        )}
+        {decor.draft && (
+          <DecorMode
+            draft={decor.draft}
+            scene={sceneNow}
+            saving={decor.saving}
+            keyboard={returnToOffice.current}
+            onSave={() => decor.save()}
+            onLeave={() => leaveDecor()}
+          />
         )}
         {!busy && !state.choosing && <ZoomNote zoom={zoom} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} />}
         {!busy && <Toast toast={screenToast.toast} class="screen-toast" style={{ left: `${voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)}px` }} />}
@@ -1700,6 +1774,19 @@ export function OfficePage() {
           onConfirm={() => {
             connection.current?.claimDesk(claimDeskId);
             setClaimDeskId(null);
+          }}
+        />
+      )}
+      {decor.takenBy && <DecorTakenModal name={decor.takenBy.name} onWait={() => {
+        decor.wait();
+        focusOfficeMenu();
+      }} onTake={() => decor.take()} />}
+      {leavingDecor && (
+        <LeaveDecorModal
+          onStay={() => setLeavingDecor(null)}
+          onLeave={() => {
+            decor.close();
+            leavingDecor.after?.();
           }}
         />
       )}

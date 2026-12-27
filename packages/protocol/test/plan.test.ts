@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { inZone, parseOfficeMap, roomAt } from "../src/map.js";
+import { pieceImage } from "../src/decor.js";
+import { DOOR_FOOT, inZone, parseOfficeMap, roomAt, type Rect } from "../src/map.js";
 import {
   NEW_DESIGN,
   OFFICE_FLOORS,
@@ -19,6 +20,7 @@ import {
   type OfficeLook,
   type OfficePlan,
 } from "../src/plan.js";
+import { propDef } from "../src/props.js";
 
 // JSON do Tiled, mexido à vontade nos testes.
 type Json = any;
@@ -26,7 +28,6 @@ type Json = any;
 const MAPS = new URL("../../../assets/map/", import.meta.url);
 const read = (file: string): Json => JSON.parse(readFileSync(new URL(file, MAPS), "utf8"));
 const load = (plan: OfficePlan, look: OfficeLook) => read(designFile({ plan, look, floor: null }));
-const sprites = JSON.parse(readFileSync(new URL("../../client/src/game/props.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const property = (json: Json, name: string) => JSON.parse(json.properties.find((item: Json) => item.name === name).value);
 const floorLayer = (json: Json): number[] => json.layers.find((layer: Json) => layer.name === "floor").data;
 
@@ -51,7 +52,7 @@ describe("os mapas das plantas (#126)", () => {
     expect(map.boards.map((board) => board.room)).toEqual(["reuniao"]);
     expect(map.seats.filter((seat) => roomAt(map, seat) === "reuniao")).toHaveLength(8);
     expect(map.desks.some((desk) => inZone(desk.zone, map.spawn)) || roomAt(map, map.spawn) !== null).toBe(false);
-    expect(map.props.filter((prop) => !Object.hasOwn(sprites, prop.sprite))).toEqual([]);
+    expect(map.props.filter((prop) => propDef(prop.sprite) === null)).toEqual([]);
     expect(map.doorStyle).toBe({ corporate: "glass-light", studio: "glass-dark", cozy: "wood" }[look]);
   });
 
@@ -91,6 +92,65 @@ describe("o piso (#126)", () => {
       });
     }
     expect(json).toEqual(before); // o mapa lido não muda
+  });
+
+  it.each(OFFICE_PLANS.flatMap((plan) => OFFICE_LOOKS.map((look) => [plan, look] as const)))("%s em %s: o das mesas só encosta em outro numa parede, numa porta ou numa soleira", (plan, look) => {
+    const json = load(plan, look);
+    const map = parseOfficeMap(json);
+    const main = new Set((property(json, "mainArea") as number[][]).flatMap(([x0, y0, w, h]) => Array.from({ length: w! * h! }, (_, i) => `${x0! + (i % w!)},${y0! + Math.floor(i / w!)}`)));
+    const walls = new Set(map.walls.map(({ x, y }) => `${x / 32},${y / 32}`));
+    const marks = [
+      ...map.doors.map(({ zone }) => ({ ...zone, height: DOOR_FOOT })),
+      ...map.props.filter(({ sprite }) => sprite === "threshold").map(pieceImage),
+    ];
+    const loose: string[] = [];
+    for (let y = 1; y < map.rows - 1; y++) {
+      for (let x = 1; x < map.cols - 1; x++) {
+        for (const [nx, ny] of [[x + 1, y], [x, y + 1]] as const) {
+          if (walls.has(`${x},${y}`) || walls.has(`${nx},${ny}`) || main.has(`${x},${y}`) === main.has(`${nx},${ny}`)) continue;
+          const edge = { x: (x + nx + 1) * 16, y: (y + ny + 1) * 16 };
+          if (!marks.some((mark) => inZone(mark, edge))) loose.push(`${x},${y} com ${nx},${ny}`);
+        }
+      }
+    }
+    expect(loose).toEqual([]);
+  });
+
+  it.each(OFFICE_PLANS.flatMap((plan) => OFFICE_LOOKS.map((look) => [plan, look] as const)))("%s em %s: as cadeiras encostam na mesa de reunião, e o que é de parede ou de canto não fica solto no meio", (plan, look) => {
+    const map = parseOfficeMap(load(plan, look));
+    const touches = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const byWall = (area: Rect) => map.walls.some((wall) => touches(area, wall));
+    const around = ({ x, y, width, height }: Rect, px: number): Rect => ({ x: x - px, y: y - px, width: width + 2 * px, height: height + 2 * px });
+
+    const table = pieceImage(map.props.find(({ sprite }) => /^(board|meeting)-table/.test(sprite))!);
+    const chairs = map.props.filter((prop) => /^chair-/.test(prop.sprite) && roomAt(map, prop) === "reuniao").map(pieceImage);
+    expect(chairs).toHaveLength(8);
+    // Os 17 px de baixo do desenho da mesa são os pés e a sombra: a cadeira encosta no tampo.
+    const top = around({ ...table, height: table.height - 17 }, 1);
+    expect(chairs.filter((chair) => !touches(chair, top))).toEqual([]);
+
+    const loose = map.props.filter((piece) => {
+      const image = pieceImage(piece);
+      // As costas dos sofás, da copa e das máquinas ficam na parede; plantas, luminárias e arquivos, perto de uma.
+      if (/^(sofa|kitchen|fridge|vending|copier|bookcase|water-cooler)/.test(piece.sprite)) {
+        const [dx, dy] = piece.sprite.endsWith("-left") ? [16, 0] : piece.sprite.endsWith("-right") ? [-16, 0] : piece.sprite.endsWith("-back") ? [0, 16] : [0, -16];
+        return !byWall({ ...image, x: image.x + dx!, y: image.y + dy! });
+      }
+      return /^(plant|tree|fern|floor-lamp|lamp|filing)/.test(piece.sprite) && !byWall(around(image, 24));
+    });
+    expect(loose.map(({ sprite, x, y }) => `${sprite} em ${x},${y}`)).toEqual([]);
+    // Na copa, tudo na mesma linha; a geladeira e o bebedouro, de frente (no atlas, o nome sem lado é o de lado).
+    const pantry = map.props.filter(({ sprite }) => /^(kitchen-(white|dark)|fridge(-front)?|vending(-navy)?)$/.test(sprite));
+    expect(new Set(pantry.map(({ y }) => y)).size).toBeLessThanOrEqual(1);
+    expect(map.props.filter(({ sprite }) => /^(fridge|water-cooler)$/.test(sprite))).toEqual([]);
+  });
+
+  it.each(OFFICE_LOOKS)("open em %s: o vão da porta da sala tem o piso do lounge, porque o salão não chega ali", (look) => {
+    const json = load("open", look);
+    const main = property(json, "mainArea") as number[][];
+    const { x, width, y } = parseOfficeMap(json).doors[0]!.zone;
+    const under = [y + 32, y + 64].flatMap((py) => [x, x + width - 32].map((px) => ({ x: px / 32, y: py / 32 })));
+    expect(under.filter((cell) => main.some(([x0, y0, w, h]) => cell.x >= x0! && cell.x < x0! + w! && cell.y >= y0! && cell.y < y0! + h!))).toEqual([]);
   });
 
   it("sem piso escolhido, ou num mapa próprio, o mapa é o mesmo", () => {

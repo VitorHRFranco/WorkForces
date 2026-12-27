@@ -24,6 +24,7 @@ import {
   FEATURE_MEETING,
   FEATURE_SCHEDULE,
   FEATURE_BOARD,
+  FEATURE_DECOR,
   FEATURE_SCREEN,
   SCREEN_MAX_MESSAGE,
   atDoorOf,
@@ -51,6 +52,7 @@ import { bearerToken, originAllowed, sessionIdOf } from "../http/cookies.js";
 import { toMe } from "../http/routes.js";
 import type { BoardActionResult } from "./board.js";
 import { canClearBoard, type Boards } from "./boards.js";
+import type { Decor } from "./decor.js";
 import { SLOW_CLIENT_BYTES, type BridgeLink, type ClientLink, type Hub, type WatchResult } from "./hub.js";
 import { Meetings } from "./meetings.js";
 import { NudgeGate } from "./nudge.js";
@@ -70,6 +72,7 @@ export interface SocketDeps {
   world: World;
   schedule: Schedule;
   boards: Boards;
+  decor: Decor;
   /** A marca do mapa (`LoadedMap.mark`). */
   mapMark: string;
 }
@@ -115,6 +118,8 @@ const MEETING_REQUESTS_PER_SECOND = 5;
 const SCHEDULE_REQUESTS_PER_SECOND = MEETING_REQUESTS_PER_SECOND;
 /** Pedidos do quadro branco por segundo (#119), dentro das 50 gerais; o excesso é descartado sem derrubar. */
 const BOARD_MESSAGES_PER_SECOND = 30;
+/** Pedidos de decorar por segundo (#127), somados; o excesso é descartado sem derrubar. */
+const DECOR_REQUESTS_PER_SECOND = 5;
 /** O app manda no máximo 10/s; fora da cota do quadro, para o ponteiro nunca tomar a vez de um traço. */
 const BOARD_CURSORS_PER_SECOND = 12;
 /** Mutar e desmutar (#89): folgado, porque um aviso descartado deixaria os outros vendo o estado errado. */
@@ -155,7 +160,7 @@ interface ClientConnection {
 }
 
 export function registerSockets(app: FastifyInstance, deps: SocketDeps, options: SocketOptions = {}): SocketControl {
-  const { ctx, accounts, hub, world, schedule, boards } = deps;
+  const { ctx, accounts, hub, world, schedule, boards, decor } = deps;
   const origin = ctx.config.publicUrl.origin;
   const helloTimeoutMs = options.helloTimeoutMs ?? 10_000;
   const bridgeServer = new WebSocketServer({ noServer: true, maxPayload: BRIDGE_MAX_PAYLOAD });
@@ -197,7 +202,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; agentPr: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; agentPr: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; decor: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget }>();
   const nudges = new NudgeGate();
   /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
   const invites = new NudgeGate();
@@ -450,6 +455,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         meeting: new MessageRate(MEETING_REQUESTS_PER_SECOND, 1000, ctx.now),
         schedule: new MessageRate(SCHEDULE_REQUESTS_PER_SECOND, 1000, ctx.now),
         board: new MessageRate(BOARD_MESSAGES_PER_SECOND, 1000, ctx.now),
+        decor: new MessageRate(DECOR_REQUESTS_PER_SECOND, 1000, ctx.now),
         cursor: new MessageRate(BOARD_CURSORS_PER_SECOND, 1000, ctx.now),
         voice: new MessageRate(VOICE_STATES_PER_SECOND, 1000, ctx.now),
         connect: new MessageRate(CONNECTIONS_PER_MINUTE, 60_000, ctx.now),
@@ -655,6 +661,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     // assistir e a permissão de digitar (#73) não passa para a aba nova. O `close` dela depois não muda nada.
     if (previous) {
       closeBoardFor(user.id, false);
+      decor.release(user.id);
       hub.removeClient(previous.link);
       voice.drop(user.id);
       screens.drop(user.id);
@@ -673,10 +680,11 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR, FEATURE_DECOR],
         meetings: meetings.rooms().map((room) => meetingFor(user.id, room)!),
         ...(choosing ? { choosing: true } : {}),
         map: deps.mapMark,
+        decor: decor.state(),
       });
     /** Entra no mapa e avisa os outros (na primeira aba da pessoa). */
     const enter = () => {
@@ -723,7 +731,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, agentPr: agentPrRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, agentPr: agentPrRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, decor: decorRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -947,6 +955,25 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         if (meeting) broadcastScheduleList([meeting.host.id, ...meeting.guests.map((g) => g.id)]);
         return;
       }
+      if (message.type === "decorOpen" || message.type === "decorClose" || message.type === "decorSave") {
+        // Decorar (#127): só o dono e os admins, e uma pessoa por vez.
+        // Fechar não gasta a cota: um fechar ignorado deixaria a vez presa.
+        if (message.type === "decorClose") return void decor.release(user.id);
+        if (!decorRate.allow()) return;
+        if (message.type === "decorOpen") {
+          if (!isAdminUser(user.id)) return;
+          const before = decor.turn;
+          const holder = decor.open(user.id, message.take ?? false);
+          const turn: ServerToClient = { type: "decorTurn", by: { id: holder, name: personName(holder) } };
+          if (before !== null && before !== holder) clients.get(before)?.link.send(turn);
+          link.send(turn);
+          return;
+        }
+        const result = isAdminUser(user.id) ? decor.save(user.id, message.rev, message.pieces) : "turn";
+        if (result === "saved") hub.broadcast({ type: "decorUpdated", ...decor.state(), by: { id: user.id, name: world.nameOf(user) } });
+        else link.send({ type: "decorRefused", reason: result });
+        return;
+      }
       if (message.type === "boardCursorMove") {
         if (!cursorRate.allow()) return;
         const room = boardRoomByUser.get(user.id);
@@ -1063,6 +1090,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       hub.removeClient(link);
       if (clients.get(user.id) !== connection) return; // trocado por outra aba: a pessoa continua no mapa
       clients.delete(user.id);
+      decor.release(user.id);
       voice.drop(user.id);
       screens.drop(user.id);
       // Saiu ainda escolhendo a mesa: não há o que avisar, a não ser que a pessoa já estivesse no mapa por uma aba
@@ -1167,6 +1195,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       if (client) {
         // Sai do mapa agora, sem esperar o fechamento: o `close` da aba vê que ela já não é a da pessoa e não repete.
         clients.delete(userId);
+        decor.release(userId);
         voice.drop(userId);
         screens.drop(userId);
         if (world.isOnline(userId)) {
@@ -1205,6 +1234,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       hub.broadcast({ type: "playerRole", playerId: userId, role });
       // Dono/admin recebe ou perde o `id` opcional nos BusySlots (#124).
       sendScheduleList(userId, false);
+      // Só o dono e os admins decoram (#127): quem deixou de ser um sai do modo.
+      if (role === null && decor.release(userId)) clients.get(userId)?.link.send({ type: "decorTurn", by: null });
       // Quem virou ou deixou de ser admin pode ganhar ou perder permissão de limpar o quadro (#119).
       const openRoom = boardRoomByUser.get(userId);
       if (openRoom !== undefined) sendBoardSnapshot(userId, openRoom);

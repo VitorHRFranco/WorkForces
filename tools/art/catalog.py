@@ -121,6 +121,15 @@ STATIC_FILES = [
     "Objects/Furniture/TV, Widescreen.png",
     "Objects/Furniture/Bin.png",
     "Objects/Furniture/Fridge.png",
+    # Só para decorar (#127, furniture.py)
+    "Objects/Furniture/End Table.png",
+    "Objects/Furniture/Rugs/Diamond Rug, tiling.png",
+    "Objects/Furniture/Rugs/Swirling Vine Rug.png",
+    "Objects/Furniture/Seating/Bar Stools.png",
+    "Objects/Furniture/Seating/Ottoman, Medium A.png",
+    "Objects/Wall Items/Mirrors.png",
+    "Objects/Wall Items/Paintings, Landscape.png",
+    "Objects/Wall Items/Paintings, Still Life.png",
 ]
 
 PALETTE_FILE = "_ Palette/palette.json"

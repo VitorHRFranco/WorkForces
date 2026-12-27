@@ -1,6 +1,6 @@
+import { DECOR_ITEMS, WalkGrid, feetBlocked, propDef, propOrigin, solidRect } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { feetBlocked, propDef, propOrigin, solidRect } from "../src/game/props";
-import { SIT_RADIUS, standSpot } from "../src/game/seating";
+import { nearestSeat, standSpot } from "../src/game/seating";
 import { MAPS } from "./fixtures/maps";
 
 describe.each(MAPS.map((office) => [office.file, office] as const))("móveis de %s", (_file, { map, solids, furniture }) => {
@@ -18,7 +18,23 @@ describe.each(MAPS.map((office) => [office.file, office] as const))("móveis de 
     for (const seat of map.seats) {
       const spot = standSpot(seat, rects);
       expect(feetBlocked(spot, solids), `assento ${seat.x},${seat.y}`).toBe(false);
-      expect(Math.hypot(spot.x - seat.x, spot.y - seat.y)).toBeLessThanOrEqual(SIT_RADIUS);
+      expect(nearestSeat([seat], spot), `assento ${seat.x},${seat.y}`).toEqual(seat);
+    }
+  });
+});
+
+describe("os assentos das peças de decorar (#127)", () => {
+  const seated = DECOR_ITEMS.flatMap((item) => item.turns.flat()).filter(({ sprite }) => propDef(sprite)!.seats.length > 0);
+
+  it.each(seated.map(({ sprite }) => sprite))("%s: dá para andar até sentar e levantar sem ficar preso", (sprite) => {
+    const prop = { sprite, x: 200, y: 200 };
+    const solid = solidRect(prop);
+    const solids = solid ? [solid] : [];
+    const grid = new WalkGrid(400, 400, solids);
+    for (const [x, y, dir] of propDef(sprite)!.seats) {
+      const seat = { x: prop.x + x, y: prop.y + y, dir };
+      expect(nearestSeat([seat], grid.nearestFree(seat)!)).toEqual(seat);
+      expect(feetBlocked(standSpot(seat, solids), solids)).toBe(false);
     }
   });
 });

@@ -1,6 +1,6 @@
-import type { Seat } from "@workforces/protocol";
+import { SIT_RADIUS, type Seat } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { SIT_RADIUS, nearestSeat, seatAt, standSpot } from "../src/game/seating";
+import { nearestSeat, seatAt, standSpot } from "../src/game/seating";
 
 const seats: Seat[] = [
   { x: 100, y: 100, dir: "up" },
@@ -13,6 +13,14 @@ describe("assentos", () => {
     expect(nearestSeat(seats, { x: 113, y: 100 })).toEqual(seats[1]);
     expect(nearestSeat(seats, { x: 100, y: 100 + SIT_RADIUS })).toEqual(seats[0]);
     expect(nearestSeat(seats, { x: 100, y: 101 + SIT_RADIUS })).toBeNull();
+  });
+
+  it("um assento de lado puxa de mais longe quem está na frente dele, porque o móvel para a pessoa antes; por trás, não", () => {
+    const sofa: Seat = { x: 100, y: 100, dir: "left" };
+    expect(nearestSeat([sofa], { x: 84, y: 112 })).toEqual(sofa);
+    expect(nearestSeat([sofa], { x: 116, y: 100 })).toBeNull();
+    expect(nearestSeat([{ ...sofa, dir: "right" }], { x: 116, y: 112 })).not.toBeNull();
+    expect(nearestSeat([sofa], { x: 70, y: 100 })).toBeNull();
   });
 
   it("não senta onde já tem alguém (só a posição exata ocupa o assento)", () => {

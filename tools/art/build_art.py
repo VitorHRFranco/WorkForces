@@ -2,7 +2,7 @@
 """Gera a arte do escritório a partir do LPC Revised (OGA-BY 3.0; créditos em assets/CREDITS.md).
 
 Uso, na raiz do repositório (precisa de Python 3.10+ e Pillow):
-    python tools/art/build_art.py          # refaz as imagens, as peças do personagem, o props.json, o catálogo e as prévias
+    python tools/art/build_art.py          # refaz as imagens, as peças do personagem, os móveis, o catálogo e as prévias
     python tools/art/build_art.py --map    # também reescreve os mapas de assets/map/ (perde edições feitas no Tiled)
     python tools/art/build_art.py --check  # confere que a arte do repositório sai de assets/lpc (sai com 1 se não)
 
@@ -20,8 +20,10 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog  # noqa: E402
+import furniture  # noqa: E402
 import looks  # noqa: E402
 import plans  # noqa: E402
+import sides  # noqa: E402
 from source import LPC_DIR, REPO, T, lpc, trim  # noqa: E402
 
 WALL_FILL = (58, 52, 70, 255)  # #3a3446, por baixo das bordas do topo da parede
@@ -101,7 +103,7 @@ def tile_of(tileset, gid):
     return tileset.crop((x, y, x + T, y + T))
 
 
-# ---------------------------------------------------------------- props (sprites/props.png + props.json)
+# ---------------------------------------------------------------- móveis (sprites/props.png + props.ts do protocolo)
 # Cada prop: imagem recortada e "solid" = [esquerda, topo, largura, altura] relativo à âncora
 # (centro da base da imagem), ou None quando não bloqueia a passagem.
 
@@ -145,12 +147,11 @@ def whiteboard():
 
 
 def build_props():
-    furniture = "Objects/Furniture/"
-    desk = lpc(furniture + "Desk, Office.png")
+    desk = lpc(looks.FURNITURE + "Desk, Office.png")
     laptop = lpc("Objects/Small Items/Laptop.png")
-    chair = lpc(furniture + "Seating/Chair, Office.png")
-    planter = lpc(furniture + "Planter.png")
-    card = lpc(furniture + "Table, Card.png")
+    chair = lpc(looks.FURNITURE + "Seating/Chair, Office.png")
+    planter = lpc(looks.FURNITURE + "Planter.png")
+    card = lpc(looks.FURNITURE + "Table, Card.png")
     paint = lpc("Objects/Wall Items/Paintings, Abstract.png")
     posters = lpc("Objects/Wall Items/Posters.png")
     table_left, table_mid, table_right = (card.crop((x, 128, x + 32, 189)) for x in (0, 32, 64))
@@ -169,15 +170,15 @@ def build_props():
         "chair-front": (trim(chair.crop((0, 40, 32, 82))), None),  # vista de frente, com o assento à mostra
         "plant-tree": (trim(planter.crop((64, 0, 96, 84))), [-10, -12, 20, 12]),
         "plant-fern": (trim(planter.crop((128, 34, 160, 84))), [-10, -10, 20, 10]),
-        "bookcase": (trim(lpc(furniture + "Cabinet.png").crop((64, 96, 128, 172))), [-32, -16, 64, 16]),
-        "sofa": (trim(lpc(furniture + "Seating/Sofa, Casual A.png").crop((320, 0, 416, 64))), [-46, -20, 92, 20]),
-        "armchair-back": (trim(lpc(furniture + "Seating/Chair, Sofa A.png").crop((96, 96, 128, 128))), [-12, -10, 24, 10]),
-        "coffee-table": (trim(lpc(furniture + "Table, Ornate Wood.png").crop((8, 35, 56, 60))), [-22, -12, 44, 12]),
-        "floor-lamp": (trim(lpc(furniture + "Lighting, Floor.png").crop((0, 0, 32, 54))), [-6, -6, 12, 6]),
-        "water-cooler": (trim(lpc(furniture + "Water Cooler.png").crop((0, 0, 32, 64))), [-10, -10, 20, 10]),
-        "copier": (trim(lpc(furniture + "Copy Machine.png").crop((0, 0, 64, 64))), [-28, -18, 56, 18]),
-        "vending": (trim(lpc(furniture + "Vending Machine.png").crop((16, 0, 56, 64))), [-20, -20, 40, 20]),
-        "tv": (trim(lpc(furniture + "TV, Widescreen.png").crop((230, 0, 316, 64))), None),
+        "bookcase": (trim(lpc(looks.FURNITURE + "Cabinet.png").crop((64, 96, 128, 172))), [-32, -16, 64, 16]),
+        "sofa": (trim(lpc(looks.FURNITURE + "Seating/Sofa, Casual A.png").crop((320, 0, 416, 64))), [-46, -20, 92, 20]),
+        "armchair-back": (trim(lpc(looks.FURNITURE + "Seating/Chair, Sofa A.png").crop((96, 96, 128, 128))), [-12, -8, 24, 8]),
+        "coffee-table": (trim(lpc(looks.FURNITURE + "Table, Ornate Wood.png").crop((8, 35, 56, 60))), [-22, -12, 44, 12]),
+        "floor-lamp": (trim(lpc(looks.FURNITURE + "Lighting, Floor.png").crop((0, 0, 32, 54))), [-6, -6, 12, 6]),
+        "water-cooler": (trim(lpc(looks.FURNITURE + "Water Cooler.png").crop((0, 0, 32, 64))), [-10, -10, 20, 10]),
+        "copier": (trim(lpc(looks.FURNITURE + "Copy Machine.png").crop((0, 0, 64, 64))), [-28, -18, 56, 18]),
+        "vending": (looks.stocked(trim(lpc(looks.FURNITURE + "Vending Machine.png").crop((16, 0, 48, 64)))), [-16, -20, 32, 20]),
+        "tv": (trim(lpc(looks.FURNITURE + "TV, Widescreen.png").crop((230, 0, 316, 64))), None),
         "whiteboard": (whiteboard(), None),
         "painting-a": (trim(paint.crop((35, 3, 94, 46))), None),
         "painting-b": (trim(paint.crop((141, 1, 180, 32))), None),
@@ -190,7 +191,8 @@ def build_props():
             props[f"desk-{color}-{laptop_color}"] = (styled_desk(color, laptop_color), [-29, -21, 58, 21])
     for name, box in plants.items():
         props[f"deco-{name}"] = (trim(planter.crop(box)), None)  # no chão, sem bloquear a passagem
-    return props | looks.build_office_props()
+    props |= looks.build_office_props() | furniture.build_furniture()
+    return props | sides.build_sides(props, furniture.WOODS)
 
 
 # ---------------------------------------------------------------- portas (sprites/doors.png)
@@ -686,8 +688,26 @@ def shrink(image):
 
 
 def fewer_colors(image):
-    """256 cores: um terço dos bytes, sem diferença à vista."""
-    return image.quantize(256, method=Image.Quantize.FASTOCTREE)
+    """256 cores: um terço dos bytes, sem diferença à vista. A conta é daqui, e não do `quantize`: num empate, ele escolhe uma cor no
+    Windows e outra no Linux, e a conferência da CI acusava a diferença."""
+    colors = sorted((color, count) for count, color in image.getcolors(image.width * image.height))
+    groups = {}
+    for color, count in colors:
+        groups.setdefault(tuple(channel >> 3 for channel in color), []).append((color, count))
+    ranked = sorted(groups.items(), key=lambda group: (-sum(count for _, count in group[1]), group[0]))[:256]
+    palette, index = [], {}
+    for i, (_, members) in enumerate(ranked):
+        total = sum(count for _, count in members)
+        palette.append(tuple((2 * sum(color[c] * count for color, count in members) + total) // (2 * total) for c in range(4)))
+        index |= {color: i for color, _ in members}
+    for color, _ in colors:
+        if color not in index:
+            index[color] = min(range(len(palette)), key=lambda i: (sum((a - b) ** 2 for a, b in zip(palette[i], color)), i))
+    small = Image.new("P", image.size)
+    small.putpalette(bytes(channel for color in palette for channel in color), "RGBA")
+    raw = image.tobytes()
+    small.putdata([index[tuple(raw[i:i + 4])] for i in range(0, len(raw), 4)])
+    return small
 
 
 def build_previews(tmj, tileset, props, doors):
@@ -709,8 +729,9 @@ def build_previews(tmj, tileset, props, doors):
     for door in (item for item in objects if item["type"] == "door"):
         for part in (row, row + 2):
             plan.alpha_composite(doors.crop((0, part * height, width, (part + 1) * height)), (door["x"] - DOOR_MARGIN, door["y"]))
-    for prop in sorted((item for item in objects if item["type"] == "prop"), key=lambda item: item["y"]):
-        image = props[prop["properties"][0]["value"]][0]
+    pieces = [(item["properties"][0]["value"], item) for item in objects if item["type"] == "prop"]
+    for sprite, prop in sorted(pieces, key=lambda piece: (furniture.place_of(piece[0]) != "rug", piece[1]["y"])):
+        image = props[sprite][0]
         plan.alpha_composite(image, (round(prop["x"] - image.width / 2), prop["y"] - image.height))
     return fewer_colors(shrink(plan)), fewer_colors(shrink(start))
 
@@ -722,13 +743,23 @@ MAP_DIR = os.path.join("assets", "map")
 SPRITES = os.path.join("packages", "client", "public", "sprites")
 PLANS_DIR = os.path.join("packages", "client", "public", "plans")
 PARTS_DIR = os.path.join(SPRITES, "parts")
-GAME = os.path.join("packages", "client", "src", "game")
 CATALOG_FILE = os.path.join("packages", "protocol", "src", "people-catalog.ts")
+PROPS_FILE = os.path.join("packages", "protocol", "src", "props-atlas.ts")
+
+
+def build_props_file(props, places):
+    """props-atlas.ts do protocolo: onde cada móvel está no atlas, o que ele bloqueia, onde vai e onde se senta nele."""
+    lines = []
+    for name, (x, y, w, h) in sorted(places.items()):
+        entry = {"x": x, "y": y, "w": w, "h": h, "solid": props[name][1], "place": furniture.place_of(name), "seats": furniture.seats_of(name)}
+        lines.append(f'  "{name}": {json.dumps(entry)},')
+    head = "// Gerado por tools/art/build_art.py a partir de assets/lpc. Não edite.\nimport type { PropDef } from \"./props.js\";\n\n"
+    return head + "export const PROPS_ATLAS: Readonly<Record<string, PropDef>> = {\n" + "\n".join(lines) + "\n};\n"
 
 
 def generate(root, write_map=False):
     """Grava a arte sob `root`; devolve os caminhos gravados, relativos a `root` (sem os mapas)."""
-    for directory in (MAP_DIR, SPRITES, PLANS_DIR, PARTS_DIR, GAME, os.path.dirname(CATALOG_FILE)):
+    for directory in (MAP_DIR, SPRITES, PLANS_DIR, PARTS_DIR, os.path.dirname(CATALOG_FILE)):
         os.makedirs(os.path.join(root, directory), exist_ok=True)
     written = []
 
@@ -744,10 +775,9 @@ def generate(root, write_map=False):
     tileset = build_tileset()
     save_image(tileset, os.path.join(MAP_DIR, "office.png"))
     props = build_props()
-    atlas, places = pack({name: image for name, (image, _) in props.items()})
+    atlas, places = pack({name: image for name, (image, _) in props.items()}, width=1024)
     save_image(atlas, os.path.join(SPRITES, "props.png"))
-    lines = [f'  "{name}": {json.dumps({"x": x, "y": y, "w": w, "h": h, "solid": props[name][1]})}' for name, (x, y, w, h) in sorted(places.items())]
-    save_text("{\n" + ",\n".join(lines) + "\n}\n", os.path.join(GAME, "props.json"))
+    save_text(build_props_file(props, places), PROPS_FILE)
     doors = build_doors(tileset)
     save_image(doors, os.path.join(SPRITES, "doors.png"))
     save_image(build_robot(), os.path.join(SPRITES, "robot.png"))

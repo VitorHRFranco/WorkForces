@@ -1,17 +1,9 @@
-import { LEGACY, parseAppearance, type Appearance, type Direction, type Point, type Rect } from "@workforces/protocol";
+import { LEGACY, parseAppearance, type Appearance, type Direction } from "@workforces/protocol";
 
 /** Lado de cada quadro, em px. A folha de uma pessoa, montada a partir da aparência (compose.ts), tem 4 linhas (cima, esquerda, baixo, direita) de 12 quadros. */
 export const PERSON_FRAME = 64;
 /** Linha dos pés dentro do quadro: a posição de uma pessoa no mapa é a dos pés. */
 export const FOOT_Y = 62;
-
-/** Caixa de colisão nos pés, em px do mapa: a cabeça passa na frente da parede e dos móveis, como numa vista de cima. */
-export const FOOTPRINT = { width: 16, height: 8 };
-
-/** A caixa dos pés de quem está em `at` (com a base nos pés). */
-export function feetBox(at: Point): Rect {
-  return { x: at.x - FOOTPRINT.width / 2, y: at.y - FOOTPRINT.height, width: FOOTPRINT.width, height: FOOTPRINT.height };
-}
 
 const COLUMNS = 12;
 const ROWS: Record<Direction, number> = { up: 0, left: 1, down: 2, right: 3 };

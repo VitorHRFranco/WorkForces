@@ -1,12 +1,16 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { FEATURE_SCHEDULE, LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type BusySlot, type PrivateEntry, type AgentInfo, type ChatEntry, type DeskInfo, type KnockOutcome, type LocalPullRequest, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type PullRequest, type Reaction, type ScheduleAlertKind, type ScheduleOutcome, type SchedulePerson, type ScheduledMeeting, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
+import { FEATURE_SCHEDULE, LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type BusySlot, type PrivateEntry, type AgentInfo, type ChatEntry, type DecorState, type DeskInfo, type KnockOutcome, type LocalPullRequest, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type PullRequest, type Reaction, type ScheduleAlertKind, type ScheduleOutcome, type SchedulePerson, type ScheduledMeeting, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
 export function compareAgents(a: AgentInfo, b: AgentInfo): number {
   return a.label.localeCompare(b.label) || a.id.localeCompare(b.id);
 }
+
+const NO_DECOR: DecorState = { rev: 0, pieces: null };
+type DecorPerson = Extract<ServerToClient, { type: "decorUpdated" }>["by"];
+type DecorRefusal = Extract<ServerToClient, { type: "decorRefused" }>["reason"];
 
 /** Tudo o que o escritório mostra, montado a partir das mensagens do servidor. Não sabe nada de tela. */
 export class OfficeState {
@@ -43,6 +47,8 @@ export class OfficeState {
   private readonly privateNames = new Map<number, string>();
   /** O que o servidor entende além do básico (`FEATURE_TYPING`, `FEATURE_STATUS`, `FEATURE_REACTIONS`); vazio num servidor antigo. */
   features: readonly string[] = [];
+  /** A decoração em uso (#127); num servidor sem ela, sempre a da planta. */
+  decor: DecorState = NO_DECOR;
   /** Ainda escolhendo a mesa ao entrar (#68): vê o escritório, mas não está nele. */
   choosing = false;
   /** Quem está digitando no chat agora (#57). */
@@ -67,6 +73,9 @@ export class OfficeState {
   private readonly scheduleResultListeners = new Set<(result: ScheduleOutcome, clash?: BusySlot) => void>();
   private readonly pushedBackListeners = new Set<(at: Point) => void>();
   private readonly doorListeners = new Set<(player: PlayerInfo) => void>();
+  private readonly decorUpdatedListeners = new Set<(by: DecorPerson) => void>();
+  private readonly decorTurnListeners = new Set<(by: DecorPerson | null) => void>();
+  private readonly decorRefusedListeners = new Set<(reason: DecorRefusal) => void>();
   private readonly doorRule: DoorRule;
 
   constructor(now: () => number = () => Date.now()) {
@@ -208,6 +217,24 @@ export class OfficeState {
     return () => this.doorListeners.delete(listener);
   }
 
+  /** Alguém salvou uma decoração nova (#127); quem salvou também recebe. */
+  onDecorUpdated(listener: (by: DecorPerson) => void): () => void {
+    this.decorUpdatedListeners.add(listener);
+    return () => this.decorUpdatedListeners.delete(listener);
+  }
+
+  /** Com quem está a vez de decorar (#127): a resposta ao seu pedido, ou o aviso de que a sua acabou (null: você perdeu o cargo). */
+  onDecorTurn(listener: (by: DecorPerson | null) => void): () => void {
+    this.decorTurnListeners.add(listener);
+    return () => this.decorTurnListeners.delete(listener);
+  }
+
+  /** O servidor não guardou a sua decoração (#127). */
+  onDecorRefused(listener: (reason: DecorRefusal) => void): () => void {
+    this.decorRefusedListeners.add(listener);
+    return () => this.decorRefusedListeners.delete(listener);
+  }
+
   /** O nome de quem está do outro lado de uma conversa: o de agora, ou o último conhecido se saiu. */
   privateName(personId: number): string {
     return this.players.get(personId)?.name ?? this.privateNames.get(personId) ?? "?";
@@ -265,6 +292,7 @@ export class OfficeState {
           this.scheduleAlerts.clear();
         }
         this.choosing = message.choosing === true;
+        this.decor = message.decor ?? NO_DECOR;
         this.typing.clear();
         break;
       case "playerJoined":
@@ -470,6 +498,16 @@ export class OfficeState {
         return;
       case "deskClaimFailed":
         for (const listener of this.claimFailedListeners) listener(message.deskId, message.reason);
+        return;
+      case "decorUpdated":
+        this.decor = { rev: message.rev, pieces: message.pieces };
+        for (const listener of this.decorUpdatedListeners) listener(message.by);
+        break;
+      case "decorTurn":
+        for (const listener of this.decorTurnListeners) listener(message.by);
+        return;
+      case "decorRefused":
+        for (const listener of this.decorRefusedListeners) listener(message.reason);
         return;
       case "playerReacted":
         for (const listener of this.liveReactionListeners) listener(message.playerId, message.reaction);

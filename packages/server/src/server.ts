@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import type { Appearance, DeskStyle, RobotStyle } from "@workforces/protocol";
 import type { User } from "./accounts/users.js";
@@ -14,6 +14,7 @@ import { registerAdminRoutes } from "./http/admin-routes.js";
 import { createAdminActions, type AdminActions } from "./admin/actions.js";
 import { loadMap, type LoadedMap } from "./map/load-map.js";
 import { Boards } from "./realtime/boards.js";
+import { Decor } from "./realtime/decor.js";
 import { Hub } from "./realtime/hub.js";
 import { Schedule } from "./realtime/schedule.js";
 import { World } from "./realtime/world.js";
@@ -126,7 +127,8 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
   }
   const schedule = new Schedule(db);
   const boards = new Boards(db, ctx.now, ctx.log);
-  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule, boards, mapMark: office.mark }, options.sockets);
+  const decor = new Decor(db, basename(config.mapFile), office.map, ctx.now, ctx.log);
+  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule, boards, decor, mapMark: office.mark }, options.sockets);
   const admin = createAdminActions(accounts, sockets);
   registerAdminRoutes(app, { ctx, accounts, admin });
   registerMapRoutes(app, office);

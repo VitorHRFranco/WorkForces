@@ -1,5 +1,6 @@
+import { ARRIVE_PX } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { ARRIVE_PX, STUCK_MS, STUCK_PX, routeStep, walkTick, type AutoWalk, stopsWalk, UntilReady } from "../src/game/route";
+import { STUCK_MS, STUCK_PX, routeStep, walkTick, type AutoWalk, stopsWalk, UntilReady } from "../src/game/route";
 
 describe("routeStep", () => {
   it("anda rumo ao próximo ponto na velocidade pedida", () => {

@@ -2,6 +2,7 @@
 const mode = process.env.FAKE_MODE;
 const ready = { type: "ready", pin: "p".repeat(43), anchor: "ANCHOR", adminInvite: null };
 process.on("message", (message) => {
+  if (message?.type === "owner") console.log(`dono: ${message.name}`);
   if (message?.type === "stop" && mode !== "stubborn" && mode !== "hung") process.exit(0);
 });
 if (mode === "output") {

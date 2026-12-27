@@ -24,6 +24,8 @@ export function OfficeMenu(props: {
   onToggleDesk: () => void;
   /** Abre a janela de reuniões marcadas (#124); ausente num servidor que não anuncia `FEATURE_SCHEDULE`. */
   onSchedule?: () => void;
+  /** Começa a decorar (#127); ausente para quem não pode, ou num servidor que não anuncia `FEATURE_DECOR`. */
+  onDecorate?: () => void;
   onPause: () => void;
   /** A escolha veio do teclado (Enter ou Espaço num mini): o foco volta ao "Escritório" quando o modal fechar. */
   onKeyboardChoice?: () => void;
@@ -87,6 +89,8 @@ export function OfficeMenu(props: {
             onClick={choose(() => props.onSchedule?.())}
           />
         );
+      case "decorar":
+        return <StackButton key={item} {...common} icon="decorar" label={t("decor.menu")} onClick={choose(() => props.onDecorate?.())} />;
       case "menu":
         return <StackButton key={item} {...common} icon="menu" label={t("office.pause")} onClick={choose(props.onPause)} />;
     }
@@ -94,7 +98,7 @@ export function OfficeMenu(props: {
 
   return (
     <StackRow>
-      {props.open && <Minis label={t("office.menu")}>{officeItems({ desk, status: status !== null, note: props.note !== undefined, schedule: props.onSchedule !== undefined }).map(mini)}</Minis>}
+      {props.open && <Minis label={t("office.menu")}>{officeItems({ desk, status: status !== null, note: props.note !== undefined, schedule: props.onSchedule !== undefined, decor: props.onDecorate !== undefined }).map(mini)}</Minis>}
       <StackButton paper="azul" icon="escritorio" label={t("office.menu")} open={props.open} onClick={props.onToggle} />
     </StackRow>
   );

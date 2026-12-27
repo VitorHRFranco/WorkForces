@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { parseOfficeMap, roomAt } from "@workforces/protocol";
+import { boardSpot, parseOfficeMap, roomAt } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { boardAt, boardSpot } from "../src/game/board-spot";
+import { boardAt } from "../src/game/board-spot";
 
 const map = parseOfficeMap(JSON.parse(readFileSync(new URL("../../../assets/map/office.tmj", import.meta.url), "utf8")));
 

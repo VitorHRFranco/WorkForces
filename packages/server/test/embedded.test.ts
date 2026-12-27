@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { get } from "node:https";
 import { createServer as netServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PIN_PATTERN, type EmbeddedToHost } from "@workforces/protocol";
 import { createAccountServices } from "../src/accounts/index.js";
 import { openDb } from "../src/db.js";
+import { SESSION_COOKIE } from "../src/http/cookies.js";
 import { runEmbedded, type EmbeddedChannel } from "../src/embedded-run.js";
 import { REPO_MAP, createUser } from "./helpers/setup.js";
 
@@ -120,6 +122,30 @@ describe("runEmbedded", () => {
     const env = envFor(await freePort(), { WF_MAP: join(REPO_MAP, "..", "compact-studio.tmj") });
     expect(await runEmbedded(env, channel, () => {})).toBeNull();
     expect(sent).toEqual([{ type: "failed", reason: "plan-too-small", people: 5, desks: 4 }]);
+  });
+
+  it("setOwner: a conta de quem hospeda vira a dona com o servidor no ar (#127)", async () => {
+    const db = openDb(join(dir, "workforces.db"));
+    const accounts = createAccountServices(db, Date.now);
+    const session = accounts.sessions.create((await createUser(accounts, "ana")).id);
+    db.close();
+    const port = await freePort();
+    const { sent, channel } = fakeChannel();
+    const handle = (await runEmbedded(envFor(port), channel, () => {}))!;
+    handles.push(handle);
+    const ready = sent[0]!;
+    if (ready.type !== "ready") throw new Error("esperava ready");
+    const me = () =>
+      new Promise<{ isAdmin: boolean }>((resolve, reject) => {
+        const request = get({ host: "127.0.0.1", port, path: "/api/me", ca: ready.anchor, checkServerIdentity: () => undefined, headers: { cookie: `${SESSION_COOKIE}=${session}` } }, (response) => {
+          let body = "";
+          response.on("data", (chunk) => (body += chunk)).on("end", () => resolve(JSON.parse(body)));
+        });
+        request.on("error", reject);
+      });
+    expect((await me()).isAdmin).toBe(false);
+    handle.setOwner("ana");
+    expect((await me()).isAdmin).toBe(true);
   });
 
   it("onStop fecha o servidor e libera a porta", async () => {

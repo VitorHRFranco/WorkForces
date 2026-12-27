@@ -1,4 +1,5 @@
 import type { EmbeddedToHost, HostToEmbedded } from "@workforces/protocol";
+import { nameKeyOf } from "./accounts/users.js";
 import { ServerConfigError, loadServerConfig } from "./config.js";
 import { PlanTooSmallError, startServer } from "./server.js";
 
@@ -8,12 +9,18 @@ export interface EmbeddedChannel {
   onStop(listener: () => void): void;
 }
 
+export interface EmbeddedHandle {
+  close(): Promise<void>;
+  /** A conta de quem hospeda vira a dona, com o servidor no ar (#127). */
+  setOwner(name: string): void;
+}
+
 /** Sobe o servidor para o app que o hospeda; conta o resultado pelo canal. `null` quando não subiu. */
 export async function runEmbedded(
   env: NodeJS.ProcessEnv,
   channel: EmbeddedChannel,
   log: (message: string) => void,
-): Promise<{ close(): Promise<void> } | null> {
+): Promise<EmbeddedHandle | null> {
   const fail = async (reason: "port-in-use" | "error", message: string): Promise<null> => {
     await channel.send({ type: "failed", reason, message });
     return null;
@@ -45,7 +52,15 @@ export async function runEmbedded(
   }
   channel.send({ type: "ready", pin: current.pin, anchor: current.anchor });
   channel.onStop(() => void server.app.close().catch(() => {}));
-  return { close: () => server.app.close() };
+  const { app, ctx, accounts, admin } = server;
+  return {
+    close: () => app.close(),
+    setOwner: (name) => {
+      ctx.office.admins.add(nameKeyOf(name));
+      const user = accounts.users.byNameIncludingDisabled(name);
+      if (user && !user.disabled) admin.refreshRole(user.id);
+    },
+  };
 }
 
 /** Liga o `runEmbedded` ao canal IPC do `fork`; sem canal, quem rodou não foi o app. */
@@ -68,8 +83,10 @@ export async function main(): Promise<void> {
     stopping = true;
     void starting.then((handle) => handle?.close().catch(() => {})).finally(() => process.exit(0));
   };
-  process.on("message", (message) => {
-    if ((message as HostToEmbedded | null)?.type === "stop") stop();
+  process.on("message", (received) => {
+    const message = received as HostToEmbedded | null;
+    if (message?.type === "stop") stop();
+    else if (message?.type === "owner") void starting.then((handle) => handle?.setOwner(message.name));
   });
   // O app caiu: sem ele ninguém para o servidor.
   process.on("disconnect", stop);

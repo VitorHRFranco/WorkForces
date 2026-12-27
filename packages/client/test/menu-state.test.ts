@@ -22,6 +22,8 @@ describe("os menus da pilha do escritório", () => {
     expect(officeItems({ desk: { closed: false }, status: true, note: true })).toEqual(["status", "recado", "mesa", "menu"]);
     expect(officeItems({ desk: { closed: false }, status: true, note: true, schedule: true })).toEqual(["status", "recado", "mesa", "reunioes", "menu"]);
     expect(officeItems({ desk: null, status: false, schedule: true })).toEqual(["reunioes", "menu"]);
+    // Decorar (#127), só para quem pode, antes do último.
+    expect(officeItems({ desk: null, status: false, schedule: true, decor: true })).toEqual(["reunioes", "decorar", "menu"]);
   });
 
   it("abrir o Personalizar ou Meus agentes fecha o menu aberto (um Esc não fecha duas coisas)", () => {

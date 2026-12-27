@@ -19,16 +19,17 @@ export function menuAfterStackClick(current: OpenMenu, clicked: "own" | "customi
   return clicked === "own" || clicked === "customize" ? null : toggleMenu(current, clicked);
 }
 
-export type OfficeItem = "status" | "recado" | "mesa" | "reunioes" | "menu";
+export type OfficeItem = "status" | "recado" | "mesa" | "reunioes" | "decorar" | "menu";
 
-/** Os minis do menu Escritório, na ordem: status quando o servidor entende (#60), o recado idem (#77), mesa só para quem tem mesa, reuniões quando o servidor entende (#124); e o menu do Esc, para quem usa o mouse (#82: Sair e Computadores ficam nele). Idioma e Créditos ficam no menu inicial (#40); convites não existem mais (#42). */
-export function officeItems({ desk, status, note = false, schedule = false }: { desk: { closed: boolean } | null; status: boolean; note?: boolean; schedule?: boolean }): OfficeItem[] {
+/** Os minis do menu Escritório, na ordem: status quando o servidor entende (#60), o recado idem (#77), mesa só para quem tem mesa, reuniões quando o servidor entende (#124); decorar para o dono e os admins (#127); e o menu do Esc, para quem usa o mouse (#82: Sair e Computadores ficam nele). Idioma e Créditos ficam no menu inicial (#40); convites não existem mais (#42). */
+export function officeItems({ desk, status, note = false, schedule = false, decor = false }: { desk: { closed: boolean } | null; status: boolean; note?: boolean; schedule?: boolean; decor?: boolean }): OfficeItem[] {
   const items: OfficeItem[] = [];
   if (status) items.push("status");
   // O recado (#77) logo depois do status, quando o servidor entende.
   if (note) items.push("recado");
   if (desk) items.push("mesa");
   if (schedule) items.push("reunioes");
+  if (decor) items.push("decorar");
   items.push("menu");
   return items;
 }
