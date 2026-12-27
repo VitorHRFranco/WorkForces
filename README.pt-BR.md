@@ -128,7 +128,7 @@ pnpm app      # abre o app a partir do build
 
 - `pnpm e2e` (Electron e Playwright) roda no CI; `pnpm demo` grava a sessão de demonstração e `pnpm demo:gifs` monta com ela os GIFs deste README (precisa de Python com Pillow, NumPy e imageio-ffmpeg; melhor num computador com placa de vídeo).
 - A arte vem do [LPC Revised](https://github.com/ElizaWy/LPC) e do [LPC Universal](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator) e é gerada por `tools/art/build_art.py`.
-- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, escreva as novidades em `packages/protocol/src/news.ts` (sem elas, um teste falha), faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
+- **Lançar uma versão:** mude a `version` em `packages/app/package.json`, escreva em `packages/protocol/src/news.ts` as coisas novas (`items`) e as melhorias e correções (`fixes`) (sem nenhuma delas, um teste falha), faça o commit, `git tag vX.Y.Z` (igual à `version`, senão o release falha) e `git push origin vX.Y.Z`. O workflow "Instalador" cria o release em rascunho; publique-o no GitHub, e só então o app instalado se atualiza.
 
 ## Licença
 

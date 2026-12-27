@@ -17,11 +17,16 @@ const VERSION = (JSON.parse(readFileSync(new URL("../../app/package.json", impor
 const OFFERED = latestNews(NEWS, VERSION);
 const [LATEST, PREVIOUS] = OFFERED as [(typeof NEWS)[number], (typeof NEWS)[number]];
 const TITLE = `Novidades da versão ${VERSION}`;
+/** O que aparece ao abrir uma versão: as coisas novas ou, numa que só tem correções, elas. */
+const first = ({ items, fixes }: (typeof NEWS)[number]) => (items.length > 0 ? items : fixes);
 
 const popup = (page: Page) => page.getByRole("dialog", { name: TITLE });
 /** O popup em qualquer das versões. */
 const sheet = (page: Page) => page.locator(".modal.news");
-const versions = (page: Page) => sheet(page).getByRole("tab");
+const versions = (page: Page) => sheet(page).getByRole("tablist", { name: /^Vers/ }).getByRole("tab");
+const current = (page: Page) => sheet(page).getByRole("tablist", { name: /^Vers/ }).getByRole("tab", { selected: true });
+/** As abas dentro de uma versão: "Coisas novas" e "Melhorias e correções". */
+const kinds = (page: Page) => sheet(page).getByRole("tablist", { name: "O que mudou" }).getByRole("tab");
 const box = async (page: Page) => (await sheet(page).boundingBox())!;
 /** A altura, depois que o deslize termina. */
 async function settled(page: Page): Promise<{ y: number; height: number }> {
@@ -39,10 +44,10 @@ test("numa versão nova, o app para nas novidades; Continuar leva ao escritório
 
   const { app, page } = await office.launchApp({ dataDir });
   await expect(popup(page)).toBeVisible();
-  for (const item of LATEST.items) await expect(popup(page)).toContainText(item.text["pt-BR"]);
+  for (const item of first(LATEST)) await expect(popup(page)).toContainText(item.text["pt-BR"]);
   // As últimas versões ao lado; só a de agora era novidade, e ela já está aberta.
   await expect(versions(page)).toHaveText(OFFERED.map((release) => release.version));
-  await expect(sheet(page).getByRole("tab", { selected: true })).toHaveText(VERSION);
+  await expect(current(page)).toHaveText(VERSION);
   await expect(sheet(page).locator(".is-unseen")).toHaveCount(0);
   // Atrás está a tela inicial, com o escritório ainda fechado.
   await expect(page.getByRole("button", { name: "Continuar em" })).toBeVisible();
@@ -67,23 +72,23 @@ test("numa versão nova, o app para nas novidades; Continuar leva ao escritório
 test("quem pulou versões vê quais falta ver; sair sem fechar mostra de novo, e o Esc fecha (#137)", async () => {
   const seen = OFFERED[2]!.version;
   const skipped = OFFERED.filter((release) => compareVersions(release.version, seen) > 0 && release.version !== VERSION).map((release) => release.version);
-  const first = await office.launchApp({ newsSeen: seen });
-  await expect(popup(first.page)).toBeVisible();
-  await expect(sheet(first.page).locator(".is-unseen")).toHaveText(skipped);
-  await versions(first.page).filter({ hasText: PREVIOUS.version }).click();
-  await expect(first.page.getByRole("dialog", { name: `Novidades da versão ${PREVIOUS.version}` })).toBeVisible();
-  for (const item of PREVIOUS.items) await expect(sheet(first.page)).toContainText(item.text["pt-BR"]);
-  await expect(sheet(first.page)).not.toContainText(LATEST.items[0]!.text["pt-BR"]);
-  await expect(sheet(first.page).locator(".is-unseen")).toHaveCount(skipped.length - 1);
-  await office.closeApp(first.app);
-  expect(readProfile(first.dataDir).newsSeen).toBe(seen);
+  const opened = await office.launchApp({ newsSeen: seen });
+  await expect(popup(opened.page)).toBeVisible();
+  await expect(sheet(opened.page).locator(".is-unseen")).toHaveText(skipped);
+  await versions(opened.page).filter({ hasText: PREVIOUS.version }).click();
+  await expect(opened.page.getByRole("dialog", { name: `Novidades da versão ${PREVIOUS.version}` })).toBeVisible();
+  for (const item of first(PREVIOUS)) await expect(sheet(opened.page)).toContainText(item.text["pt-BR"]);
+  await expect(sheet(opened.page)).not.toContainText(first(LATEST)[0]!.text["pt-BR"]);
+  await expect(sheet(opened.page).locator(".is-unseen")).toHaveCount(skipped.length - 1);
+  await office.closeApp(opened.app);
+  expect(readProfile(opened.dataDir).newsSeen).toBe(seen);
 
-  const { app, page } = await office.launchApp({ dataDir: first.dataDir });
+  const { app, page } = await office.launchApp({ dataDir: opened.dataDir });
   await expect(popup(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(popup(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Entrar num escritório" })).toBeVisible();
-  expect(readProfile(first.dataDir).newsSeen).toBe(VERSION);
+  expect(readProfile(opened.dataDir).newsSeen).toBe(VERSION);
   await office.closeApp(app);
 });
 
@@ -111,20 +116,22 @@ test("Novidades, na tela inicial, mostra as últimas de novo sem mexer na versã
 
 test("a altura acompanha a versão escolhida até o limite, e os botões não saem do lugar (#137)", async () => {
   const { app, page } = await office.launchApp({ newsSeen: PREVIOUS.version, size: { width: 1280, height: 760 } });
-  const bySize = [...OFFERED].sort((a, b) => a.items.length - b.items.length);
+  const bySize = [...OFFERED].sort((a, b) => first(a).length - first(b).length);
   const [small, big] = [bySize[0]!.version, bySize.at(-1)!.version];
-  const pick = (version: string) => versions(page).filter({ hasText: version }).click();
+  const pick = (one: string) => versions(page).filter({ hasText: one }).click();
   await pick(small);
   const short = await settled(page);
   await page.screenshot({ path: "test-results/novidades-menor.png" });
-  const place = await versions(page).first().boundingBox();
+  // Um botão que não é escolhido aqui: o escolhido fica mais largo.
+  const idle = versions(page).filter({ hasText: OFFERED.find(({ version }) => version !== small && version !== big)!.version });
+  const place = await idle.boundingBox();
   await pick(big);
   const tall = await settled(page);
   await page.screenshot({ path: "test-results/novidades-maior.png" });
   expect(tall.height).toBeGreaterThan(short.height + 100);
   expect(tall.height).toBeLessThanOrEqual(760 * 0.85 + 1);
   expect(tall.y).toBeCloseTo(short.y, 0);
-  expect(await versions(page).first().boundingBox()).toEqual(place);
+  expect(await idle.boundingBox()).toEqual(place);
 
   // O último botão não passa do pé da folha, nem na menor.
   await pick(small);
@@ -135,10 +142,54 @@ test("a altura acompanha a versão escolhida até o limite, e os botões não sa
   // Pelo teclado: as setas trocam de versão.
   await versions(page).filter({ hasText: small }).focus();
   await page.keyboard.press("Home");
-  await expect(sheet(page).getByRole("tab", { selected: true })).toHaveText(VERSION);
+  await expect(current(page)).toHaveText(VERSION);
   await page.keyboard.press("ArrowDown");
-  await expect(sheet(page).getByRole("tab", { selected: true })).toHaveText(PREVIOUS.version);
-  await expect(sheet(page).getByRole("tab", { selected: true })).toBeFocused();
+  await expect(current(page)).toHaveText(PREVIOUS.version);
+  await expect(current(page)).toBeFocused();
+  await office.closeApp(app);
+});
+
+test("coisas novas numa aba, melhorias e correções na outra; a escolhida fica ao trocar de versão (#154)", async () => {
+  const { app, page } = await office.launchApp({ size: { width: 1280, height: 760 } });
+  await page.getByRole("button", { name: "Novidades", exact: true }).click();
+  const both = OFFERED.filter((release) => release.items.length > 0 && release.fixes.length > 0);
+  const [one, other] = both as [(typeof NEWS)[number], (typeof NEWS)[number]];
+  const pick = (release: { version: string }) => versions(page).filter({ hasText: release.version }).click();
+  await pick(one);
+  await expect(kinds(page)).toHaveText(["Coisas novas", "Melhorias e correções"]);
+  await expect(kinds(page).first()).toHaveAttribute("aria-selected", "true");
+  await expect(sheet(page).getByRole("listitem")).toHaveCount(one.items.length);
+  await settled(page);
+  await page.screenshot({ path: "test-results/novidades-novas.png" });
+
+  await kinds(page).last().click();
+  await expect(sheet(page).getByRole("listitem")).toHaveCount(one.fixes.length);
+  for (const item of one.fixes) await expect(sheet(page)).toContainText(item.text["pt-BR"]);
+  await expect(sheet(page)).not.toContainText(one.items[0]!.text["pt-BR"]);
+  await settled(page);
+  await page.screenshot({ path: "test-results/novidades-correcoes.png" });
+  await pick(other);
+  await expect(sheet(page)).toContainText(other.fixes[0]!.text["pt-BR"]);
+
+  // Uma versão sem correções mostra só as coisas novas; voltando, a aba escolhida continua.
+  const single = OFFERED.find((release) => release.fixes.length === 0);
+  if (single) {
+    await pick(single);
+    await expect(kinds(page)).toHaveText(["Coisas novas"]);
+    await expect(sheet(page)).toContainText(single.items[0]!.text["pt-BR"]);
+    await settled(page);
+    await page.screenshot({ path: "test-results/novidades-so-novas.png" });
+    await pick(one);
+    await expect(sheet(page)).toContainText(one.fixes[0]!.text["pt-BR"]);
+  }
+
+  // Pelo teclado: as setas trocam de aba.
+  await kinds(page).last().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(kinds(page).first()).toBeFocused();
+  await expect(sheet(page)).toContainText(one.items[0]!.text["pt-BR"]);
+  await page.keyboard.press("ArrowLeft");
+  await expect(kinds(page).last()).toHaveAttribute("aria-selected", "true");
   await office.closeApp(app);
 });
 
@@ -149,9 +200,9 @@ for (const [lang, title, button, link] of [
   test(`numa janela pequena, a lista rola e o botão continua à vista (${lang}, #137)`, async () => {
     const { app, page } = await office.launchApp({ newsSeen: "0.1.0", lang, size: { width: 640, height: 400 } });
     const dialog = page.getByRole("dialog", { name: title });
-    await expect(dialog).toContainText(LATEST.items[0]!.title[lang]);
+    await expect(dialog).toContainText(first(LATEST)[0]!.title[lang]);
     // A versão com mais itens não cabe nesta altura.
-    const longest = [...OFFERED].sort((a, b) => b.items.length - a.items.length)[0]!;
+    const longest = [...OFFERED].sort((a, b) => first(b).length - first(a).length)[0]!;
     await dialog.getByRole("tab").filter({ hasText: longest.version }).click();
     const opened = sheet(page);
     const list = opened.locator(".news-list");
@@ -162,7 +213,8 @@ for (const [lang, title, button, link] of [
     await settled(page);
     await page.screenshot({ path: `test-results/novidades-pequena-${lang}.png` });
 
-    // Pelo teclado: o Tab leva das versões à lista, e o End a rola até o fim.
+    // Pelo teclado: o Tab leva das versões às abas e à lista, e o End a rola até o fim.
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await expect(list).toBeFocused();
     await page.keyboard.press("End");
