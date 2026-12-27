@@ -238,12 +238,13 @@ describe("chapéus (#129)", () => {
           const has = (set: Set<number>, x: number, y: number) => set.has((row * 64 + y) * 768 + col * 64 + x);
           const widths = Array.from({ length: 64 }, (_, y) => Array.from({ length: 64 }, (_, x) => solid(x, y)).filter(Boolean).length);
           const brim = widths.lastIndexOf(Math.max(...widths));
+          const wrong: string[] = [];
           for (let y = 0; y < 64; y++) {
             for (let x = 0; x < 64; x++) {
-              if (y < brim) expect(has(visible, x, y), `${style} com ${hair}, quadro ${col},${row}, pixel ${x},${y}`).toBe(false);
-              if (y > brim + 6) expect(has(visible, x, y)).toBe(has(before, x, y));
+              if (y < brim ? has(visible, x, y) : y > brim + 6 && has(visible, x, y) !== has(before, x, y)) wrong.push(`${x},${y}`);
             }
           }
+          expect(wrong, `${style} com ${hair}, quadro ${col},${row}`).toEqual([]);
         }
       }
     }
