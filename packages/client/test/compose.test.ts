@@ -227,12 +227,13 @@ describe("chapéus (#129)", () => {
     new Set(differing(composeSheet({ ...look, hair: { ...look.hair, color: "Raven" } }, part), composeSheet({ ...look, hair: { ...look.hair, color: "White" } }, part)));
 
   it("o que cobre a cabeça esconde o cabelo acima da aba, e o de baixo continua", () => {
+    const bare = new Map(hairs.map((hair) => [hair, visibleHair({ ...plain, hair: { style: hair, color: "Raven" }, hat: null })]));
     for (const style of HATS.filter(covers)) {
       const hat = part(`${style}.png`);
       for (const hair of hairs) {
         const look: Appearance = { ...plain, hair: { style: hair, color: "Raven" }, hat: { style, color: "Red" } };
         const visible = visibleHair(look);
-        const before = visibleHair({ ...look, hat: null });
+        const before = bare.get(hair)!;
         for (const [col, row] of [[8, 2], [3, 3], [11, 1], [11, 2], [0, 0]] as const) {
           const solid = (x: number, y: number) => hat.data[((row * 64 + y) * 768 + col * 64 + x) * 4 + 3] !== 0;
           const has = (set: Set<number>, x: number, y: number) => set.has((row * 64 + y) * 768 + col * 64 + x);
