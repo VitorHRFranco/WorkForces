@@ -10,7 +10,7 @@
 
 Cada pessoa entra pelo app de desktop (Windows ou Linux) e chama os seus agentes (Claude Code, Codex ou Gemini), que rodam no computador dela e aparecem como robôs na mesa. Quem chega perto da mesa vê o terminal do agente ao vivo, só olhando.
 
-https://github.com/user-attachments/assets/1b773049-78a9-49f9-8ed3-e597d8cc576a
+https://github.com/user-attachments/assets/5d30ed8d-8d6e-43e7-ab30-0c750d3c72e2
 
 ## Veja funcionando
 
