@@ -125,6 +125,11 @@ export function OfficePage() {
   const [pause, setPause] = useState<PauseView>(null);
   const pauseRef = useRef(pause);
   pauseRef.current = pause;
+  const paused = pause !== null;
+  // Quem fica no escritório não troca de tela: abrir a pausa também procura versão nova (#167).
+  useEffect(() => {
+    if (paused) bridge.update.check();
+  }, [paused]);
   /** Quantos computadores têm acesso à conta, relido ao abrir a pausa: com um só, Computadores não aparece (#82). */
   const [computerCount, setComputerCount] = useState(0);
   useEffect(() => {

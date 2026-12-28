@@ -1131,7 +1131,7 @@ async function start(): Promise<void> {
 
   // Atualização automática: só instalado (o `autoUpdater` só é tocado aqui, então em desenvolvimento e no E2E nem nasce).
   const updatesEnabled = app.isPackaged && !process.env.WF_NO_UPDATE;
-  const inert: Updater = { autoDownload: false, autoInstallOnAppQuit: false, checkForUpdates: () => Promise.resolve(null), quitAndInstall: () => {}, on: () => undefined };
+  const inert: Updater = { autoDownload: false, autoInstallOnAppQuit: false, checkForUpdates: () => Promise.resolve(null), downloadUpdate: () => Promise.resolve(null), quitAndInstall: () => {}, on: () => undefined };
   const updater: Updater = updatesEnabled ? electronUpdater.autoUpdater : inert;
   if (updatesEnabled && process.env.WF_UPDATE_URL) {
     const feed = updateFeed(process.env);
@@ -1142,10 +1142,13 @@ async function start(): Promise<void> {
     updater,
     enabled: updatesEnabled,
     download: !process.env.WF_UPDATE_NO_DOWNLOAD,
-    notify: (version) => sendToPage("app:update", version),
+    notify: (status) => sendToPage("app:update", status),
+    restart: () => void restartForUpdate(),
+    dropConnections: () => void electronUpdater.autoUpdater.netSession.closeAllConnections().catch(() => {}),
     log: (message, level) => logTo("atualização", level ?? "warn", "atualização: ")(message),
   });
   app.on("will-quit", updates.stop);
+  win.on("focus", () => updates.check());
   // O perfil local: uma aparência só, para todos os escritórios (mandá-la ao escritório aberto é com a página), e o idioma.
   handle("app:languageGet", () => appLanguage());
   handle("app:languageSet", (value) => {
@@ -1259,9 +1262,12 @@ async function start(): Promise<void> {
     return pendingNews({ newsSeen: profile.newsSeen(), firstTime }, app.getVersion());
   });
   handle("app:newsSeen", () => newsSeen());
-  handle("app:updateCurrent", () => updates.downloaded());
-  handle("app:restartToUpdate", async () => {
-    if (updates.downloaded() === null || quitting) return;
+  handle("app:updateStatus", () => updates.status());
+  handle("app:updateInstall", () => updates.install());
+  on("app:updateCheck", () => updates.check());
+  /** A versão nova está no disco, e a pessoa pediu: fecha, instala e reabre. */
+  const restartForUpdate = async (): Promise<void> => {
+    if (quitting) return;
     quitting = true;
     const wasOn = host?.status().state === "on";
     // O escritório deste computador desliga antes, como na saída; `hostOff` evita que o `before-quit` espere de novo.
@@ -1288,10 +1294,10 @@ async function start(): Promise<void> {
         hostStopping = false;
         takeResumeMark(userData, app.getVersion());
         if (wasOn) void host?.turnOn().catch((error: unknown) => logger.warn("escritório", withReason("não consegui religar o escritório", error)));
-        sendToPage("app:updateFailed");
+        updates.restartFailed();
       },
     });
-  });
+  };
 
   // O koffi (minimizar a janela do agente) carrega uma vez ao abrir: o log diz se o app instalado o tem de pé.
   if (process.platform === "win32") {

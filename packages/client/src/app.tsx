@@ -16,6 +16,8 @@ import { useGeneration, usePath } from "./router";
 function Routes() {
   const path = usePath();
   const generation = useGeneration();
+  // Cada tela aberta é uma chance de achar versão nova (#167); o app segura o excesso.
+  useEffect(() => bridge.update.check(), [path]);
   if (path === "/login") return <LoginPage key={generation} />;
   if (path === "/office")
     return (

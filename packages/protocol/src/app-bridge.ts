@@ -127,6 +127,18 @@ export interface SoundPrefs {
   volume: number;
 }
 
+/** A versão nova que o app achou, para a barra do topo (#167). */
+export interface UpdateStatus {
+  version: string;
+  /**
+   * downloading: achada, e baixando; ready: no disco, esperando o clique; restarting: fechando para instalar;
+   * downloadFailed e restartFailed: não deu certo.
+   */
+  step: "downloading" | "ready" | "restarting" | "downloadFailed" | "restartFailed";
+  /** De 0 a 100, inteiro: quanto já baixou. */
+  percent: number;
+}
+
 /** O `window.workforces` do preload: tudo o que a página pede ao processo principal. */
 export interface AppBridge {
   startup(): Promise<AppRoute>;
@@ -188,13 +200,14 @@ export interface AppBridge {
     close(id: number): void;
     onEvent(listener: (id: number, event: SideSocketEvent) => void): () => void;
   };
-  /** Atualização automática: a versão já baixada, que entra quando o app reiniciar. */
+  /** Atualização automática: a versão nova que o app achou, do download ao reinício. */
   update: {
-    current(): Promise<string | null>;
-    onReady(listener: (version: string) => void): () => void;
-    restart(): Promise<void>;
-    /** O "Atualizar" não conseguiu fechar o app no prazo: o app continua de pé, como antes. */
-    onFailed(listener: () => void): () => void;
+    status(): Promise<UpdateStatus | null>;
+    onStatus(listener: (status: UpdateStatus) => void): () => void;
+    /** O clique no botão da barra: instala e reabre, ou tenta baixar de novo. */
+    install(): Promise<void>;
+    /** A pessoa mexeu num menu: vale uma verificação, se a última já faz tempo. */
+    check(): void;
   };
   /** As novidades da versão (#137), com o texto em `NEWS`. */
   news: {

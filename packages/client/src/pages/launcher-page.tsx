@@ -44,6 +44,7 @@ export function LauncherPage() {
   const [newIp, setNewIp] = useState("");
   const [newPort, setNewPort] = useState(DEFAULT_PORT);
   const [view, setView] = useState<View>(() => takeNextView() ?? "inicio");
+  useEffect(() => bridge.update.check(), [view]);
   const [appearance, setAppearance] = useState<Appearance | null>(null);
   /** O nome do perfil (#49): é o que aparece sob o personagem, o mesmo em todo escritório. */
   const [profileName, setProfileName] = useState<string | null>(null);
