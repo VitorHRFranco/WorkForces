@@ -114,6 +114,7 @@ export class DiscordIpc {
         if (ok) {
           this.socket = socket;
           this.ready = true;
+          this.deps.log("conectado");
         } else socket.destroy();
         resolve(ok);
       };

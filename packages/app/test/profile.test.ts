@@ -109,6 +109,18 @@ describe("ProfileStore — avisos dos agentes (#72)", () => {
     expect(new ProfileStore(file).sharePrs()).toBe(true);
   });
 
+  it("mostrar no Discord é ligado por padrão, e só um desligar de verdade o apaga (#161)", () => {
+    const store = new ProfileStore(file);
+    expect(store.discord()).toBe(true);
+    writeFileSync(file, "{quebrado");
+    expect(store.discord()).toBe(true);
+    writeFileSync(file, JSON.stringify({ discord: "não", name: "ana" }));
+    expect(store.discord()).toBe(true);
+    store.setDiscord(false);
+    expect(new ProfileStore(file).discord()).toBe(false);
+    expect(new ProfileStore(file).name()).toBe("ana");
+  });
+
   it("ligados por padrão; desligar fica gravado sem apagar o resto", () => {
     const store = new ProfileStore(file);
     expect(store.agentAlerts()).toBe(true);
