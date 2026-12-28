@@ -8,7 +8,7 @@ export const RETRY_MS = 30_000;
 /** Voltar ao mesmo escritório antes disto (uma queda de rede) não recomeça o tempo do perfil. */
 export const REJOIN_MS = 60_000;
 /** O aplicativo "WorkForces" no Discord. É público: qualquer um o vê, e ele não dá acesso a nada. */
-export const DISCORD_CLIENT_ID = "";
+export const DISCORD_CLIENT_ID = "1586930752820355175";
 /** O nome do logo no aplicativo do Discord. */
 const LOGO = "logo";
 const SITE: Record<Lang, string> = {

@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DiscordActivity } from "../src/discord/ipc.js";
-import { activityOf, DiscordPresence, GAP_MS, REJOIN_MS, RETRY_MS, type PresenceState } from "../src/discord/presence.js";
+import { activityOf, DISCORD_CLIENT_ID, DiscordPresence, GAP_MS, REJOIN_MS, RETRY_MS, type PresenceState } from "../src/discord/presence.js";
 
 const START = 1_800_000_000_000;
 
 describe("o que aparece no perfil (#161)", () => {
+  it("o aplicativo do Discord está preenchido", () => {
+    expect(DISCORD_CLIENT_ID).toMatch(/^\d{17,20}$/);
+  });
+
   it("em português: no escritório, os agentes trabalhando, desde quando e o site", () => {
     expect(activityOf({ since: START + 900, working: 3 }, "pt-BR")).toEqual({
       details: "No escritório",
