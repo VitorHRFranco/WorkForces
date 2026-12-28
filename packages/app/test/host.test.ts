@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TODAY_DESIGN, designFile, type HostAddressInfo, type HostSettingsInput, type HostState, type OfficeDesign } from "@workforces/protocol";
@@ -105,6 +105,8 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
   const confirmed: Array<[string, string]> = [];
   /** Roda no meio da conferência do loopback (para simular o servidor caindo ali). */
   const hooks: { duringConfirm: (() => void) | null } = { duringConfirm: null };
+  /** true: outro programa segura a pasta do escritório, e apagar falha. */
+  const disk = { locked: false };
   const host = new Host({
     settings: HostSettingsStore.load(file, () => {}),
     server,
@@ -121,10 +123,15 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
     entry: ENTRY,
     mapFile: (design) => `/x/${designFile(design)}`,
     dataDir: join(dir, "office"),
+    removeDir: async (path) => {
+      server.calls.push("removeDir");
+      if (disk.locked) throw new Error("EBUSY: resource busy or locked");
+      rmSync(path, { recursive: true, force: true });
+    },
     emit: (status) => states.push(status.state),
     log: () => {},
   });
-  return { host, server, portMapper, states, network, confirmed, hooks };
+  return { host, server, portMapper, states, network, confirmed, hooks, disk };
 }
 
 const saved = () => HostSettingsStore.load(file, () => {}).get();
@@ -698,5 +705,91 @@ describe("Host em WAN", () => {
     server.crash();
     await vi.waitFor(() => expect(server.calls).toEqual(["open", "start", "close"]));
     expect(host.status()).toMatchObject({ state: "off", wan: null });
+  });
+});
+
+describe("apagar o escritório (#164)", () => {
+  const NOT_CREATED = "Crie o escritório primeiro.";
+  const REMOVE_FAILED = "Não consegui apagar o escritório por completo. Feche outros programas que usem a pasta do WorkForces e tente de novo.";
+  const office = () => join(dir, "office");
+  /** O banco e o certificado, que o servidor de mentira não cria. */
+  const fillOffice = () => {
+    mkdirSync(join(office(), "tls"), { recursive: true });
+    writeFileSync(join(office(), "workforces.db"), "banco");
+    writeFileSync(join(office(), "tls", "ca.pem"), "PEM");
+  };
+
+  it("no ar: para o servidor, desfaz a porta no roteador, apaga a pasta e, por último, o host.json", async () => {
+    const { host, server } = setup();
+    await host.configure(WAN);
+    await host.turnOn();
+    fillOffice();
+    expect(await host.remove()).toEqual({ ok: true, pin: PIN });
+    expect(server.calls).toEqual(["open", "start", "stop", "close", "removeDir"]);
+    expect([existsSync(office()), existsSync(file)]).toEqual([false, false]);
+    expect(host.status()).toMatchObject({ created: false, state: "off", settings: null, error: null, addressChanged: null, inviteOrigin: null, wan: null });
+    expect(host.hostedPin()).toBeNull();
+  });
+
+  it("criado e nunca ligado, sem pasta: apaga, e não há pino para esquecer", async () => {
+    const { host } = setup();
+    await host.configure(LAN);
+    expect(await host.remove()).toEqual({ ok: true, pin: null });
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("sem escritório: recusa sem mexer no disco", async () => {
+    const { host, server } = setup();
+    fillOffice();
+    expect(await host.remove()).toEqual({ ok: false, error: NOT_CREATED });
+    expect(server.calls).toEqual([]);
+    expect(existsSync(join(office(), "workforces.db"))).toBe(true);
+  });
+
+  it("outro programa segura a pasta: diz o que fazer, o escritório continua na lista, e tentar de novo termina", async () => {
+    const { host, disk } = setup();
+    await host.configure(LAN);
+    await host.turnOn();
+    fillOffice();
+    disk.locked = true;
+    expect(await host.remove()).toEqual({ ok: false, error: REMOVE_FAILED });
+    expect(host.status()).toMatchObject({ created: true, state: "off", error: REMOVE_FAILED });
+    expect(existsSync(file)).toBe(true);
+    disk.locked = false;
+    expect(await host.remove()).toEqual({ ok: true, pin: PIN });
+    expect(host.status()).toMatchObject({ created: false, error: null });
+  });
+
+  it("pedido com o escritório ligando: espera subir, para e apaga", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    const release = server.hold();
+    const on = host.turnOn();
+    const removed = host.remove();
+    release();
+    expect(await on).toMatchObject({ ok: true });
+    expect(await removed).toEqual({ ok: true, pin: PIN });
+    expect(server.calls).toEqual(["start", "stop", "removeDir"]);
+    expect(host.status()).toMatchObject({ created: false, state: "off" });
+  });
+
+  it("um ligar pedido logo depois não sobe um escritório que não existe mais", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    const removed = host.remove();
+    const on = host.turnOn();
+    expect(await removed).toMatchObject({ ok: true });
+    expect(await on).toEqual({ ok: false, error: NOT_CREATED });
+    expect(server.calls).toEqual(["removeDir"]);
+  });
+
+  it("criar outro depois começa do zero: sem a conta do anfitrião nem o pino do antigo", async () => {
+    const { host } = setup();
+    await host.configure({ ...LAN, officePassword: "abc123" });
+    await host.turnOn();
+    host.setHostAccount("ana");
+    await host.remove();
+    expect(await host.configure({ ...LAN, name: "Outro" })).toMatchObject({ ok: true });
+    expect(saved()).toMatchObject({ name: "Outro", hostAccount: null, pin: null, officePassword: null, lastInviteHost: null });
   });
 });

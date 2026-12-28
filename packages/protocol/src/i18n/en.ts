@@ -9,6 +9,7 @@ export const en = {
   "app.host.startFailed": "Couldn't turn the office on. Try again. If it keeps happening, close WorkForces and open it again.",
   "app.host.startTimeout": "The office took too long to turn on. Try again.",
   "app.host.saveFailed": "Couldn't save the office settings. Close other programs that use the WorkForces folder and try again.",
+  "app.host.removeFailed": "Couldn't remove the whole office. Close other programs that use the WorkForces folder and try again.",
   "app.host.planTooSmall":
     "The {plan} plan can't be used: {people} people have a desk, and it only has {desks}. The office stays on the {before} plan. To free a desk, go into the office, right-click the desk of someone who no longer uses it and choose “Kick”.",
   "app.host.planTooSmallNow": "The {plan} plan can't be used: {people} people have a desk, and it only has {desks}. Choose a bigger plan in “Configure”.",
@@ -168,6 +169,7 @@ export const en = {
   "host.err.read": "Couldn't read this computer's office. Go back and try again.",
   "host.err.create": "Couldn't create the office. Try again.",
   "host.err.save": "Couldn't save. Try again.",
+  "host.err.remove": "Couldn't remove the office. Try again.",
   "host.err.start": "Couldn't turn the office on. Try again.",
   "host.useAnotherPortNote": "People who already joined will need the new address (“Change address”).",
   "host.useAnotherPort": "Use another port",
@@ -177,6 +179,11 @@ export const en = {
   "host.officeName": "Office name",
   "host.editTitle": "Configure {name}",
   "host.createTitle": "Create office",
+  "host.remove": "Remove office",
+  "host.removeTitle": "Remove this office?",
+  "host.removeBody":
+    "The accounts, desks, decoration, whiteboard and scheduled meetings are removed from this computer for good. Everyone who uses the office loses access. You can't undo this.",
+  "host.removeYes": "Remove everything",
   "host.mode": "Mode",
   "host.modeLan": "Host LAN",
   "host.modeLanLine": "for local networks",

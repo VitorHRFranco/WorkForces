@@ -16,6 +16,7 @@ const STOPPED_ALONE = (): string => tr("app.host.stoppedAlone");
 const START_FAILED = (): string => tr("app.host.startFailed");
 const START_TIMEOUT = (): string => tr("app.host.startTimeout");
 const SAVE_FAILED = (): string => tr("app.host.saveFailed");
+const REMOVE_FAILED = (): string => tr("app.host.removeFailed");
 const portInUse = (port: number): string => tr("app.host.portInUse", { port });
 const LOOPBACK = "127.0.0.1";
 
@@ -41,6 +42,8 @@ export interface HostDeps {
   mapFile(design: OfficeDesign): string;
   /** Onde o escritório guarda o banco e o certificado. */
   dataDir: string;
+  /** Apaga uma pasta inteira; não reclama se ela não existe. */
+  removeDir(dir: string): Promise<void>;
   emit(status: HostStatus): void;
   log(m: string): void;
 }
@@ -236,6 +239,32 @@ export class Host {
     entry.at = this.queued;
     this.turningOff = entry;
     return entry.promise;
+  }
+
+  /**
+   * Apaga o escritório deste computador (#164): desliga, tira do disco o banco e o certificado e, por último, o `host.json`. Se algo
+   * falhar no meio, ele continua em "Meu escritório", desligado, e apagar de novo termina. `pin`: o do escritório apagado, para
+   * esquecer as contas salvas dele (null: nunca ligou).
+   */
+  remove(): Promise<{ ok: true; pin: string | null } | { ok: false; error: string }> {
+    return this.serial(async () => {
+      if (!this.deps.settings.get()) return { ok: false, error: NOT_CREATED() };
+      // Antes de desligar: se o host.json não pôde ser gravado ao ligar, só o servidor no ar sabe o pino.
+      const pin = this.hostedPin();
+      try {
+        await this.stopNow();
+        await this.deps.removeDir(this.deps.dataDir);
+        this.deps.settings.remove();
+      } catch (error) {
+        this.deps.log(`não consegui apagar o escritório (${errorText(error)})`);
+        this.change("off", REMOVE_FAILED());
+        return { ok: false, error: REMOVE_FAILED() };
+      }
+      this.addressChanged = null;
+      this.planRefused = null;
+      this.change("off", null);
+      return { ok: true, pin };
+    });
   }
 
   /** A senha do escritório deste computador (null: sem senha ou sem escritório); o app a manda sozinho ao entrar nele. */

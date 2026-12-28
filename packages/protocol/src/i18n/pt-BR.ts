@@ -11,6 +11,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "app.host.startFailed": "Não consegui ligar o escritório. Tente de novo. Se repetir, feche e abra o WorkForces.",
   "app.host.startTimeout": "O escritório demorou demais para ligar. Tente de novo.",
   "app.host.saveFailed": "Não consegui salvar as configurações do escritório. Feche outros programas que usem a pasta do WorkForces e tente de novo.",
+  "app.host.removeFailed": "Não consegui apagar o escritório por completo. Feche outros programas que usem a pasta do WorkForces e tente de novo.",
   "app.host.planTooSmall":
     "Não dá para usar a planta {plan}: {people} pessoas têm mesa, e ela só tem {desks}. O escritório continua na planta {before}. Para liberar uma mesa, entre no escritório, clique com o botão direito na mesa de quem não usa mais e escolha “Expulsar”.",
   "app.host.planTooSmallNow": "Não dá para usar a planta {plan}: {people} pessoas têm mesa, e ela só tem {desks}. Escolha uma planta maior em “Configurar”.",
@@ -170,6 +171,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "host.err.read": "Não consegui ler o escritório deste computador. Volte e tente de novo.",
   "host.err.create": "Não consegui criar o escritório. Tente de novo.",
   "host.err.save": "Não consegui salvar. Tente de novo.",
+  "host.err.remove": "Não consegui apagar o escritório. Tente de novo.",
   "host.err.start": "Não consegui ligar o escritório. Tente de novo.",
   "host.useAnotherPortNote": "Quem já entrou vai precisar do endereço novo (“Trocar endereço”).",
   "host.useAnotherPort": "Usar outra porta",
@@ -179,6 +181,11 @@ export const ptBR: Record<keyof typeof en, string> = {
   "host.officeName": "Nome do escritório",
   "host.editTitle": "Configurar {name}",
   "host.createTitle": "Criar escritório",
+  "host.remove": "Apagar escritório",
+  "host.removeTitle": "Apagar este escritório?",
+  "host.removeBody":
+    "As contas, as mesas, a decoração, o quadro branco e as reuniões marcadas saem deste computador para sempre. Quem usa o escritório perde o acesso. Não dá para desfazer.",
+  "host.removeYes": "Apagar tudo",
   "host.mode": "Modo",
   "host.modeLan": "Hospedar LAN",
   "host.modeLanLine": "para redes locais",

@@ -149,6 +149,8 @@ export interface AppBridge {
     stop(): Promise<HostStatus>;
     /** A porta salva está ocupada: escolhe a seguinte livre, grava, liga e abre o escritório como o anfitrião. */
     useAnotherPort(): Promise<AppRoute>;
+    /** Desliga e apaga o escritório deste computador (#164): as contas, as mesas, a decoração e o resto não voltam. */
+    remove(): Promise<HostConfigResult>;
     onStatus(listener: (status: HostStatus) => void): () => void;
   };
   socket: {

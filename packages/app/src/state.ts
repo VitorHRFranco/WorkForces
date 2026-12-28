@@ -97,6 +97,12 @@ export class AppState {
     this.store.forget(id);
   }
 
+  /** O escritório deste computador foi apagado (#164): some com as contas dele e o fecha, salvo ou ainda na tela de entrar. O pino vem de fora: apagado, ele não é mais o do anfitrião. */
+  forgetHosted(pin: string): void {
+    if (this.open_?.pin === pin) this.open_ = null;
+    this.store.forgetPin(pin);
+  }
+
   /**
    * Troca o endereço de um escritório salvo; se era o aberto, fecha: ele aponta para o endereço antigo. Só com pino e
    * https: é o pino que garante que o endereço novo é o mesmo escritório, e a sessão e o token da ponte vão junto.

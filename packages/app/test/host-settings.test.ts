@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -23,6 +23,16 @@ describe("HostSettingsStore", () => {
   it("save grava e recarrega", () => {
     HostSettingsStore.load(file, () => {}).save(settings);
     expect(HostSettingsStore.load(file, () => {}).get()).toEqual(settings);
+  });
+
+  it("remove apaga o arquivo, e get() volta a dar null (#164)", () => {
+    const store = HostSettingsStore.load(file, () => {});
+    store.save(settings);
+    store.remove();
+    expect(store.get()).toBeNull();
+    expect(existsSync(file)).toBe(false);
+    // De novo, sem arquivo: não reclama.
+    expect(() => store.remove()).not.toThrow();
   });
 
   it("o host.json de antes do nome (com wanAddress) carrega com o pino, e a próxima gravação esquece o wanAddress", () => {

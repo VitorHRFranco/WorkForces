@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { z } from "zod";
 import { OfficeDesign, OfficeName, PIN_PATTERN, TODAY_DESIGN } from "@workforces/protocol";
 import { writeFileAtomic } from "../atomic-write.js";
@@ -77,5 +77,11 @@ export class HostSettingsStore {
   save(settings: HostSettings): void {
     writeFileAtomic(this.file, JSON.stringify({ version: 1, ...settings }, null, 2));
     this.current = { ...settings };
+  }
+
+  /** O escritório foi apagado (#164): sem o arquivo, não há escritório neste computador. */
+  remove(): void {
+    rmSync(this.file, { force: true });
+    this.current = null;
   }
 }

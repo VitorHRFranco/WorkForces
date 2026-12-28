@@ -375,6 +375,43 @@ describe("AppState", () => {
       expect(state.findHosted()).toBe(state.current()!.id);
     });
 
+    describe("forgetHosted, depois de apagar o escritório deste computador (#164)", () => {
+      /** Duas contas no escritório deste computador e uma num de fora; o aberto é o último em que se entrou. */
+      const withOffices = (last: "de fora" | "daqui") => {
+        const state = new AppState(OfficeStore.load(file, box), () => HOSTED_PIN);
+        const enter = (url: string, pin: string, userName: string) => {
+          state.add(url, { pin, anchor: "PEM" });
+          state.applyAuth({ session: `s-${userName}`, userName });
+        };
+        enter(LOCAL, HOSTED_PIN, "ana");
+        if (last === "daqui") enter("https://outro.exemplo", "O".repeat(43), "ana-de-fora");
+        enter(LOCAL, HOSTED_PIN, "teste");
+        if (last === "de fora") enter("https://outro.exemplo", "O".repeat(43), "ana-de-fora");
+        return state;
+      };
+
+      it("some com todas as contas dele, também no disco, e deixa os outros escritórios", () => {
+        const state = withOffices("de fora");
+        state.forgetHosted(HOSTED_PIN);
+        expect(state.list().map((office) => office.userName)).toEqual(["ana-de-fora"]);
+        expect(OfficeStore.load(file, box).list().map((office) => [office.userName, office.session])).toEqual([["ana-de-fora", "s-ana-de-fora"]]);
+        expect(OfficeStore.load(file, box).lastUsed()?.userName).toBe("ana-de-fora");
+        // O aberto era o de fora: continua aberto.
+        expect(state.current()).toMatchObject({ userName: "ana-de-fora", loggedIn: true });
+      });
+
+      it("fecha o escritório aberto quando é ele, salvo ou ainda na tela de entrar", () => {
+        const state = withOffices("daqui");
+        state.forgetHosted(HOSTED_PIN);
+        expect(state.current()).toBeNull();
+        expect(OfficeStore.load(file, box).lastUsed()).toBeNull();
+
+        state.openPending(LOCAL, HOSTED_PIN, "PEM");
+        state.forgetHosted(HOSTED_PIN);
+        expect(state.current()).toBeNull();
+      });
+    });
+
     it("abrir o app com o escritório deste computador como último usado vai à tela inicial, não para dentro dele", () => {
       const state = new AppState(OfficeStore.load(file, box), () => HOSTED_PIN);
       state.add("https://outro.exemplo", { pin: "O".repeat(43), anchor: "OUTRA" });
