@@ -109,6 +109,36 @@ test("a faixa acompanha a versão nova: a linha do download, o Atualizar quando 
   await expect(banner(page)).toHaveCount(0);
 });
 
+test("mexer nos menus pede ao app para procurar versão nova (#167)", async () => {
+  const page = await office.login(await office.account("bia"));
+  const app = office.appFor(page);
+  type Counter = { __checks: number };
+  await app.evaluate(({ ipcMain }) => {
+    (globalThis as unknown as Counter).__checks = 0;
+    ipcMain.on("app:updateCheck", () => (globalThis as unknown as Counter).__checks++);
+  });
+  let seen = 0;
+  /** Quantos pedidos vieram não importa (quem segura o excesso é o app): cada passo traz ao menos um. */
+  const asked = async (step: string) => {
+    const count = () => app.evaluate(() => (globalThis as unknown as Counter).__checks);
+    await expect.poll(count, { message: step }).toBeGreaterThan(seen);
+    seen = await count();
+  };
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Pausa" })).toBeVisible();
+  await asked("abrir a Pausa");
+  await page.getByRole("button", { name: "Sair do escritório", exact: true }).click();
+  await asked("voltar à tela inicial");
+  await page.getByRole("button", { name: "Escritórios", exact: true }).click();
+  await asked("abrir Escritórios");
+  await page.getByRole("button", { name: "Voltar", exact: true }).click();
+  await asked("voltar dos Escritórios");
+  await page.getByRole("button", { name: /^Continuar/ }).click();
+  await page.waitForFunction(() => "__workforces" in window);
+  await asked("entrar no escritório");
+});
+
 test("na primeira vez, a faixa aparece também no Personalizar e continua no topo ao rolar (#102)", async () => {
   const { app, page } = await office.launchApp({ profile: null, size: { width: 800, height: 560 } });
   await expect(page.locator(".customize-first")).toBeVisible();

@@ -18,9 +18,9 @@ const PAGE_MS = 30_000;
 const PORT_FREE_MS = 10_000;
 /** Quantas linhas do console do processo principal ficam guardadas para o log de uma falha. */
 const LOG_KEEP = 200;
-/** A primeira verificação de atualização sai 10 s depois de a janela abrir (FIRST_CHECK_MS do app); a ida aos Releases leva o resto. */
+/** A primeira verificação de atualização sai 3 s depois de a janela abrir (FIRST_CHECK_MS do app); a ida aos Releases leva o resto. */
 const UPDATE_CHECK_MS = 120_000;
-/** O fim de uma verificação no log do app (update.ts), com sucesso ou com falha. O console traz a linha com data, nível e origem na frente. */
+/** O fim de uma verificação no log do app (update.ts), com sucesso ou com falha. A linha tem data, nível e origem na frente. */
 const CHECK_DONE = /\[atualização\] verificação (terminou|falhou)/;
 
 test.skip(!EXE, "só roda com WF_PACKAGED_EXE apontando para o app instalado");
@@ -174,28 +174,26 @@ test("o app instalado cria o escritório com o Node que traz, sem Node no PATH, 
 });
 
 test("o app instalado, com a atualização ligada, verifica os Releases e continua de pé", async () => {
-  // A primeira abertura copia o runtime antes da janela, e a primeira verificação sai 10 s depois dela.
+  // A primeira abertura copia o runtime antes da janela, e a primeira verificação sai 3 s depois dela.
   test.setTimeout(240_000);
-  // Sem WF_NO_UPDATE o `autoUpdater` de verdade nasce e vai aos Releases do GitHub. O teste não clica em "Atualizar"
-  // (com um release mais novo que a versão do branch, o app baixaria em segundo plano).
+  // Sem WF_NO_UPDATE o `autoUpdater` de verdade nasce e vai aos Releases do GitHub.
   expect(process.env.WF_NO_UPDATE, "o teste precisa da atualização ligada").toBeUndefined();
   const root = mkdtempSync(join(tmpdir(), "wf-e2e-atualizacao-"));
   dirs.push(root);
   // Só verifica: um release mais novo que a versão do branch nunca é baixado nem instalado ao fechar (#15).
-  const { app, page } = await withEnv({ WF_RUNTIME_DIR: join(root, "runtime"), WF_UPDATE_NO_DOWNLOAD: "1" }, () =>
+  const { app, page, dataDir } = await withEnv({ WF_RUNTIME_DIR: join(root, "runtime"), WF_UPDATE_NO_DOWNLOAD: "1" }, () =>
     launchApp(root, { executablePath: EXE! }),
   );
   const log: string[] = [];
-  const updateLog: string[] = [];
-  let result: string | undefined;
   app.on("console", (message) => {
-    const text = message.text();
-    log.push(text);
+    log.push(message.text());
     if (log.length > LOG_KEEP) log.shift();
-    // As linhas do app (update.ts) e as do electron-updater, que escreve no console do processo principal.
-    if (/atualiza|update/i.test(text)) updateLog.push(text);
-    if (result === undefined && CHECK_DONE.test(text)) result = text;
   });
+  // A verificação pode sair antes de o teste ouvir o console: o arquivo de log tem tudo desde a abertura.
+  const updateLog = (): string[] => {
+    const path = join(dataDir, "logs", "app.log");
+    return existsSync(path) ? readFileSync(path, "utf8").split(/\r?\n/).filter((line) => line.includes("[atualização]")) : [];
+  };
   opened = { app, page, log };
 
   // 1. A tela inicial abre normalmente.
@@ -203,9 +201,9 @@ test("o app instalado, com a atualização ligada, verifica os Releases e contin
   await expect(create).toBeVisible();
 
   // 2. A primeira verificação termina (sem release publicado, falha; com o da mesma versão, não acha nada novo) e só vai ao log.
-  await expect.poll(() => result, { timeout: UPDATE_CHECK_MS, message: "a primeira verificação de atualização não terminou" }).toBeDefined();
-  console.log(`verificação de atualização no app instalado:${EOL}${updateLog.join(EOL)}`);
-  expect(updateLog.some((line) => line.includes("[atualização] verificando os Releases"))).toBe(true);
+  await expect.poll(() => updateLog().some((line) => CHECK_DONE.test(line)), { timeout: UPDATE_CHECK_MS, message: "a primeira verificação de atualização não terminou" }).toBe(true);
+  console.log(`verificação de atualização no app instalado:${EOL}${updateLog().join(EOL)}`);
+  expect(updateLog().some((line) => line.includes("[atualização] verificando os Releases"))).toBe(true);
 
   // 3. O app continua de pé: o processo principal e a janela respondem.
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
@@ -280,8 +278,8 @@ test("Atualiza: baixa a versão nova servida no runner, reinicia e volta já nel
     });
     opened = { app, page, log };
 
-    // 1. A versão nova é achada e baixada em segundo plano; a faixa aparece no topo do app.
-    await expect(page.getByText(`A versão ${NEXT_VERSION} já foi baixada.`)).toBeVisible({ timeout: UPDATE_ROUND_MS });
+    // 1. A versão nova é achada, e a faixa no topo do app acompanha o download até ela ficar pronta.
+    await expect(page.getByText(`A versão ${NEXT_VERSION} está pronta para instalar.`)).toBeVisible({ timeout: UPDATE_ROUND_MS });
 
     // 2. "Atualizar": o app sai e o instalador da versão nova roda em silêncio e reabre o app.
     opened = undefined;

@@ -110,6 +110,14 @@ jobs:
           path: packages/e2e/test-results/mesa-*.png
           retention-days: 7
           if-no-files-found: warn
+      # A barra de versão nova (update-banner.e2e.ts), para conferir a olho.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: faixa
+          path: packages/e2e/test-results/faixa-*.png
+          retention-days: 7
+          if-no-files-found: warn
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
