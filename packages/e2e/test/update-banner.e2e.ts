@@ -82,6 +82,8 @@ test("a faixa acompanha a versão nova: a linha do download, o Atualizar quando 
   await expect(line).toHaveAttribute("aria-valuenow", "45");
   const filled = () => line.evaluate((element) => element.getBoundingClientRect().width / element.parentElement!.getBoundingClientRect().width);
   await expect.poll(filled).toBeCloseTo(0.45, 2);
+  // A linha fica dentro do amarelo: colada na borda, ela some no fundo escuro da tela inicial.
+  expect(await line.evaluate((element) => element.parentElement!.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom)).toBeCloseTo(2, 1);
   await expect(banner(page).getByRole("button")).toHaveCount(1);
   await expect(action("Fechar")).toBeVisible();
   await page.screenshot({ path: "test-results/faixa-baixando.png" });

@@ -192,10 +192,11 @@ code {
   background: rgb(0 0 0 / 14%);
 }
 
-/* O download da versão nova (#167): enche como a do Discord se esvai. O app sabe do progresso cerca de uma vez por segundo. */
+/* O download da versão nova (#167): enche como a do Discord se esvai. O app sabe do progresso cerca de uma vez por segundo.
+   Um fio de amarelo embaixo a separa da tela inicial, que é quase preta: colada na borda, a linha sumia nela. */
 .update-banner-progresso {
   position: absolute;
-  bottom: 0;
+  bottom: 2px;
   left: 0;
   width: 100%;
   height: 3px;
