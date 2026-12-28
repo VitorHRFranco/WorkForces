@@ -11,7 +11,7 @@ export function GameView({
   sceneRef,
   walkTo,
   onWalkFailed,
-  onRobotMenu,
+  onMapMenu,
 }: {
   deps: OfficeSceneDeps;
   keyboardEnabled: boolean;
@@ -21,14 +21,14 @@ export function GameView({
   walkTo?: { target: WalkRequest; nonce: number } | null;
   /** O pedido de `walkTo` não achou caminho (ou a pessoa já saiu): o personagem não anda. */
   onWalkFailed?: () => void;
-  /** O botão direito num robô (#83), com o ponto da página. */
-  onRobotMenu?: (agent: AgentInfo, at: Point) => void;
+  /** O botão direito num robô (#83) ou numa mesa (#164), com o ponto da página: a página decide qual menu abre. */
+  onMapMenu?: (agent: AgentInfo | null, deskId: string | null, at: Point) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
 
-  const robotMenu = useRef(onRobotMenu);
-  robotMenu.current = onRobotMenu;
+  const mapMenu = useRef(onMapMenu);
+  mapMenu.current = onMapMenu;
 
   useEffect(() => {
     const element = host.current!;
@@ -58,9 +58,10 @@ export function GameView({
     const onContext = (event: MouseEvent) => {
       const at = { x: event.clientX, y: event.clientY };
       const agent = officeScene.robotAt(at);
-      if (!agent) return;
+      const deskId = officeScene.deskIdAt(at);
+      if (!agent && deskId === null) return;
       event.preventDefault();
-      robotMenu.current?.(agent, at);
+      mapMenu.current?.(agent, deskId, at);
     };
     element.addEventListener("contextmenu", onContext);
     return () => {

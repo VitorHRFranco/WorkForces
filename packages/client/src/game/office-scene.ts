@@ -658,6 +658,14 @@ export class OfficeScene extends Phaser.Scene {
     return { x: rect.left + (x - camera.worldView.x) * camera.zoom * scale, y: rect.top + (y - camera.worldView.y) * camera.zoom * scale };
   }
 
+  /** O inverso de `toPage`: um ponto da página em coordenadas do mapa. */
+  private toMap(page: Point): Point {
+    const camera = this.cameras.main;
+    const rect = this.game.canvas.getBoundingClientRect();
+    const scale = camera.zoom * (rect.width / this.scale.width);
+    return { x: camera.worldView.x + (page.x - rect.left) / scale, y: camera.worldView.y + (page.y - rect.top) / scale };
+  }
+
   /** O robô neste ponto da página (#83): o da frente, se houver mais de um; null fora de todos. */
   robotAt(page: Point): AgentInfo | null {
     return this.robotEntryAt(page)?.agent ?? null;
@@ -671,6 +679,12 @@ export class OfficeScene extends Phaser.Scene {
       return page.x >= a.x && page.x <= b.x && page.y >= a.y && page.y <= b.y;
     });
     return hit.reduce<(typeof hit)[number] | null>((front, entry) => (front === null || entry.robot.y > front.robot.y ? entry : front), null);
+  }
+
+  /** A mesa neste ponto da página (#164); null fora de todas, escolhendo a mesa ou decorando. */
+  deskIdAt(page: Point): string | null {
+    if (!this.ready || this.choosingShown || this.draft) return null;
+    return deskAt(this.map, this.toMap(page))?.id ?? null;
   }
 
   private deskScreenPoint(deskId: string): Point | null {

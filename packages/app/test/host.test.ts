@@ -455,7 +455,7 @@ describe("a planta do escritório (#126)", () => {
   const ROOMS: OfficeDesign = { plan: "rooms", look: "studio", floor: "carpet-blue" };
   const COMPACT: OfficeDesign = { plan: "compact", look: "corporate", floor: null };
   const TOO_SMALL: ServerStart = { ok: false, error: "plan-too-small", people: 6, desks: 4 };
-  const REFUSED = "Não dá para usar a planta Compacta: 6 pessoas têm mesa, e ela só tem 4. O escritório continua na planta Salas. Expulsar quem não usa mais o escritório libera a mesa.";
+  const REFUSED = "Não dá para usar a planta Compacta: 6 pessoas têm mesa, e ela só tem 4. O escritório continua na planta Salas. Para liberar uma mesa, entre no escritório, clique com o botão direito na mesa de quem não usa mais e escolha “Expulsar”.";
 
   it("o escritório abre com o mapa da planta e do visual, e com o piso escolhido", async () => {
     const { host, server } = setup();
