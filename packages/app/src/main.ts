@@ -1144,6 +1144,7 @@ async function start(): Promise<void> {
     download: !process.env.WF_UPDATE_NO_DOWNLOAD,
     notify: (status) => sendToPage("app:update", status),
     restart: () => void restartForUpdate(),
+    dropConnections: () => void electronUpdater.autoUpdater.netSession.closeAllConnections().catch(() => {}),
     log: (message, level) => logTo("atualização", level ?? "warn", "atualização: ")(message),
   });
   app.on("will-quit", updates.stop);

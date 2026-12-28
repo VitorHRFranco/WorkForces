@@ -18,6 +18,10 @@ export const FIRST_CHECK_MS = 3_000;
 export const CHECK_EVERY_MS = 15 * 60 * 1000;
 /** Quem mexe nos menus não faz o app verificar mais vezes do que isto. */
 export const CHECK_GAP_MS = 5 * 60 * 1000;
+/** Quanto um download pode ficar sem receber nada. O electron-updater tem um prazo assim, mas ele não vale com o `net` do Electron. */
+export const STALL_MS = 60_000;
+/** Quantas vezes o app baixa a mesma versão sem ninguém clicar: um instalador que sempre falha não gasta a internet da pessoa. */
+export const AUTO_DOWNLOADS = 3;
 
 export interface UpdateDeps {
   updater: Updater;
@@ -26,6 +30,8 @@ export interface UpdateDeps {
   notify(status: UpdateStatus): void;
   /** A versão está no disco, e a pessoa pediu: fechar e instalar. */
   restart(): void;
+  /** Derruba os pedidos em andamento do atualizador, que falham como numa queda da internet. */
+  dropConnections(): void;
   /** Sem nível é aviso; o começo e o fim de uma verificação que deu certo são rotina (`info`). */
   log(m: string, level?: "info"): void;
   /** `false`: só verifica, sem baixar nem instalar ao sair (o E2E que vai aos Releases de verdade). */
@@ -58,6 +64,11 @@ export function startUpdates(deps: UpdateDeps): Updates {
   let stopped = false;
   let lastCheck: number | null = null;
   let timer: NodeJS.Timeout;
+  /** A última verificação ainda não respondeu. */
+  let checking = false;
+  let stall: NodeJS.Timeout | undefined;
+  /** Quantos downloads da versão de agora começaram sozinhos. */
+  let autoDownloads = 0;
 
   const show = (next: UpdateStatus): void => {
     status = next;
@@ -65,14 +76,28 @@ export function startUpdates(deps: UpdateDeps): Updates {
   };
   const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+  /** Uma conexão que emudece não dá erro sozinha, e enquanto baixa nada é verificado: sem isto, a barra parava ali para sempre. */
+  const watchStall = (): void => {
+    clearTimeout(stall);
+    if (stopped) return;
+    stall = setTimeout(() => {
+      log("atualização: o download parou de receber; derrubando a conexão");
+      deps.dropConnections();
+      watchStall();
+    }, STALL_MS);
+    stall.unref();
+  };
   const startDownload = async (version: string): Promise<void> => {
     show({ version, step: "downloading", percent: 0 });
+    watchStall();
     try {
       await updater.downloadUpdate();
       show({ version, step: "ready", percent: 100 });
     } catch (error) {
       log(`atualização: download falhou: ${reason(error)}`);
       show({ version, step: "downloadFailed", percent: status?.percent ?? 0 });
+    } finally {
+      clearTimeout(stall);
     }
   };
 
@@ -83,17 +108,24 @@ export function startUpdates(deps: UpdateDeps): Updates {
     if (!download || stopped) return;
     // Uma versão mais nova, achada no meio, fica para a próxima verificação.
     if (status?.step === "downloading" || status?.step === "restarting") return;
-    if (status?.version === version && status.step !== "downloadFailed") return;
+    if (status?.version !== version) autoDownloads = 0;
+    else if (status.step !== "downloadFailed" || autoDownloads >= AUTO_DOWNLOADS) return;
+    autoDownloads++;
     void startDownload(version);
   });
   updater.on("download-progress", (info) => {
-    if (status?.step !== "downloading" || !Number.isFinite(info.percent)) return;
+    if (status?.step !== "downloading") return;
+    watchStall();
+    if (!Number.isFinite(info.percent)) return;
     const percent = Math.min(100, Math.max(0, Math.floor(info.percent)));
     if (percent !== status.percent) show({ ...status, percent });
   });
   updater.on("error", (error) => log(`atualização: ${error.message}`));
 
-  const failed = (error: unknown): void => log(`atualização: verificação falhou: ${reason(error)}`);
+  const failed = (error: unknown): void => {
+    checking = false;
+    log(`atualização: verificação falhou: ${reason(error)}`);
+  };
   const schedule = (ms: number): void => {
     clearTimeout(timer);
     timer = setTimeout(verify, ms);
@@ -103,10 +135,16 @@ export function startUpdates(deps: UpdateDeps): Updates {
     schedule(CHECK_EVERY_MS);
     if (status?.step === "downloading" || status?.step === "restarting") return;
     lastCheck = Date.now();
+    // O electron-updater devolve a verificação que ainda não respondeu: sem derrubar a conexão dela, nenhuma outra sairia.
+    if (checking) deps.dropConnections();
+    checking = true;
     log("atualização: verificando os Releases", "info");
     // Um erro síncrono do atualizador também não pode derrubar o timer.
     try {
-      updater.checkForUpdates().then(() => log("atualização: verificação terminou", "info"), failed);
+      updater.checkForUpdates().then(() => {
+        checking = false;
+        log("atualização: verificação terminou", "info");
+      }, failed);
     } catch (error) {
       failed(error);
     }
@@ -131,6 +169,7 @@ export function startUpdates(deps: UpdateDeps): Updates {
     stop: () => {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(stall);
     },
   };
 }

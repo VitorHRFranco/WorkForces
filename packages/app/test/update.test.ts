@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHECK_EVERY_MS, CHECK_GAP_MS, FIRST_CHECK_MS, restartToUpdate, startUpdates, takeResumeMark, updateFeed, writeResumeMark, type Updater } from "../src/update.js";
+import { AUTO_DOWNLOADS, CHECK_EVERY_MS, CHECK_GAP_MS, FIRST_CHECK_MS, STALL_MS, restartToUpdate, startUpdates, takeResumeMark, updateFeed, writeResumeMark, type Updater } from "../src/update.js";
 
 class FakeUpdater extends EventEmitter {
   autoDownload = true;
@@ -12,6 +12,7 @@ class FakeUpdater extends EventEmitter {
   downloads = 0;
   failNext = false;
   throwNext = false;
+  hangNext = false;
   quitAndInstall = vi.fn();
   /** Como termina o download em andamento. */
   finish: () => void = () => {};
@@ -19,6 +20,7 @@ class FakeUpdater extends EventEmitter {
   checkForUpdates(): Promise<unknown> {
     this.checks++;
     if (this.throwNext) throw new Error("quebrou");
+    if (this.hangNext) return new Promise(() => {});
     return this.failNext ? Promise.reject(new Error("sem rede")) : Promise.resolve(null);
   }
   downloadUpdate(): Promise<unknown> {
@@ -38,9 +40,10 @@ describe("startUpdates", () => {
   let updater: FakeUpdater;
   const notify = vi.fn();
   const restart = vi.fn();
+  const dropConnections = vi.fn();
   const log = vi.fn();
   const start = (options: { enabled?: boolean; download?: boolean } = {}) =>
-    startUpdates({ updater: updater as unknown as Updater, enabled: true, notify, restart, log, ...options });
+    startUpdates({ updater: updater as unknown as Updater, enabled: true, notify, restart, dropConnections, log, ...options });
   const found = (version: string) => updater.emit("update-available", { version });
   const progress = (percent: number) => updater.emit("download-progress", { percent });
   /** Deixa correr as promessas pendentes, sem andar o relógio. */
@@ -55,7 +58,7 @@ describe("startUpdates", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     updater = new FakeUpdater();
-    for (const mock of [notify, restart, log]) mock.mockClear();
+    for (const mock of [notify, restart, dropConnections, log]) mock.mockClear();
   });
   afterEach(() => vi.useRealTimers());
 
@@ -132,6 +135,20 @@ describe("startUpdates", () => {
       expect(log.mock.calls.at(-1)?.[0]).toBe(DONE);
     });
 
+    it("uma verificação que ficou sem resposta não trava as próximas: a seguinte derruba a conexão dela", async () => {
+      start();
+      updater.hangNext = true;
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      expect(dropConnections).not.toHaveBeenCalled();
+      updater.hangNext = false;
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
+      expect(dropConnections).toHaveBeenCalledTimes(1);
+      expect(updater.checks).toBe(2);
+      // A que respondeu não deixa nada para derrubar.
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
+      expect(dropConnections).toHaveBeenCalledTimes(1);
+    });
+
     it("enquanto baixa ou reinicia, não verifica; depois, volta a verificar", async () => {
       const updates = start();
       await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
@@ -199,6 +216,36 @@ describe("startUpdates", () => {
       progress(10);
       expect(updater.downloads).toBe(1);
       expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("o download parou no meio: 1 min sem progresso derruba a conexão, e a barra não fica parada", async () => {
+      expect(STALL_MS).toBe(MINUTE);
+      const updates = start();
+      found("0.7.0");
+      await vi.advanceTimersByTimeAsync(STALL_MS - 1);
+      // Qualquer progresso conta, mesmo sem mudar o número inteiro.
+      progress(0.2);
+      await vi.advanceTimersByTimeAsync(STALL_MS - 1);
+      expect(dropConnections).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(dropConnections).toHaveBeenCalledTimes(1);
+      // Não adiantou (outra conexão no lugar também parou): derruba de novo.
+      await vi.advanceTimersByTimeAsync(STALL_MS);
+      expect(dropConnections).toHaveBeenCalledTimes(2);
+      updater.fail(new Error("net::ERR_ABORTED"));
+      await vi.advanceTimersByTimeAsync(STALL_MS * 2);
+      expect(updates.status()).toMatchObject({ step: "downloadFailed" });
+      expect(dropConnections).toHaveBeenCalledTimes(2);
+    });
+
+    it("pronta ou parado o app, o vigia do download não derruba mais nada", async () => {
+      const updates = start();
+      await ready("0.7.0");
+      await vi.advanceTimersByTimeAsync(STALL_MS * 2);
+      found("0.7.1");
+      updates.stop();
+      await vi.advanceTimersByTimeAsync(STALL_MS * 2);
+      expect(dropConnections).not.toHaveBeenCalled();
     });
 
     it("saiu outra com uma pronta: baixa a nova, e o clique espera por ela", async () => {
@@ -275,6 +322,31 @@ describe("startUpdates", () => {
       found("0.7.0");
       expect(updater.downloads).toBe(2);
       expect(updates.status()).toMatchObject({ step: "downloading" });
+    });
+
+    it("um download que sempre falha não se repete para sempre: depois de 3, só com o clique, ou com outra versão", async () => {
+      expect(AUTO_DOWNLOADS).toBe(3);
+      const updates = start();
+      const failOnce = async () => {
+        updater.fail(new Error("sha512 checksum mismatch"));
+        await settle();
+      };
+      for (let i = 0; i < 5; i++) {
+        found("0.7.0");
+        await failOnce();
+      }
+      expect(updater.downloads).toBe(3);
+      expect(updates.status()).toMatchObject({ step: "downloadFailed" });
+      updates.install();
+      expect(updater.downloads).toBe(4);
+      await failOnce();
+      found("0.7.0");
+      expect(updater.downloads).toBe(4);
+      found("0.7.1");
+      expect(updater.downloads).toBe(5);
+      await failOnce();
+      found("0.7.1");
+      expect(updater.downloads).toBe(6);
     });
 
     it("o reinício não saiu: a barra diz", async () => {
