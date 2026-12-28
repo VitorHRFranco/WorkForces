@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { EOL, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -193,4 +193,48 @@ test("o anfitrião cria o escritório com senha, o convidado entra por IP e port
   expect(await answers(newPort)).toBe(true);
   await quitApp(host.app);
   await expect.poll(() => answers(newPort), { timeout: PORT_FREE_MS }).toBe(false);
+});
+
+test("apagar o escritório limpa tudo, solta a porta e deixa criar outro (#164)", async () => {
+  test.setTimeout(120_000);
+  const port = await freePort();
+  const { page, dataDir } = await openApp("anfitrião que apaga", { firstPort: port, name: "ana" });
+  const file = (name: string) => join(dataDir, name);
+  const hostPin = () => (JSON.parse(readFileSync(file("host.json"), "utf8")) as { pin: string | null }).pin;
+  const create = async (name: string) => {
+    await page.getByRole("button", { name: "Criar escritório" }).click();
+    await page.getByRole("textbox", { name: "Nome do escritório" }).fill(name);
+    await page.getByRole("button", { name: "Criar e entrar" }).click();
+    await expect(page.getByRole("heading", { name: `Entrar em ${name}` })).toBeVisible({ timeout: START_MS });
+  };
+
+  await create("Primeiro");
+  await createAccount(page, "ana", { ownOffice: true });
+  const firstPin = hostPin();
+  expect(firstPin).not.toBeNull();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Sair do escritório", exact: true }).click();
+  await page.getByRole("button", { name: "Meu escritório" }).click();
+
+  // Cancelar não mexe em nada: o escritório continua no ar.
+  const confirm = page.getByRole("dialog", { name: "Apagar este escritório?" });
+  await page.getByRole("button", { name: "Apagar escritório" }).click();
+  await expect(confirm).toContainText("Não dá para desfazer.");
+  await confirm.getByRole("button", { name: "Cancelar" }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(await answers(port)).toBe(true);
+
+  // Apagar com ele no ar: sai do ar, some do disco, e o menu volta a oferecer criar um.
+  await page.getByRole("button", { name: "Apagar escritório" }).click();
+  await confirm.getByRole("button", { name: "Apagar tudo" }).click();
+  await expect(page.getByRole("button", { name: "Criar escritório" })).toBeVisible({ timeout: START_MS });
+  await expect.poll(() => answers(port), { timeout: PORT_FREE_MS }).toBe(false);
+  expect([existsSync(file("office")), existsSync(file("host.json"))]).toEqual([false, false]);
+  expect((JSON.parse(readFileSync(file("offices.json"), "utf8")) as { offices: unknown[] }).offices).toEqual([]);
+
+  // Outro, na mesma porta e com outro certificado: a conta nasce de novo, sem aviso de certificado trocado.
+  await create("Segundo");
+  await expect(page.getByText("apresenta outro certificado")).toHaveCount(0);
+  await createAccount(page, "ana", { ownOffice: true });
+  expect(hostPin()).not.toBe(firstPin);
 });

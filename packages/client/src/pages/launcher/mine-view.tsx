@@ -29,6 +29,7 @@ export function MineView(props: {
   onStop: () => void;
   onConfigure: () => void;
   onUseAnotherPort: () => void;
+  onRemove: () => void;
 }) {
   const { host } = props;
   const changing = host?.state === "starting" || host?.state === "stopping";
@@ -78,6 +79,9 @@ export function MineView(props: {
             )}
             <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label={t("launcher.configure")} hint={null} onClick={props.onConfigure}>
               {t("launcher.configure")}
+            </PostIt>
+            <PostIt paper="escuro-2" size="pequeno" class="vista-acao" label={t("host.remove")} hint={null} disabled={props.busy || changing || host.askingFirewall} onClick={props.onRemove}>
+              {t("host.remove")}
             </PostIt>
           </div>
         </div>

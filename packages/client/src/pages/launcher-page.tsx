@@ -18,6 +18,7 @@ import { launcherMenu, mineNote, stageName, type Reach } from "./launcher/launch
 import { randomAppearance } from "../customize/options";
 import { MineView } from "./launcher/mine-view";
 import { OfficesView } from "./launcher/offices-view";
+import { RemoveOfficeModal } from "./launcher/remove-office-modal";
 
 type View = "inicio" | "escritorios" | "meu";
 
@@ -34,6 +35,8 @@ export function LauncherPage() {
   const [customizing, setCustomizing] = useState(false);
   const [credits, setCredits] = useState(false);
   const [news, setNews] = useState(false);
+  /** A confirmação de apagar o escritório deste computador (#164). */
+  const [removing, setRemoving] = useState(false);
   const [ip, setIp] = useState("");
   const [port, setPort] = useState(DEFAULT_PORT);
   const [busy, setBusy] = useState(false);
@@ -127,6 +130,24 @@ export function LauncherPage() {
     }
   };
 
+  /** Apaga o escritório deste computador (#164), já confirmado: o menu volta a oferecer "Criar escritório". */
+  const removeHost = async () => {
+    setRemoving(false);
+    setFlashText(null);
+    setBusy(true);
+    try {
+      const result = await bridge.host.remove();
+      if (!result.ok) return setFlashText(result.error);
+      setHost(result.status);
+      setView("inicio");
+      await load();
+    } catch {
+      setFlashText(t("host.err.remove"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const forget = async (office: OfficeSummary) => {
     setFlashText(null);
     try {
@@ -187,6 +208,7 @@ export function LauncherPage() {
       after={
         <>
           {credits && <CreditsModal onClose={() => setCredits(false)} />}
+          {removing && <RemoveOfficeModal onConfirm={() => void removeHost()} onClose={() => setRemoving(false)} />}
           {news && <NewsModal since={null} current={__APP_VERSION__} action={t("common.close")} onClose={() => setNews(false)} />}
           {customizing && (
             <CustomizeModal
@@ -247,6 +269,7 @@ export function LauncherPage() {
           onStop={() => void stopHost()}
           onConfigure={() => navigate("/host")}
           onUseAnotherPort={() => void run(() => bridge.host.useAnotherPort())}
+          onRemove={() => setRemoving(true)}
         />
       )}
     </LauncherFrame>
