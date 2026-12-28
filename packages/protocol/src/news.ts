@@ -19,6 +19,34 @@ export interface NewsRelease {
  */
 export const NEWS: readonly NewsRelease[] = [
   {
+    version: "0.6.2",
+    items: [
+      {
+        title: { "pt-BR": "Expulsar pela mesa", en: "Kick from the desk" },
+        text: {
+          "pt-BR": "O dono e os admins clicam com o botão direito na mesa de alguém para expulsar ou banir, mesmo com a pessoa fora.",
+          en: "The owner and admins right-click someone's desk to kick or ban them, even when that person isn't in the office.",
+        },
+      },
+      {
+        title: { "pt-BR": "Apagar o escritório", en: "Remove your office" },
+        text: {
+          "pt-BR": "Em “Meu escritório”, “Apagar escritório” tira tudo deste computador, e você pode criar outro do zero.",
+          en: "In “My office”, “Remove office” clears everything from this computer, and you can create another one from scratch.",
+        },
+      },
+    ],
+    fixes: [
+      {
+        title: { "pt-BR": "Trocar para uma planta menor", en: "Moving to a smaller floor plan" },
+        text: {
+          "pt-BR": "Quando nem todos cabem na planta nova, o aviso explica como liberar uma mesa.",
+          en: "When not everyone fits in the new plan, the message explains how to free a desk.",
+        },
+      },
+    ],
+  },
+  {
     version: "0.6.1",
     items: [
       {
