@@ -19,6 +19,19 @@ export interface NewsRelease {
  */
 export const NEWS: readonly NewsRelease[] = [
   {
+    version: "0.6.1",
+    items: [
+      {
+        title: { "pt-BR": "WorkForces no seu Discord", en: "WorkForces on your Discord" },
+        text: {
+          "pt-BR": "Seu perfil pode mostrar que você está no WorkForces, sem nomes. Com o Discord aberto, o app pergunta uma vez ao entrar no escritório.",
+          en: "Your profile can show that you are in WorkForces, with no names. With Discord open, the app asks once when you join an office.",
+        },
+      },
+    ],
+    fixes: [],
+  },
+  {
     version: "0.6.0",
     items: [
       {
