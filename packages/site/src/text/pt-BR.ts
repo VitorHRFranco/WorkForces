@@ -33,7 +33,7 @@ export const ptBR: SiteText = {
       chat: { tab: "Chat", text: "A mensagem aparece numa bolha em cima do seu personagem, e reagir leva um clique." },
     },
   },
-  tour: { title: "O passeio completo em dois minutos", text: "De entrar no escritório até o fim do dia, com som. Os títulos do vídeo estão em inglês." },
+  tour: { title: "O WorkForces em 46 segundos", text: "O escritório, os agentes e as pessoas, com som. O vídeo está em inglês." },
   how: {
     title: "Como funciona",
     items: [

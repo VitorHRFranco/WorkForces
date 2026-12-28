@@ -33,7 +33,7 @@ export const en: SiteText = {
       chat: { tab: "Chat", text: "Your message shows up in a bubble above your character, and reacting takes one click." },
     },
   },
-  tour: { title: "The whole tour in two minutes", text: "From joining the office to the end of the day, with sound." },
+  tour: { title: "WorkForces in 46 seconds", text: "The office, the agents and the people, with sound." },
   how: {
     title: "How it works",
     items: [
