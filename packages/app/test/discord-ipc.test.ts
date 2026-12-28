@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DiscordIpc, discordPaths, encodeFrame, FrameReader, type DiscordActivity } from "../src/discord/ipc.js";
+import { DiscordIpc, discordOpen, discordPaths, encodeFrame, FrameReader, type DiscordActivity } from "../src/discord/ipc.js";
 
 const servers: Server[] = [];
 const sockets: Socket[] = [];
@@ -106,6 +106,20 @@ describe("as mensagens", () => {
     broken.writeUInt32LE(1, 0);
     broken.writeUInt32LE(4, 4);
     expect(() => new FrameReader().push(broken)).toThrow();
+  });
+});
+
+describe("há um Discord aberto? (#161)", () => {
+  it("acha o canal sem mandar nada, e não deixa nada aberto", async () => {
+    const discord = await fakeDiscord();
+    expect(await discordOpen([freePath(), discord.path])).toBe(true);
+    await vi.waitFor(() => expect(discord.live[0]?.destroyed).toBe(true));
+    expect(discord.got).toEqual([]);
+  });
+
+  it("sem canal nenhum: não", async () => {
+    expect(await discordOpen([freePath(), freePath()])).toBe(false);
+    expect(await discordOpen([])).toBe(false);
   });
 });
 

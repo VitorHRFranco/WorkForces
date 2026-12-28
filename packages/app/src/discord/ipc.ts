@@ -59,6 +59,25 @@ export class FrameReader {
   }
 }
 
+/** Há um Discord aberto neste computador? Só abre o canal e fecha: não se apresenta nem manda nada. */
+export async function discordOpen(paths: string[]): Promise<boolean> {
+  for (const path of paths) {
+    const found = await new Promise<boolean>((resolve) => {
+      const socket = connect(path);
+      const settle = (open: boolean): void => {
+        clearTimeout(timer);
+        socket.destroy();
+        resolve(open);
+      };
+      const timer = setTimeout(() => settle(false), TIMEOUT_MS);
+      socket.on("connect", () => settle(true));
+      socket.on("error", () => settle(false));
+    });
+    if (found) return true;
+  }
+  return false;
+}
+
 export interface DiscordIpcDeps {
   clientId: string;
   paths: string[];

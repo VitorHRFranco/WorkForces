@@ -25,8 +25,8 @@ const FIRST_CONTROL = "input:not([disabled]), button:not([disabled])";
 /**
  * Menu de pausa do escritório (#80, #82): abre no Esc com "Continuar", "Configurações" e "Sair do escritório", três post-its
  * sobre o mapa. "Configurações" troca o conteúdo do mesmo modal por uma folha de papel com três abas: Geral (avisos dos agentes,
- * #72, e o acesso dos computadores), Gráficos (animações, #81, e a aceleração por GPU, #94) e Sons (#65), com a conversa por voz
- * (#89). Tudo vale na hora, menos a GPU, que vale na próxima abertura; "Voltar" ou Esc retornam aos itens.
+ * #72, o perfil do Discord, #161, e o acesso dos computadores), Gráficos (animações, #81, e a aceleração por GPU, #94) e Sons (#65),
+ * com a conversa por voz (#89). Tudo vale na hora, menos a GPU, que vale na próxima abertura; "Voltar" ou Esc retornam aos itens.
  */
 export function PauseMenu({
   view,
@@ -84,6 +84,8 @@ export function PauseMenu({
   /** O `gh`, de onde vêm os PRs (#120). null: ainda perguntando ao app. */
   const [gh, setGh] = useState<GhState | null>(null);
   const ghHelp = gh === null || gh === "ready" ? null : GH_HELP[gh];
+  /** O perfil do Discord (#161). null: ainda lendo do app. */
+  const [discord, setDiscord] = useState<boolean | null>(null);
   const [animations, setAnimations] = useState<boolean | null>(null);
   const animationsRef = useRef<boolean>(true);
   if (animations !== null) animationsRef.current = animations;
@@ -143,6 +145,10 @@ export function PauseMenu({
     }
     void bridge?.prefs?.sharePrs?.get().then(
       (on) => active && setSharePrs(on),
+      () => {},
+    );
+    void bridge?.prefs?.discord?.get().then(
+      (on) => active && setDiscord(on),
       () => {},
     );
     void bridge?.agents?.ghState().then(
@@ -261,6 +267,11 @@ export function PauseMenu({
     );
   };
 
+  const updateDiscord = (on: boolean) => {
+    setDiscord(on);
+    void bridge.prefs.discord.set(on).catch(() => mounted.current && setDiscord(!on));
+  };
+
   const handleEscape = () => {
     const next = pauseAfterKey(view, "Escape");
     if (next === null) onClose();
@@ -348,6 +359,20 @@ export function PauseMenu({
                     <small id="pause-prs-hint">{t("prefs.sharePrsHint")}</small>
                   </div>
                 )}
+                <div class="pause-group">
+                  <label class="pause-row">
+                    <span>{t("prefs.discord")}</span>
+                    <input
+                      type="checkbox"
+                      class="wf-chave"
+                      aria-describedby="pause-discord-hint"
+                      checked={discord ?? false}
+                      disabled={discord === null}
+                      onChange={(event) => updateDiscord(event.currentTarget.checked)}
+                    />
+                  </label>
+                  <small id="pause-discord-hint">{t("prefs.discordHint")}</small>
+                </div>
                 {computers && (
                   <div class="pause-row">
                     <span>{t("office.computers")}</span>

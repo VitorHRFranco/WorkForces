@@ -35,7 +35,7 @@ import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
 import { AttentionGate } from "./agents/attention.js";
 import { AgentHistory, ownerMatches, type HistoryOwner } from "./agents/history.js";
-import { DiscordIpc, discordPaths } from "./discord/ipc.js";
+import { DiscordIpc, discordOpen, discordPaths } from "./discord/ipc.js";
 import { DISCORD_CLIENT_ID, DiscordPresence } from "./discord/presence.js";
 import { countOpenAgents, countOpenAgentsLinux } from "./agents/open-agents.js";
 import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
@@ -414,11 +414,12 @@ async function start(): Promise<void> {
   let discordSaid = "";
   /** Só o E2E: o canal do Discord de mentira, com pouca espera. */
   const e2eDiscord = process.env.WF_E2E_DISCORD;
+  const discordAt = e2eDiscord ? [e2eDiscord] : discordPaths(process.env, process.platform);
   const presence = new DiscordPresence({
     open: (onClose) =>
       new DiscordIpc({
         clientId: DISCORD_CLIENT_ID,
-        paths: e2eDiscord ? [e2eDiscord] : discordPaths(process.env, process.platform),
+        paths: discordAt,
         log: (message) => {
           if (message !== discordSaid) discordLog(message);
           discordSaid = message;
@@ -1159,6 +1160,7 @@ async function start(): Promise<void> {
     profile.setDiscord(on);
     refreshPresence();
   });
+  handle("app:discordAsk", async () => !profile.discordChosen() && (await discordOpen(discordAt)));
   handle("app:animationsGet", () => profile.animations());
   handle("app:animationsSet", (on) => {
     if (typeof on !== "boolean") throw new Error("argumento inválido");

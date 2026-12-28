@@ -67,6 +67,7 @@ Everything the app does, in detail. For the short version, see the [README](../R
 - **"Office" → status** switches between Available and Busy; everyone sees it as a dot next to your name. **Away** is automatic: minimizing the app, closing it to the tray or not touching it for 5 minutes makes you Away, with your character faded, until you come back. While Away you still hear people who call you.
 - **Busy** is for meetings: your character stops, nobody can hear or call you, and notifications stay quiet. The screen blurs and shows only a "Back to Available" button. When you return, voice goes back to how it was and a short notice sums up the mentions and messages you got. Your agents keep working.
 - **"Office" → note** keeps a short note (up to 60 characters, like "at lunch, back at 2pm"). It shows as a sticky note on your desk while you are Away or Busy and disappears when you are back. It is kept for next time, until you clear it or leave the office.
+- **Discord:** your Discord profile can show that you are in WorkForces, for how long, and how many of your agents are working. It is off at first: the first time you enter an office with Discord open on your computer, a notice in the corner asks, and with no answer in 10 seconds it stays off. To change it later, use "Show on Discord" in Esc → Settings → General. The names of the office, your colleagues, your agents and your projects are never shown, and your profile goes back to normal when you leave the office.
 
 ### Moving around
 

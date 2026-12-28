@@ -285,8 +285,11 @@ export interface AppBridge {
     agentAlerts: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
     /** Mostrar aos colegas os PRs dos seus agentes (#120): desligado por padrão, o nome do repositório pode ser privado. */
     sharePrs: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
-    /** Mostrar no perfil do Discord que a pessoa está no WorkForces, sem nomes (#161): ligado por padrão. */
-    discord: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
+    /**
+     * Mostrar no perfil do Discord que a pessoa está no WorkForces, sem nomes (#161): desligado por padrão. `ask`: é hora de
+     * perguntar? Só com um Discord aberto e se ela nunca escolheu; quem mostra a pergunta grava o "não" na hora.
+     */
+    discord: { get(): Promise<boolean>; set(on: boolean): Promise<void>; ask(): Promise<boolean> };
     /** Animações da interface (#81): ligadas por padrão; independem do "reduzir movimento" do sistema. */
     animations: { get(): Promise<boolean>; set(on: boolean): Promise<void> };
     /** Aceleração por GPU do app inteiro (#94): ligada por padrão; a mudança vale na próxima abertura. */

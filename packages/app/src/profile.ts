@@ -79,9 +79,14 @@ export class ProfileStore {
     this.write("sharePrs", on);
   }
 
-  /** Mostrar no perfil do Discord que a pessoa está no WorkForces (#161): ligado a não ser que ela tenha desligado. */
+  /** Mostrar no perfil do Discord que a pessoa está no WorkForces (#161): só se ela disse que sim. */
   discord(): boolean {
-    return this.read().discord !== false;
+    return this.read().discord === true;
+  }
+
+  /** Ela já escolheu, ou já viu a pergunta: o app não pergunta de novo. */
+  discordChosen(): boolean {
+    return typeof this.read().discord === "boolean";
   }
 
   setDiscord(on: boolean): void {
