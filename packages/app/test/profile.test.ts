@@ -109,6 +109,20 @@ describe("ProfileStore — avisos dos agentes (#72)", () => {
     expect(new ProfileStore(file).sharePrs()).toBe(true);
   });
 
+  it("mostrar no Discord é desligado até a pessoa dizer sim, e a pergunta só cabe a quem nunca escolheu (#161)", () => {
+    const store = new ProfileStore(file);
+    expect([store.discord(), store.discordChosen()]).toEqual([false, false]);
+    writeFileSync(file, "{quebrado");
+    expect([store.discord(), store.discordChosen()]).toEqual([false, false]);
+    writeFileSync(file, JSON.stringify({ discord: "sim", name: "ana" }));
+    expect([store.discord(), store.discordChosen()]).toEqual([false, false]);
+    store.setDiscord(false);
+    expect([new ProfileStore(file).discord(), new ProfileStore(file).discordChosen()]).toEqual([false, true]);
+    store.setDiscord(true);
+    expect([new ProfileStore(file).discord(), new ProfileStore(file).discordChosen()]).toEqual([true, true]);
+    expect(new ProfileStore(file).name()).toBe("ana");
+  });
+
   it("ligados por padrão; desligar fica gravado sem apagar o resto", () => {
     const store = new ProfileStore(file);
     expect(store.agentAlerts()).toBe(true);

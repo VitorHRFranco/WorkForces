@@ -246,6 +246,8 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
       ...env,
       WF_APP_DATA_DIR: dataDir,
       WF_NO_FIREWALL_PROMPT: "1",
+      // Nenhum teste mexe no perfil do Discord de quem os roda (#161): o canal aponta para onde não há nenhum.
+      WF_E2E_DISCORD: join(dataDir, "sem-discord"),
       ...langEnv(options.lang),
       ...(options.firstPort === undefined ? {} : { WF_HOST_FIRST_PORT: String(options.firstPort) }),
       ...options.env,

@@ -32,6 +32,7 @@ import { AgentContextMenu, type AgentMenuTarget } from "../office/agent-context-
 import { AgentMenu } from "../office/agent-menu";
 import { ComputersModal } from "../office/computers-modal";
 import { CornerStack } from "../office/corner-stack";
+import { DiscordAsk } from "../office/discord-ask";
 import { CustomizeModal } from "../customize/customize-modal";
 import { DeskPanel } from "../office/desk-panel";
 import { MapWatch } from "../office/map-watch";
@@ -1728,6 +1729,13 @@ export function OfficePage() {
         )}
         {!busy && !state.choosing && <ZoomNote zoom={zoom} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} />}
         {!busy && <Toast toast={screenToast.toast} class="screen-toast" style={{ left: `${voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)}px` }} />}
+        {ready && (
+          <DiscordAsk
+            free={!busy && !decorating && !state.choosing && modal === null && pause === null && claimDeskId === null && decor.takenBy === null}
+            right={cornerRight(stageWidth, panelOpen)}
+            onFailed={showChatToast}
+          />
+        )}
         {/* Os avisos vão direto no body: em Ocupado (#106), ficariam à vista atrás da camada. */}
         {!busy && mentionToast && (
           <Aviso>{mentionToast}</Aviso>

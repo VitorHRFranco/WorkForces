@@ -67,6 +67,7 @@ Tudo o que o app faz, em detalhe. Para a versão curta, veja o [README](../READM
 - **"Escritório" → status** alterna entre Disponível e Ocupado; todos veem como uma bolinha ao lado do seu nome. **Ausente** é automático: minimizar o app, fechá-lo na bandeja ou ficar 5 minutos sem mexer nele deixa você Ausente, com o personagem esmaecido, até voltar. Ausente, você continua ouvindo quem chamar.
 - **Ocupado** é para reuniões: seu personagem para, ninguém ouve você nem consegue chamar, e as notificações ficam em silêncio. A tela desfoca e mostra só o botão "Voltar para Disponível". Na volta, a voz fica como estava e um aviso resume as menções e mensagens que chegaram. Seus agentes continuam trabalhando.
 - **"Escritório" → recado** guarda um recado curto (até 60 caracteres, como "almoçando, volto 14h"). Ele aparece num post-it na sua mesa enquanto você está Ausente ou Ocupado e some quando você volta. Fica guardado para a próxima vez, até você apagar ou sair do escritório.
+- **Discord:** seu perfil do Discord pode mostrar que você está no WorkForces, há quanto tempo e quantos agentes seus estão trabalhando. Vem desligado: na primeira vez que você entra num escritório com o Discord aberto no computador, um aviso no canto pergunta, e sem resposta em 10 segundos fica desligado. Para mudar depois, use "Mostrar no Discord" em Esc → Configurações → Geral. O nome do escritório, os colegas, os agentes e os projetos nunca aparecem, e o perfil volta ao normal quando você sai do escritório.
 
 ### Andar pelo escritório
 

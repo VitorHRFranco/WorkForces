@@ -20,7 +20,7 @@ export class ProfileStore {
   }
 
   /** Grava um campo sem apagar os outros (a aparência e o idioma moram no mesmo arquivo). */
-  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "music" | "voice" | "animations" | "gpu" | "zoom" | "newsSeen" | "sharePrs", value: unknown): void {
+  private write(field: "appearance" | "deskStyle" | "robotStyle" | "name" | "language" | "firewallAskedFor" | "agentAlerts" | "sounds" | "music" | "voice" | "animations" | "gpu" | "zoom" | "newsSeen" | "sharePrs" | "discord", value: unknown): void {
     writeFileAtomic(this.file, JSON.stringify({ ...this.read(), [field]: value }));
   }
 
@@ -77,6 +77,20 @@ export class ProfileStore {
 
   setSharePrs(on: boolean): void {
     this.write("sharePrs", on);
+  }
+
+  /** Mostrar no perfil do Discord que a pessoa está no WorkForces (#161): só se ela disse que sim. */
+  discord(): boolean {
+    return this.read().discord === true;
+  }
+
+  /** Ela já escolheu, ou já viu a pergunta: o app não pergunta de novo. */
+  discordChosen(): boolean {
+    return typeof this.read().discord === "boolean";
+  }
+
+  setDiscord(on: boolean): void {
+    this.write("discord", on);
   }
 
   /** Animações da interface (#81): ligadas a não ser que a pessoa tenha desligado (é do app, não do Windows). */

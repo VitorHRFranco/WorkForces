@@ -35,6 +35,8 @@ import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
 import { AttentionGate } from "./agents/attention.js";
 import { AgentHistory, ownerMatches, type HistoryOwner } from "./agents/history.js";
+import { DiscordIpc, discordOpen, discordPaths } from "./discord/ipc.js";
+import { DISCORD_CLIENT_ID, DiscordPresence } from "./discord/presence.js";
 import { countOpenAgents, countOpenAgentsLinux } from "./agents/open-agents.js";
 import { linuxTerminalSpawner } from "./agents/linux-terminal.js";
 import { findNode, windowsTerminalSpawner } from "./agents/windows-terminal.js";
@@ -406,8 +408,41 @@ async function start(): Promise<void> {
       () => deny(),
     );
   });
+  // O perfil da pessoa no Discord (#161): só com um escritório conectado, e só quantos agentes dela trabalham.
+  const discordLog = logTo("discord", "info");
+  /** O Discord é procurado de tempo em tempo: a mesma linha não se repete no log. */
+  let discordSaid = "";
+  /** Só o E2E: o canal do Discord de mentira, com pouca espera. */
+  const e2eDiscord = process.env.WF_E2E_DISCORD;
+  const discordAt = e2eDiscord ? [e2eDiscord] : discordPaths(process.env, process.platform);
+  const presence = new DiscordPresence({
+    open: (onClose) =>
+      new DiscordIpc({
+        clientId: DISCORD_CLIENT_ID,
+        paths: discordAt,
+        log: (message) => {
+          if (message !== discordSaid) discordLog(message);
+          discordSaid = message;
+        },
+        onClose,
+      }),
+    now: () => Date.now(),
+    ...(e2eDiscord ? { gapMs: 100, retryMs: 500 } : {}),
+  });
+  app.on("will-quit", () => presence.stop());
+  let inOffice = false;
+  const refreshPresence = (): void => {
+    const office = inOffice ? (appState.agentOffice()?.id ?? null) : null;
+    presence.update({ on: profile.discord(), office, working: office === null ? 0 : myAgents().filter((agent) => agent.state === "working").length, lang: appLanguage() });
+  };
   const socketRelay = new SocketRelay(
-    (id, event) => sendToPage("socket:event", id, event),
+    (id, event) => {
+      if (event.type === "open") {
+        inOffice = true;
+        refreshPresence();
+      }
+      sendToPage("socket:event", id, event);
+    },
     (expired) => {
       // Falhar ao gravar o perfil aqui viraria exceção sem dono no processo principal; a sessão já saiu da memória.
       try {
@@ -419,6 +454,8 @@ async function start(): Promise<void> {
     () => {
       voiceSocket.closeAll();
       screenCapture.stop();
+      inOffice = false;
+      refreshPresence();
     },
   );
   relay = socketRelay;
@@ -496,6 +533,7 @@ async function start(): Promise<void> {
     ...(prPollMs > 0 ? { prWaits: { soon: prPollMs, open: prPollMs, none: prPollMs, confirm: prPollMs } } : {}),
     onState: (agentId, alias, folder, agentState, owner) => history.record(agentId, alias, folder, agentState, owner),
     emit: (event) => {
+      if (event.type === "changed" || event.type === "status") refreshPresence();
       if (event.type !== "changed" && !knownAgent(event.agentId)) {
         if (event.type === "frame") {
           agents.unwatch(event.agentId);
@@ -1097,6 +1135,7 @@ async function start(): Promise<void> {
     // Vale na hora mesmo se o perfil não grava (disco recusando): só a próxima abertura volta ao idioma de antes.
     setAppLanguage(value);
     rebuildTrayMenu();
+    refreshPresence();
     sendToPage("app:languageChanged", value);
     try {
       profile.setLanguage(value);
@@ -1115,6 +1154,13 @@ async function start(): Promise<void> {
     if (typeof on !== "boolean") throw new Error("argumento inválido");
     profile.setSharePrs(on);
   });
+  handle("app:discordGet", () => profile.discord());
+  handle("app:discordSet", (on) => {
+    if (typeof on !== "boolean") throw new Error("argumento inválido");
+    profile.setDiscord(on);
+    refreshPresence();
+  });
+  handle("app:discordAsk", async () => !profile.discordChosen() && (await discordOpen(discordAt)));
   handle("app:animationsGet", () => profile.animations());
   handle("app:animationsSet", (on) => {
     if (typeof on !== "boolean") throw new Error("argumento inválido");

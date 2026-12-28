@@ -722,6 +722,64 @@ button.person-row:focus-visible {
   color: #f4b41b;
 }
 
+/* A pergunta do Discord (#161), no canto de cima à direita: a barra se esvai junto com o tempo de responder. */
+.discord-pergunta {
+  position: absolute;
+  top: 16px;
+  z-index: 4;
+  display: grid;
+  gap: 4px;
+  width: min(300px, calc(100% - 32px));
+  padding: 14px 16px 18px;
+  overflow: hidden;
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  background: var(--wf-escuro);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  animation: wf-aviso-in 0.22s ease both;
+}
+
+.discord-pergunta b {
+  font: 600 18px/1.3 var(--wf-font-titulo);
+}
+
+.discord-pergunta small {
+  color: var(--wf-text-2);
+  font: 400 16px/1.25 var(--wf-font-mao);
+}
+
+.discord-botoes {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.discord-tempo {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 4px;
+  background: var(--wf-amarelo);
+  transform-origin: left;
+  animation: discord-tempo linear both;
+}
+
+@keyframes discord-tempo {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.sem-animacao .discord-pergunta {
+  animation: none;
+}
+
+/* Sem animações, a barra ainda diz quanto falta: encolhe em degraus. */
+.sem-animacao .discord-tempo {
+  animation-timing-function: steps(10);
+}
+
 @keyframes wf-aviso-in {
   from {
     opacity: 0;

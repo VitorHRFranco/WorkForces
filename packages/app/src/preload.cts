@@ -90,6 +90,11 @@ const bridge: AppBridge = {
       get: () => ipcRenderer.invoke("app:sharePrsGet"),
       set: (on) => ipcRenderer.invoke("app:sharePrsSet", on),
     },
+    discord: {
+      get: () => ipcRenderer.invoke("app:discordGet"),
+      set: (on) => ipcRenderer.invoke("app:discordSet", on),
+      ask: () => ipcRenderer.invoke("app:discordAsk"),
+    },
     animations: {
       get: () => ipcRenderer.invoke("app:animationsGet"),
       set: (on) => ipcRenderer.invoke("app:animationsSet", on),
