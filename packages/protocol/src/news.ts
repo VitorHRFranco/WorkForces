@@ -19,6 +19,27 @@ export interface NewsRelease {
  */
 export const NEWS: readonly NewsRelease[] = [
   {
+    version: "0.6.3",
+    items: [
+      {
+        title: { "pt-BR": "Aviso de versão nova na hora", en: "New versions, right away" },
+        text: {
+          "pt-BR": "Quando sair uma versão, uma barra no topo avisa e mostra o download. Depois, “Atualizar” instala e reabre o app.",
+          en: "When a version is out, a bar at the top tells you and shows the download. Then “Update” installs it and reopens the app.",
+        },
+      },
+    ],
+    fixes: [
+      {
+        title: { "pt-BR": "Procura versões mais vezes", en: "Checks for versions more often" },
+        text: {
+          "pt-BR": "O app procura versões novas a cada 15 minutos, e não mais a cada 6 horas, também dentro do escritório.",
+          en: "The app looks for new versions every 15 minutes instead of every 6 hours, in the office too.",
+        },
+      },
+    ],
+  },
+  {
     version: "0.6.2",
     items: [
       {
