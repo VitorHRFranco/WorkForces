@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TODAY_DESIGN, designFile, type HostAddressInfo, type HostSettingsInput, type HostState, type OfficeDesign } from "@workforces/protocol";
@@ -105,6 +105,10 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
   const confirmed: Array<[string, string]> = [];
   /** Roda no meio da conferência do loopback (para simular o servidor caindo ali). */
   const hooks: { duringConfirm: (() => void) | null } = { duringConfirm: null };
+  /** true: outro programa segura a pasta do escritório, e apagar falha. */
+  const disk = { locked: false };
+  /** Os pinos cujas contas salvas o `Host` mandou esquecer; `locked`: a lista de escritórios não grava. */
+  const accounts = { forgotten: [] as string[], locked: false };
   const host = new Host({
     settings: HostSettingsStore.load(file, () => {}),
     server,
@@ -121,10 +125,20 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
     entry: ENTRY,
     mapFile: (design) => `/x/${designFile(design)}`,
     dataDir: join(dir, "office"),
+    forgetAccounts: (pin) => {
+      server.calls.push("forget");
+      if (accounts.locked) throw new Error("EPERM: operation not permitted, rename");
+      accounts.forgotten.push(pin);
+    },
+    removeDir: async (path) => {
+      server.calls.push("removeDir");
+      if (disk.locked) throw new Error("EBUSY: resource busy or locked");
+      rmSync(path, { recursive: true, force: true });
+    },
     emit: (status) => states.push(status.state),
     log: () => {},
   });
-  return { host, server, portMapper, states, network, confirmed, hooks };
+  return { host, server, portMapper, states, network, confirmed, hooks, disk, accounts };
 }
 
 const saved = () => HostSettingsStore.load(file, () => {}).get();
@@ -455,7 +469,7 @@ describe("a planta do escritório (#126)", () => {
   const ROOMS: OfficeDesign = { plan: "rooms", look: "studio", floor: "carpet-blue" };
   const COMPACT: OfficeDesign = { plan: "compact", look: "corporate", floor: null };
   const TOO_SMALL: ServerStart = { ok: false, error: "plan-too-small", people: 6, desks: 4 };
-  const REFUSED = "Não dá para usar a planta Compacta: 6 pessoas têm mesa, e ela só tem 4. O escritório continua na planta Salas. Expulsar quem não usa mais o escritório libera a mesa.";
+  const REFUSED = "Não dá para usar a planta Compacta: 6 pessoas têm mesa, e ela só tem 4. O escritório continua na planta Salas. Para liberar uma mesa, entre no escritório, clique com o botão direito na mesa de quem não usa mais e escolha “Expulsar”.";
 
   it("o escritório abre com o mapa da planta e do visual, e com o piso escolhido", async () => {
     const { host, server } = setup();
@@ -698,5 +712,110 @@ describe("Host em WAN", () => {
     server.crash();
     await vi.waitFor(() => expect(server.calls).toEqual(["open", "start", "close"]));
     expect(host.status()).toMatchObject({ state: "off", wan: null });
+  });
+});
+
+describe("apagar o escritório (#164)", () => {
+  const NOT_CREATED = "Crie o escritório primeiro.";
+  const REMOVE_FAILED = "Não consegui apagar o escritório por completo. Feche outros programas que usem a pasta do WorkForces e tente de novo.";
+  const office = () => join(dir, "office");
+  /** O banco e o certificado, que o servidor de mentira não cria. */
+  const fillOffice = () => {
+    mkdirSync(join(office(), "tls"), { recursive: true });
+    writeFileSync(join(office(), "workforces.db"), "banco");
+    writeFileSync(join(office(), "tls", "ca.pem"), "PEM");
+  };
+
+  it("no ar: para o servidor, desfaz a porta no roteador, esquece as contas, apaga a pasta e, por último, o host.json", async () => {
+    const { host, server, accounts } = setup();
+    await host.configure(WAN);
+    await host.turnOn();
+    fillOffice();
+    expect(await host.remove()).toEqual({ ok: true });
+    expect(server.calls).toEqual(["open", "start", "stop", "close", "forget", "removeDir"]);
+    expect(accounts.forgotten).toEqual([PIN]);
+    expect([existsSync(office()), existsSync(file)]).toEqual([false, false]);
+    expect(host.status()).toMatchObject({ created: false, state: "off", settings: null, error: null, addressChanged: null, inviteOrigin: null, wan: null });
+    expect(host.hostedPin()).toBeNull();
+  });
+
+  it("criado e nunca ligado, sem pasta: apaga, e não há contas para esquecer", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    expect(await host.remove()).toEqual({ ok: true });
+    expect(server.calls).toEqual(["removeDir"]);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("sem escritório: recusa sem mexer no disco", async () => {
+    const { host, server } = setup();
+    fillOffice();
+    expect(await host.remove()).toEqual({ ok: false, error: NOT_CREATED });
+    expect(server.calls).toEqual([]);
+    expect(existsSync(join(office(), "workforces.db"))).toBe(true);
+  });
+
+  it("outro programa segura a pasta: diz o que fazer, o escritório continua na lista, e tentar de novo termina", async () => {
+    const { host, disk, accounts } = setup();
+    await host.configure(LAN);
+    await host.turnOn();
+    fillOffice();
+    disk.locked = true;
+    expect(await host.remove()).toEqual({ ok: false, error: REMOVE_FAILED });
+    expect(host.status()).toMatchObject({ created: true, state: "off", error: REMOVE_FAILED });
+    expect(existsSync(file)).toBe(true);
+    // As contas já saíram: se a pessoa ligar de novo com um certificado novo, as do antigo não ficam perdidas na lista.
+    expect(accounts.forgotten).toEqual([PIN]);
+    disk.locked = false;
+    expect(await host.remove()).toEqual({ ok: true });
+    expect(host.status()).toMatchObject({ created: false, error: null });
+  });
+
+  it("a lista de escritórios não grava: nada é apagado, e tentar de novo termina (senão o escritório apagado voltaria no próximo início)", async () => {
+    const { host, server, accounts } = setup();
+    await host.configure(LAN);
+    await host.turnOn();
+    fillOffice();
+    accounts.locked = true;
+    expect(await host.remove()).toEqual({ ok: false, error: REMOVE_FAILED });
+    expect(server.calls).toEqual(["start", "stop", "forget"]);
+    expect([existsSync(join(office(), "workforces.db")), existsSync(file)]).toEqual([true, true]);
+    expect(host.hostedPin()).toBe(PIN);
+    accounts.locked = false;
+    expect(await host.remove()).toEqual({ ok: true });
+    expect([existsSync(office()), existsSync(file)]).toEqual([false, false]);
+  });
+
+  it("pedido com o escritório ligando: espera subir, para e apaga", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    const release = server.hold();
+    const on = host.turnOn();
+    const removed = host.remove();
+    release();
+    expect(await on).toMatchObject({ ok: true });
+    expect(await removed).toEqual({ ok: true });
+    expect(server.calls).toEqual(["start", "stop", "forget", "removeDir"]);
+    expect(host.status()).toMatchObject({ created: false, state: "off" });
+  });
+
+  it("um ligar pedido logo depois não sobe um escritório que não existe mais", async () => {
+    const { host, server } = setup();
+    await host.configure(LAN);
+    const removed = host.remove();
+    const on = host.turnOn();
+    expect(await removed).toMatchObject({ ok: true });
+    expect(await on).toEqual({ ok: false, error: NOT_CREATED });
+    expect(server.calls).toEqual(["removeDir"]);
+  });
+
+  it("criar outro depois começa do zero: sem a conta do anfitrião nem o pino do antigo", async () => {
+    const { host } = setup();
+    await host.configure({ ...LAN, officePassword: "abc123" });
+    await host.turnOn();
+    host.setHostAccount("ana");
+    await host.remove();
+    expect(await host.configure({ ...LAN, name: "Outro" })).toMatchObject({ ok: true });
+    expect(saved()).toMatchObject({ name: "Outro", hostAccount: null, pin: null, officePassword: null, lastInviteHost: null });
   });
 });

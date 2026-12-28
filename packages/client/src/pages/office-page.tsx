@@ -63,6 +63,8 @@ import { PauseMenu } from "../office/pause-menu";
 import { canOpenPause, pauseAfterKey, type PauseView } from "../office/pause-state";
 import { adminButtons, type AdminButton } from "../office/admin-actions";
 import { ConfirmAdminModal } from "../office/confirm-admin-modal";
+import { DeskContextMenu } from "../office/desk-context-menu";
+import { mapMenuAt, type DeskTarget } from "../office/map-menu";
 import { BannedModal } from "../office/banned-modal";
 import type { PersonRow } from "../office/people-list";
 import { canNudge, meetingNames, peopleRows } from "../office/people-list";
@@ -112,6 +114,12 @@ export function OfficePage() {
   const [scheduleNow, setScheduleNow] = useState(() => Date.now());
   /** O menu do botão direito num agente seu (#83). */
   const [agentMenu, setAgentMenu] = useState<AgentMenuTarget | null>(null);
+  /** O menu do botão direito na mesa de alguém (#164). */
+  const [deskMenu, setDeskMenu] = useState<{ desk: DeskTarget; at: Point } | null>(null);
+  const closeMapMenus = () => {
+    setAgentMenu(null);
+    setDeskMenu(null);
+  };
   const [zoom, setZoom] = useState(savedZoom);
   /** Menu de pausa no Esc (#80): fechado, nos itens ou nas configurações. */
   const [pause, setPause] = useState<PauseView>(null);
@@ -600,7 +608,7 @@ export function OfficePage() {
     };
   }, [quiet, voice, screen]);
   /** Administração (#71): a confirmação de expulsar/banir, a lista de banidos e o aviso de erro de uma ação. */
-  const [adminConfirm, setAdminConfirm] = useState<{ kind: "kick" | "ban"; row: PersonRow } | null>(null);
+  const [adminConfirm, setAdminConfirm] = useState<{ kind: "kick" | "ban"; id: number; name: string; away: boolean } | null>(null);
   const [bannedOpen, setBannedOpen] = useState(false);
   const [banned, setBanned] = useState<BannedUser[] | null>(null);
   const [bannedError, setBannedError] = useState<string | null>(null);
@@ -745,7 +753,7 @@ export function OfficePage() {
       uiSound.play("open");
       setMenu(null);
       setPeopleOpen(false);
-      setAgentMenu(null);
+      closeMapMenus();
       dropPause();
       moves.flush();
       setBoardNotice(null);
@@ -961,7 +969,7 @@ export function OfficePage() {
           saveZoom(next);
           setZoom(next);
           // O menu do robô ficaria longe dele.
-          setAgentMenu(null);
+          closeMapMenus();
         },
         onZone: setZone,
         onRoom: (room) => {
@@ -1024,7 +1032,7 @@ export function OfficePage() {
   const gameKeys = !busy && !typing && !ownFocused && !deskFocused && modal === null && pause === null && claimDeskId === null && !state.choosing && !endedRef.current && !decorating && decor.takenBy === null;
   /** Falar por tecla também funciona com a tela de alguém em tela cheia (#118) e com o quadro branco aberto, menos enquanto a pessoa escreve num post-it (#119). */
   const pttKeys = !busy && !typing && !ownFocused && !deskFocused && (modal === null || modal === "board" || modal === "screen") && pause === null && claimDeskId === null && !state.choosing && !endedRef.current;
-  usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && pttKeys && adminConfirm === null && !bannedOpen && agentMenu === null);
+  usePushToTalk(voice.controller, state.features.includes(FEATURE_VOICE) && pttKeys && adminConfirm === null && !bannedOpen && agentMenu === null && deskMenu === null);
 
   const hasScreen = state.features.includes(FEATURE_SCREEN);
   const at = myPosition.current ?? (state.me ? state.players.get(state.me.id) : undefined);
@@ -1171,7 +1179,7 @@ export function OfficePage() {
   const togglePeople = useCallback(() => {
     if (escState.current.menu !== null) uiSound.play("close");
     setMenu(null);
-    setAgentMenu(null);
+    closeMapMenus();
     setPeopleOpen((open) => !open);
   }, []);
   useEffect(() => {
@@ -1227,8 +1235,15 @@ export function OfficePage() {
   useEffect(() => () => {
     if (adminTimer.current) clearTimeout(adminTimer.current);
   }, []);
+  // Quem deixa de ser admin perde o que só o admin abre: escondido, mas ainda aberto, seguraria o falar por tecla e voltaria sozinho.
+  useEffect(() => {
+    if (isAdmin) return;
+    setDeskMenu(null);
+    setAdminConfirm(null);
+    setBannedOpen(false);
+  }, [isAdmin]);
   const onAdminAction = (button: AdminButton, row: PersonRow) => {
-    if (button === "kick" || button === "ban") setAdminConfirm({ kind: button, row });
+    if (button === "kick" || button === "ban") setAdminConfirm({ kind: button, id: row.id, name: row.name, away: false });
     else runAdmin(api.admin.setAdmin(row.id, button === "promote"));
   };
 
@@ -1246,7 +1261,7 @@ export function OfficePage() {
       setPeopleOpen(false);
       setModal(null);
       setPause(null);
-      setAgentMenu(null);
+      closeMapMenus();
       setAdminConfirm(null);
       setBannedOpen(false);
       setClaimDeskId(null);
@@ -1404,10 +1419,10 @@ export function OfficePage() {
           panelOpen={panelOpen}
           sceneRef={scene}
           walkTo={walkTo}
-          onRobotMenu={(agent, at) => {
-            const mine = agent.ownerId === state.me?.id;
-            const pr = state.prOf(agent);
-            if (mine || pr) setAgentMenu({ agentId: agent.id, label: agent.label, mine, pr, ...at });
+          onMapMenu={(agent, deskId, at) => {
+            const found = mapMenuAt(state, agent, deskId);
+            if (found?.kind === "agent") setAgentMenu({ agentId: found.agent.id, label: found.agent.label, mine: found.mine, pr: found.pr, ...at });
+            else if (found) setDeskMenu({ desk: found.desk, at });
           }}
           onWalkFailed={() => {
             if (noPathTimer.current) clearTimeout(noPathTimer.current);
@@ -1757,6 +1772,16 @@ export function OfficePage() {
           onClose={() => setAgentMenu(null)}
         />
       )}
+      {/* Quem deixa de ser admin perde o menu na hora. */}
+      {deskMenu && isAdmin && (
+        <DeskContextMenu
+          key={`${deskMenu.desk.userId} ${deskMenu.at.x} ${deskMenu.at.y}`}
+          desk={deskMenu.desk}
+          at={deskMenu.at}
+          onPick={(kind) => setAdminConfirm({ kind, id: deskMenu.desk.userId, name: deskMenu.desk.name, away: deskMenu.desk.away })}
+          onClose={() => setDeskMenu(null)}
+        />
+      )}
       {busy && <BusyOverlay notice={notice ? localize(notice) : null} onBack={() => chooseStatus("available")} />}
       {modal === "computers" && <ComputersModal onClose={closeModal} />}
       {modal === "note" && (
@@ -1817,13 +1842,14 @@ export function OfficePage() {
       {adminConfirm !== null && isAdmin && (
         <ConfirmAdminModal
           kind={adminConfirm.kind}
-          name={adminConfirm.row.name}
+          name={adminConfirm.name}
+          away={adminConfirm.away}
           onClose={() => setAdminConfirm(null)}
           onConfirm={() => {
-            const { kind, row } = adminConfirm;
+            const { kind, id } = adminConfirm;
             setAdminConfirm(null);
             // Banir muda a contagem de "Banidos (N)" do painel.
-            runAdmin(kind === "kick" ? api.admin.kick(row.id) : api.admin.ban(row.id), kind === "ban" ? loadBanned : undefined);
+            runAdmin(kind === "kick" ? api.admin.kick(id) : api.admin.ban(id), kind === "ban" ? loadBanned : undefined);
           }}
         />
       )}

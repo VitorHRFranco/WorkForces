@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 const src = fileURLToPath(new URL("../src", import.meta.url));
 const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".tsx")).map((file) => join(src, file));
-/** O menu do botão direito pinta os próprios botões pela classe do menu. */
-const OWN_STYLE = ["agent-context-menu.tsx"];
+/** Os menus do botão direito pintam os próprios botões pela classe do menu. */
+const OWN_STYLE = ["agent-context-menu.tsx", "desk-context-menu.tsx"];
 
 describe("nada no visual antigo", () => {
   it("todo botão é um post-it ou tem a própria classe: sem isso, sai azul e liso", () => {

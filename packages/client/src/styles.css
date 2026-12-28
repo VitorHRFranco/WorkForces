@@ -910,6 +910,12 @@ button.person-row:focus-visible {
   color: var(--wf-amarelo);
 }
 
+.agent-context-note {
+  display: block;
+  color: var(--wf-text-2);
+  font-size: 13px;
+}
+
 .agent-context-detail {
   display: block;
   max-height: 90px;

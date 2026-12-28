@@ -211,6 +211,13 @@ export class OfficeStore {
     this.persist();
   }
 
+  /** Esquece todas as contas do escritório com este pino (#164), numa gravação só. */
+  forgetPin(pin: string): void {
+    this.offices = this.offices.filter((e) => e.pin !== pin);
+    if (this.last !== null && !this.offices.some((e) => e.id === this.last)) this.last = null;
+    this.persist();
+  }
+
   private snapshot(): string {
     return JSON.stringify({ lastUsed: this.last, offices: this.offices });
   }

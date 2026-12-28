@@ -1,8 +1,9 @@
 import { AGENT_LABEL_MAX, AgentLabel, parsePrUrl, type LocalAgentInfo, type LocalPullRequest, type PrActionResult, type PullRequest } from "@workforces/protocol";
 import { createPortal } from "preact/compat";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
+import { useDismiss } from "./use-dismiss";
 
 /** De qual agente é o menu, e onde o botão direito foi clicado (coordenadas da página). */
 export interface AgentMenuTarget {
@@ -39,6 +40,7 @@ export function AgentContextMenu({ target, canRename, onDone, onClose }: { targe
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useDismiss(box, onClose);
 
   useEffect(() => {
     let active = true;
@@ -49,25 +51,6 @@ export function AgentContextMenu({ target, canRename, onDone, onClose }: { targe
     );
     return () => {
       active = false;
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    // Antes de todos: o Esc fecha só o menu (nem a pausa abre, nem o terminal atrás o recebe).
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      closeRef.current();
-    };
-    const onDown = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) closeRef.current();
-    };
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("pointerdown", onDown, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("pointerdown", onDown, true);
     };
   }, []);
 
