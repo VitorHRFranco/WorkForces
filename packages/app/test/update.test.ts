@@ -3,105 +3,289 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHECK_EVERY_MS, FIRST_CHECK_MS, restartToUpdate, startUpdates, takeResumeMark, updateFeed, writeResumeMark, type Updater } from "../src/update.js";
+import { CHECK_EVERY_MS, CHECK_GAP_MS, FIRST_CHECK_MS, restartToUpdate, startUpdates, takeResumeMark, updateFeed, writeResumeMark, type Updater } from "../src/update.js";
 
 class FakeUpdater extends EventEmitter {
-  autoDownload = false;
+  autoDownload = true;
   autoInstallOnAppQuit = false;
   checks = 0;
+  downloads = 0;
   failNext = false;
   throwNext = false;
   quitAndInstall = vi.fn();
+  /** Como termina o download em andamento. */
+  finish: () => void = () => {};
+  fail: (error: Error) => void = () => {};
   checkForUpdates(): Promise<unknown> {
     this.checks++;
     if (this.throwNext) throw new Error("quebrou");
     return this.failNext ? Promise.reject(new Error("sem rede")) : Promise.resolve(null);
   }
+  downloadUpdate(): Promise<unknown> {
+    this.downloads++;
+    return new Promise((resolve, reject) => {
+      this.finish = () => resolve([]);
+      this.fail = reject;
+    });
+  }
 }
 
 const START = "atualização: verificando os Releases";
 const DONE = "atualização: verificação terminou";
+const MINUTE = 60_000;
 
 describe("startUpdates", () => {
   let updater: FakeUpdater;
   const notify = vi.fn();
+  const restart = vi.fn();
   const log = vi.fn();
-  const start = (enabled = true) => startUpdates({ updater: updater as unknown as Updater, enabled, notify, log });
+  const start = (options: { enabled?: boolean; download?: boolean } = {}) =>
+    startUpdates({ updater: updater as unknown as Updater, enabled: true, notify, restart, log, ...options });
+  const found = (version: string) => updater.emit("update-available", { version });
+  const progress = (percent: number) => updater.emit("download-progress", { percent });
+  /** Deixa correr as promessas pendentes, sem andar o relógio. */
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  /** Uma versão achada e baixada. */
+  const ready = async (version: string) => {
+    found(version);
+    updater.finish();
+    await settle();
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
     updater = new FakeUpdater();
-    notify.mockClear();
-    log.mockClear();
+    for (const mock of [notify, restart, log]) mock.mockClear();
   });
   afterEach(() => vi.useRealTimers());
 
-  it("desligado: nunca verifica", async () => {
-    const updates = start(false);
-    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS * 2);
-    expect(updater.checks).toBe(0);
-    expect(updates.downloaded()).toBeNull();
+  describe("quando verifica", () => {
+    it("desligado: nunca, nem quando a pessoa mexe no menu", async () => {
+      const updates = start({ enabled: false });
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS * 2);
+      updates.check();
+      updates.install();
+      expect(updater.checks).toBe(0);
+      expect(updates.status()).toBeNull();
+    });
+
+    it("ligado: 3 s depois de abrir e depois a cada 15 min; o download é do app, e a versão baixada entra ao sair", async () => {
+      expect([FIRST_CHECK_MS, CHECK_EVERY_MS]).toEqual([3_000, 15 * MINUTE]);
+      start();
+      expect(updater.autoDownload).toBe(false);
+      expect(updater.autoInstallOnAppQuit).toBe(true);
+      expect(updater.checks).toBe(0);
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      expect(updater.checks).toBe(1);
+      // O começo e o fim de cada verificação vão ao log (o E2E do app instalado espera por eles), nunca à tela.
+      expect(log.mock.calls.map(([line]) => line)).toEqual([START, DONE]);
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
+      expect(updater.checks).toBe(2);
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
+      expect(updater.checks).toBe(3);
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("a pessoa mexe no menu: verifica se a última já tem 5 min, e a automática seguinte conta a partir daí", async () => {
+      expect(CHECK_GAP_MS).toBe(5 * MINUTE);
+      const updates = start();
+      // Antes da primeira, nada: ela já vem em 3 s.
+      updates.check();
+      expect(updater.checks).toBe(0);
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      updates.check();
+      expect(updater.checks).toBe(1);
+      await vi.advanceTimersByTimeAsync(4 * MINUTE);
+      updates.check();
+      expect(updater.checks).toBe(2);
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS - 1);
+      expect(updater.checks).toBe(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(updater.checks).toBe(3);
+    });
+
+    it("falhas só vão ao log e a próxima verificação acontece", async () => {
+      const updates = start();
+      updater.failNext = true;
+      updater.emit("error", new Error("proxy"));
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      expect(updater.checks).toBe(1);
+      // A rotina (começo da verificação) é info; as falhas ficam sem nível (aviso).
+      expect(log.mock.calls).toEqual([["atualização: proxy"], [START, "info"], ["atualização: verificação falhou: sem rede"]]);
+      expect(notify).not.toHaveBeenCalled();
+      expect(updates.status()).toBeNull();
+      updater.failNext = false;
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
+      expect(updater.checks).toBe(2);
+      expect(log.mock.calls.at(-1)?.[0]).toBe(DONE);
+    });
+
+    it("erro síncrono do atualizador: também só vai ao log, e a próxima verificação acontece", async () => {
+      start();
+      updater.throwNext = true;
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      expect(log.mock.calls.map(([line]) => line)).toEqual([START, "atualização: verificação falhou: quebrou"]);
+      updater.throwNext = false;
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
+      expect(updater.checks).toBe(2);
+      expect(log.mock.calls.at(-1)?.[0]).toBe(DONE);
+    });
+
+    it("enquanto baixa ou reinicia, não verifica; depois, volta a verificar", async () => {
+      const updates = start();
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      found("0.7.0");
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS * 2);
+      updates.check();
+      expect(updater.checks).toBe(1);
+      updater.finish();
+      await settle();
+      updates.check();
+      expect(updater.checks).toBe(2);
+      updates.install();
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS * 2);
+      updates.check();
+      expect(updater.checks).toBe(2);
+      updates.restartFailed();
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
+      expect(updater.checks).toBe(3);
+    });
+
+    it("stop: nenhuma verificação depois, e um download que termina não avisa mais ninguém", async () => {
+      const updates = start();
+      found("0.7.0");
+      notify.mockClear();
+      updates.stop();
+      progress(50);
+      updater.finish();
+      await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS * 2);
+      updates.check();
+      expect(updater.checks).toBe(0);
+      expect(notify).not.toHaveBeenCalled();
+    });
   });
 
-  it("ligado: baixa sozinho, instala ao sair, verifica em 10 s e depois a cada 6 h", async () => {
-    start();
-    expect(updater.autoDownload).toBe(true);
-    expect(updater.autoInstallOnAppQuit).toBe(true);
-    expect(updater.checks).toBe(0);
-    await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
-    expect(updater.checks).toBe(1);
-    // O começo e o fim de cada verificação vão ao log (o E2E do app instalado espera por eles), nunca à tela.
-    expect(log.mock.calls.map(([line]) => line)).toEqual([START, DONE]);
-    expect(notify).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
-    expect(updater.checks).toBe(2);
-    expect(log.mock.calls.map(([line]) => line)).toEqual([START, DONE, START, DONE]);
-    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
-    expect(updater.checks).toBe(3);
+  describe("a versão achada", () => {
+    it("avisa na hora, já baixando", () => {
+      const updates = start();
+      found("0.7.0");
+      expect(updater.downloads).toBe(1);
+      expect(notify.mock.calls).toEqual([[{ version: "0.7.0", step: "downloading", percent: 0 }]]);
+      expect(updates.status()).toEqual({ version: "0.7.0", step: "downloading", percent: 0 });
+    });
+
+    it("o progresso avisa por inteiro que muda, e pode recomeçar do zero", () => {
+      start();
+      found("0.7.0");
+      notify.mockClear();
+      for (const percent of [45.7, 45.9, NaN, 100, 3]) progress(percent);
+      expect(notify.mock.calls.map(([status]) => status.percent)).toEqual([45, 100, 3]);
+      expect(notify.mock.calls.every(([status]) => status.step === "downloading")).toBe(true);
+    });
+
+    it("terminou: fica pronta e espera o clique", async () => {
+      start();
+      await ready("0.7.0");
+      expect(notify).toHaveBeenLastCalledWith({ version: "0.7.0", step: "ready", percent: 100 });
+      expect(restart).not.toHaveBeenCalled();
+    });
+
+    it("achada de novo a mesma, já pronta: não baixa nem avisa outra vez", async () => {
+      start();
+      await ready("0.7.0");
+      notify.mockClear();
+      found("0.7.0");
+      progress(10);
+      expect(updater.downloads).toBe(1);
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("saiu outra com uma pronta: baixa a nova, e o clique espera por ela", async () => {
+      const updates = start();
+      await ready("0.7.0");
+      found("0.7.1");
+      expect(updates.status()).toEqual({ version: "0.7.1", step: "downloading", percent: 0 });
+      updates.install();
+      expect(restart).not.toHaveBeenCalled();
+      updater.finish();
+      await settle();
+      updates.install();
+      expect(restart).toHaveBeenCalledTimes(1);
+      expect(updates.status()).toMatchObject({ version: "0.7.1", step: "restarting" });
+    });
+
+    it("download: false: só verifica; não baixa, não instala ao sair e não avisa", () => {
+      const updates = start({ download: false });
+      expect(updater.autoDownload).toBe(false);
+      expect(updater.autoInstallOnAppQuit).toBe(false);
+      found("0.7.0");
+      expect(updater.downloads).toBe(0);
+      expect(notify).not.toHaveBeenCalled();
+      expect(updates.status()).toBeNull();
+    });
   });
 
-  it("versão baixada: avisa uma vez só, mesmo com o evento repetido", () => {
-    const updates = start();
-    updater.emit("update-downloaded", { version: "0.2.0" });
-    updater.emit("update-downloaded", { version: "0.2.0" });
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenCalledWith("0.2.0");
-    expect(updates.downloaded()).toBe("0.2.0");
-  });
+  describe("o botão da barra", () => {
+    it("com a versão pronta, reinicia uma vez só; baixando, não faz nada", async () => {
+      const updates = start();
+      updates.install();
+      found("0.7.0");
+      updates.install();
+      expect(restart).not.toHaveBeenCalled();
+      updater.finish();
+      await settle();
+      updates.install();
+      updates.install();
+      expect(restart).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenLastCalledWith({ version: "0.7.0", step: "restarting", percent: 100 });
+    });
 
-  it("falhas só vão ao log e a próxima verificação acontece", async () => {
-    const updates = start();
-    updater.failNext = true;
-    updater.emit("error", new Error("proxy"));
-    await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
-    expect(updater.checks).toBe(1);
-    expect(log.mock.calls.map(([line]) => line)).toEqual(["atualização: proxy", START, "atualização: verificação falhou: sem rede"]);
-    // A rotina (começo da verificação) é info; as falhas ficam sem nível (aviso).
-    expect(log.mock.calls).toEqual([["atualização: proxy"], [START, "info"], ["atualização: verificação falhou: sem rede"]]);
-    expect(notify).not.toHaveBeenCalled();
-    expect(updates.downloaded()).toBeNull();
-    updater.failNext = false;
-    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
-    expect(updater.checks).toBe(2);
-    expect(log.mock.calls.at(-1)?.[0]).toBe(DONE);
-  });
+    it("clicado durante uma verificação que acha outra versão: segue com a que está pronta", async () => {
+      const updates = start();
+      await ready("0.7.0");
+      updates.install();
+      found("0.7.1");
+      expect(updater.downloads).toBe(1);
+      expect(updates.status()).toMatchObject({ version: "0.7.0", step: "restarting" });
+    });
 
-  it("erro síncrono do atualizador: também só vai ao log, e a próxima verificação acontece", async () => {
-    start();
-    updater.throwNext = true;
-    await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
-    expect(log.mock.calls.map(([line]) => line)).toEqual([START, "atualização: verificação falhou: quebrou"]);
-    updater.throwNext = false;
-    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS);
-    expect(updater.checks).toBe(2);
-    expect(log.mock.calls.at(-1)?.[0]).toBe(DONE);
-  });
+    it("o download falhou: a barra diz, e o clique tenta de novo", async () => {
+      const updates = start();
+      found("0.7.0");
+      progress(60);
+      updater.fail(new Error("caiu"));
+      await settle();
+      expect(notify).toHaveBeenLastCalledWith({ version: "0.7.0", step: "downloadFailed", percent: 60 });
+      expect(log.mock.calls.at(-1)).toEqual(["atualização: download falhou: caiu"]);
+      updates.install();
+      expect(updater.downloads).toBe(2);
+      expect(updates.status()).toEqual({ version: "0.7.0", step: "downloading", percent: 0 });
+      updater.finish();
+      await settle();
+      expect(updates.status()).toMatchObject({ step: "ready" });
+      expect(restart).not.toHaveBeenCalled();
+    });
 
-  it("stop cancela os timers", async () => {
-    const updates = start();
-    updates.stop();
-    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS * 2);
-    expect(updater.checks).toBe(0);
+    it("o download falhou e ninguém clicou: a próxima verificação tenta de novo", async () => {
+      const updates = start();
+      found("0.7.0");
+      updater.fail(new Error("caiu"));
+      await settle();
+      found("0.7.0");
+      expect(updater.downloads).toBe(2);
+      expect(updates.status()).toMatchObject({ step: "downloading" });
+    });
+
+    it("o reinício não saiu: a barra diz", async () => {
+      const updates = start();
+      await ready("0.7.0");
+      updates.restartFailed();
+      expect(updates.status()).toMatchObject({ step: "ready" });
+      updates.install();
+      updates.restartFailed();
+      expect(notify).toHaveBeenLastCalledWith({ version: "0.7.0", step: "restartFailed", percent: 100 });
+    });
   });
 });
 
@@ -155,15 +339,6 @@ describe("marca de religar o escritório", () => {
 
   it("numa pasta que não existe, não há marca", () => {
     expect(takeResumeMark(join(tmpdir(), "wf-nao-existe-" + process.pid, "x"), "0.1.1")).toBe(false);
-  });
-});
-
-describe("só verificar", () => {
-  it("download: false não baixa nem instala ao fechar", () => {
-    const updater = new FakeUpdater();
-    startUpdates({ updater: updater as unknown as Updater, enabled: true, notify: vi.fn(), log: vi.fn(), download: false }).stop();
-    expect(updater.autoDownload).toBe(false);
-    expect(updater.autoInstallOnAppQuit).toBe(false);
   });
 });
 

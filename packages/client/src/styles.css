@@ -147,8 +147,10 @@ code {
   line-height: 1.3;
 }
 
+/* A folga é a do botão: a barra tem a mesma altura com e sem ele, e o escritório não pula quando o download acaba. */
 .update-banner p {
   margin: 0;
+  padding: 3px 0 4px;
 }
 
 .update-banner button {
@@ -188,6 +190,22 @@ code {
 
 .update-banner .update-banner-fechar:hover {
   background: rgb(0 0 0 / 14%);
+}
+
+/* O download da versão nova (#167): enche como a do Discord se esvai. O app sabe do progresso cerca de uma vez por segundo. */
+.update-banner-progresso {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: #16181a;
+  transform-origin: left;
+  transition: transform 1s linear;
+}
+
+.sem-animacao .update-banner-progresso {
+  transition: none;
 }
 
 .office {
