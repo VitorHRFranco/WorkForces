@@ -6,8 +6,8 @@ import type { DeskTarget } from "./map-menu";
 import { useDismiss } from "./use-dismiss";
 
 /** O espaço que o menu ocupa, para ele não sair da janela. */
-const WIDTH = 250;
-const HEIGHT = 190;
+const WIDTH = 280;
+const HEIGHT = 220;
 
 /** O menu do botão direito na mesa de alguém (#164), só para admins: expulsar e banir, com a pessoa no escritório ou não. */
 export function DeskContextMenu({ desk, at, onPick, onClose }: { desk: DeskTarget; at: Point; onPick(kind: "kick" | "ban"): void; onClose(): void }) {
