@@ -14,7 +14,7 @@ const START_MS = 30_000;
 const PAGE_MS = 30_000;
 const SIZE = { width: 1240, height: 800 };
 
-type Hook = { __workforces: { myDeskId(): string | null; freeDeskIds(): string[]; choosing(): boolean; deskScreenPoint(id: string): Point | null }; __before?: boolean };
+type Hook = { __workforces: { myDeskId(): string | null; freeDeskIds(): string[]; choosing(): boolean; deskScreenPoint(id: string): Point | null; view(): { zoom: number } }; __before?: boolean };
 const deskOf = (page: Page) => page.evaluate(() => (window as unknown as Partial<Hook>).__workforces?.myDeskId() ?? null);
 const freeDesks = (page: Page) => page.evaluate(() => (window as unknown as Partial<Hook>).__workforces?.freeDeskIds().length ?? -1);
 
@@ -181,6 +181,21 @@ test.describe("as plantas do escritório (#126)", () => {
     // O mapa é o mesmo: bia reconecta sem recarregar.
     await expect.poll(() => freeDesks(bia)).toBe(PLAN_DESKS.rooms - 5);
     expect(await bia.evaluate(() => (window as unknown as Hook).__before)).toBe(true);
+
+    // 7. O reinício do passo 6 derrubou caio, duda e eva, que não voltam: fora do escritório, ainda com mesa. Expulsar caio pelo
+    // botão direito na mesa dele libera a vaga que faltava, e a Compacta passa a caber (#164).
+    await expect.poll(() => positionOf(ana, "caio")).toBeNull();
+    await ana.keyboard.press("-");
+    await expect.poll(() => ana.evaluate(() => (window as unknown as Hook).__workforces.view().zoom)).toBe(1);
+    const caioDesk = (await ana.evaluate(() => (window as unknown as Hook).__workforces.deskScreenPoint("mesa-3")))!;
+    await ana.mouse.click(caioDesk.x, caioDesk.y, { button: "right" });
+    await ana.getByRole("group", { name: "Mesa de caio" }).getByRole("button", { name: "Expulsar caio" }).click();
+    await ana.getByRole("dialog", { name: "Expulsar caio?" }).getByRole("button", { name: "Expulsar", exact: true }).click();
+    await expect.poll(() => freeDesks(ana)).toBe(PLAN_DESKS.rooms - 4);
+    await leave();
+    await change(/^Compacta/);
+    expect([await deskOf(bia), await freeDesks(bia)]).toEqual(["mesa-2", 0]);
+    expect(savedDesign()).toEqual({ plan: "compact", look: "cozy", floor: "carpet-blue" });
   });
 
   /** Da entrada até a sala de reunião de cada planta, passando pela porta. */
