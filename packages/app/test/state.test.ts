@@ -400,6 +400,16 @@ describe("AppState", () => {
         expect(state.current()).toMatchObject({ userName: "ana-de-fora", loggedIn: true });
       });
 
+      it("a gravação falhou: esquecer de novo grava, e as contas não voltam no próximo início", () => {
+        const state = withOffices("daqui");
+        mkdirSync(`${file}.tmp`);
+        expect(() => state.forgetHosted(HOSTED_PIN)).toThrow();
+        expect(OfficeStore.load(file, box).list()).toHaveLength(3);
+        rmSync(`${file}.tmp`, { recursive: true });
+        state.forgetHosted(HOSTED_PIN);
+        expect(OfficeStore.load(file, box).list().map((office) => office.userName)).toEqual(["ana-de-fora"]);
+      });
+
       it("fecha o escritório aberto quando é ele, salvo ou ainda na tela de entrar", () => {
         const state = withOffices("daqui");
         state.forgetHosted(HOSTED_PIN);

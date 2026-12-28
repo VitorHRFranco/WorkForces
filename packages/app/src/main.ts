@@ -342,6 +342,7 @@ async function start(): Promise<void> {
     entry: runtime?.serverEntry ?? fileURLToPath(new URL("../../server/dist/embedded.js", import.meta.url)),
     mapFile: (design) => join(mapDir, designFile(design)),
     dataDir: join(userData, "office"),
+    forgetAccounts: (pin) => appState.forgetHosted(pin),
     // No Windows, o servidor que acabou de sair (ou o antivírus) pode segurar o banco por um instante.
     removeDir: (dir) => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
     emit: (status) => sendToPage("host:status", status),
@@ -882,13 +883,6 @@ async function start(): Promise<void> {
     const removed = await officeHost.remove();
     if (!removed.ok) return removed;
     logger.info("escritório", "o escritório deste computador foi apagado");
-    if (removed.pin !== null) {
-      try {
-        appState.forgetHosted(removed.pin);
-      } catch (error) {
-        logger.warn("escritório", withReason("não consegui tirar da lista as contas do escritório apagado", error));
-      }
-    }
     return { ok: true, status: officeHost.status() };
   });
 

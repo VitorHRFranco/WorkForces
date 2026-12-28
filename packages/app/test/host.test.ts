@@ -107,6 +107,8 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
   const hooks: { duringConfirm: (() => void) | null } = { duringConfirm: null };
   /** true: outro programa segura a pasta do escritório, e apagar falha. */
   const disk = { locked: false };
+  /** Os pinos cujas contas salvas o `Host` mandou esquecer; `locked`: a lista de escritórios não grava. */
+  const accounts = { forgotten: [] as string[], locked: false };
   const host = new Host({
     settings: HostSettingsStore.load(file, () => {}),
     server,
@@ -123,6 +125,11 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
     entry: ENTRY,
     mapFile: (design) => `/x/${designFile(design)}`,
     dataDir: join(dir, "office"),
+    forgetAccounts: (pin) => {
+      server.calls.push("forget");
+      if (accounts.locked) throw new Error("EPERM: operation not permitted, rename");
+      accounts.forgotten.push(pin);
+    },
     removeDir: async (path) => {
       server.calls.push("removeDir");
       if (disk.locked) throw new Error("EBUSY: resource busy or locked");
@@ -131,7 +138,7 @@ function setup(options: { node?: string | null; addresses?: HostAddressInfo[]; l
     emit: (status) => states.push(status.state),
     log: () => {},
   });
-  return { host, server, portMapper, states, network, confirmed, hooks, disk };
+  return { host, server, portMapper, states, network, confirmed, hooks, disk, accounts };
 }
 
 const saved = () => HostSettingsStore.load(file, () => {}).get();
@@ -719,22 +726,24 @@ describe("apagar o escritório (#164)", () => {
     writeFileSync(join(office(), "tls", "ca.pem"), "PEM");
   };
 
-  it("no ar: para o servidor, desfaz a porta no roteador, apaga a pasta e, por último, o host.json", async () => {
-    const { host, server } = setup();
+  it("no ar: para o servidor, desfaz a porta no roteador, esquece as contas, apaga a pasta e, por último, o host.json", async () => {
+    const { host, server, accounts } = setup();
     await host.configure(WAN);
     await host.turnOn();
     fillOffice();
-    expect(await host.remove()).toEqual({ ok: true, pin: PIN });
-    expect(server.calls).toEqual(["open", "start", "stop", "close", "removeDir"]);
+    expect(await host.remove()).toEqual({ ok: true });
+    expect(server.calls).toEqual(["open", "start", "stop", "close", "forget", "removeDir"]);
+    expect(accounts.forgotten).toEqual([PIN]);
     expect([existsSync(office()), existsSync(file)]).toEqual([false, false]);
     expect(host.status()).toMatchObject({ created: false, state: "off", settings: null, error: null, addressChanged: null, inviteOrigin: null, wan: null });
     expect(host.hostedPin()).toBeNull();
   });
 
-  it("criado e nunca ligado, sem pasta: apaga, e não há pino para esquecer", async () => {
-    const { host } = setup();
+  it("criado e nunca ligado, sem pasta: apaga, e não há contas para esquecer", async () => {
+    const { host, server } = setup();
     await host.configure(LAN);
-    expect(await host.remove()).toEqual({ ok: true, pin: null });
+    expect(await host.remove()).toEqual({ ok: true });
+    expect(server.calls).toEqual(["removeDir"]);
     expect(existsSync(file)).toBe(false);
   });
 
@@ -747,7 +756,7 @@ describe("apagar o escritório (#164)", () => {
   });
 
   it("outro programa segura a pasta: diz o que fazer, o escritório continua na lista, e tentar de novo termina", async () => {
-    const { host, disk } = setup();
+    const { host, disk, accounts } = setup();
     await host.configure(LAN);
     await host.turnOn();
     fillOffice();
@@ -755,9 +764,26 @@ describe("apagar o escritório (#164)", () => {
     expect(await host.remove()).toEqual({ ok: false, error: REMOVE_FAILED });
     expect(host.status()).toMatchObject({ created: true, state: "off", error: REMOVE_FAILED });
     expect(existsSync(file)).toBe(true);
+    // As contas já saíram: se a pessoa ligar de novo com um certificado novo, as do antigo não ficam perdidas na lista.
+    expect(accounts.forgotten).toEqual([PIN]);
     disk.locked = false;
-    expect(await host.remove()).toEqual({ ok: true, pin: PIN });
+    expect(await host.remove()).toEqual({ ok: true });
     expect(host.status()).toMatchObject({ created: false, error: null });
+  });
+
+  it("a lista de escritórios não grava: nada é apagado, e tentar de novo termina (senão o escritório apagado voltaria no próximo início)", async () => {
+    const { host, server, accounts } = setup();
+    await host.configure(LAN);
+    await host.turnOn();
+    fillOffice();
+    accounts.locked = true;
+    expect(await host.remove()).toEqual({ ok: false, error: REMOVE_FAILED });
+    expect(server.calls).toEqual(["start", "stop", "forget"]);
+    expect([existsSync(join(office(), "workforces.db")), existsSync(file)]).toEqual([true, true]);
+    expect(host.hostedPin()).toBe(PIN);
+    accounts.locked = false;
+    expect(await host.remove()).toEqual({ ok: true });
+    expect([existsSync(office()), existsSync(file)]).toEqual([false, false]);
   });
 
   it("pedido com o escritório ligando: espera subir, para e apaga", async () => {
@@ -768,8 +794,8 @@ describe("apagar o escritório (#164)", () => {
     const removed = host.remove();
     release();
     expect(await on).toMatchObject({ ok: true });
-    expect(await removed).toEqual({ ok: true, pin: PIN });
-    expect(server.calls).toEqual(["start", "stop", "removeDir"]);
+    expect(await removed).toEqual({ ok: true });
+    expect(server.calls).toEqual(["start", "stop", "forget", "removeDir"]);
     expect(host.status()).toMatchObject({ created: false, state: "off" });
   });
 

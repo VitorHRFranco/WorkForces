@@ -42,6 +42,8 @@ export interface HostDeps {
   mapFile(design: OfficeDesign): string;
   /** Onde o escritório guarda o banco e o certificado. */
   dataDir: string;
+  /** Tira da lista de escritórios as contas salvas do escritório com este pino; lança se não conseguir gravar. */
+  forgetAccounts(pin: string): void;
   /** Apaga uma pasta inteira; não reclama se ela não existe. */
   removeDir(dir: string): Promise<void>;
   emit(status: HostStatus): void;
@@ -242,17 +244,18 @@ export class Host {
   }
 
   /**
-   * Apaga o escritório deste computador (#164): desliga, tira do disco o banco e o certificado e, por último, o `host.json`. Se algo
-   * falhar no meio, ele continua em "Meu escritório", desligado, e apagar de novo termina. `pin`: o do escritório apagado, para
-   * esquecer as contas salvas dele (null: nunca ligou).
+   * Apaga o escritório deste computador (#164): desliga, esquece as contas salvas dele, tira do disco o banco e o certificado e, por
+   * último, o `host.json`. Se algo falhar no meio, ele continua em "Meu escritório", desligado, e apagar de novo termina. As contas
+   * vêm antes do disco: é pelo pino que elas são reconhecidas, e sem o `host.json` (ou com um certificado novo) ele se perde.
    */
-  remove(): Promise<{ ok: true; pin: string | null } | { ok: false; error: string }> {
+  remove(): Promise<{ ok: true } | { ok: false; error: string }> {
     return this.serial(async () => {
       if (!this.deps.settings.get()) return { ok: false, error: NOT_CREATED() };
       // Antes de desligar: se o host.json não pôde ser gravado ao ligar, só o servidor no ar sabe o pino.
       const pin = this.hostedPin();
       try {
         await this.stopNow();
+        if (pin !== null) this.deps.forgetAccounts(pin);
         await this.deps.removeDir(this.deps.dataDir);
         this.deps.settings.remove();
       } catch (error) {
@@ -263,7 +266,7 @@ export class Host {
       this.addressChanged = null;
       this.planRefused = null;
       this.change("off", null);
-      return { ok: true, pin };
+      return { ok: true };
     });
   }
 

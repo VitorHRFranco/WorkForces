@@ -1235,6 +1235,13 @@ export function OfficePage() {
   useEffect(() => () => {
     if (adminTimer.current) clearTimeout(adminTimer.current);
   }, []);
+  // Quem deixa de ser admin perde o que só o admin abre: escondido, mas ainda aberto, seguraria o falar por tecla e voltaria sozinho.
+  useEffect(() => {
+    if (isAdmin) return;
+    setDeskMenu(null);
+    setAdminConfirm(null);
+    setBannedOpen(false);
+  }, [isAdmin]);
   const onAdminAction = (button: AdminButton, row: PersonRow) => {
     if (button === "kick" || button === "ban") setAdminConfirm({ kind: button, id: row.id, name: row.name, away: false });
     else runAdmin(api.admin.setAdmin(row.id, button === "promote"));

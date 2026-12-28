@@ -97,7 +97,7 @@ export class AppState {
     this.store.forget(id);
   }
 
-  /** O escritório deste computador foi apagado (#164): some com as contas dele e o fecha, salvo ou ainda na tela de entrar. O pino vem de fora: apagado, ele não é mais o do anfitrião. */
+  /** O escritório deste computador vai ser apagado (#164): some com as contas dele e o fecha, salvo ou ainda na tela de entrar. */
   forgetHosted(pin: string): void {
     if (this.open_?.pin === pin) this.open_ = null;
     this.store.forgetPin(pin);
