@@ -22,6 +22,10 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 
@@ -42,6 +46,12 @@ BLOCKS = [(0x2190, 0x21FF), (0x2300, 0x23FF), (0x2500, 0x25FF), (0x2800, 0x28FF)
 # Dos blocos de símbolos variados, só estrelas e asteriscos, marcas de certo e errado, barras e os avulsos que as IAs usam.
 PIECES = [(0x2713, 0x2718), (0x2722, 0x274B), (0x2758, 0x275A), (0x2794, 0x27AF)]
 SINGLE = "★☆☐☑☒⚒⚙⚠※∴⧉⟳⟲"
+# Os que são um desenho solto, e não uma linha que se emenda na célula vizinha: na JuliaMono eles são menores e mais baixos que
+# os da JetBrains Mono, e o ⏺ do Claude Code viraria um pontinho. Aqui ficam do tamanho e na altura dos dela.
+MARKS = [(0x23F4, 0x23FA), (0x25D0, 0x25D7), (0x2722, 0x274B), (0x2713, 0x2718), (0x27A4, 0x27A4)]
+MARKS_SINGLE = "★☆☐☑☒⚒⚙※⧉"
+# Em relação ao tamanho da letra: a largura e a altura do desenho, e o meio da letra "●" da JetBrains Mono.
+MARK_WIDTH, MARK_HEIGHT, MIDDLE = 0.58, 0.6, 0.36
 
 
 def download(source: tuple[str, str], folder: Path | None) -> zipfile.ZipFile:
@@ -58,8 +68,9 @@ def download(source: tuple[str, str], folder: Path | None) -> zipfile.ZipFile:
     return zipfile.ZipFile(io.BytesIO(data))
 
 
-def subset(font: TTFont, codes: set[int]) -> None:
+def subset(font: TTFont, codes: set[int], hinting: bool = True) -> None:
     options = Options()
+    options.hinting = hinting
     # Sem tabelas de troca nem de ajuste entre letras: numa grade, cada letra fica sozinha.
     options.layout_features = []
     options.drop_tables += ["GSUB", "GPOS", "GDEF", "STAT", "DSIG"]
@@ -74,6 +85,28 @@ def only_cells(font: TTFont, codes: set[int]) -> set[int]:
     """Os caracteres com a largura de uma célula (ou nenhuma, os acentos que se somam à letra)."""
     cmap, widths, em = font.getBestCmap(), font["hmtx"], font["head"].unitsPerEm
     return {code for code in codes if code in cmap and widths[cmap[code]][0] in (0, round(CELL * em))}
+
+
+def fit_marks(font: TTFont) -> None:
+    glyphs, table, widths, em = font.getGlyphSet(), font["glyf"], font["hmtx"], font["head"].unitsPerEm
+    cmap = font.getBestCmap()
+    codes = {code for first, last in MARKS for code in range(first, last + 1)} | {ord(char) for char in MARKS_SINGLE}
+    drawn = {}
+    for name in {cmap[code] for code in codes if code in cmap}:
+        bounds = BoundsPen(glyphs)
+        glyphs[name].draw(bounds)
+        left, bottom, right, top = bounds.bounds
+        scale = max(1, min(MARK_WIDTH * em / (right - left), MARK_HEIGHT * em / (top - bottom)))
+        move = (CELL * em / 2 - scale * (left + right) / 2, MIDDLE * em - scale * (bottom + top) / 2)
+        shape = DecomposingRecordingPen(glyphs)
+        glyphs[name].draw(shape)
+        pen = TTGlyphPen(None)
+        shape.replay(TransformPen(pen, (scale, 0, 0, scale, *move)))
+        drawn[name] = pen.glyph()
+    for name, glyph in drawn.items():
+        table[name] = glyph
+        glyph.recalcBounds(table)
+        widths[name] = (widths[name][0], glyph.xMin)
 
 
 def rename(font: TTFont, name: str) -> None:
@@ -107,7 +140,8 @@ def main() -> None:
     wanted = {code for first, last in BLOCKS + PIECES for code in range(first, last + 1)} | {ord(char) for char in SINGLE}
     # Os de duas células são emojis: ficam com a fonte colorida do sistema.
     wanted = {code for code in wanted if unicodedata.east_asian_width(chr(code)) not in "WF"}
-    subset(font, only_cells(font, wanted - covered))
+    subset(font, only_cells(font, wanted - covered), hinting=False)
+    fit_marks(font)
     # A mesma altura da outra: uma linha com símbolo não fica maior que as demais.
     ascent, descent, em = height
     scale = font["head"].unitsPerEm / em
