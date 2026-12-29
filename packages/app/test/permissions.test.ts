@@ -17,6 +17,12 @@ describe("permissões da página (#89)", () => {
     expect(allowPermission("fullscreen", undefined, false)).toBe(false);
   });
 
+  it("escrever texto na área de transferência, só a página do app; ler, ninguém (#170)", () => {
+    expect(allowPermission("clipboard-sanitized-write", undefined, true)).toBe(true);
+    expect(allowPermission("clipboard-sanitized-write", undefined, false)).toBe(false);
+    expect(allowPermission("clipboard-read", undefined, true)).toBe(false);
+  });
+
   it("a tela só depois de a pessoa escolher o que mostrar, e nunca a câmera junto (#118)", () => {
     expect(allowPermission("media", [], true, () => true)).toBe(true);
     expect(allowPermission("display-capture", undefined, true, () => true)).toBe(true);

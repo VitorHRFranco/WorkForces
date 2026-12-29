@@ -17,7 +17,10 @@ export function listenToMouse(term: Terminal, onMouse: (mouse: TerminalMouse) =>
   const flush = () => {
     cancelAnimationFrame(frame);
     frame = 0;
-    if (lines !== 0) onMouse({ kind: "wheel", lines: Math.max(-WHEEL_MAX_LINES, Math.min(WHEEL_MAX_LINES, lines)), ...at });
+    if (lines === 0) return;
+    // O texto vai andar debaixo da seleção: ela marcaria outra coisa.
+    term.clearSelection();
+    onMouse({ kind: "wheel", lines: Math.max(-WHEEL_MAX_LINES, Math.min(WHEEL_MAX_LINES, lines)), ...at });
     lines = 0;
   };
   // `false`: o xterm não faz mais nada com ela (sem histórico, ele a transformaria em setas).

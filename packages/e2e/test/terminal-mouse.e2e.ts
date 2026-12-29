@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { deskSpot, startOffice, walkTo, type Office } from "./support/office.js";
-import { clickCell, wheel } from "./support/terminal-mouse.js";
+import { GRID, HUGE, clickCell, command, dragCells, openOwn, ownPanel, recordCopies, rows, wheel } from "./support/terminal-mouse.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -10,29 +10,12 @@ test.afterAll(async () => {
   await office?.stop();
 });
 
-const GRID = { cols: 100, rows: 30 };
-/** Um terminal enorme: nem a menor letra cabe no painel, e a grade inteira encolhe. */
-const HUGE = { cols: 220, rows: 70 };
 const HISTORY = "Vendo o histórico";
 const TO_END = "Voltar ao fim";
 /** O item que o agente de brinquedo abre e fecha: linha 4, colunas 11 a 26 (na tela, a partir de 1). */
 const ITEM = { col: 12, row: 3 };
 
-const ownPanel = (page: Page) => page.getByRole("region", { name: "Meus agentes" });
 const deskPanel = (page: Page) => page.getByRole("region", { name: "Terminal da mesa" });
-const rows = (panel: Locator) => panel.locator(".xterm-rows");
-
-async function openOwn(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Meus agentes" }).click();
-  await expect(ownPanel(page)).toContainText("agente de brinquedo");
-  return ownPanel(page);
-}
-
-async function command(page: Page, panel: Locator, text: string): Promise<void> {
-  await panel.locator(".xterm").click();
-  await page.keyboard.type(text);
-  await page.keyboard.press("Enter");
-}
 
 test("o dono rola o histórico; a etiqueta e a digitação voltam ao fim (#170)", async () => {
   const ana = await office.account("ana");
@@ -110,6 +93,12 @@ test("o colega liberado rola e clica; quem só assiste vê a tela rolada e não 
   const carlaPanel = deskPanel(carlaPage);
   await expect(rows(carlaPanel)).toContainText("linha 300");
   await expect(rows(biaPanel)).toContainText("linha 300");
+
+  // Quem só assiste copia o que está vendo, no próprio computador.
+  const copies = await recordCopies(carlaPage);
+  await dragCells(carlaPage, carlaPanel, GRID, 5, 0, 8);
+  await copies.expectLast(/^linha \d+$/);
+  await expect(carlaPanel.getByText("Copiado", { exact: true })).toBeVisible();
 
   // Sem permissão, a roda não faz nada.
   await wheel(carlaPage, carlaPanel, -10);

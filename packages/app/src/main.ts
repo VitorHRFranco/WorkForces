@@ -279,7 +279,7 @@ async function start(): Promise<void> {
 
   /** O que a pessoa escolheu mostrar (#118); sem escolha, a página não captura nada. */
   const captureGrant = new CaptureGrant(() => Date.now());
-  // Só o microfone, para a voz (#89), e a tela escolhida (#118); o resto é negado.
+  // Só o microfone, para a voz (#89), a tela escolhida (#118) e copiar texto (#170); o resto é negado.
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) =>
     callback(allowPermission(permission, "mediaTypes" in details ? details.mediaTypes : undefined, details.requestingUrl.startsWith(PAGE_PREFIX), () => screenCapture.permit())),
   );

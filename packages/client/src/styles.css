@@ -990,11 +990,17 @@ button.person-row:focus-visible {
   margin: 0 16px 16px;
 }
 
-/* A tela rolada (#170), no canto de baixo do terminal. */
-.terminal-note {
+/* "Copiado" e a tela rolada (#170), no canto de baixo do terminal. */
+.terminal-notes {
   position: absolute;
   right: 14px;
   bottom: 12px;
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.terminal-note {
   margin: 0;
   padding: 5px 12px;
   border: 1px solid var(--wf-line);
@@ -1011,6 +1017,7 @@ button.terminal-note {
   background: var(--wf-amarelo, #ffd84d);
   color: var(--wf-escuro, #1f1b2d);
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .terminal-host {
