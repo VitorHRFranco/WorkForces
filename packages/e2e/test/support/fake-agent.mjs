@@ -33,9 +33,13 @@ process.stdout.write(paint("32", "pronto") + NEWLINE);
 // (terminal em modo cru): os três fecham a linha. Um LF logo depois de um CR é o mesmo Enter, mesmo vindo noutro pedaço.
 let pending = "";
 let afterCarriageReturn = false;
-/** "medir" (#94): cada tecla volta na hora, numerada; "medir mexendo" redesenha a tela sem parar, como uma IA trabalhando. */
+/**
+ * "medir" (#94): cada tecla volta na hora, numerada; "medir mexendo" redesenha a tela sem parar, como uma IA trabalhando. A
+ * tecla "r" pede o mouse, e cada passo da roda também volta numerado (#170).
+ */
 let measuring = false;
 let keys = 0;
+let turns = 0;
 let mouse = false;
 let steps = 0;
 let open = false;
@@ -104,6 +108,9 @@ function startMeasuring(moving) {
 }
 
 function echoKeys(chunk) {
+  if (chunk === "r") return void process.stdout.write(`${ESC}[?1000h${ESC}[?1006h${ESC}[2;1Hpronto para rolar`);
+  const wheel = [...chunk.matchAll(new RegExp(`${ESC}\\[<6[45];\\d+;\\d+M`, "g"))];
+  if (wheel.length > 0) return void process.stdout.write(wheel.map(() => `${ESC}[3;1Hrolagem ${++turns}: `).join(""));
   for (const char of chunk) process.stdout.write(`${ESC}[2;1Htecla ${++keys}:${char} `);
 }
 
