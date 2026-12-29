@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { applyFrame, type FrameState } from "./apply-frame";
 import { listenToCopy } from "./copy";
+import { TERMINAL_FONT } from "./fonts";
 import { enableGpu, releaseGpu, type Renderer } from "./gpu";
 import { listenToMouse } from "./panel-mouse";
 import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, gpuLetterSpacing, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
@@ -15,8 +16,7 @@ export interface TerminalHandle {
   apply(frame: FrameBody): "ok" | "gap" | "waiting";
 }
 
-/** A fonte do terminal (spec 7.2), embutida no app. O xterm mede a letra ao abrir: troca para ela quando terminar de carregar. */
-const TERMINAL_FONT = '"JetBrains Mono", ui-monospace, Consolas, monospace';
+/** Até a fonte do terminal carregar (o xterm mede a letra ao abrir). */
 const FALLBACK_FONT = "ui-monospace, Consolas, monospace";
 /** Quanto o "Copiado" fica na tela. */
 const COPIED_MS = 1_200;
@@ -190,11 +190,11 @@ export function TerminalPanel({
       resize.observe(element);
     }
     // Trocar a família faz o xterm medir de novo; com a fonte já em cache, a troca é imediata.
-    // O negrito também: senão as células em negrito aparecem um instante na fonte do sistema.
+    // O negrito e os símbolos também: a GPU guarda o desenho de cada letra, e ficaria com o da fonte do sistema.
     // Sem `document.fonts` não há como esperar a fonte carregar: fica a do sistema, sem trocar no meio.
     const fonts = typeof document.fonts === "undefined" ? null : document.fonts;
     if (fonts) {
-      void Promise.all([fonts.load('14px "JetBrains Mono"'), fonts.load('bold 14px "JetBrains Mono"')]).then(
+      void Promise.all([fonts.load('14px "JetBrains Mono"'), fonts.load('bold 14px "JetBrains Mono"'), fonts.load('14px "WorkForces Symbols"', "⏺")]).then(
         () => {
           if (disposed) return;
           term.options.fontFamily = TERMINAL_FONT;
