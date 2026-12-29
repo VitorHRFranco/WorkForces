@@ -1,13 +1,17 @@
 import unicode11 from "@xterm/addon-unicode11";
 import xtermHeadless from "@xterm/headless";
 import type { Terminal } from "@xterm/headless";
+import type { MouseTarget } from "./mouse.js";
 
 // Pacotes CommonJS: só o default import funciona no ESM do Node.
 const { Terminal: HeadlessTerminal } = xtermHeadless;
 const { Unicode11Addon } = unicode11;
 
-/** Histórico existe só para o mascaramento olhar acima da tela; nunca é enviado. */
-export const SCROLLBACK_LINES = 100;
+/**
+ * O histórico de cada agente: o mascaramento olha acima da tela, e quem pode digitar rola por ele (#170). Só sai do computador
+ * a parte que está na tela rolada, mascarada como o resto. Com 200 colunas, são uns 5 MB.
+ */
+export const SCROLLBACK_LINES = 2_000;
 
 export interface Headless {
   readonly term: Terminal;
@@ -18,6 +22,13 @@ export interface Headless {
   write(data: string, onParsed?: () => void): void;
   /** Resolve quando tudo o que foi escrito até agora já foi interpretado. */
   flush(): Promise<void>;
+  /** O que o programa pediu do mouse (#170). */
+  mouse(): MouseTarget;
+  /** Rola o histórico (negativo = para cima), parando no começo e no fim. */
+  scrollBy(lines: number): void;
+  scrollToEnd(): void;
+  /** Quantas linhas a tela está acima do fim. */
+  back(): number;
   /** O programa está no meio de um desenho que pediu para mostrar de uma vez só (CSI ?2026h). */
   synchronized(): boolean;
   resize(cols: number, rows: number): void;
@@ -39,12 +50,37 @@ export function createHeadless(cols: number, rows: number): Headless {
   term.parser.registerCsiHandler({ prefix: "?", final: "h" }, trackCursor(true));
   term.parser.registerCsiHandler({ prefix: "?", final: "l" }, trackCursor(false));
 
+  // A biblioteca conta que o programa pediu o mouse, mas não em que forma.
+  let sgr = false;
+  const trackSgr =
+    (on: boolean) =>
+    (params: (number | number[])[]): boolean => {
+      if (params.includes(1006)) sgr = on;
+      return false;
+    };
+  term.parser.registerCsiHandler({ prefix: "?", final: "h" }, trackSgr(true));
+  term.parser.registerCsiHandler({ prefix: "?", final: "l" }, trackSgr(false));
+  term.parser.registerEscHandler({ final: "c" }, () => {
+    sgr = false;
+    return false;
+  });
+  const back = () => term.buffer.active.baseY - term.buffer.active.viewportY;
+
   return {
     term,
     isCursorVisible: () => cursorVisible,
     bracketedPaste: () => term.modes.bracketedPasteMode,
     write: (data, onParsed) => term.write(data, onParsed),
     flush: () => new Promise<void>((resolve) => term.write("", resolve)),
+    mouse: () => ({
+      mode: term.modes.mouseTrackingMode,
+      sgr,
+      alternate: term.buffer.active.type === "alternate",
+      appCursor: term.modes.applicationCursorKeysMode,
+    }),
+    scrollBy: (lines) => term.scrollLines(lines),
+    scrollToEnd: () => term.scrollLines(back()),
+    back,
     synchronized: () => term.modes.synchronizedOutputMode,
     resize: (newCols, newRows) => term.resize(newCols, newRows),
     dispose: () => term.dispose(),

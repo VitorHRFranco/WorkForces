@@ -1,4 +1,4 @@
-import { AiId, LIMITS, type AiQuota } from "@workforces/protocol";
+import { AiId, LIMITS, type AiQuota, type TerminalMouse } from "@workforces/protocol";
 import { z } from "zod";
 import { LocalChannel, channelPath, isChannelId } from "./channel/index.js";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -177,6 +177,11 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
     let label: string | null = null;
     let office: string | null = null;
     let connection: AgentConnection | null = null;
+    // O mouse do dono e o do colega liberado (#170): clicar é responder ao agente, como digitar; rolar, não.
+    const mouse = (action: TerminalMouse): void => {
+      if (action.kind === "click") attention.ownerInput();
+      session.mouse(action);
+    };
     // Quem o dono deixou digitar (#73): começa sem ninguém e confere cada remoteInput na hora de escrever.
     const share = new RemoteShare({
       label: () => label,
@@ -184,6 +189,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
         attention.ownerInput();
         session.input(data);
       },
+      mouse,
       send: (message) => connection?.send(message) ?? false,
       log,
       onChange: (userId) => {
@@ -203,6 +209,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
         state: session.state(),
         attention: attention.kind,
         canShare: true,
+        canMouse: true,
         canManage: true,
         // O Claude conta a cota pela linha de status do nosso --settings; sem ele, não há de onde ler.
         canQuota: !spec.hooks || hooks?.quota === true,
@@ -242,6 +249,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
                   events.onOpen();
                 },
                 onRemoteInput: (userId, data) => share.remoteInput(userId, data),
+                onRemoteMouse: (userId, action) => share.remoteMouse(userId, action),
                 onShareRevoked: () => share.revoked(),
                 onFatal: (message) => {
                   state.fatal = message;
@@ -259,6 +267,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
           attention.ownerInput();
           session.input(data, paste);
         },
+        onMouse: mouse,
         onWatch: (on) => session.watchLocal(on),
         onShare: (userId, name) => share.local(userId, name),
         onRename: (next) => {

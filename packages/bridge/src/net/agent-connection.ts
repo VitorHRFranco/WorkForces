@@ -1,4 +1,4 @@
-import { AGENT_PROTOCOL_VERSION, LIMITS, ServerToAgent, parseJson, type AgentHello, type AgentToServer } from "@workforces/protocol";
+import { AGENT_PROTOCOL_VERSION, LIMITS, ServerToAgent, parseJson, type AgentHello, type AgentToServer, type TerminalMouse } from "@workforces/protocol";
 import { FRAME_BACKLOG_BYTES } from "../limits.js";
 import { BridgeSocket } from "./bridge-socket.js";
 
@@ -13,11 +13,13 @@ export interface AgentConnectionHandlers extends LinkEvents {
   onFatal(message: string): void;
   /** O que o colega liberado digitou (#73); quem escreve no PTY confere a permissão antes (`RemoteShare`). */
   onRemoteInput?(userId: number, data: string): void;
+  /** O colega liberado rolou ou clicou (#170); passa pela mesma conferência. */
+  onRemoteMouse?(userId: number, mouse: TerminalMouse): void;
   /** O servidor revogou a permissão (#73). */
   onShareRevoked?(): void;
 }
 
-/** O que o invólucro enxerga da conexão. A única entrada ao PTY é o `remoteInput` (#73), que passa pela `ShareGate`. */
+/** O que o invólucro enxerga da conexão. As únicas entradas ao PTY são o `remoteInput` (#73) e o `remoteMouse` (#170), que passam pela `ShareGate`. */
 export interface AgentLink {
   send(message: AgentToServer): boolean;
   /** A fila de envio está curta o bastante para outra tela (#94)? */
@@ -37,7 +39,7 @@ export interface AgentConnectionOptions {
   stableMs?: number;
 }
 
-/** A conexão de um agente: manda hello, quadros, status e `shareChanged`; do servidor chegam `viewers`, `remoteInput` e `shareRevoked`. */
+/** A conexão de um agente: manda hello, quadros, status e `shareChanged`; do servidor chegam `viewers`, `remoteInput`, `remoteMouse` e `shareRevoked`. */
 export class AgentConnection implements AgentLink {
   private readonly socket: BridgeSocket;
   private hello: AgentConnectionOptions["hello"];
@@ -61,6 +63,7 @@ export class AgentConnection implements AgentLink {
         cols: Math.max(1, Math.min(this.hello.cols, LIMITS.maxCols)),
         rows: Math.max(1, Math.min(this.hello.rows, LIMITS.maxRows)),
         canShare: true,
+        canMouse: true,
       }),
       onOpen: () => options.handlers.onOpen(),
       onMessage: (text) => {
@@ -71,6 +74,7 @@ export class AgentConnection implements AgentLink {
         }
         if (message.type === "viewers") options.handlers.onViewers(message.n);
         else if (message.type === "remoteInput") options.handlers.onRemoteInput?.(message.userId, message.data);
+        else if (message.type === "remoteMouse") options.handlers.onRemoteMouse?.(message.userId, message.mouse);
         else options.handlers.onShareRevoked?.();
       },
       onDrop: () => options.handlers.onViewers(0),

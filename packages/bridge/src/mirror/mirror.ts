@@ -1,6 +1,7 @@
-import type { AgentState, AgentToServer } from "@workforces/protocol";
+import type { AgentState, AgentToServer, TerminalMouse } from "@workforces/protocol";
 import type { MaskPattern } from "../masking/mask.js";
 import { createHeadless, type Headless } from "../screen/headless.js";
+import { MouseEncoder } from "../screen/mouse.js";
 import { MaskCache, takeSnapshot, type Snapshot } from "../screen/snapshot.js";
 import { ActivityTracker } from "./activity.js";
 import { FrameDiffer } from "./differ.js";
@@ -82,6 +83,9 @@ export class Mirror {
   private readonly activity = new ActivityTracker();
   private readonly patterns: MaskPattern[];
   private readonly masks = new MaskCache();
+  private readonly mice = new MouseEncoder();
+  /** Um colega está liberado para digitar (#73), e para rolar. */
+  private typist = false;
   private readonly now: () => number;
   /** Pedaços ainda na fila do headless: com algum, a tela está pela metade. */
   private parsing = 0;
@@ -112,6 +116,26 @@ export class Mirror {
   /** O programa no PTY pediu o bracketed paste (pelo que já passou pela tela espelhada). */
   bracketedPaste(): boolean {
     return this.headless.bracketedPaste();
+  }
+
+  /**
+   * Quem pode digitar rolou ou clicou no painel (#170). Devolve o que escrever no PTY ("" = nada): se o programa não cuida do
+   * mouse, quem rola é esta tela, e todos que olham veem a mesma.
+   */
+  mouse(mouse: TerminalMouse): string {
+    const bytes = this.mice.bytes(mouse, this.headless.mouse());
+    if (bytes === null) {
+      if (mouse.kind === "wheel") this.scroll(() => this.headless.scrollBy(mouse.lines));
+      else this.toEnd();
+      return "";
+    }
+    if (bytes !== "") this.toEnd();
+    return bytes;
+  }
+
+  /** Alguém digitou: como em todo terminal, a tela rolada volta ao fim. */
+  typed(): void {
+    this.toEnd();
   }
 
   /** Saída do PTY. */
@@ -150,11 +174,14 @@ export class Mirror {
   setLocalWatching(on: boolean): void {
     this.panel.watched = on && this.options.local !== undefined;
     if (this.panel.watched) this.restart(this.panel);
+    else this.releaseScroll();
   }
 
   /** Um colega foi liberado para digitar (#73): o escritório passa ao ritmo de quem digita, e volta quando a permissão acaba. */
   setTypist(on: boolean): void {
+    this.typist = on;
     this.office.pace = on ? PACE.typist : PACE.viewer;
+    if (!on) this.releaseScroll();
     this.reschedule();
   }
 
@@ -196,6 +223,23 @@ export class Mirror {
       this.options.send({ type: "status", state });
       this.options.local?.({ type: "status", state });
     });
+  }
+
+  private scroll(run: () => void): void {
+    const before = this.headless.back();
+    run();
+    if (this.headless.back() === before) return;
+    this.markChanged();
+    this.schedule();
+  }
+
+  private toEnd(): void {
+    if (!this.stopped && this.headless.back() > 0) this.scroll(() => this.headless.scrollToEnd());
+  }
+
+  /** Sem ninguém com permissão olhando, não há quem desça a tela: ela volta ao fim, para quem só assiste não ficar no passado. */
+  private releaseScroll(): void {
+    if (!this.panel.watched && !this.typist) this.toEnd();
   }
 
   /** A tela mudou: vale para os dois destinos, também para o que ninguém olha agora (ele manda tudo ao ser aberto). */

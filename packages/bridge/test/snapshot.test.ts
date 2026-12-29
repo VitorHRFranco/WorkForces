@@ -181,3 +181,53 @@ describe("MaskCache (#94)", () => {
     headless.dispose();
   });
 });
+
+describe("tela rolada para o histórico (#170)", () => {
+  /** A tela de `rows` linhas depois de `lines`, rolada `up` linhas para cima. */
+  async function scrolled(cols: number, rows: number, lines: string[], up: number) {
+    const headless = createHeadless(cols, rows);
+    headless.write(lines.join("\r\n"));
+    await headless.flush();
+    headless.scrollBy(-up);
+    const snapshot = takeSnapshot(headless.term, BUILTIN_PATTERNS, headless.isCursorVisible());
+    headless.dispose();
+    return { ...snapshot, text: snapshot.lines.map(stripAnsi) };
+  }
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => `linha ${i + 1}`);
+  const begin = "-----BEGIN " + "PGP PRIVATE KEY BLOCK-----";
+  const end = "-----END " + "PGP PRIVATE KEY BLOCK-----";
+
+  it("mostra as linhas de cima e diz quantas faltam até o fim; no fim, não diz nada", async () => {
+    const s = await scrolled(40, 5, filler(50), 10);
+    expect(s.text).toEqual(["linha 36", "linha 37", "linha 38", "linha 39", "linha 40"]);
+    expect(s.back).toBe(10);
+    expect(await scrolled(40, 5, filler(50), 0)).not.toHaveProperty("back");
+  });
+
+  it("o cursor só aparece se a linha dele está na tela", async () => {
+    const lines = [...filler(50), "fim"];
+    expect((await scrolled(40, 5, lines, 2)).cursor).toMatchObject({ visible: false });
+    expect((await scrolled(40, 5, [...filler(50), "fim\x1b[3A"], 2)).cursor).toMatchObject({ y: 3, visible: true });
+  });
+
+  it("um token partido pela borda de baixo da tela sai mascarado", async () => {
+    const token = "ghp_" + "a1B2".repeat(9);
+    // A tela rolada termina na primeira das três linhas que o token ocupa.
+    const s = await scrolled(20, 4, [...filler(6), `${"x".repeat(12)} ${token}`, ...filler(4)], 6);
+    expect(s.text.at(-1)).toBe(`${"x".repeat(12)} ${dots(7)}`);
+  });
+
+  it("uma chave privada longa sai mascarada em qualquer altura, mesmo com o começo e o fim longe da tela", async () => {
+    const body = Array.from({ length: 400 }, (_, i) => `lQVYBGNzaC${i}`);
+    const lines = [...filler(3), begin, ...body, end, ...filler(300)];
+    for (const up of [300, 420, 500, 600, 690]) {
+      const s = await scrolled(40, 5, lines, up);
+      expect(s.text, `rolada ${up}`).toEqual(Array.from({ length: 5 }, () => dots(40)));
+    }
+    // O começo já saiu do histórico: o fim, mais abaixo, basta para mascarar.
+    const cut = await scrolled(40, 5, [...body, end, ...filler(20)], 150);
+    expect(cut.text).toEqual(Array.from({ length: 5 }, () => dots(40)));
+    // Fora da chave, o histórico aparece.
+    expect((await scrolled(40, 5, lines, 100)).text[0]).toMatch(/^linha /);
+  });
+});

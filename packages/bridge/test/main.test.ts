@@ -350,7 +350,10 @@ describe("main", () => {
       wss.on("connection", (socket) => {
         socket.on("message", (data) => office.push(JSON.parse(data.toString()) as Record<string, unknown>));
         // Ninguém foi liberado: o que um colega mandar não chega ao terminal.
-        socket.once("message", () => socket.send(JSON.stringify({ type: "remoteInput", userId: 9, data: "intruso\r" })));
+        socket.once("message", () => {
+          socket.send(JSON.stringify({ type: "remoteInput", userId: 9, data: "intruso\r" }));
+          socket.send(JSON.stringify({ type: "remoteMouse", userId: 9, mouse: { kind: "wheel", lines: -3, col: 0, row: 0 } }));
+        });
       });
       const stdin = Object.assign(new PassThrough(), { isTTY: true });
       const stdout = Object.assign(new PassThrough(), { isTTY: true, columns: 200, rows: 30 });
@@ -377,7 +380,7 @@ describe("main", () => {
       const of = (type: string) => app.messages().filter((message) => message.type === type);
       app.send({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
       await waitUntil(() => of("info").length >= 1, 5000, "info");
-      expect(of("info")[0]).toMatchObject({ ai, attention: null, canShare: true, sharedWith: null });
+      expect(of("info")[0]).toMatchObject({ ai, attention: null, canShare: true, canMouse: true, sharedWith: null });
       const token = "wf_" + "t".repeat(43);
       app.send({ type: "start", server: `http://127.0.0.1:${(wss.address() as AddressInfo).port}`, token, label: "loja", secretPatterns: ["segredo-[0-9]+"] });
       await waitUntil(() => office.length >= 1, 10_000, "hello no escritório");

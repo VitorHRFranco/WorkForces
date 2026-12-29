@@ -13,11 +13,23 @@ process.stdout.write(`args=${args.map((arg) => arg.replaceAll(" ", "_")).join("|
 process.stdout.write(`agent=${process.env.WORKFORCES_AGENT_ID ?? "-"}\r\n`);
 process.stdout.write(`hook=${process.env.WORKFORCES_HOOK ?? "-"}\r\n`);
 
+// "mouse" (#170): pede o mouse e diz, em hexadecimal, o que chega dele.
+let mouse = false;
+process.stdin.on("data", (chunk) => {
+  if (mouse) process.stdout.write(`rato:${chunk.toString("hex")}\r\n`);
+});
+
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
   // O estado que o Codex e o agy dizem no terminal (#9).
   const state = /^estado (\w+)/.exec(line.trim());
   if (state) process.stdout.write(`\x1b]7501;state=${state[1]}:app=falso:msg=c2VncmVkbw==\x07`);
   if (line.trim() === "sair") process.exit(7);
+  if (line.trim() === "historico") for (let i = 1; i <= 100; i++) process.stdout.write(`linha ${i}\r\n`);
+  if (line.trim() === "mouse") {
+    process.stdin.setRawMode(true);
+    process.stdout.write("\x1b[?1000h\x1b[?1006h");
+    mouse = true;
+  }
   process.stdout.write(`eco:${line.trim()}\r\n`);
 });

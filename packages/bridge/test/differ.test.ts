@@ -25,6 +25,16 @@ describe("FrameDiffer", () => {
     expect(differ.next(snapOf(["a"], { cursor: moved }))).toEqual([{ seq: 2, key: false, cols: 40, rows: 1, cursor: moved, lines: [] }]);
   });
 
+  it("rolar sem mudar nenhuma linha gera quadro, com quanto falta até o fim (#170)", () => {
+    const differ = new FrameDiffer();
+    differ.next(snapOf(["a", "a"]));
+    expect(differ.next(snapOf(["a", "a"], { back: 3 }))).toEqual([{ seq: 2, key: false, cols: 40, rows: 2, cursor, back: 3, lines: [] }]);
+    expect(differ.next(snapOf(["a", "a"], { back: 3 }))).toEqual([]);
+    const [end] = differ.next(snapOf(["a", "a"]));
+    expect(end).toEqual({ seq: 3, key: false, cols: 40, rows: 2, cursor, lines: [] });
+    expect(end).not.toHaveProperty("back");
+  });
+
   it("mudança de tamanho e reset geram quadro-chave", () => {
     const differ = new FrameDiffer();
     differ.next(snapOf(["a"]));
