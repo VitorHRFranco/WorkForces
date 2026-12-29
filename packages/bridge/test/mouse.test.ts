@@ -1,6 +1,7 @@
 import type { TerminalMouse } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
-import { createHeadless } from "../src/screen/headless.js";
+import { SCROLLBACK_LINES, createHeadless } from "../src/screen/headless.js";
+import { LOOKBACK_ROWS } from "../src/screen/snapshot.js";
 import { MouseEncoder, type MouseTarget } from "../src/screen/mouse.js";
 
 const ESC = "\x1b";
@@ -90,6 +91,18 @@ describe("Headless: o que o programa pediu do mouse (#170)", () => {
     headless.scrollBy(-5);
     headless.scrollToEnd();
     expect([headless.back(), top()]).toEqual([0, "linha 277"]);
+    headless.dispose();
+  });
+
+  it("acima da linha mais antiga que se vê, sempre sobram as que o mascaramento lê", async () => {
+    const headless = createHeadless(40, 24);
+    headless.write("linha\r\n".repeat(SCROLLBACK_LINES * 2));
+    await headless.flush();
+    headless.scrollBy(-9_999);
+    expect([headless.back(), headless.term.buffer.active.viewportY]).toEqual([SCROLLBACK_LINES, LOOKBACK_ROWS]);
+    headless.write("mais\r\n".repeat(50));
+    await headless.flush();
+    expect([headless.back(), headless.term.buffer.active.viewportY]).toEqual([SCROLLBACK_LINES, LOOKBACK_ROWS]);
     headless.dispose();
   });
 });

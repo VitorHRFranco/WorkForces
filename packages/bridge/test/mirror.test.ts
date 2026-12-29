@@ -2,6 +2,7 @@ import type { AgentFrame } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_PATTERNS } from "../src/masking/patterns.js";
 import { Mirror, PACE, type MirrorMessage, type MirrorOptions } from "../src/mirror/mirror.js";
+import { SCROLLBACK_LINES } from "../src/screen/headless.js";
 import * as snapshots from "../src/screen/snapshot.js";
 import { stripAnsi } from "./helpers/ansi.js";
 
@@ -448,5 +449,49 @@ describe("rolar e clicar pelo painel (#170)", () => {
     t.mirror.mouse(up(60));
     await t.run();
     for (const frame of [t.panelFrames().at(-1)!, t.frames().at(-1)!]) expect(stripAnsi(frame.lines[0]![1])).toBe("senha=" + "•".repeat(8));
+  });
+
+  it("no topo do histórico cheio, um segredo de várias linhas não aparece quando a primeira delas sai", async () => {
+    const t = setup();
+    t.mirror.setViewers(1);
+    // Cada token ocupa duas linhas da tela de 40 colunas.
+    const token = "sk-ant-api03-" + "Zq7Wm2Kx9Rt4".repeat(5);
+    t.mirror.write(`${token}\r\n`.repeat(1_400));
+    await t.run();
+    const shown = new Set<string>();
+    const look = () => {
+      for (const frame of t.frames()) for (const [, text] of frame.lines) shown.add(stripAnsi(text));
+    };
+    t.mirror.mouse(up(9_999));
+    await t.run();
+    // Parada lá em cima, a tela é empurrada pelas linhas que saem do histórico, uma a uma.
+    for (let i = 0; i < 12; i++) {
+      t.mirror.write("mais\r\n");
+      await t.run();
+      look();
+    }
+    expect([...shown].filter((text) => text.includes("Zq7Wm2Kx9Rt4"))).toEqual([]);
+    expect(t.frames().at(-1)!.back).toBe(SCROLLBACK_LINES);
+  });
+
+  it("com a tela já no fim, a saída seguinte não a prende no passado: janela mais larga ou histórico limpo pelo programa", async () => {
+    const wide = setup();
+    wide.mirror.setLocalWatching(true);
+    wide.mirror.write(`${"palavra ".repeat(9)}\r\n`.repeat(6));
+    await wide.run();
+    wide.mirror.mouse(up(3));
+    wide.mirror.resize(120, 5);
+    await wide.run();
+    wide.mirror.write(filler(1, 40));
+    await wide.run();
+    expect(wide.panelFrames().at(-1)!.back).toBeUndefined();
+
+    const cleared = await scrolled();
+    cleared.mirror.mouse(up(10));
+    cleared.mirror.write("\x1b[3J");
+    await cleared.run();
+    cleared.mirror.write(filler(51, 40));
+    await cleared.run();
+    for (const frame of cleared.screens()) expect(frame.back).toBeUndefined();
   });
 });
