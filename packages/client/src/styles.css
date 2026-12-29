@@ -981,12 +981,39 @@ button.person-row:focus-visible {
 }
 
 /* A caixa do terminal tem o tamanho da grade do agente (terminal-panel.tsx mede e ajusta), centrada no painel. */
-.terminal-host {
+.terminal-box {
+  position: relative;
   flex: none;
   align-self: center;
   max-width: calc(100% - 32px);
   min-height: 0;
   margin: 0 16px 16px;
+}
+
+/* A tela rolada (#170), no canto de baixo do terminal. */
+.terminal-note {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  margin: 0;
+  padding: 5px 12px;
+  border: 1px solid var(--wf-line);
+  border-radius: 8px;
+  background: var(--wf-panel);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  color: var(--wf-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+button.terminal-note {
+  background: var(--wf-amarelo, #ffd84d);
+  color: var(--wf-escuro, #1f1b2d);
+  cursor: pointer;
+}
+
+.terminal-host {
   padding: 8px;
   overflow: hidden;
   background: #0d0f10;

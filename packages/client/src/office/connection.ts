@@ -1,4 +1,4 @@
-import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus, type PullRequest, type Reaction, type VoiceState } from "@workforces/protocol";
+import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus, type PullRequest, type Reaction, type TerminalMouse, type VoiceState } from "@workforces/protocol";
 import { SendBudget, type SendKind } from "./send-budget";
 
 /** O que a conexão precisa de um socket; o app entrega um `IpcSocket`. */
@@ -158,6 +158,11 @@ export class OfficeConnection {
     return this.send({ type: "agentInput", agentId, data });
   }
 
+  /** O colega liberado rola e clica no agente que assiste (#170). Só para um servidor que anunciou `FEATURE_AGENT_MOUSE`: quem chama confere. */
+  agentMouse(agentId: string, mouse: TerminalMouse): boolean {
+    return this.send({ type: "agentMouse", agentId, mouse });
+  }
+
   private send(message: ClientToServer): boolean {
     if (this.socket?.readyState !== SOCKET_OPEN) return false;
     // Um watch descartado aqui é refeito pelo próprio watch(), quando abre vaga.
@@ -168,11 +173,13 @@ export class OfficeConnection {
           ? "chat"
           : message.type === "agentInput"
             ? "input"
-            : message.type === "boardCursorMove"
-              ? "cursor"
-              : message.type.startsWith("board")
-                ? "board"
-                : "watch";
+            : message.type === "agentMouse"
+              ? "mouse"
+              : message.type === "boardCursorMove"
+                ? "cursor"
+                : message.type.startsWith("board")
+                  ? "board"
+                  : "watch";
     if (!this.budget.allow(kind, Date.now())) return false;
     this.socket.send(JSON.stringify(message));
     return true;

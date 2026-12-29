@@ -2,7 +2,8 @@
 // precisa mascarar antes de mandar a tela ao escritório, e fica rodando até a ponte fechar. Cada linha digitada volta
 // como "recebi: <linha>": é assim que o teste vê a digitação do painel do dono chegar ao agente. A linha "avisar" roda o
 // hook de Stop que a ponte pôs no --settings, como o Claude faria ao terminar a vez (#72); sem ele, diz que terminou no
-// próprio terminal, como o Codex e o Antigravity (#9), que com "perguntar" dizem que esperam uma permissão.
+// próprio terminal, como o Codex e o Antigravity (#9), que com "perguntar" dizem que esperam uma permissão. "historico"
+// enche o histórico do terminal, e "mouse" pede o mouse, como o Claude: conta os passos da roda e abre o item clicado (#170).
 import { exec } from "node:child_process";
 import { readFileSync } from "node:fs";
 // A ponte também chama o programa da IA para ler a cota (#92): o Antigravity responde e sai; o Codex, aqui, não sabe dizer.
@@ -35,8 +36,12 @@ let afterCarriageReturn = false;
 /** "medir" (#94): cada tecla volta na hora, numerada; "medir mexendo" redesenha a tela sem parar, como uma IA trabalhando. */
 let measuring = false;
 let keys = 0;
+let mouse = false;
+let steps = 0;
+let open = false;
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
+  if (mouse) return readMouse(chunk);
   if (measuring) return echoKeys(chunk);
   for (const char of chunk) {
     if (char === LF && afterCarriageReturn) {
@@ -50,7 +55,9 @@ process.stdin.on("data", (chunk) => {
       if (pending === "perguntar") setTimeout(() => report("blocked"), 1_500);
       if (pending === "cota") tellQuota();
       if (pending === "medir" || pending === "medir mexendo") startMeasuring(pending === "medir mexendo");
+      if (pending === "historico") for (let i = 1; i <= 300; i++) process.stdout.write(`linha ${i}` + NEWLINE);
       process.stdout.write(`recebi: ${pending}` + NEWLINE);
+      if (pending === "mouse") startMouse();
       pending = "";
     } else {
       pending += char;
@@ -98,4 +105,25 @@ function startMeasuring(moving) {
 
 function echoKeys(chunk) {
   for (const char of chunk) process.stdout.write(`${ESC}[2;1Htecla ${++keys}:${char} `);
+}
+
+function startMouse() {
+  mouse = true;
+  process.stdin.setRawMode(true);
+  process.stdout.write(`${ESC}[?1049h${ESC}[?1000h${ESC}[?1006h${ESC}[2J`);
+  drawMouse();
+}
+
+/** O item fica na linha 4, a partir da coluna 11. */
+function drawMouse() {
+  const item = open ? "[-] item aberto " : "[+] item fechado";
+  process.stdout.write(`${ESC}[1;1Hcom o mouse${ESC}[4;11H${item}${ESC}[6;1Hpassos: ${steps}   `);
+}
+
+function readMouse(chunk) {
+  for (const [, button, col, row, end] of chunk.matchAll(new RegExp(`${ESC}\\[<(\\d+);(\\d+);(\\d+)([Mm])`, "g"))) {
+    if (button === "64" || button === "65") steps += button === "64" ? -1 : 1;
+    else if (button === "0" && end === "m" && Number(row) === 4 && Number(col) >= 11 && Number(col) <= 26) open = !open;
+  }
+  drawMouse();
 }

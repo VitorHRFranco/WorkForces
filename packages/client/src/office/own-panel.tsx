@@ -163,6 +163,7 @@ export function OwnPanel({
             const chunks = chunkInput(text, LOCAL_INPUT_MAX);
             chunks.forEach((chunk, index) => bridge.agents.input(agent.agentId, chunk, pastePart(index, chunks.length)));
           }}
+          onMouse={(mouse) => bridge.agents.mouse(agent.agentId, mouse)}
           onFocusChange={onFocusChange}
           autoFocus
         />

@@ -1,10 +1,12 @@
-import type { FrameBody } from "@workforces/protocol";
+import type { FrameBody, TerminalMouse } from "@workforces/protocol";
 import type { ComponentChildren } from "preact";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../i18n";
 import { applyFrame, type FrameState } from "./apply-frame";
 import { enableGpu, releaseGpu, type Renderer } from "./gpu";
+import { listenToMouse } from "./panel-mouse";
 import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, gpuLetterSpacing, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
 
 export interface TerminalHandle {
@@ -23,6 +25,7 @@ export function TerminalPanel({
   onReady,
   onInput,
   onPaste,
+  onMouse,
   onFocusChange,
   autoFocus = false,
 }: {
@@ -35,6 +38,8 @@ export function TerminalPanel({
   onInput?: (data: string) => void;
   /** A colagem inteira, à parte da digitação: quem recebe decide como mandar (o xterm daqui não sabe o modo do programa). */
   onPaste?: (text: string) => void;
+  /** A roda, o clique e o "Voltar ao fim" de quem pode digitar (#170); sem isto, o terminal só mostra. */
+  onMouse?: (mouse: TerminalMouse) => void;
   onFocusChange?: (focused: boolean) => void;
   /** Abre já com o foco no terminal (o dono abriu "Meus agentes" para digitar, #19). */
   autoFocus?: boolean;
@@ -44,6 +49,10 @@ export function TerminalPanel({
   // Os callbacks mudam a cada render; o terminal é montado uma vez por agente.
   const inputRef = useRef(onInput);
   inputRef.current = onInput;
+  const mouseRef = useRef(onMouse);
+  mouseRef.current = onMouse;
+  /** A tela veio de cima do fim do histórico: alguém rolou, e todos veem a mesma. */
+  const [scrolled, setScrolled] = useState(false);
   const focusRef = useRef(onFocusChange);
   focusRef.current = onFocusChange;
   const interactive = onInput !== undefined;
@@ -96,6 +105,8 @@ export function TerminalPanel({
       textarea.tabIndex = -1;
       textarea.addEventListener("focus", () => textarea.blur());
     }
+    if (mouseRef.current) subscriptions.push({ dispose: listenToMouse(term, (mouse) => mouseRef.current?.(mouse)) });
+    setScrolled(false);
     let cols = 80;
     let rows = 24;
     let lineRatio = DEFAULT_LINE_RATIO;
@@ -158,7 +169,8 @@ export function TerminalPanel({
       resize.observe(stage);
       // O que fica acima da caixa (a barra do agente, a fileira de "Permitir uso de IA"): com o painel no limite de altura,
       // ela cresce sem o painel mudar de tamanho, e a caixa precisa encolher.
-      for (const above of Array.from(element.parentElement?.children ?? [])) if (above !== element) resize.observe(above);
+      const box = element.parentElement;
+      for (const above of Array.from(box?.parentElement?.children ?? [])) if (above !== box) resize.observe(above);
     } else {
       resize.observe(element);
     }
@@ -190,6 +202,7 @@ export function TerminalPanel({
         const result = applyFrame(term, frame, state);
         // A grade nova só existe depois do quadro: a caixa se ajusta a ela.
         if (regrid) hug();
+        if (result === "ok") setScrolled((frame.back ?? 0) > 0);
         return result;
       },
     };
@@ -209,7 +222,20 @@ export function TerminalPanel({
   return (
     <section class="panel">
       {header}
-      <div class="terminal-host" ref={container} />
+      <div class="terminal-box">
+        <div class="terminal-host" ref={container} />
+        {scrolled &&
+          (onMouse ? (
+            // Apertar não tira o foco do terminal: quem volta ao fim continua digitando.
+            <button type="button" class="terminal-note" onMouseDown={(event) => event.preventDefault()} onClick={() => onMouse({ kind: "end" })}>
+              {t("panel.toEnd")}
+            </button>
+          ) : (
+            <p class="terminal-note" role="status">
+              {t("panel.history")}
+            </p>
+          ))}
+      </div>
     </section>
   );
 }
