@@ -156,6 +156,7 @@ const bridge: AppBridge = {
     seen: (agentId) => ipcRenderer.send("agents:seen", agentId),
     unwatch: (agentId) => ipcRenderer.send("agents:unwatch", agentId),
     input: (agentId, data, paste) => ipcRenderer.send("agents:input", agentId, data, paste),
+    mouse: (agentId, mouse) => ipcRenderer.send("agents:mouse", agentId, mouse),
     share: (agentId, userId, name) => ipcRenderer.send("agents:share", agentId, userId, name),
     rename: (agentId, label) => ipcRenderer.invoke("agents:rename", agentId, label),
     quota: (agentId) => ipcRenderer.invoke("agents:quota", agentId),

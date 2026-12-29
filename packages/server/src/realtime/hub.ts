@@ -8,6 +8,7 @@ import {
   type PullRequest,
   samePr,
   type ServerToClient,
+  type TerminalMouse,
 } from "@workforces/protocol";
 
 export type WatchResult = "ok" | "gone" | "denied" | "closed";
@@ -25,13 +26,14 @@ export const AGENT_GRACE_MS = 30_000;
 export const STALE_CHECK_MS = 200;
 
 /**
- * O lado da ponte visto pelo Hub. A única entrada ao PTY é `remoteInput` (#73), do colega que o dono liberou, e a ponte
- * confere de novo quem é antes de escrever.
+ * O lado da ponte visto pelo Hub. As únicas entradas ao PTY são `remoteInput` (#73) e `remoteMouse` (#170), do colega que o
+ * dono liberou, e a ponte confere de novo quem é antes de escrever.
  */
 export interface BridgeLink {
   readonly tokenId: number;
   sendViewers(n: number): void;
   sendRemoteInput(userId: number, data: string): void;
+  sendRemoteMouse(userId: number, mouse: TerminalMouse): void;
   sendShareRevoked(): void;
   close(code: number, reason: string): void;
 }
@@ -55,6 +57,8 @@ interface Screen {
   cols: number;
   rows: number;
   cursor: Cursor;
+  /** Quantas linhas acima do fim do histórico (#170); ausente = no fim. */
+  back?: number;
   lines: string[];
 }
 
@@ -69,6 +73,8 @@ interface AgentEntry {
   staleTimer: ReturnType<typeof setInterval> | null;
   /** A ponte anunciou `canShare` (#73). */
   canShare: boolean;
+  /** A ponte anunciou `canMouse` (#170). */
+  canMouse: boolean;
   /** Quem o dono deixou digitar (#73): só vale enquanto essa pessoa assiste este agente da mesa do dono. */
   shared: number | null;
 }
@@ -108,6 +114,7 @@ export class Hub {
       existing.link = link;
       existing.screen = null;
       existing.canShare = hello.canShare === true;
+      existing.canMouse = hello.canMouse === true;
       existing.shared = null;
       existing.info = { ...this.withoutShare(existing.info, existing.canShare), label: hello.label, connected: true };
       // A IA é a desta conexão; uma ponte que não diz não herda a da anterior.
@@ -136,6 +143,7 @@ export class Hub {
       removal: null,
       staleTimer: null,
       canShare: hello.canShare === true,
+      canMouse: hello.canMouse === true,
       shared: null,
     };
     this.agents.set(hello.agentId, entry);
@@ -155,6 +163,7 @@ export class Hub {
     for (const [row, text] of frame.lines) screen.lines[row] = text;
     screen.seq = frame.seq;
     screen.cursor = frame.cursor;
+    screen.back = frame.back;
     const message: ServerToClient = {
       type: "frame",
       agentId,
@@ -163,6 +172,7 @@ export class Hub {
       cols: frame.cols,
       rows: frame.rows,
       cursor: frame.cursor,
+      ...(frame.back !== undefined ? { back: frame.back } : {}),
       lines: frame.lines,
     };
     for (const viewer of entry.viewers) this.deliver(entry, viewer, message);
@@ -284,10 +294,17 @@ export class Hub {
    * mesa e a mesa está aberta. A ponte confere de novo antes de escrever.
    */
   input(link: ClientLink, agentId: string, data: string): InputResult {
-    const entry = this.agents.get(agentId);
-    if (!entry || !entry.link || entry.shared !== link.userId || this.watching.get(link) !== agentId) return "denied";
-    if (!this.mayType(entry, link.userId)) return "denied";
+    const entry = this.typistEntry(link, agentId);
+    if (!entry) return "denied";
     entry.link.sendRemoteInput(link.userId, data);
+    return "ok";
+  }
+
+  /** O colega rolou ou clicou (#170): a mesma conferência da digitação, e só para uma ponte que entende. */
+  mouse(link: ClientLink, agentId: string, mouse: TerminalMouse): InputResult {
+    const entry = this.typistEntry(link, agentId);
+    if (!entry?.canMouse) return "denied";
+    entry.link.sendRemoteMouse(link.userId, mouse);
     return "ok";
   }
 
@@ -360,6 +377,13 @@ export class Hub {
         this.agentEnded(link, entry.info.id);
       }
     }
+  }
+
+  /** O agente em que quem usa esta aba pode mexer agora; null se não é o liberado, não assiste daqui ou saiu da mesa. */
+  private typistEntry(link: ClientLink, agentId: string): (AgentEntry & { link: BridgeLink }) | null {
+    const entry = this.agents.get(agentId);
+    if (!entry?.link || entry.shared !== link.userId || this.watching.get(link) !== agentId) return null;
+    return this.mayType(entry, link.userId) ? (entry as AgentEntry & { link: BridgeLink }) : null;
   }
 
   /** A pessoa assiste este agente agora, da zona da mesa do dono, e a mesa está aberta. */
@@ -498,6 +522,7 @@ export class Hub {
       cols: screen.cols,
       rows: screen.rows,
       cursor: screen.cursor,
+      ...(screen.back !== undefined ? { back: screen.back } : {}),
       lines: screen.lines.map((text, row): [number, string] => [row, text]),
     };
   }

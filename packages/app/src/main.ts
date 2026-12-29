@@ -24,7 +24,7 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { AgentLabel, designFile, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest, type SoundPrefs } from "@workforces/protocol";
+import { AgentLabel, designFile, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, TerminalMouse, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest, type SoundPrefs } from "@workforces/protocol";
 import { boardImageFilename, validateBoardPng } from "./board-save.js";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
@@ -1072,6 +1072,10 @@ async function start(): Promise<void> {
     // Parte de uma colagem (#19): só os quatro valores conhecidos; outro valor é digitação comum.
     const part = PastePart.safeParse(paste);
     agents.input(agentId, data, part.success ? part.data : undefined);
+  });
+  on("agents:mouse", (agentId, mouse) => {
+    const action = TerminalMouse.safeParse(mouse);
+    if (knownAgent(agentId) && action.success) agents.mouse(agentId, action.data);
   });
 
   // A janela mostra a caneca do logo; a bandeja continua com o robô.
