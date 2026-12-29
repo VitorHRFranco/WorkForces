@@ -663,7 +663,7 @@ export const en = {
   "share.banner": "{name} can type in this agent",
   "share.you": "You can type in this agent",
   "share.nobodyWatching": "No one is watching this agent right now.",
-  "share.hint": "Only people at your desk right now, one at a time. Whoever you allow types in this agent on your computer, with its permissions.",
+  "share.hint": "Only people at your desk right now, one at a time. Whoever you allow types and clicks in this agent on your computer, with its permissions.",
   "share.canUse": "{name} can use this agent. Click to remove permission.",
   "share.cannotUse": "{name} can't use this agent. Click to allow.",
   "share.cancel": "Cancel",

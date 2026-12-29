@@ -665,7 +665,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "share.banner": "{name} pode digitar neste agente",
   "share.you": "Você pode digitar neste agente",
   "share.nobodyWatching": "Ninguém está vendo este agente agora.",
-  "share.hint": "Só quem está na sua mesa agora, uma pessoa por vez. Quem tiver a sua permissão digita neste agente no seu computador, com as permissões dele.",
+  "share.hint": "Só quem está na sua mesa agora, uma pessoa por vez. Quem tiver a sua permissão digita e clica neste agente no seu computador, com as permissões dele.",
   "share.canUse": "{name} pode usar este agente. Clique para remover a permissão.",
   "share.cannotUse": "{name} não pode usar este agente. Clique para permitir.",
   "share.cancel": "Cancelar",
