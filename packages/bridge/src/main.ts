@@ -177,10 +177,10 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
     let label: string | null = null;
     let office: string | null = null;
     let connection: AgentConnection | null = null;
-    // O mouse do dono e o do colega liberado (#170): clicar é responder ao agente, como digitar; rolar, não.
+    // O mouse do dono e o do colega liberado (#170): o clique que chega ao programa é responder ao agente, como digitar;
+    // rolar, ou clicar só para pôr o foco no terminal, não.
     const mouse = (action: TerminalMouse): void => {
-      if (action.kind === "click") attention.ownerInput();
-      session.mouse(action);
+      if (session.mouse(action) && action.kind === "click") attention.ownerInput();
     };
     // Quem o dono deixou digitar (#73): começa sem ninguém e confere cada remoteInput na hora de escrever.
     const share = new RemoteShare({

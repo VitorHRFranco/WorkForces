@@ -66,8 +66,11 @@ export interface PtySession {
   connect(connector: Connector, extraPatterns: readonly MaskPattern[]): void;
   /** Teclas vindas do painel do app (canal local). */
   input(data: string, paste?: PastePart): void;
-  /** Quem pode digitar rolou ou clicou no painel (#170): vai ao programa que pediu o mouse, ou mexe no histórico. */
-  mouse(mouse: TerminalMouse): void;
+  /**
+   * Quem pode digitar rolou ou clicou no painel (#170): vai ao programa que pediu o mouse, ou mexe no histórico. Devolve se
+   * o programa recebeu alguma coisa.
+   */
+  mouse(mouse: TerminalMouse): boolean;
   /** Liga ou desliga os quadros para o painel do app. */
   watchLocal(on: boolean): void;
   /** Um colega foi liberado para digitar (#73), ou deixou de ser: o ritmo dos quadros do escritório muda (#94). */
@@ -226,13 +229,16 @@ export function startPty(options: PtyRunOptions): PtySession {
       }
     },
     mouse(mouse) {
-      if (exited) return;
+      if (exited) return false;
       try {
         const bytes = mirror.mouse(mouse);
+        if (bytes === "") return false;
         // Um caractere por byte: a forma antiga do mouse passa de 127, e em UTF-8 viraria dois.
-        if (bytes !== "") child.write(Buffer.from(bytes, "latin1"));
+        child.write(Buffer.from(bytes, "latin1"));
+        return true;
       } catch (error) {
         options.log?.(`error forwarding the mouse from the panel: ${errorMessage(error)}`);
+        return false;
       }
     },
     stop() {

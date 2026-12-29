@@ -65,11 +65,11 @@ describe("startPty", () => {
   it("o mouse do painel chega ao programa que o pediu (#170)", async () => {
     const { fake, done, session } = run(fakeCommand(), null);
     await fake.waitFor("OLÁ_DO_FALSO");
-    session.mouse({ kind: "click", col: 4, row: 2 });
+    expect(session.mouse({ kind: "click", col: 4, row: 2 })).toBe(false);
     session.input("mouse\r");
     await fake.waitFor("eco:mouse");
     // Antes de o programa pedir, o clique não vira nada; agora chega inteiro, com o soltar.
-    session.mouse({ kind: "click", col: 4, row: 2 });
+    expect(session.mouse({ kind: "click", col: 4, row: 2 })).toBe(true);
     await fake.waitFor(`rato:${Buffer.from("\x1b[<0;5;3M\x1b[<0;5;3m").toString("hex")}`);
     session.stop();
     await done;
