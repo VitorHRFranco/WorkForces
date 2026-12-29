@@ -3,7 +3,8 @@
 // como "recebi: <linha>": é assim que o teste vê a digitação do painel do dono chegar ao agente. A linha "avisar" roda o
 // hook de Stop que a ponte pôs no --settings, como o Claude faria ao terminar a vez (#72); sem ele, diz que terminou no
 // próprio terminal, como o Codex e o Antigravity (#9), que com "perguntar" dizem que esperam uma permissão. "historico"
-// enche o histórico do terminal, e "mouse" pede o mouse, como o Claude: conta os passos da roda e abre o item clicado (#170).
+// enche o histórico do terminal, "aos poucos" escreve uma linha por vez, e "mouse" pede o mouse, como o Claude: conta os
+// passos da roda e abre o item clicado (#170).
 import { exec } from "node:child_process";
 import { readFileSync } from "node:fs";
 // A ponte também chama o programa da IA para ler a cota (#92): o Antigravity responde e sai; o Codex, aqui, não sabe dizer.
@@ -60,6 +61,7 @@ process.stdin.on("data", (chunk) => {
       if (pending === "cota") tellQuota();
       if (pending === "medir" || pending === "medir mexendo") startMeasuring(pending === "medir mexendo");
       if (pending === "historico") for (let i = 1; i <= 300; i++) process.stdout.write(`linha ${i}` + NEWLINE);
+      if (pending === "aos poucos") slowly();
       process.stdout.write(`recebi: ${pending}` + NEWLINE);
       if (pending === "mouse") startMouse();
       pending = "";
@@ -69,6 +71,15 @@ process.stdin.on("data", (chunk) => {
   }
 });
 setInterval(() => {}, 60_000);
+
+/** Escreve uma linha por vez, por uns 12 segundos, como uma IA no meio da resposta. */
+function slowly() {
+  let line = 0;
+  const timer = setInterval(() => {
+    process.stdout.write(`trecho ${++line}` + NEWLINE);
+    if (line === 80) clearInterval(timer);
+  }, 150);
+}
 
 function report(state) {
   process.stdout.write(`${ESC}]7501;state=${state}:app=falso${String.fromCharCode(7)}`);

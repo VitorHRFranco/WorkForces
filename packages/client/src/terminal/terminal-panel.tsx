@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/xterm";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
 import { applyFrame, type FrameState } from "./apply-frame";
-import { listenToCopy } from "./copy";
+import { listenToCopy, textMoved } from "./copy";
 import { TERMINAL_FONT } from "./fonts";
 import { enableGpu, releaseGpu, type Renderer } from "./gpu";
 import { listenToMouse } from "./panel-mouse";
@@ -220,8 +220,7 @@ export function TerminalPanel({
         if (result === "ok" && (frame.back ?? 0) !== back) {
           back = frame.back ?? 0;
           setScrolled(back > 0);
-          // O texto andou debaixo da seleção: ela marcaria outra coisa.
-          term.clearSelection();
+          if (textMoved(term.getSelectionPosition(), frame.lines)) term.clearSelection();
         }
         return result;
       },

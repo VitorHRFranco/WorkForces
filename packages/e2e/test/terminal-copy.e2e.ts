@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { startOffice, type Office } from "./support/office.js";
-import { GRID, HUGE, cellPoint, command, dragCells, openOwn, recordCopies, rows } from "./support/terminal-mouse.js";
+import { GRID, HUGE, cellPoint, command, dragCells, openOwn, recordCopies, rows, wheel } from "./support/terminal-mouse.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -71,6 +71,27 @@ test("com a tela mexendo, a seleção fica até soltar e copia o que está na te
   await expect(rows(panel)).toContainText("medindo");
   await dragCells(page, panel, GRID, 9, 0, 30, () => page.waitForTimeout(800));
   await copies.expectLast(/^volta \d+ volta \d+/);
+});
+
+test("no histórico, dá para selecionar e copiar enquanto o agente continua escrevendo (#170)", async () => {
+  const iris = await office.account("iris");
+  const page = await office.login(iris);
+  await office.startAgent(iris);
+  const panel = await openOwn(page);
+  const copies = await recordCopies(page);
+  await command(page, panel, "historico");
+  await expect(rows(panel)).toContainText("recebi: historico");
+  await command(page, panel, "aos poucos");
+  await expect(rows(panel)).toContainText("trecho 2");
+  await wheel(page, panel, -10);
+  await expect(panel.getByRole("button", { name: "Voltar ao fim" })).toBeVisible();
+  // O arrasto dura mais que várias linhas novas, e a tela rolada não se mexe com elas.
+  await dragCells(page, panel, GRID, 4, 0, 8, () => page.waitForTimeout(1_000));
+  await copies.expectLast(/^linha \d+$/);
+  // Rolar com o texto selecionado põe outro texto no lugar: a seleção sai.
+  await expect(panel.locator(".xterm-selection div")).not.toHaveCount(0);
+  await wheel(page, panel, -1);
+  await expect(panel.locator(".xterm-selection div")).toHaveCount(0);
 });
 
 test("no CI: o texto selecionado chega à área de transferência de verdade (#170)", async () => {
