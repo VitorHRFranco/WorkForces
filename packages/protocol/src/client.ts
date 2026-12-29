@@ -4,6 +4,7 @@ import { AgentState } from "./bridge.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
 import { DESK_ID_PATTERN } from "./map.js";
+import { TerminalMouse } from "./mouse.js";
 import { Knock, KnockAnswer, Knocked, KnockResult, MeetingClose, MeetingDecline, MeetingEnd, MeetingInfo, MeetingInvite, MeetingInvited, MeetingInviteResult, MeetingStart, MeetingUpdated } from "./meeting.js";
 import { BoardClear, BoardClose, BoardClosed, BoardCursorAt, BoardCursorMove, BoardErase, BoardNoteAdd, BoardNoteDrop, BoardNoteGone, BoardNoteHold, BoardNoteRemove, BoardNoteSet, BoardNoteUpdated, BoardOpen, BoardResult, BoardSnapshot, BoardStrokeGone, BoardStrokePart, BoardStrokeSend } from "./board.js";
 import { DecorClose, DecorOpen, DecorRefused, DecorSave, DecorState, DecorTurn, DecorUpdated } from "./decor.js";
@@ -167,6 +168,8 @@ export const PRIVATE_HISTORY = 50;
 export const FEATURE_ROOMS = "rooms";
 /** O servidor leva ao agente o que o colega liberado digita (#73): `agentInput` e `AgentInfo.sharedWith`. */
 export const FEATURE_SHARE = "share";
+/** O servidor leva ao agente o mouse do colega liberado (#170): um servidor antigo derruba quem manda `agentMouse`. */
+export const FEATURE_AGENT_MOUSE = "agentMouse";
 /** O servidor entende o agente mudar de nome (#83): um servidor antigo derruba a ponte que manda `renamed`. */
 export const FEATURE_AGENT_RENAME = "agentRename";
 /** O servidor entende o cutucar (#107): um servidor antigo derruba quem manda `nudge`. */
@@ -241,8 +244,11 @@ export const ClaimDesk = z.object({ type: z.literal("claimDesk"), deskId: z.stri
  */
 export const AgentInput = z.object({ type: z.literal("agentInput"), agentId: z.uuid(), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
 export type AgentInput = z.infer<typeof AgentInput>;
+/** O colega liberado rola ou clica no agente que está assistindo (#170). Só vai a um servidor que anunciou `FEATURE_AGENT_MOUSE`. */
+export const AgentMouse = z.object({ type: z.literal("agentMouse"), agentId: z.uuid(), mouse: TerminalMouse });
+export type AgentMouse = z.infer<typeof AgentMouse>;
 
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, SetVoice, Nudge, SetAgentPr, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd, Knock, KnockAnswer, ScheduleOpen, ScheduleCreate, ScheduleCancel, ScheduleDecline, BoardOpen, BoardClose, BoardNoteAdd, BoardNoteHold, BoardNoteDrop, BoardNoteSet, BoardNoteRemove, BoardStrokeSend, BoardErase, BoardClear, BoardCursorMove, ScreenStart, ScreenStop, ScreenWatch, ScreenPreview, DecorOpen, DecorClose, DecorSave, MusicSkip]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, AgentMouse, SetVoice, Nudge, SetAgentPr, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd, Knock, KnockAnswer, ScheduleOpen, ScheduleCreate, ScheduleCancel, ScheduleDecline, BoardOpen, BoardClose, BoardNoteAdd, BoardNoteHold, BoardNoteDrop, BoardNoteSet, BoardNoteRemove, BoardStrokeSend, BoardErase, BoardClear, BoardCursorMove, ScreenStart, ScreenStop, ScreenWatch, ScreenPreview, DecorOpen, DecorClose, DecorSave, MusicSkip]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({

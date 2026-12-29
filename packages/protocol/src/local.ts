@@ -4,6 +4,7 @@ import { aiField } from "./ai.js";
 import { AgentFrame, AgentState, AgentStatus } from "./bridge.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameShape } from "./frame.js";
+import { TerminalMouse } from "./mouse.js";
 import { AiQuota } from "./quota.js";
 
 /**
@@ -47,6 +48,10 @@ export type PastePart = z.infer<typeof PastePart>;
 export const LocalInput = z.object({ type: z.literal("input"), data: z.string().min(1).max(LOCAL_INPUT_MAX), paste: PastePart.optional() });
 export type LocalInput = z.infer<typeof LocalInput>;
 
+/** O dono rolou ou clicou no painel (#170). Só vai a uma ponte que manda `canMouse` no `info`. */
+export const LocalMouse = z.object({ type: z.literal("mouse"), mouse: TerminalMouse });
+export type LocalMouse = z.infer<typeof LocalMouse>;
+
 /**
  * O dono viu o aviso no app (abriu o agente, clicou na notificação) (#72). Só vai a uma ponte que manda `attention` no
  * `info`: uma ponte antiga fecharia o canal com uma mensagem que não conhece.
@@ -71,7 +76,7 @@ export type LocalStop = z.infer<typeof LocalStop>;
 export const LocalReadQuota = z.object({ type: z.literal("readQuota") });
 export type LocalReadQuota = z.infer<typeof LocalReadQuota>;
 
-export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput, LocalSeen, LocalShare, LocalRename, LocalStop, LocalReadQuota]);
+export const AppToAgent = z.discriminatedUnion("type", [LocalHello, LocalStart, LocalWatch, LocalUnwatch, LocalInput, LocalMouse, LocalSeen, LocalShare, LocalRename, LocalStop, LocalReadQuota]);
 export type AppToAgent = z.infer<typeof AppToAgent>;
 
 /** O aviso de um agente (#72): terminou a vez, espera você, ou nada. */
@@ -103,6 +108,8 @@ export const LocalInfo = z.object({
   canManage: z.boolean().optional(),
   /** A ponte sabe ler a cota da IA (#92); ausente numa ponte antiga. */
   canQuota: z.boolean().optional(),
+  /** A ponte entende `mouse` (#170); ausente numa ponte antiga. */
+  canMouse: z.boolean().optional(),
   /** Qual IA roda neste agente (#9); ausente numa ponte antiga: Claude. */
   ai: aiField,
   /** Quem a ponte aceita digitando agora (#73); null = ninguém. Ausente numa ponte antiga. */
