@@ -89,14 +89,16 @@ describe("startPty", () => {
     const last = () => sent.filter((m): m is AgentFrame => m.type === "frame").at(-1);
     await fake.waitFor("OLÁ_DO_FALSO");
     fake.type("historico\r");
-    await fake.waitFor("eco:historico");
-    await waitUntil(() => last() !== undefined, 5_000, "tela");
+    // Na tela espelhada, e não só no terminal: a roda anda no que ela já leu.
+    const mirrored = () => sent.filter((m): m is AgentFrame => m.type === "frame").some((frame) => frame.lines.some(([, text]) => text.includes("eco:historico")));
+    await waitUntil(mirrored, 15_000, "histórico na tela espelhada");
     session.mouse({ kind: "wheel", lines: -20, col: 0, row: 0 });
-    await waitUntil(() => last()!.back === 20, 5_000, "tela rolada");
+    // Um resto da saída que chegue depois só afasta mais o fim.
+    await waitUntil(() => (last()!.back ?? 0) >= 20, 5_000, "tela rolada");
     // O que o terminal responde sozinho (a janela ganhou o foco) não é digitação.
     fake.type("\x1b[I");
     await sleep(300);
-    expect(last()!.back).toBe(20);
+    expect(last()!.back).toBeGreaterThanOrEqual(20);
     fake.type("a");
     await waitUntil(() => last()!.back === undefined, 5_000, "de volta ao fim");
     session.stop();
