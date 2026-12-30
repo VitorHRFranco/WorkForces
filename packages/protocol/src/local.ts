@@ -91,6 +91,10 @@ export type LocalAttention = z.infer<typeof LocalAttention>;
 export const LocalQuota = z.object({ type: z.literal("quota"), quota: AiQuota.nullable(), pending: z.boolean() });
 export type LocalQuota = z.infer<typeof LocalQuota>;
 
+/** Quem usou o agente (#172). O nome é o que o dono viu ao liberar. */
+export const AgentUser = z.object({ userId: z.number().int().min(1), name: z.string().max(64).optional() });
+export type AgentUser = z.infer<typeof AgentUser>;
+
 /** Resposta ao `hello` e a cada `start`; `label` e `office` ficam nulos até o `start`. */
 export const LocalInfo = z.object({
   type: z.literal("info"),
@@ -114,6 +118,8 @@ export const LocalInfo = z.object({
   ai: aiField,
   /** Quem a ponte aceita digitando agora (#73); null = ninguém. Ausente numa ponte antiga. */
   sharedWith: z.number().int().min(1).nullable().optional(),
+  /** O colega que acabou de digitar ou clicar (#172); só no `info` que sai por isso. Ausente numa ponte antiga. */
+  usedBy: AgentUser.optional(),
 });
 export type LocalInfo = z.infer<typeof LocalInfo>;
 

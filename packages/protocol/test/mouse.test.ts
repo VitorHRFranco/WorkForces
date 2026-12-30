@@ -42,6 +42,8 @@ describe("o mouse no terminal (#170)", () => {
     const info = { type: "info", agentId: AGENT, label: null, office: null, cols: 80, rows: 24, state: "idle" };
     expect(LocalInfo.parse(info).canMouse).toBeUndefined();
     expect(AgentToApp.safeParse({ ...info, canMouse: true }).success).toBe(true);
+    expect(LocalInfo.parse(info).usedBy).toBeUndefined();
+    expect(LocalInfo.parse({ ...info, usedBy: { userId: 7, name: "Bia" } }).usedBy).toEqual({ userId: 7, name: "Bia" });
     const hello = { type: "hello", protocol: 2, kind: "agent", agentId: AGENT, label: "loja", cols: 80, rows: 24 };
     expect(AgentHello.parse(hello).canMouse).toBeUndefined();
     expect(AgentHello.parse({ ...hello, canMouse: true }).canMouse).toBe(true);

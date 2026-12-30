@@ -347,8 +347,10 @@ describe("main", () => {
       servers.push(wss);
       await once(wss, "listening");
       const office: Record<string, unknown>[] = [];
+      let colleague: { send(data: string): void } | undefined;
       wss.on("connection", (socket) => {
         socket.on("message", (data) => office.push(JSON.parse(data.toString()) as Record<string, unknown>));
+        colleague = socket;
         // Ninguém foi liberado: o que um colega mandar não chega ao terminal.
         socket.once("message", () => {
           socket.send(JSON.stringify({ type: "remoteInput", userId: 9, data: "intruso\r" }));
@@ -400,6 +402,18 @@ describe("main", () => {
       app.send({ type: "input", data: "x" });
       await waitUntil(() => of("attention").length >= 2, 5000, "aviso apagado");
       expect(of("attention")[1]).toEqual({ type: "attention", kind: null });
+
+      // Quem usou (#172): só depois de liberado, e sem o que foi digitado.
+      expect(of("info").some((info) => "usedBy" in info)).toBe(false);
+      app.send({ type: "share", userId: 9, name: "Bia" });
+      await waitUntil(() => office.some((message) => message.type === "shareChanged"), 5000, "colega liberada");
+      expect(of("info").some((info) => "usedBy" in info)).toBe(false);
+      colleague!.send(JSON.stringify({ type: "remoteInput", userId: 9, data: "x" }));
+      await waitUntil(() => of("info").some((info) => "usedBy" in info), 5000, "quem usou");
+      expect(of("info").at(-1)).toMatchObject({ sharedWith: 9, usedBy: { userId: 9, name: "Bia" } });
+      app.send({ type: "rename", label: "Vitrine" });
+      await waitUntil(() => of("info").at(-1)?.label === "Vitrine", 5000, "nome novo");
+      expect(of("info").at(-1)).not.toHaveProperty("usedBy");
 
       stdin.write("\rsair\r");
       expect(await done).toBe(7);
