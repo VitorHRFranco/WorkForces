@@ -100,5 +100,5 @@ export const en: SiteText = {
       { q: "Is there a version for Mac or phones?", a: "No. The app is for Windows and Linux, on 64-bit x86 computers." },
     ],
   },
-  footer: { source: "WorkForces on GitHub", license: "License", art: "Art credits (LPC Revised, OGA-BY 3.0)", fonts: "Fonts: Fredoka, Patrick Hand and JetBrains Mono (OFL)" },
+  footer: { source: "WorkForces on GitHub", license: "License", art: "Art credits (LPC Revised, OGA-BY 3.0)", fonts: "Fonts: Fredoka, Patrick Hand, JetBrains Mono and a JuliaMono subset (OFL)" },
 };

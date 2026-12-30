@@ -1,6 +1,6 @@
 import { spawn as spawnChild, type ChildProcess } from "node:child_process";
 import nodePty from "@lydell/node-pty";
-import type { AgentState, PastePart } from "@workforces/protocol";
+import type { AgentState, PastePart, TerminalMouse } from "@workforces/protocol";
 import type { MaskPattern } from "../masking/mask.js";
 import { Mirror, type MirrorMessage } from "../mirror/mirror.js";
 import type { AgentLink, LinkEvents } from "../net/agent-connection.js";
@@ -66,6 +66,11 @@ export interface PtySession {
   connect(connector: Connector, extraPatterns: readonly MaskPattern[]): void;
   /** Teclas vindas do painel do app (canal local). */
   input(data: string, paste?: PastePart): void;
+  /**
+   * Quem pode digitar rolou ou clicou no painel (#170): vai ao programa que pediu o mouse, ou mexe no histórico. Devolve se
+   * o programa recebeu alguma coisa.
+   */
+  mouse(mouse: TerminalMouse): boolean;
   /** Liga ou desliga os quadros para o painel do app. */
   watchLocal(on: boolean): void;
   /** Um colega foi liberado para digitar (#73), ou deixou de ser: o ritmo dos quadros do escritório muda (#94). */
@@ -120,10 +125,14 @@ export function startPty(options: PtyRunOptions): PtySession {
     options.onOutput?.(data);
   });
 
-  // Regra de entrada: o PTY só recebe o stdin local e a digitação do painel do app, pelo canal local do mesmo usuário.
+  // Regra de entrada: o PTY só recebe o stdin local, a digitação e o mouse do painel do app, pelo canal local do mesmo usuário,
+  // e os do colega que o dono liberou (`RemoteShare`).
   const onInput = (chunk: string | Buffer) => {
     const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
-    if (!isTerminalReport(text)) options.onOwnerInput?.();
+    if (!isTerminalReport(text)) {
+      options.onOwnerInput?.();
+      mirror.typed();
+    }
     child.write(text);
   };
   if (io.stdin.isTTY) io.stdin.setRawMode?.(true);
@@ -207,6 +216,7 @@ export function startPty(options: PtyRunOptions): PtySession {
     input(data, paste) {
       if (exited) return;
       try {
+        mirror.typed();
         if (paste === undefined) {
           child.write(data);
           return;
@@ -216,6 +226,19 @@ export function startPty(options: PtyRunOptions): PtySession {
         child.write(pasteBytes(data, paste, pasteWrapped));
       } catch (error) {
         options.log?.(`error forwarding typing from the panel: ${errorMessage(error)}`);
+      }
+    },
+    mouse(mouse) {
+      if (exited) return false;
+      try {
+        const bytes = mirror.mouse(mouse);
+        if (bytes === "") return false;
+        // Um caractere por byte: a forma antiga do mouse passa de 127, e em UTF-8 viraria dois.
+        child.write(Buffer.from(bytes, "latin1"));
+        return true;
+      } catch (error) {
+        options.log?.(`error forwarding the mouse from the panel: ${errorMessage(error)}`);
+        return false;
       }
     },
     stop() {

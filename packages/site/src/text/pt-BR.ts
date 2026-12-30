@@ -100,5 +100,5 @@ export const ptBR: SiteText = {
       { q: "Tem para Mac ou celular?", a: "Não. O app é para Windows e Linux, em computadores x86 de 64 bits." },
     ],
   },
-  footer: { source: "WorkForces no GitHub", license: "Licença", art: "Créditos da arte (LPC Revised, OGA-BY 3.0)", fonts: "Fontes: Fredoka, Patrick Hand e JetBrains Mono (OFL)" },
+  footer: { source: "WorkForces no GitHub", license: "Licença", art: "Créditos da arte (LPC Revised, OGA-BY 3.0)", fonts: "Fontes: Fredoka, Patrick Hand, JetBrains Mono e um recorte da JuliaMono (OFL)" },
 };

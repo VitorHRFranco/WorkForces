@@ -31,6 +31,10 @@ const box = async (page: Page) => (await sheet(page).boundingBox())!;
 /** A altura, depois que o deslize termina. */
 async function settled(page: Page): Promise<{ y: number; height: number }> {
   await expect(sheet(page)).not.toHaveClass(/is-sizing/);
+  // A folha ainda pode estar chegando: numa máquina lenta, a primeira medida sairia fora do lugar.
+  await sheet(page).evaluate((element) =>
+    Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity && (a.effect as KeyframeEffect).target?.contains(element)).map((a) => a.finished.catch(() => {}))),
+  );
   return box(page);
 }
 const readProfile = (dataDir: string) => JSON.parse(readFileSync(join(dataDir, "profile.json"), "utf8")) as { newsSeen?: string };

@@ -14,6 +14,7 @@ class FakeBridge implements BridgeLink {
     this.viewers.push(n);
   }
   sendRemoteInput(): void {}
+  sendRemoteMouse(): void {}
   sendShareRevoked(): void {}
   close(code: number, reason: string): void {
     this.closed.push([code, reason]);

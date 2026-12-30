@@ -8,6 +8,7 @@ import {
   AGENT_PROTOCOL_VERSION,
   FEATURE_ROOMS,
   FEATURE_SHARE,
+  FEATURE_AGENT_MOUSE,
   FEATURE_AGENT_RENAME,
   LOCAL_INPUT_MAX,
   FEATURE_STATUS_NOTE,
@@ -95,6 +96,8 @@ const BRIDGE_MAX_PAYLOAD = LIMITS.maxFrameBytes + 16 * 1024;
 const CLIENT_MAX_PAYLOAD = 32 * 1024;
 /** O que o colega liberado digita (#73): até 16 KB/s por pessoa; o excesso é descartado sem derrubar a conexão. */
 const REMOTE_INPUT_BYTES_PER_SECOND = 16 * 1024;
+/** O mouse do colega liberado (#170): o app manda até 20 por segundo, que com os 25 da digitação cabem no total. */
+const REMOTE_MOUSE_PER_SECOND = 25;
 /** Um pacote de voz (#89) tem até `VOICE.maxPacketBytes`; um maior que este teto derruba a conexão. */
 const VOICE_MAX_PAYLOAD = 4 * 1024;
 const BRIDGE_MESSAGES_PER_SECOND = 100;
@@ -207,7 +210,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
     }
   }
   /** Cotas por pessoa (não por conexão): reconectar não zera nada. */
-  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; agentPr: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; decor: MessageRate; music: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget }>();
+  const ratesByUser = new Map<number, { total: MessageRate; move: MessageRate; watch: MessageRate; chat: MessageRate; typing: MessageRate; status: MessageRate; reaction: MessageRate; note: MessageRate; nudge: MessageRate; agentPr: MessageRate; meeting: MessageRate; schedule: MessageRate; board: MessageRate; decor: MessageRate; music: MessageRate; cursor: MessageRate; voice: MessageRate; connect: MessageRate; voiceConnect: MessageRate; screen: MessageRate; screenConnect: MessageRate; input: ByteBudget; mouse: MessageRate }>();
   const nudges = new NudgeGate();
   /** O intervalo entre dois convites à mesma pessoa (#122): encerrar e começar outra reunião não o zera. */
   const invites = new NudgeGate();
@@ -449,6 +452,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         total: new MessageRate(CLIENT_MESSAGES_PER_SECOND, 1000, ctx.now),
         move: new MessageRate(MOVES_PER_SECOND, 1000, ctx.now),
         input: new ByteBudget(REMOTE_INPUT_BYTES_PER_SECOND, 1000, ctx.now),
+        mouse: new MessageRate(REMOTE_MOUSE_PER_SECOND, 1000, ctx.now),
         watch: new MessageRate(WATCHES_PER_SECOND, 1000, ctx.now),
         chat: new MessageRate(CHATS_PER_SECOND, 1000, ctx.now),
         typing: new MessageRate(TYPINGS_PER_SECOND, 1000, ctx.now),
@@ -564,6 +568,9 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       },
       sendRemoteInput: (userId, data) => {
         if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "remoteInput", userId, data }));
+      },
+      sendRemoteMouse: (userId, mouse) => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "remoteMouse", userId, mouse }));
       },
       sendShareRevoked: () => {
         if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "shareRevoked" }));
@@ -686,7 +693,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         desks: world.desks(),
         chat: world.chat(),
         privateChats: privateLog.forUser(user.id),
-        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR, FEATURE_DECOR, FEATURE_MUSIC],
+        features: [FEATURE_TYPING, FEATURE_STATUS, FEATURE_REACTIONS, FEATURE_CLAIM_DESK, FEATURE_ADMIN, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT, FEATURE_ROOMS, FEATURE_SHARE, FEATURE_AGENT_MOUSE, FEATURE_AGENT_RENAME, FEATURE_VOICE, FEATURE_NUDGE, FEATURE_DESK_BUBBLE, FEATURE_MEETING, FEATURE_KNOCK, FEATURE_SCHEDULE, FEATURE_BOARD, FEATURE_SCREEN, FEATURE_AGENT_PR, FEATURE_DECOR, FEATURE_MUSIC],
         meetings: meetings.rooms().map((room) => meetingFor(user.id, room)!),
         ...(choosing ? { choosing: true } : {}),
         map: deps.mapMark,
@@ -738,7 +745,7 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
       choosers.set(ws, { userId: user.id, enter: finishEntry });
       sendWelcome(true);
     }
-    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, agentPr: agentPrRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, decor: decorRate, music: musicRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget } = rates;
+    const { total: rate, move: moveRate, watch: watchRate, chat: chatRate, typing: typingRate, status: statusRate, reaction: reactionRate, note: noteRate, nudge: nudgeRate, agentPr: agentPrRate, meeting: meetingRate, schedule: scheduleRate, board: boardRate, decor: decorRate, music: musicRate, cursor: cursorRate, voice: voiceRate, screen: screenRate, input: inputBudget, mouse: mouseRate } = rates;
 
     ws.on("message", (data, isBinary) => {
       if (ws.readyState !== ws.OPEN) return;
@@ -1089,6 +1096,11 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         const bytes = Buffer.byteLength(message.data, "utf8");
         if (bytes > LOCAL_INPUT_MAX || !inputBudget.allow(bytes)) return;
         hub.input(link, message.agentId, message.data);
+        return;
+      }
+      if (message.type === "agentMouse") {
+        // Como na digitação, o excesso se perde sem derrubar.
+        if (mouseRate.allow()) hub.mouse(link, message.agentId, message.mouse);
         return;
       }
       if (!watchRate.allow()) return ws.close(CLOSE_CODES.rateLimited, "too many messages");

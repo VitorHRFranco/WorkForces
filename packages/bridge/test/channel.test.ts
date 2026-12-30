@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { connect, type Socket } from "node:net";
-import { AppToAgent, LOCAL_PROTOCOL_VERSION, type LocalStart } from "@workforces/protocol";
+import { AppToAgent, LOCAL_PROTOCOL_VERSION, type LocalStart, type TerminalMouse } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { LocalChannel, channelPath, isChannelId, type LocalChannelHandlers } from "../src/channel/index.js";
 import { sleep, waitUntil } from "./helpers/wait.js";
@@ -16,7 +16,7 @@ const line = (message: unknown) => `${JSON.stringify(message)}\n`;
 const HELLO = line({ type: "hello", protocol: LOCAL_PROTOCOL_VERSION });
 
 async function openChannel(options?: { helloTimeoutMs?: number }) {
-  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], shares: [] as [number | null, string | undefined][] };
+  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], mice: [] as TerminalMouse[], shares: [] as [number | null, string | undefined][] };
   const agentId = randomUUID();
   let office: string | null = null;
   const handlers: LocalChannelHandlers = {
@@ -26,6 +26,7 @@ async function openChannel(options?: { helloTimeoutMs?: number }) {
     },
     onInput: (data) => calls.inputs.push(data),
     onWatch: (on) => calls.watch.push(on),
+    onMouse: (mouse) => calls.mice.push(mouse),
     onShare: (userId, name) => calls.shares.push([userId, name]),
     info: () => ({ agentId, label: null, office, cols: 80, rows: 24, state: "idle" }),
   };
@@ -70,6 +71,17 @@ describe("LocalChannel", () => {
     await waitUntil(c.closed, 2000, "conexão fechada");
     expect(calls.inputs).toEqual([]);
     expect(c.raw()).toBe("");
+  });
+
+  it("o mouse do painel chega ao handler; um inválido derruba a conexão, como toda mensagem inválida (#170)", async () => {
+    const { path, calls } = await openChannel();
+    const c = client(path);
+    c.send(HELLO + line({ type: "mouse", mouse: { kind: "wheel", lines: -3, col: 1, row: 2 } }));
+    await waitUntil(() => calls.mice.length === 1, 2000, "mouse");
+    expect(calls.mice).toEqual([{ kind: "wheel", lines: -3, col: 1, row: 2 }]);
+    c.send(line({ type: "mouse", mouse: { kind: "wheel", lines: 0, col: 1, row: 2 } }));
+    await waitUntil(c.closed, 2000, "conexão fechada");
+    expect(calls.mice).toHaveLength(1);
   });
 
   it("hello responde info; input e watch chegam aos handlers", async () => {

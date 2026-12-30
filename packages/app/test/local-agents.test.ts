@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LocalChannel, channelDir, type LocalChannelHandlers } from "@workforces/bridge/channel";
-import type { AiId, LocalAgentEvent, LocalQuota, LocalStart } from "@workforces/protocol";
+import type { AiId, LocalAgentEvent, LocalQuota, LocalStart, TerminalMouse } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AgentChannelClient, MAX_AGENT_LINE_BYTES, ProtocolRefused } from "../src/agents/channel-client.js";
 import type { PrRead, ReadPullRequest } from "../src/agents/gh.js";
@@ -56,8 +56,8 @@ function newId(): string {
  * Um invólucro de mentira no prefixo do teste. Com `office`, responde como se já tivesse recebido o start; com
  * `confirm: false`, recebe o start e nunca confirma o escritório.
  */
-async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; canManage?: boolean; sharedWith?: () => number | null; ai?: AiId; quota?: LocalQuota } = {}) {
-  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], infos: 0, quotas: 0, seen: 0, stops: 0, shares: [] as [number | null, string | undefined][] };
+async function openChannel(id = newId(), options: { office?: string; confirm?: boolean; attention?: boolean; canShare?: boolean; canMouse?: boolean; canManage?: boolean; sharedWith?: () => number | null; ai?: AiId; quota?: LocalQuota } = {}) {
+  const calls = { starts: [] as LocalStart[], inputs: [] as string[], watch: [] as boolean[], mice: [] as TerminalMouse[], infos: 0, quotas: 0, seen: 0, stops: 0, shares: [] as [number | null, string | undefined][] };
   const agentId = randomUUID();
   let office: string | null = options.office ?? null;
   let label: string | null = options.office === undefined ? null : "agente";
@@ -70,6 +70,7 @@ async function openChannel(id = newId(), options: { office?: string; confirm?: b
     },
     onInput: (data) => calls.inputs.push(data),
     onWatch: (on) => calls.watch.push(on),
+    onMouse: (mouse) => calls.mice.push(mouse),
     onSeen: () => calls.seen++,
     onReadQuota: () => {
       calls.quotas++;
@@ -81,7 +82,7 @@ async function openChannel(id = newId(), options: { office?: string; confirm?: b
     info: () => {
       calls.infos++;
       // `attention` no info: uma ponte que entende o `seen` (#72).
-      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.quota ? { canQuota: true } : {}), ...(options.canManage ? { canManage: true } : {}), ...(options.ai ? { ai: options.ai } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
+      return { agentId, label, office, cols: 80, rows: 24, state: "idle", ...(options.attention ? { attention: null } : {}), ...(options.canShare ? { canShare: true } : {}), ...(options.canMouse ? { canMouse: true } : {}), ...(options.quota ? { canQuota: true } : {}), ...(options.canManage ? { canManage: true } : {}), ...(options.ai ? { ai: options.ai } : {}), ...(options.sharedWith ? { sharedWith: options.sharedWith() } : {}) };
     },
   };
   const channel = new LocalChannel(join(dir, PREFIX + id), handlers, () => {});
@@ -498,6 +499,22 @@ describe("LocalAgents", () => {
   it("sem canal no prazo, deliver dá false", async () => {
     const { app } = newApp();
     expect(await app.deliver(newId(), START, OWNER, 300)).toBe(false);
+  });
+
+  it("o mouse só vai à ponte que o entende (#170)", async () => {
+    const click = { kind: "click", col: 1, row: 2 } as const;
+    const current = await openChannel(undefined, { canMouse: true });
+    const old = await openChannel();
+    const { app } = newApp();
+    await app.deliver(current.id, START, OWNER);
+    await app.deliver(old.id, START, OWNER);
+    expect(app.mouse(current.agentId, click)).toBe(true);
+    // A antiga fecharia o canal com uma mensagem que não conhece.
+    expect(app.mouse(old.agentId, click)).toBe(false);
+    expect(app.input(old.agentId, "oi")).toBe(true);
+    await waitUntil(() => current.calls.mice.length === 1 && old.calls.inputs.length === 1, "mouse e digitação");
+    expect(current.calls.mice).toEqual([click]);
+    expect(old.calls.mice).toEqual([]);
   });
 
   it("digitação grande demais não é mandada", async () => {

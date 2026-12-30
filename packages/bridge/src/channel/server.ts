@@ -1,7 +1,7 @@
 import { chmodSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { dirname } from "node:path";
-import { AppToAgent, LOCAL_PROTOCOL_VERSION, parseJson, type AgentToApp, type LocalInfo, type LocalStart, type PastePart } from "@workforces/protocol";
+import { AppToAgent, LOCAL_PROTOCOL_VERSION, parseJson, type AgentToApp, type LocalInfo, type LocalStart, type PastePart, type TerminalMouse } from "@workforces/protocol";
 // Acima disto na fila, o app não está lendo: `send` descarta, e o espelho recomeça com quadro-chave.
 import { MAX_BUFFERED_BYTES } from "../limits.js";
 
@@ -14,6 +14,8 @@ export interface LocalChannelHandlers {
   onStart(start: LocalStart): void;
   onInput(data: string, paste?: PastePart): void;
   onWatch(on: boolean): void;
+  /** O dono rolou ou clicou no painel (#170). */
+  onMouse?(mouse: TerminalMouse): void;
   /** O dono viu o aviso no app (#72). */
   onSeen?(): void;
   /** O dono deixou um colega digitar, ou tirou (null) (#73). */
@@ -176,6 +178,9 @@ export class LocalChannel {
         return;
       case "input":
         this.call("onInput", () => this.handlers.onInput(message.data, message.paste));
+        return;
+      case "mouse":
+        this.call("onMouse", () => this.handlers.onMouse?.(message.mouse));
         return;
       case "share":
         this.call("onShare", () => this.handlers.onShare?.(message.userId, message.name));

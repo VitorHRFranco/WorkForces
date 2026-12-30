@@ -20,6 +20,8 @@ export const frameShape = {
   cols: z.number().int().min(1).max(LIMITS.maxCols),
   rows: z.number().int().min(1).max(LIMITS.maxRows),
   cursor: Cursor,
+  /** Quantas linhas a tela está acima do fim do histórico (#170); ausente = no fim, ou uma ponte antiga. */
+  back: z.number().int().min(0).optional(),
   lines: z.array(z.tuple([z.number().int().min(0), z.string().refine(isSafeLine, "linha com controle fora de SGR")])).max(LIMITS.maxRows),
 };
 

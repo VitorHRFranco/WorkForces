@@ -1,4 +1,4 @@
-import type { AgentInfo } from "@workforces/protocol";
+import type { AgentInfo, TerminalMouse } from "@workforces/protocol";
 import { useEffect } from "preact/hooks";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
@@ -36,6 +36,8 @@ export function DeskPanel({
     myId: number;
     nameOf: (userId: number) => string;
     onInput: (agentId: string, data: string) => void;
+    /** Só num servidor com `FEATURE_AGENT_MOUSE` (#170). */
+    onMouse?: (agentId: string, mouse: TerminalMouse) => void;
     onFocusChange: (focused: boolean) => void;
   };
 }) {
@@ -72,6 +74,7 @@ export function DeskPanel({
                 // Colar segue o mesmo caminho, como texto (nada de arquivos ou imagens pelo caminho remoto).
                 onInput: (data: string) => share!.onInput(agent.id, data),
                 onPaste: (text: string) => share!.onInput(agent.id, text),
+                ...(share!.onMouse ? { onMouse: (mouse: TerminalMouse) => share!.onMouse!(agent.id, mouse) } : {}),
                 onFocusChange: share!.onFocusChange,
                 autoFocus: true,
               }

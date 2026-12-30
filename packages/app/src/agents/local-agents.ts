@@ -16,6 +16,7 @@ import {
   type LocalStart,
   type LocalStop,
   type PastePart,
+  type TerminalMouse,
   type QuotaAnswer,
 } from "@workforces/protocol";
 import { AgentChannelClient, ProtocolRefused } from "./channel-client.js";
@@ -314,6 +315,12 @@ export class LocalAgents {
     const entry = this.find(agentId);
     if (!entry || data.length === 0 || data.length > LOCAL_INPUT_MAX) return false;
     return entry.client.send(paste === undefined ? { type: "input", data } : { type: "input", data, paste });
+  }
+
+  /** O dono rolou ou clicou no painel (#170). Só vai à ponte que anuncia `canMouse`: a antiga fecharia o canal. */
+  mouse(agentId: string, mouse: TerminalMouse): boolean {
+    const entry = this.find(agentId);
+    return entry?.client.info.canMouse === true && entry.client.send({ type: "mouse", mouse });
   }
 
   closeAll(): void {

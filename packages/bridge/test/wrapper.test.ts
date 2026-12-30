@@ -62,6 +62,49 @@ describe("startPty", () => {
     expect(await done).toBe(7);
   });
 
+  it("o mouse do painel chega ao programa que o pediu (#170)", async () => {
+    const { fake, done, session } = run(fakeCommand(), null);
+    await fake.waitFor("OLÁ_DO_FALSO");
+    expect(session.mouse({ kind: "click", col: 4, row: 2 })).toBe(false);
+    session.input("mouse\r");
+    await fake.waitFor("eco:mouse");
+    // Antes de o programa pedir, o clique não vira nada; agora chega inteiro, com o soltar.
+    expect(session.mouse({ kind: "click", col: 4, row: 2 })).toBe(true);
+    await fake.waitFor(`rato:${Buffer.from("\x1b[<0;5;3M\x1b[<0;5;3m").toString("hex")}`);
+    session.stop();
+    await done;
+  });
+
+  it("sem mouse no programa, a roda mostra o histórico, e digitar no terminal volta ao fim (#170)", async () => {
+    const sent: AgentToServer[] = [];
+    const link: AgentLink = { send: (message) => sent.push(message) > 0, ready: () => true, updateSize: () => {}, close: () => {} };
+    const connect: Connector = (_size, events) => {
+      setTimeout(() => {
+        events.onOpen();
+        events.onViewers(1);
+      }, 0);
+      return link;
+    };
+    const { fake, done, session } = run(fakeCommand(), connect);
+    const last = () => sent.filter((m): m is AgentFrame => m.type === "frame").at(-1);
+    await fake.waitFor("OLÁ_DO_FALSO");
+    fake.type("historico\r");
+    // Na tela espelhada, e não só no terminal: a roda anda no que ela já leu.
+    const mirrored = () => sent.filter((m): m is AgentFrame => m.type === "frame").some((frame) => frame.lines.some(([, text]) => text.includes("eco:historico")));
+    await waitUntil(mirrored, 15_000, "histórico na tela espelhada");
+    session.mouse({ kind: "wheel", lines: -20, col: 0, row: 0 });
+    // Um resto da saída que chegue depois só afasta mais o fim.
+    await waitUntil(() => (last()!.back ?? 0) >= 20, 5_000, "tela rolada");
+    // O que o terminal responde sozinho (a janela ganhou o foco) não é digitação.
+    fake.type("\x1b[I");
+    await sleep(300);
+    expect(last()!.back).toBeGreaterThanOrEqual(20);
+    fake.type("a");
+    await waitUntil(() => last()!.back === undefined, 5_000, "de volta ao fim");
+    session.stop();
+    await done;
+  });
+
   it("espelha a tela mascarada quando há visitante", async () => {
     const sent: AgentToServer[] = [];
     const link: AgentLink = {

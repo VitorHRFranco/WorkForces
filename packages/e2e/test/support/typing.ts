@@ -17,19 +17,29 @@ export interface FrameGaps {
 /** O que a medição deixa na página. `source`: os quadros do próprio agente (canal local) ou os da mesa de um colega (escritório). */
 interface MeasuringWindow {
   workforces: AppBridge;
-  __typing?: { pressedAt: number; shown: number[]; frames: number[]; next: number };
+  __typing?: { pressedAt: number; shown: number[]; frames: number[]; next: number; what: Measured; back: number };
 }
 
-/** Anota a hora de cada tecla e de cada quadro, e quando a tecla numerada (fake-agent.mjs, "medir") ficou na tela. */
-export async function watchTyping(page: Page, source: "own" | "desk"): Promise<void> {
-  await page.evaluate((from) => {
+/** O que se mede: a tecla ou o passo da roda que o agente de brinquedo devolve numerado, ou o histórico que a ponte rola (#170). */
+export type Measured = "tecla" | "rolagem" | "historico";
+
+/** Anota a hora de cada tecla (ou toque da roda) e de cada quadro, e quando a resposta (fake-agent.mjs, "medir") ficou na tela. */
+export async function watchTyping(page: Page, source: "own" | "desk", measured: Measured = "tecla"): Promise<void> {
+  await page.evaluate(([from, what]) => {
     const target = window as unknown as MeasuringWindow;
-    const state = { pressedAt: 0, shown: [] as number[], frames: [] as number[], next: 1 };
+    if (target.__typing) {
+      // Os ouvintes já estão na página: só muda o que se mede.
+      Object.assign(target.__typing, { what, next: 1 });
+      return;
+    }
+    const state = { pressedAt: 0, shown: [] as number[], frames: [] as number[], next: 1, what, back: 0 };
     target.__typing = state;
-    window.addEventListener("keydown", () => (state.pressedAt = performance.now()), true);
-    const onFrame = (lines: readonly (readonly [number, string])[]) => {
+    for (const event of ["keydown", "wheel"]) window.addEventListener(event, () => (state.pressedAt = performance.now()), { capture: true, passive: true });
+    const onFrame = ({ lines, back = 0 }: { lines: readonly (readonly [number, string])[]; back?: number }) => {
       state.frames.push(performance.now());
-      if (!lines.some(([, text]) => text.includes(`tecla ${state.next}:`))) return;
+      const scrolled = back !== state.back;
+      state.back = back;
+      if (state.what === "historico" ? !scrolled : !lines.some(([, text]) => text.includes(`${state.what} ${state.next}:`))) return;
       state.next++;
       const pressedAt = state.pressedAt;
       // O quadro que chega é desenhado no próximo requestAnimationFrame; no seguinte, ele já está na tela.
@@ -37,23 +47,23 @@ export async function watchTyping(page: Page, source: "own" | "desk"): Promise<v
     };
     if (from === "own") {
       target.workforces.agents.onEvent((event) => {
-        if (event.type === "frame") onFrame(event.frame.lines);
+        if (event.type === "frame") onFrame(event.frame);
       });
     } else {
       target.workforces.socket.onEvent((_id, event) => {
         if (event.type !== "message") return;
-        const message = JSON.parse(event.data) as { type: string; lines: [number, string][] };
-        if (message.type === "frame") onFrame(message.lines);
+        const message = JSON.parse(event.data) as { type: string; lines: [number, string][]; back?: number };
+        if (message.type === "frame") onFrame(message);
       });
     }
-  }, source);
+  }, [source, measured] as const);
 }
 
-/** Aperta `keys` teclas, uma depois de a anterior aparecer, com uma pausa irregular entre elas (como quem digita). */
-export async function measureTyping(page: Page, keys: number): Promise<Latency> {
+/** Aperta `keys` teclas (ou o que `act` fizer), uma depois de a anterior aparecer, com uma pausa irregular entre elas (como quem digita). */
+export async function measureTyping(page: Page, keys: number, act: () => Promise<void> = () => page.keyboard.press("a")): Promise<Latency> {
   const before = await page.evaluate(() => (window as unknown as MeasuringWindow).__typing!.shown.length);
   for (let i = 1; i <= keys; i++) {
-    await page.keyboard.press("a");
+    await act();
     await page.waitForFunction((n) => (window as unknown as MeasuringWindow).__typing!.shown.length >= n, before + i);
     await page.waitForTimeout(60 + ((i * 37) % 90));
   }

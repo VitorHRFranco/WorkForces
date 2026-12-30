@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { deskSpot, startOffice, walkTo, type Office } from "./support/office.js";
-import { measureFrames, measureTyping, watchTyping } from "./support/typing.js";
+import { command as run, openOwn, wheel } from "./support/terminal-mouse.js";
+import { measureFrames, measureTyping, watchTyping, type Latency } from "./support/typing.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -26,6 +27,15 @@ async function start(page: Page, command: "medir" | "medir mexendo") {
   await expect(panel).toContainText("medindo");
 }
 
+/** Depois da digitação, na mesma tela: cada toque da roda, até o que o programa desenhou por causa dele aparecer (#170). */
+async function measureWheel(page: Page, source: "own" | "desk"): Promise<Latency> {
+  const panel = page.getByRole("region", { name: source === "own" ? "Meus agentes" : "Terminal da mesa" });
+  await page.keyboard.press("r");
+  await expect(panel).toContainText("pronto para rolar");
+  await watchTyping(page, source, "rolagem");
+  return measureTyping(page, KEYS, () => wheel(page, panel, 1));
+}
+
 for (const command of ["medir", "medir mexendo"] as const) {
   test(`o dono digita e a letra aparece (${command})`, async () => {
     const owner = await office.account(command === "medir" ? "dora" : "davi");
@@ -42,8 +52,24 @@ for (const command of ["medir", "medir mexendo"] as const) {
       report("quadros do dono", frames);
       expect(frames.worst).toBeLessThanOrEqual(MAX_GAP_MS);
     }
+    const scrolling = await measureWheel(page, "own");
+    report(`dono rolando, ${command}`, scrolling);
+    expect(scrolling.median).toBeLessThanOrEqual(MAX_MEDIAN_MS);
   });
 }
+
+test("o dono rola o histórico e a tela acompanha (#170)", async () => {
+  const elis = await office.account("elis");
+  const page = await office.login(elis);
+  await office.startAgent(elis);
+  const panel = await openOwn(page);
+  await run(page, panel, "historico");
+  await expect(panel).toContainText("recebi: historico");
+  await watchTyping(page, "own", "historico");
+  const scrolling = await measureTyping(page, KEYS, () => wheel(page, panel, -1));
+  report("dono rolando o histórico", scrolling);
+  expect(scrolling.median).toBeLessThanOrEqual(MAX_MEDIAN_MS);
+});
 
 test("o colega liberado digita, e quem só assiste acompanha", async () => {
   test.setTimeout(150_000);
@@ -76,4 +102,7 @@ test("o colega liberado digita, e quem só assiste acompanha", async () => {
   report("colega liberado, medir mexendo", typing);
   report("quadros com alguém liberado", await measureFrames(carlaPage, 3_000));
   expect(typing.median).toBeLessThanOrEqual(MAX_MEDIAN_MS);
+  const scrolling = await measureWheel(biaPage, "desk");
+  report("colega liberado rolando, medir mexendo", scrolling);
+  expect(scrolling.median).toBeLessThanOrEqual(MAX_MEDIAN_MS);
 });

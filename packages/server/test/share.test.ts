@@ -32,9 +32,11 @@ function goAway(server: LiveServer, viewer: TestSocket): void {
 const sharedWith = (agentId: string, userId: number | null) => (m: Message) =>
   m.type === "agentUpdated" && (m.agent as Message).id === agentId && ((m.agent as Message).sharedWith ?? null) === userId;
 const remoteInputs = (bridge: TestSocket) => bridge.messages.filter((m) => m.type === "remoteInput");
+const remoteMice = (bridge: TestSocket) => bridge.messages.filter((m) => m.type === "remoteMouse");
+const WHEEL = { kind: "wheel", lines: -3, col: 1, row: 2 };
 
 /** Ana com um agente que sabe compartilhar; bia e carla assistindo da mesa dela. */
-async function scene(options?: Parameters<typeof startLiveServer>[0]) {
+async function scene(options?: Parameters<typeof startLiveServer>[0], canMouse = true) {
   const server = await live(options);
   const ana = await person(server, "ana");
   const bia = await person(server, "bia");
@@ -42,7 +44,7 @@ async function scene(options?: Parameters<typeof startLiveServer>[0]) {
   const agentId = randomUUID();
   const bridge = bridgeSocket(server, ana.token.token);
   await bridge.opened();
-  bridge.send({ ...hello(agentId), canShare: true });
+  bridge.send({ ...hello(agentId), canShare: true, canMouse });
   const owner = clientSocket(server, ana.session);
   const biaTab = clientSocket(server, bia.session);
   const carlaTab = clientSocket(server, carla.session);
@@ -224,5 +226,64 @@ describe("compartilhar o agente (#73)", () => {
     s.bridge.send({ type: "renamed", label: "linha\nquebrada" });
     await s.carlaTab.waitFor((m) => m.type === "agentUpdated" && (m.agent as Message).id === s.agentId && (m.agent as Message).connected === false, "ponte derrubada");
     expect(s.carlaTab.messages.some(named("linha\nquebrada"))).toBe(false);
+  });
+});
+
+describe("rolar e clicar no agente de um colega (#170)", () => {
+  it("bia liberada rola e clica: a ponte recebe com o userId dela; carla, que só assiste, não chega", async () => {
+    const s = await scene();
+    expect(s.owner.messages.find((m) => m.type === "welcome")!.features).toContain("agentMouse");
+    s.biaTab.send({ type: "agentMouse", agentId: s.agentId, mouse: WHEEL });
+    await shareWithBia(s);
+    s.carlaTab.send({ type: "agentMouse", agentId: s.agentId, mouse: WHEEL });
+    s.biaTab.send({ type: "agentMouse", agentId: s.agentId, mouse: { kind: "click", col: 4, row: 5 } });
+    await s.bridge.waitFor((m) => m.type === "remoteMouse", "mouse da bia");
+    await sleep(100);
+    expect(remoteMice(s.bridge)).toEqual([{ type: "remoteMouse", userId: s.bia.user.id, mouse: { kind: "click", col: 4, row: 5 } }]);
+  });
+
+  it("fora da mesa, ou com a mesa fechada, não chega", async () => {
+    const s = await scene();
+    await shareWithBia(s);
+    goAway(s.server, s.biaTab);
+    await s.bridge.waitFor((m) => m.type === "shareRevoked", "revogado");
+    s.biaTab.send({ type: "agentMouse", agentId: s.agentId, mouse: WHEEL });
+    await sleep(100);
+    expect(remoteMice(s.bridge)).toEqual([]);
+  });
+
+  it("uma ponte antiga, que não entende o mouse, não recebe", async () => {
+    const s = await scene(undefined, false);
+    await shareWithBia(s);
+    s.biaTab.send({ type: "agentMouse", agentId: s.agentId, mouse: WHEEL });
+    s.biaTab.send({ type: "agentInput", agentId: s.agentId, data: "oi" });
+    await s.bridge.waitFor((m) => m.type === "remoteInput", "a digitação chega");
+    expect(remoteMice(s.bridge)).toEqual([]);
+  });
+
+  it("até 25 por segundo; o excesso se perde sem derrubar a conexão nem gastar a cota da digitação", async () => {
+    const s = await scene({ now: () => 1_000_000 });
+    await shareWithBia(s);
+    for (let i = 0; i < 40; i++) s.biaTab.send({ type: "agentMouse", agentId: s.agentId, mouse: WHEEL });
+    s.biaTab.send({ type: "agentInput", agentId: s.agentId, data: "oi" });
+    await s.bridge.waitFor((m) => m.type === "remoteInput", "a digitação chega");
+    expect(remoteMice(s.bridge)).toHaveLength(25);
+    expect(s.biaTab.ws.readyState).toBe(s.biaTab.ws.OPEN);
+  });
+
+  it("a tela rolada chega a quem assiste, e a quem começa a assistir depois", async () => {
+    const s = await scene();
+    const frame = { type: "frame", seq: 1, key: true, cols: 20, rows: 2, cursor: { x: 0, y: 0, visible: false }, lines: [[0, "a"], [1, "b"]] };
+    const back = (n: number | undefined) => (m: Message) => m.type === "frame" && m.back === n;
+    s.bridge.send({ ...frame, back: 12 });
+    await s.biaTab.waitFor(back(12), "tela rolada");
+    s.carlaTab.messages.length = 0;
+    s.carlaTab.send({ type: "watch", agentId: s.agentId });
+    await s.carlaTab.waitFor((m) => back(12)(m) && m.key === true, "tela inteira, rolada");
+    s.bridge.send({ ...frame, seq: 2, key: false, lines: [] });
+    await s.biaTab.waitFor((m) => back(undefined)(m) && m.seq === 2, "de volta ao fim");
+    s.carlaTab.messages.length = 0;
+    s.carlaTab.send({ type: "watch", agentId: s.agentId });
+    await s.carlaTab.waitFor((m) => back(undefined)(m) && m.key === true, "tela inteira, no fim");
   });
 });

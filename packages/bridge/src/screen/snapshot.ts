@@ -7,14 +7,18 @@ export interface Snapshot {
   cols: number;
   rows: number;
   cursor: { x: number; y: number; visible: boolean };
+  /** Quantas linhas a tela está acima do fim do histórico (#170); ausente = no fim. */
+  back?: number;
   lines: string[];
 }
 
 /** Distância máxima da borda direita para continuar a máscara na linha seguinte. */
 export const CONTINUATION_MARGIN = 4;
 
-/** Quantas linhas acima da tela o mascaramento analisa (histórico nunca é enviado). */
+/** Quantas linhas acima da tela, e abaixo dela com o histórico rolado, o mascaramento analisa. */
 export const LOOKBACK_ROWS = 100;
+/** Com o histórico rolado (#170), a que distância da tela procurar o começo e o fim de uma chave privada: a tela pode parar no meio. */
+const KEY_ROWS = 400;
 
 /** Espaço, desenho de caixa (U+2500–U+257F) ou barra vertical. */
 const BORDER = /[\s\u2500-\u257F|]/;
@@ -33,6 +37,7 @@ interface Row {
 }
 
 type RowAt = (row: number) => Row | undefined;
+type LineAt = (row: number) => IBufferLine | undefined;
 
 /**
  * Os trechos a mascarar de um texto só dependem do texto e dos padrões, e quase toda a tela se repete de uma foto para a
@@ -75,9 +80,11 @@ export function takeSnapshot(term: Terminal, patterns: readonly MaskPattern[], c
   const rows = Math.min(term.rows, LIMITS.maxRows);
   const buffer = term.buffer.active;
   const above = Math.min(LOOKBACK_ROWS, buffer.viewportY);
-  const total = above + rows;
+  // Com a tela rolada, um segredo pode começar na última linha dela e seguir abaixo.
+  const back = buffer.baseY - buffer.viewportY;
+  const total = above + rows + Math.min(LOOKBACK_ROWS, back);
   const first = buffer.viewportY - above;
-  // Índice de janela: 0 … above+rows-1 (linhas acima da tela + linhas visíveis).
+  // Índice de janela: 0 … total-1 (linhas acima da tela + linhas visíveis + linhas abaixo dela).
   const window = Array.from({ length: total }, (_, w) => readRow(buffer.getLine(first + w), cols));
   const rowAt: RowAt = (w) => window[w];
   cache.begin(patterns);
@@ -94,11 +101,13 @@ export function takeSnapshot(term: Terminal, patterns: readonly MaskPattern[], c
     done.set(start, end);
     maskLogicalLine(rowAt, start, end, cols, cache, masked);
   };
-  forEachLogicalLine(rowAt, total, maskGroup);
+  forEachLogicalLine(rowAt, 0, total, maskGroup);
   forEachEdgeJoinedLine(rowAt, total, cols, maskGroup);
 
   // 2. Blocos de chave privada, detectados sobre as linhas lógicas.
-  applyKeyMarkers(collectKeyMarkers(rowAt, total, cols), cols, masked);
+  const lineAt: LineAt = (w) => (first + w < 0 ? undefined : buffer.getLine(first + w));
+  const far = back > 0 ? KEY_ROWS - LOOKBACK_ROWS : 0;
+  applyKeyMarkers(collectKeyMarkers(lineAt, Math.max(-far, -first), total + far, cols), cols, masked);
 
   // 3. Continuação: segredo que encosta na borda direita segue na linha de baixo.
   for (let row = 0; row + 1 < total; row++) {
@@ -113,18 +122,19 @@ export function takeSnapshot(term: Terminal, patterns: readonly MaskPattern[], c
     rows,
     cursor: {
       x: Math.min(buffer.cursorX, cols - 1),
-      y: Math.min(buffer.cursorY, rows - 1),
-      visible: cursorVisible,
+      y: Math.min(back + buffer.cursorY, rows - 1),
+      visible: cursorVisible && (back === 0 || back + buffer.cursorY < rows),
     },
+    ...(back > 0 ? { back } : {}),
     lines: Array.from({ length: rows }, (_, row) => serializeRow(rowAt(above + row)?.line, cols, masked[above + row])),
   };
 }
 
-function forEachLogicalLine(rowAt: RowAt, total: number, fn: (start: number, end: number) => void): void {
-  let start = 0;
-  while (start < total) {
+function forEachLogicalLine(at: (row: number) => { readonly isWrapped: boolean } | undefined, from: number, to: number, fn: (start: number, end: number) => void): void {
+  let start = from;
+  while (start < to) {
     let end = start + 1;
-    while (end < total && rowAt(end)?.isWrapped) end++;
+    while (end < to && at(end)?.isWrapped) end++;
     fn(start, end);
     start = end;
   }
@@ -182,14 +192,14 @@ function maskLogicalLine(
   }
 }
 
-/** Marcadores BEGIN/END de chave privada, em ordem, com a linha em que começam e terminam. */
-function collectKeyMarkers(rowAt: RowAt, total: number, cols: number): KeyMarker[] {
+/** Marcadores BEGIN/END de chave privada entre duas linhas, em ordem, com a linha em que começam e terminam. */
+function collectKeyMarkers(lineAt: LineAt, from: number, to: number, cols: number): KeyMarker[] {
   const markers: KeyMarker[] = [];
-  forEachLogicalLine(rowAt, total, (start, end) => {
+  forEachLogicalLine(lineAt, from, to, (start, end) => {
     let text = "";
     const rowOfIndex: number[] = [];
     for (let row = start; row < end; row++) {
-      const part = rowAt(row)?.line.translateToString(false, 0, cols) ?? "";
+      const part = lineAt(row)?.translateToString(false, 0, cols) ?? "";
       for (let i = 0; i < part.length; i++) rowOfIndex.push(row);
       text += part;
     }
@@ -204,28 +214,21 @@ function collectKeyMarkers(rowAt: RowAt, total: number, cols: number): KeyMarker
   return markers;
 }
 
-/** BEGIN abre o bloco; END fecha. END sem BEGIN mascara desde o início da janela. */
+/** BEGIN abre o bloco; END fecha. END sem BEGIN mascara desde o início da janela, e BEGIN sem END, até o fim dela. */
 function applyKeyMarkers(markers: readonly KeyMarker[], cols: number, masked: Set<number>[]): void {
-  const maskRow = (row: number): void => {
-    for (let col = 0; col < cols; col++) masked[row]!.add(col);
+  const maskRows = (from: number, to: number): void => {
+    for (let row = Math.max(0, from); row <= Math.min(to, masked.length - 1); row++) for (let col = 0; col < cols; col++) masked[row]!.add(col);
   };
-  let inKey = false;
-  let next = 0;
-  for (let row = 0; row < masked.length; row++) {
-    if (inKey) maskRow(row);
-    while (next < markers.length && markers[next]!.row === row) {
-      const marker = markers[next++]!;
-      if (marker.kind === "BEGIN") {
-        inKey = true;
-      } else {
-        // END: sem BEGIN aberto, o bloco começou acima da janela.
-        const from = inKey ? row : 0;
-        for (let r = from; r <= marker.endRow; r++) maskRow(r);
-        inKey = false;
-      }
-      for (let r = row; r <= marker.endRow; r++) maskRow(r);
+  let openedAt: number | null = null;
+  for (const marker of markers) {
+    if (marker.kind === "BEGIN") {
+      openedAt ??= marker.row;
+    } else {
+      maskRows(openedAt ?? 0, marker.endRow);
+      openedAt = null;
     }
   }
+  if (openedAt !== null) maskRows(openedAt, masked.length - 1);
 }
 
 function readRow(line: IBufferLine | undefined, cols: number): Row | undefined {

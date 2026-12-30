@@ -2,6 +2,7 @@ import type { AgentFrame } from "@workforces/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUILTIN_PATTERNS } from "../src/masking/patterns.js";
 import { Mirror, PACE, type MirrorMessage, type MirrorOptions } from "../src/mirror/mirror.js";
+import { SCROLLBACK_LINES } from "../src/screen/headless.js";
 import * as snapshots from "../src/screen/snapshot.js";
 import { stripAnsi } from "./helpers/ansi.js";
 
@@ -355,5 +356,142 @@ describe("Mirror", () => {
     await t.run();
     expect(t.frames()).toHaveLength(0);
     expect(errors).toHaveLength(0);
+  });
+});
+
+describe("rolar e clicar pelo painel (#170)", () => {
+  const up = (lines: number) => ({ kind: "wheel", lines: -lines, col: 0, row: 0 }) as const;
+  const filler = (from: number, n: number) => Array.from({ length: n }, (_, i) => `linha ${from + i}\r\n`).join("");
+
+  /** O dono com o painel aberto, um visitante, e 50 linhas numa tela de 5. */
+  async function scrolled() {
+    const t = setup();
+    t.mirror.setLocalWatching(true);
+    t.mirror.setViewers(1);
+    t.mirror.write(filler(1, 50));
+    await t.run();
+    const screens = () => [t.panelFrames().at(-1)!, t.frames().at(-1)!];
+    const top = (frame: AgentFrame) => stripAnsi(frame.lines.find(([row]) => row === 0)![1]);
+    return { ...t, screens, topOf: top };
+  }
+
+  it("a roda rola o histórico para todos, e a tela não se mexe quando chegam linhas novas", async () => {
+    const t = await scrolled();
+    expect(t.mirror.mouse(up(10))).toBe("");
+    await t.run();
+    for (const frame of t.screens()) expect([t.topOf(frame), frame.back]).toEqual(["linha 37", 10]);
+    t.mirror.write(filler(51, 20));
+    await t.run();
+    for (const frame of t.screens()) expect([frame.lines, frame.back]).toEqual([[], 30]);
+  });
+
+  it("voltar ao fim, digitar e ficar sem ninguém com permissão olhando devolvem a tela ao fim", async () => {
+    const t = await scrolled();
+    const isAtEnd = async () => {
+      await t.run();
+      return t.frames().at(-1)!.back === undefined;
+    };
+    t.mirror.mouse(up(10));
+    expect(await isAtEnd()).toBe(false);
+    t.mirror.mouse({ kind: "end" });
+    expect(await isAtEnd()).toBe(true);
+
+    t.mirror.mouse(up(10));
+    t.mirror.typed();
+    expect(await isAtEnd()).toBe(true);
+
+    // O dono fecha o painel com um colega liberado: a tela fica onde está até o colega perder a permissão.
+    t.mirror.setTypist(true);
+    t.mirror.mouse(up(10));
+    t.mirror.setLocalWatching(false);
+    expect(await isAtEnd()).toBe(false);
+    t.mirror.setTypist(false);
+    expect(await isAtEnd()).toBe(true);
+
+    t.mirror.setLocalWatching(true);
+    t.mirror.mouse(up(10));
+    expect(await isAtEnd()).toBe(false);
+    t.mirror.setLocalWatching(false);
+    expect(await isAtEnd()).toBe(true);
+  });
+
+  it("rolar não conta como o agente trabalhando", async () => {
+    const t = await scrolled();
+    t.mirror.start();
+    await t.run(4_000);
+    const before = t.statuses().length;
+    t.mirror.mouse(up(10));
+    await t.run(1_000);
+    expect(t.statuses()).toHaveLength(before);
+    t.mirror.stop();
+  });
+
+  it("com o mouse pedido pelo programa, devolve o que escrever no PTY e não rola nada", async () => {
+    const t = await scrolled();
+    t.mirror.mouse(up(10));
+    t.mirror.write("\x1b[?1003;1006h");
+    await t.run();
+    expect(t.mirror.mouse({ kind: "click", col: 1, row: 1 })).toBe("\x1b[<0;2;2M\x1b[<0;2;2m");
+    await t.run();
+    // O programa passou a cuidar do mouse com a tela rolada: ela volta ao fim, que é onde ele recebe o clique.
+    expect(t.frames().at(-1)!.back).toBeUndefined();
+    expect(t.mirror.mouse(up(3))).toBe("\x1b[<64;1;1M");
+    await t.run();
+    expect(t.frames().at(-1)!.back).toBeUndefined();
+  });
+
+  it("o segredo do histórico sai mascarado nos dois destinos", async () => {
+    const t = setup();
+    t.mirror.setLocalWatching(true);
+    t.mirror.setViewers(1);
+    t.mirror.write("senha=abcd1234\r\n" + filler(1, 50));
+    await t.run();
+    t.mirror.mouse(up(60));
+    await t.run();
+    for (const frame of [t.panelFrames().at(-1)!, t.frames().at(-1)!]) expect(stripAnsi(frame.lines[0]![1])).toBe("senha=" + "•".repeat(8));
+  });
+
+  it("no topo do histórico cheio, um segredo de várias linhas não aparece quando a primeira delas sai", async () => {
+    const t = setup();
+    t.mirror.setViewers(1);
+    // Cada token ocupa duas linhas da tela de 40 colunas.
+    const token = "sk-ant-api03-" + "Zq7Wm2Kx9Rt4".repeat(5);
+    t.mirror.write(`${token}\r\n`.repeat(1_400));
+    await t.run();
+    const shown = new Set<string>();
+    const look = () => {
+      for (const frame of t.frames()) for (const [, text] of frame.lines) shown.add(stripAnsi(text));
+    };
+    t.mirror.mouse(up(9_999));
+    await t.run();
+    // Parada lá em cima, a tela é empurrada pelas linhas que saem do histórico, uma a uma.
+    for (let i = 0; i < 12; i++) {
+      t.mirror.write("mais\r\n");
+      await t.run();
+      look();
+    }
+    expect([...shown].filter((text) => text.includes("Zq7Wm2Kx9Rt4"))).toEqual([]);
+    expect(t.frames().at(-1)!.back).toBe(SCROLLBACK_LINES);
+  });
+
+  it("com a tela já no fim, a saída seguinte não a prende no passado: janela mais larga ou histórico limpo pelo programa", async () => {
+    const wide = setup();
+    wide.mirror.setLocalWatching(true);
+    wide.mirror.write(`${"palavra ".repeat(9)}\r\n`.repeat(6));
+    await wide.run();
+    wide.mirror.mouse(up(3));
+    wide.mirror.resize(120, 5);
+    await wide.run();
+    wide.mirror.write(filler(1, 40));
+    await wide.run();
+    expect(wide.panelFrames().at(-1)!.back).toBeUndefined();
+
+    const cleared = await scrolled();
+    cleared.mirror.mouse(up(10));
+    cleared.mirror.write("\x1b[3J");
+    await cleared.run();
+    cleared.mirror.write(filler(51, 40));
+    await cleared.run();
+    for (const frame of cleared.screens()) expect(frame.back).toBeUndefined();
   });
 });

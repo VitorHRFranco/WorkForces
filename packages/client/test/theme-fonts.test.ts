@@ -8,7 +8,7 @@ const fontsDir = new URL("../public/fonts/", import.meta.url);
 describe("fontes e cores da base (#29)", () => {
   it("cada url() de theme.css aponta para um woff2 que existe", () => {
     const urls = [...themeCss.matchAll(/url\("\/fonts\/([^"]+)"\)/g)].map((match) => match[1]!);
-    expect(urls).toHaveLength(5);
+    expect(urls).toHaveLength(6);
     for (const name of urls) {
       const file = fileURLToPath(new URL(name, fontsDir));
       expect(existsSync(file), name).toBe(true);
@@ -17,7 +17,7 @@ describe("fontes e cores da base (#29)", () => {
   });
 
   it("cada família tem a sua licença", () => {
-    for (const name of ["OFL-Fredoka.txt", "OFL-PatrickHand.txt", "OFL-JetBrainsMono.txt"]) {
+    for (const name of ["OFL-Fredoka.txt", "OFL-PatrickHand.txt", "OFL-JetBrainsMono.txt", "OFL-JuliaMono.txt"]) {
       const file = fileURLToPath(new URL(name, fontsDir));
       expect(existsSync(file), name).toBe(true);
       expect(readFileSync(file, "utf8").toUpperCase(), name).toContain("SIL OPEN FONT LICENSE");

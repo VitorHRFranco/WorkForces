@@ -1,4 +1,4 @@
-import type { ShareChanged } from "@workforces/protocol";
+import type { ShareChanged, TerminalMouse } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { RemoteShare, ShareGate } from "../src/share.js";
 
@@ -7,12 +7,14 @@ const CARLA = 8;
 
 function make(label: string | null = "loja", delivered = true) {
   const written: string[] = [];
+  const mice: TerminalMouse[] = [];
   const sent: ShareChanged[] = [];
   const logs: string[] = [];
   const changes: (number | null)[] = [];
   const share = new RemoteShare({
     label: () => label,
     write: (data) => written.push(data),
+    mouse: (mouse) => mice.push(mouse),
     send: (message) => {
       sent.push(message);
       return delivered;
@@ -20,7 +22,7 @@ function make(label: string | null = "loja", delivered = true) {
     log: (message) => logs.push(message),
     onChange: (userId) => changes.push(userId),
   });
-  return { share, written, sent, logs, changes };
+  return { share, written, mice, sent, logs, changes };
 }
 
 describe("ShareGate (#73)", () => {
@@ -104,5 +106,24 @@ describe("RemoteShare (#73)", () => {
     share.remoteInput(BIA, "a");
     expect(logs.at(-1)).toBe(`remote input refused (user ${BIA})`);
     expect(logs).toHaveLength(3);
+  });
+
+  it("o mouse passa pela mesma trava: só o de quem o dono liberou agora (#170)", () => {
+    const { share, mice, logs } = make();
+    const click = { kind: "click", col: 1, row: 1 } as const;
+    expect(share.remoteMouse(BIA, click)).toBe(false);
+    share.local(BIA, "bia");
+    expect(share.remoteMouse(CARLA, { kind: "end" })).toBe(false);
+    expect(share.remoteMouse(BIA, click)).toBe(true);
+    share.revoked();
+    expect(share.remoteMouse(BIA, click)).toBe(false);
+    expect(mice).toEqual([click]);
+    expect(logs).toEqual([`remote input refused (user ${BIA})`, "bia can type in loja", `remote input refused (user ${CARLA})`, "bia can no longer type in loja", `remote input refused (user ${BIA})`]);
+  });
+
+  it("uma rajada recusada da roda vira uma linha só no log (#170)", () => {
+    const { share, logs } = make();
+    for (let i = 0; i < 50; i++) share.remoteMouse(BIA, { kind: "wheel", lines: 3, col: 0, row: 0 });
+    expect(logs).toHaveLength(1);
   });
 });

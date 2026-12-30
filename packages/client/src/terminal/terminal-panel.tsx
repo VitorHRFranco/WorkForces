@@ -1,10 +1,14 @@
-import type { FrameBody } from "@workforces/protocol";
+import type { FrameBody, TerminalMouse } from "@workforces/protocol";
 import type { ComponentChildren } from "preact";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../i18n";
 import { applyFrame, type FrameState } from "./apply-frame";
+import { listenToCopy, textMoved } from "./copy";
+import { TERMINAL_FONT } from "./fonts";
 import { enableGpu, releaseGpu, type Renderer } from "./gpu";
+import { listenToMouse } from "./panel-mouse";
 import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, gpuLetterSpacing, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
 
 export interface TerminalHandle {
@@ -12,9 +16,10 @@ export interface TerminalHandle {
   apply(frame: FrameBody): "ok" | "gap" | "waiting";
 }
 
-/** A fonte do terminal (spec 7.2), embutida no app. O xterm mede a letra ao abrir: troca para ela quando terminar de carregar. */
-const TERMINAL_FONT = '"JetBrains Mono", ui-monospace, Consolas, monospace';
+/** Até a fonte do terminal carregar (o xterm mede a letra ao abrir). */
 const FALLBACK_FONT = "ui-monospace, Consolas, monospace";
+/** Quanto o "Copiado" fica na tela. */
+const COPIED_MS = 1_200;
 
 export function TerminalPanel({
   agentId,
@@ -23,6 +28,7 @@ export function TerminalPanel({
   onReady,
   onInput,
   onPaste,
+  onMouse,
   onFocusChange,
   autoFocus = false,
 }: {
@@ -35,6 +41,8 @@ export function TerminalPanel({
   onInput?: (data: string) => void;
   /** A colagem inteira, à parte da digitação: quem recebe decide como mandar (o xterm daqui não sabe o modo do programa). */
   onPaste?: (text: string) => void;
+  /** A roda, o clique e o "Voltar ao fim" de quem pode digitar (#170); sem isto, o terminal só mostra. */
+  onMouse?: (mouse: TerminalMouse) => void;
   onFocusChange?: (focused: boolean) => void;
   /** Abre já com o foco no terminal (o dono abriu "Meus agentes" para digitar, #19). */
   autoFocus?: boolean;
@@ -44,6 +52,17 @@ export function TerminalPanel({
   // Os callbacks mudam a cada render; o terminal é montado uma vez por agente.
   const inputRef = useRef(onInput);
   inputRef.current = onInput;
+  const mouseRef = useRef(onMouse);
+  mouseRef.current = onMouse;
+  /** A tela veio de cima do fim do histórico: alguém rolou, e todos veem a mesma. */
+  const [scrolled, setScrolled] = useState(false);
+  /** Quando foi a última cópia (0 = o aviso já saiu); cada uma recomeça a contagem. */
+  const [copiedAt, setCopiedAt] = useState(0);
+  useEffect(() => {
+    if (copiedAt === 0) return;
+    const timer = setTimeout(() => setCopiedAt(0), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copiedAt]);
   const focusRef = useRef(onFocusChange);
   focusRef.current = onFocusChange;
   const interactive = onInput !== undefined;
@@ -57,6 +76,8 @@ export function TerminalPanel({
       cursorBlink: false,
       scrollback: 0,
       allowProposedApi: true,
+      // O xterm mandaria setas ao programa para levar o cursor até o clique.
+      altClickMovesCursor: false,
       fontSize: 14,
       fontFamily: FALLBACK_FONT,
       theme: { background: "#0d0f10" },
@@ -96,6 +117,11 @@ export function TerminalPanel({
       textarea.tabIndex = -1;
       textarea.addEventListener("focus", () => textarea.blur());
     }
+    if (mouseRef.current) subscriptions.push({ dispose: listenToMouse(term, (mouse) => mouseRef.current?.(mouse)) });
+    subscriptions.push({ dispose: listenToCopy(term, () => !disposed && setCopiedAt(performance.now())) });
+    setScrolled(false);
+    setCopiedAt(0);
+    let back = 0;
     let cols = 80;
     let rows = 24;
     let lineRatio = DEFAULT_LINE_RATIO;
@@ -158,16 +184,17 @@ export function TerminalPanel({
       resize.observe(stage);
       // O que fica acima da caixa (a barra do agente, a fileira de "Permitir uso de IA"): com o painel no limite de altura,
       // ela cresce sem o painel mudar de tamanho, e a caixa precisa encolher.
-      for (const above of Array.from(element.parentElement?.children ?? [])) if (above !== element) resize.observe(above);
+      const box = element.parentElement;
+      for (const above of Array.from(box?.parentElement?.children ?? [])) if (above !== box) resize.observe(above);
     } else {
       resize.observe(element);
     }
     // Trocar a família faz o xterm medir de novo; com a fonte já em cache, a troca é imediata.
-    // O negrito também: senão as células em negrito aparecem um instante na fonte do sistema.
+    // O negrito e os símbolos também: a GPU guarda o desenho de cada letra, e ficaria com o da fonte do sistema.
     // Sem `document.fonts` não há como esperar a fonte carregar: fica a do sistema, sem trocar no meio.
     const fonts = typeof document.fonts === "undefined" ? null : document.fonts;
     if (fonts) {
-      void Promise.all([fonts.load('14px "JetBrains Mono"'), fonts.load('bold 14px "JetBrains Mono"')]).then(
+      void Promise.all([fonts.load('14px "JetBrains Mono"'), fonts.load('bold 14px "JetBrains Mono"'), fonts.load('14px "WorkForces Symbols"', "⏺")]).then(
         () => {
           if (disposed) return;
           term.options.fontFamily = TERMINAL_FONT;
@@ -190,6 +217,11 @@ export function TerminalPanel({
         const result = applyFrame(term, frame, state);
         // A grade nova só existe depois do quadro: a caixa se ajusta a ela.
         if (regrid) hug();
+        if (result === "ok" && (frame.back ?? 0) !== back) {
+          back = frame.back ?? 0;
+          setScrolled(back > 0);
+          if (textMoved(term.getSelectionPosition(), frame.lines)) term.clearSelection();
+        }
         return result;
       },
     };
@@ -209,7 +241,27 @@ export function TerminalPanel({
   return (
     <section class="panel">
       {header}
-      <div class="terminal-host" ref={container} />
+      <div class="terminal-box">
+        <div class="terminal-host" ref={container} />
+        <div class="terminal-notes">
+          {copiedAt !== 0 && (
+            <p class="terminal-note" role="status">
+              {t("panel.copied")}
+            </p>
+          )}
+          {scrolled &&
+            (onMouse ? (
+              // Apertar não tira o foco do terminal: quem volta ao fim continua digitando.
+              <button type="button" class="terminal-note" onMouseDown={(event) => event.preventDefault()} onClick={() => onMouse({ kind: "end" })}>
+                {t("panel.toEnd")}
+              </button>
+            ) : (
+              <p class="terminal-note" role="status">
+                {t("panel.history")}
+              </p>
+            ))}
+        </div>
+      </div>
     </section>
   );
 }

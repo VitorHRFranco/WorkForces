@@ -1,5 +1,5 @@
 import { FEATURE_ADMIN, FEATURE_AGENT_PR, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, inMusic, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction } from "@workforces/protocol";
+  FEATURE_AGENT_MOUSE, FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, inMusic, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction, type TerminalMouse } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { createMusic, type Music } from "../audio/music";
@@ -17,6 +17,7 @@ import { GameView } from "../game/game-view";
 import { meetingTvs } from "../game/meeting-tv";
 import { MoveSender } from "../game/move-sender";
 import { RemoteInput } from "../office/remote-input";
+import { RemoteMouse } from "../office/remote-mouse";
 import type { OfficeScene, OfficeSceneDeps, WalkRequest } from "../game/office-scene";
 import { ReactionGate, canSendReactions, dispatchReaction } from "../game/reaction-keys";
 import { isTypingTarget, useTyping } from "../game/typing";
@@ -424,6 +425,8 @@ export function OfficePage() {
   const endedRef = useRef(false);
   // O que se digita no agente de outra pessoa (#73): juntado e no ritmo do servidor.
   const remoteInput = useMemo(() => new RemoteInput((agentId, data) => connection.current?.agentInput(agentId, data) ?? false), []);
+  // A roda e o clique dele (#170).
+  const remoteMouse = useMemo(() => new RemoteMouse((agentId, mouse) => connection.current?.agentMouse(agentId, mouse)), []);
   const moves = useMemo(() => new MoveSender((move) => connection.current?.move(move.x, move.y, move.dir, move.moving) ?? false, () => performance.now()), []);
   const typing = useTyping();
   const [zone, setZone] = useState<string | null>(null);
@@ -1069,7 +1072,9 @@ export function OfficePage() {
   // A permissão acabou ou o painel mudou de agente: nada do que esperava para sair vai mais (#73).
   const typingIn = watched !== null && !isBlocked && state.me !== null && state.agents.get(watched)?.sharedWith === state.me.id ? watched : null;
   useEffect(() => {
-    if (typingIn === null) remoteInput.clear();
+    if (typingIn !== null) return;
+    remoteInput.clear();
+    remoteMouse.clear();
   }, [typingIn]);
 
   // Fixa a aba quando o painel abre: um agente novo na mesa não troca o terminal no meio da visita.
@@ -1686,7 +1691,7 @@ export function OfficePage() {
                 onReady={startWatching}
                 onRetry={() => setBlocked(null)}
                 onClose={() => setDismissed(zone)}
-                share={hasShare ? { myId: state.me.id, nameOf, onInput: (agentId, data) => remoteInput.push(agentId, data), onFocusChange: setDeskFocused } : undefined}
+                share={hasShare ? { myId: state.me.id, nameOf, onInput: (agentId, data) => remoteInput.push(agentId, data), ...(state.features.includes(FEATURE_AGENT_MOUSE) ? { onMouse: (agentId: string, mouse: TerminalMouse) => remoteMouse.push(agentId, mouse) } : {}), onFocusChange: setDeskFocused } : undefined}
               />
             )}
             <ChatBox

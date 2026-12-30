@@ -7,6 +7,7 @@ import type { DeskStyle } from "./desk-style.js";
 import type { RobotStyle } from "./robot-style.js";
 import type { AgentState } from "./bridge.js";
 import type { FrameBody } from "./frame.js";
+import type { TerminalMouse } from "./mouse.js";
 import type { HostConfigResult, HostSettingsInput, HostStatus } from "./host.js";
 import type { AgentAttention, PastePart } from "./local.js";
 import type { Occupancy } from "./http.js";
@@ -278,6 +279,8 @@ export interface AppBridge {
     unwatch(agentId: string): void;
     /** `paste`: esta mensagem é (parte de) uma colagem, para a ponte pôr as marcas do bracketed paste (#19). */
     input(agentId: string, data: string, paste?: PastePart): void;
+    /** Rolar ou clicar no terminal do agente (#170); uma ponte antiga não recebe. */
+    mouse(agentId: string, mouse: TerminalMouse): void;
     /** Deixa um colega digitar neste agente, ou tira (null) (#73). `name` só vai ao log da ponte. */
     share?(agentId: string, userId: number | null, name?: string): void;
     /** Muda o nome do agente no escritório e em "Meus agentes" (#83). False: o agente não está mais aqui, ou a ponte é antiga. */

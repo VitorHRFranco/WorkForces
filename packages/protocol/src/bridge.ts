@@ -3,6 +3,7 @@ import { AgentLabel } from "./agent-label.js";
 import { aiField } from "./ai.js";
 import { LIMITS, LOCAL_INPUT_MAX } from "./constants.js";
 import { frameBoundsError, frameShape } from "./frame.js";
+import { TerminalMouse } from "./mouse.js";
 
 export const AgentState = z.enum(["working", "idle"]);
 export type AgentState = z.infer<typeof AgentState>;
@@ -17,6 +18,8 @@ export const AgentHello = z.object({
   rows: frameShape.rows,
   /** A ponte sabe deixar um colega digitar (#73): entende `remoteInput` e `shareRevoked`. Ponte antiga não manda. */
   canShare: z.boolean().optional(),
+  /** A ponte entende `remoteMouse` (#170). Ponte antiga não manda. */
+  canMouse: z.boolean().optional(),
   /** Qual IA roda neste agente (#9). */
   ai: aiField,
 });
@@ -57,9 +60,13 @@ export type Viewers = z.infer<typeof Viewers>;
 export const RemoteInput = z.object({ type: z.literal("remoteInput"), userId: z.number().int().min(1), data: z.string().min(1).max(LOCAL_INPUT_MAX) });
 export type RemoteInput = z.infer<typeof RemoteInput>;
 
+/** O colega liberado rolou ou clicou (#170). Só vai a uma ponte que anunciou `canMouse`, e passa pela mesma trava do `remoteInput`. */
+export const RemoteMouse = z.object({ type: z.literal("remoteMouse"), userId: z.number().int().min(1), mouse: TerminalMouse });
+export type RemoteMouse = z.infer<typeof RemoteMouse>;
+
 /** A permissão acabou do lado do servidor (o colega saiu da mesa ou do escritório, a mesa fechou) (#73). */
 export const ShareRevoked = z.object({ type: z.literal("shareRevoked") });
 export type ShareRevoked = z.infer<typeof ShareRevoked>;
 
-export const ServerToAgent = z.discriminatedUnion("type", [Viewers, RemoteInput, ShareRevoked]);
+export const ServerToAgent = z.discriminatedUnion("type", [Viewers, RemoteInput, RemoteMouse, ShareRevoked]);
 export type ServerToAgent = z.infer<typeof ServerToAgent>;

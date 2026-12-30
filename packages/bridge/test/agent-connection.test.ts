@@ -1,4 +1,4 @@
-import type { AgentToServer } from "@workforces/protocol";
+import type { AgentToServer, TerminalMouse } from "@workforces/protocol";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
@@ -33,7 +33,7 @@ function nextConnection(wss: WebSocketServer) {
 }
 
 function makeConnection(url: string, extra: { random?: () => number; stableMs?: number; anchor?: string | null } = {}) {
-  const events = { open: 0, viewers: [] as number[], fatal: [] as string[], logs: [] as string[], inputs: [] as [number, string][], revoked: 0 };
+  const events = { open: 0, viewers: [] as number[], fatal: [] as string[], logs: [] as string[], inputs: [] as [number, string][], mice: [] as [number, TerminalMouse][], revoked: 0 };
   const agentId = randomUUID();
   const connection = new AgentConnection({
     url,
@@ -45,6 +45,7 @@ function makeConnection(url: string, extra: { random?: () => number; stableMs?: 
       onViewers: (n) => events.viewers.push(n),
       onFatal: (message) => events.fatal.push(message),
       onRemoteInput: (userId, data) => events.inputs.push([userId, data]),
+      onRemoteMouse: (userId, mouse) => events.mice.push([userId, mouse]),
       onShareRevoked: () => events.revoked++,
     },
     ...extra,
@@ -60,7 +61,7 @@ describe("AgentConnection", () => {
     connection.start();
     const { socket, auth, first } = await pending;
     expect(auth).toBe("Bearer wf_teste");
-    expect(await first).toEqual({ type: "hello", protocol: 2, kind: "agent", agentId, label: "loja", cols: 500, rows: 40, canShare: true });
+    expect(await first).toEqual({ type: "hello", protocol: 2, kind: "agent", agentId, label: "loja", cols: 500, rows: 40, canShare: true, canMouse: true });
     await waitUntil(() => events.open === 1, 5000, "onOpen");
     socket.send(JSON.stringify({ type: "viewers", n: 2 }));
     await waitUntil(() => events.viewers.includes(2), 5000, "viewers");
@@ -98,8 +99,10 @@ describe("AgentConnection", () => {
     const { socket } = await pending;
     await waitUntil(() => events.open === 1, 5000, "onOpen");
     socket.send(JSON.stringify({ type: "remoteInput", userId: 7, data: "oi" }));
+    socket.send(JSON.stringify({ type: "remoteMouse", userId: 7, mouse: { kind: "click", col: 1, row: 2 } }));
     socket.send(JSON.stringify({ type: "shareRevoked" }));
     await waitUntil(() => events.revoked === 1, 5000, "shareRevoked");
+    expect(events.mice).toEqual([[7, { kind: "click", col: 1, row: 2 }]]);
     expect(events.inputs).toEqual([[7, "oi"]]);
     connection.close();
   });

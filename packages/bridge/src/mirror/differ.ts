@@ -28,7 +28,7 @@ export class FrameDiffer {
       prev.cursor.x !== snapshot.cursor.x ||
       prev.cursor.y !== snapshot.cursor.y ||
       prev.cursor.visible !== snapshot.cursor.visible;
-    if (!key && changed.length === 0 && !cursorMoved) return [];
+    if (!key && changed.length === 0 && !cursorMoved && prev?.back === snapshot.back) return [];
     this.last = snapshot;
     return this.split(snapshot, key, changed);
   }
@@ -45,6 +45,7 @@ export class FrameDiffer {
         cols: snapshot.cols,
         rows: snapshot.rows,
         cursor: snapshot.cursor,
+        ...(snapshot.back ? { back: snapshot.back } : {}),
         lines,
       });
       lines = [];

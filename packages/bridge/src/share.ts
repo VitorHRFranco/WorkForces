@@ -1,4 +1,4 @@
-import type { ShareChanged } from "@workforces/protocol";
+import type { ShareChanged, TerminalMouse } from "@workforces/protocol";
 
 /**
  * A segunda trava do compartilhamento (#73), no computador do dono: só o colega que o dono liberou agora, pelo app,
@@ -25,6 +25,8 @@ export interface RemoteShareDeps {
   label(): string | null;
   /** Escreve no PTY (o mesmo caminho da digitação do dono). */
   write(data: string): void;
+  /** Entrega o mouse ao programa, ou rola o histórico (#170). */
+  mouse(mouse: TerminalMouse): void;
   /** Avisa o servidor; false se a conexão não está aberta. */
   send(message: ShareChanged): boolean;
   log(message: string): void;
@@ -65,13 +67,23 @@ export class RemoteShare {
 
   /** O que o colega digitou: só chega ao PTY se é quem o dono liberou agora (conferido na hora de escrever). */
   remoteInput(userId: number, data: string): boolean {
-    if (!this.gate.accept(userId)) {
-      if (!this.refusedLogged) this.deps.log(`remote input refused (user ${userId})`);
-      this.refusedLogged = true;
-      return false;
-    }
+    if (!this.accept(userId)) return false;
     this.deps.write(data);
     return true;
+  }
+
+  /** O colega rolou ou clicou (#170): a mesma trava da digitação. */
+  remoteMouse(userId: number, mouse: TerminalMouse): boolean {
+    if (!this.accept(userId)) return false;
+    this.deps.mouse(mouse);
+    return true;
+  }
+
+  private accept(userId: number): boolean {
+    if (this.gate.accept(userId)) return true;
+    if (!this.refusedLogged) this.deps.log(`remote input refused (user ${userId})`);
+    this.refusedLogged = true;
+    return false;
   }
 
   private change(userId: number | null, name?: string): void {
