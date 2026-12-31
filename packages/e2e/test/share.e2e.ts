@@ -61,8 +61,23 @@ test("compartilhar o agente: ana deixa bia digitar; carla só assiste; bia sai d
   await carlaPage.waitForTimeout(500);
   await expect(own).not.toContainText("recebi: nao");
 
-  // O Esc fecha só a lista: o painel fica, e a pausa não abre.
+  // O Esc fecha só a lista, mesmo no instante em que ela aparece: o painel fica, e a pausa não abre.
   const allow = own.getByRole("button", { name: "Permitir uso de IA" });
+  await allow.evaluate(
+    (button) =>
+      new Promise<void>((done) => {
+        const appeared = new MutationObserver(() => {
+          if (!document.querySelector(".allow-list")) return;
+          appeared.disconnect();
+          button.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+          done();
+        });
+        appeared.observe(document.body, { childList: true, subtree: true });
+        (button as HTMLElement).click();
+      }),
+  );
+  await expect(own.getByRole("button", { name: "carla", exact: true })).toHaveCount(0);
+  await expect(anaPage.locator(".modal")).toHaveCount(0);
   await allow.click();
   await expect(own.getByRole("button", { name: "carla", exact: true, pressed: false })).toBeVisible();
   await anaPage.keyboard.press("Escape");

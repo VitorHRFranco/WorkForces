@@ -1,5 +1,5 @@
 import { LOCAL_INPUT_MAX, type AgentInfo, type Appearance, type LocalAgentInfo, type QuotaAnswer } from "@workforces/protocol";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
 import { Icon } from "../theme/icon";
@@ -265,7 +265,8 @@ function AllowAi({
     box.current?.querySelector<HTMLElement>(".allow-ai")?.focus();
     setOpen(false);
   };
-  useEffect(() => {
+  // No mesmo instante em que a lista aparece: num efeito depois da pintura, um Esc rápido se perdia (visto no Linux do CI).
+  useLayoutEffect(() => {
     if (!open) return;
     // Antes de todos: o Esc fecha só a lista, e não vai para o agente nem abre a pausa.
     const onKey = (event: KeyboardEvent) => {
