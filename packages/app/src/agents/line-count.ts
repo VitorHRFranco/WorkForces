@@ -64,6 +64,8 @@ export interface LineCounterDeps {
 const TIMEOUT_MS = 10_000;
 /** Quem volta a trabalhar antes disto aproveita a última foto; depois, os arquivos temporários da pasta são apagados. */
 const REUSE_MS = 10_000;
+/** Uma pasta em que o git demorou demais fica este tempo sem conta. */
+const RETRY_MS = 60 * 60_000;
 /** Acima disto, o git trata o arquivo como binário, e ele não entra na conta. */
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 /** Mudanças demais para copiar a cada período (um `node_modules` sem `.gitignore`, por exemplo): fica sem número. */
@@ -110,12 +112,13 @@ const parts = (out: string): string[] => out.split("\0").filter((part) => part !
 /**
  * Quantas linhas mudaram nos arquivos de um projeto enquanto um agente trabalhava (#172): uma foto no começo, outra no
  * fim, e a diferença. A foto é uma árvore do git feita com uma cópia do índice e uma pasta de objetos daqui: o repositório
- * da pessoa só é lido.
+ * da pessoa só é lido. (O git pode renovar a data de um objeto que já existe lá, como em qualquer `git add`.)
  */
 export class LineCounter {
   private readonly folders = new Map<string, Folder>();
   private readonly runs = new Map<string, Run>();
-  private readonly gaveUp = new Set<string>();
+  /** As pastas em que o git demorou demais, e quando. */
+  private readonly slow = new Map<string, number>();
   private readonly abort = new AbortController();
   private readonly now: () => number;
 
@@ -127,7 +130,7 @@ export class LineCounter {
 
   /** O agente começou a trabalhar. Termina quando a foto do começo está pronta. */
   async start(agentId: string, folder: string): Promise<void> {
-    if (this.abort.signal.aborted || this.gaveUp.has(folder) || this.runs.has(agentId)) return;
+    if (this.abort.signal.aborted || this.isSlow(folder) || this.runs.has(agentId)) return;
     const last = this.folders.get(folder)?.last;
     const run: Run = {
       folder,
@@ -203,18 +206,23 @@ export class LineCounter {
     entry.sweep.unref();
   }
 
+  private isSlow(folder: string): boolean {
+    const at = this.slow.get(folder);
+    return at !== undefined && this.now() - at < RETRY_MS;
+  }
+
   private take(folder: string): Promise<Photo | null> {
     const entry = this.entry(folder);
     if (entry.waiting) return entry.waiting;
     const photo = entry.tail.then(async () => {
       entry.waiting = null;
-      if (this.abort.signal.aborted || this.gaveUp.has(folder)) return null;
+      if (this.abort.signal.aborted || this.isSlow(folder)) return null;
       try {
         return await this.photograph(folder, entry.store);
       } catch (error) {
-        if (error instanceof TooSlow && !this.gaveUp.has(folder)) {
-          this.gaveUp.add(folder);
-          this.deps.log("o git demorou demais numa pasta: as linhas mudadas dela ficam sem conta até o app reabrir");
+        if (error instanceof TooSlow) {
+          if (!this.slow.has(folder)) this.deps.log("o git demorou demais numa pasta: as linhas mudadas dela ficam sem conta por uma hora");
+          this.slow.set(folder, this.now());
         }
         return null;
       }
@@ -242,7 +250,7 @@ export class LineCounter {
         const at = Math.floor((await stat(index)).mtimeMs) / 1000;
         await utimes(copy, at, at);
       }, onlyMissing);
-      const env = cleanEnv({ ...QUIET, ...(await this.noFilters(top)) }, { GIT_INDEX_FILE: copy, GIT_OBJECT_DIRECTORY: own, GIT_ALTERNATE_OBJECT_DIRECTORIES: objects });
+      const env = cleanEnv({ ...QUIET, ...(await this.nothingRuns(top)) }, { GIT_INDEX_FILE: copy, GIT_OBJECT_DIRECTORY: own, GIT_ALTERNATE_OBJECT_DIRECTORIES: objects });
       const names = [...new Set(parts(await this.run(top, ["ls-files", "-z", "-m", "-d", "-o", "--exclude-standard"], env)))];
       const { ready, skipped } = await sort(top, names);
       if (ready === null) return null;
@@ -254,10 +262,23 @@ export class LineCounter {
     }
   }
 
-  /** Os filtros da configuração (LFS e outros) rodariam programas e gravariam no repositório: sem eles, vale o arquivo como está. */
-  private async noFilters(top: string): Promise<Record<string, string>> {
-    const found = await this.run(top, ["config", "-z", "--name-only", "--get-regexp", "^filter\\..*\\.(clean|process|required)$"], cleanEnv(QUIET)).catch(allowEmpty);
-    return Object.fromEntries(parts(found).map((key) => [key, key.endsWith(".required") ? "false" : ""]));
+  /** Os filtros (LFS e outros) e os ganchos escritos na configuração rodariam programas e gravariam no repositório. */
+  private async nothingRuns(top: string): Promise<Record<string, string>> {
+    const found = await this.run(top, ["config", "-z", "--name-only", "--get-regexp", "^(filter\\..*\\.(clean|process|required)|hook\\..*\\.(event|command))$"], cleanEnv(QUIET)).catch(allowEmpty);
+    return Object.fromEntries(
+      parts(found).map((key) => {
+        if (key.startsWith("hook.")) return [`${key.slice(0, key.lastIndexOf("."))}.enabled`, "false"];
+        return [key, key.endsWith(".required") ? "false" : ""];
+      }),
+    );
+  }
+
+  /** Destes arquivos, os que passam por um filtro: sem ele, uma foto teria a versão filtrada, e a outra, o arquivo cru. */
+  private async filtered(top: string, names: readonly string[]): Promise<Set<string>> {
+    if (names.length === 0) return new Set();
+    const out = parts(await this.run(top, ["check-attr", "-z", "--stdin", "filter"], cleanEnv(QUIET), `${names.join("\0")}\0`));
+    // Em trios: o arquivo, o atributo e o valor.
+    return new Set(out.filter((_, i) => i % 3 === 0 && !["unspecified", "unset", "set"].includes(out[i + 2] ?? "")));
   }
 
   /** O HEAD só andou com os commits do próprio período? */
@@ -284,11 +305,17 @@ export class LineCounter {
     const args = ["diff-tree", "-r", "-z", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", from.tree, to.tree];
     const out = await this.run(to.top, args, env).catch(() => null);
     if (out === null) return null;
+    const files = parts(out)
+      .map((line) => {
+        const [added, removed, ...name] = line.split("\t");
+        return { added, removed, path: name.join("\t") };
+      })
+      .filter(({ added, path }) => added !== "-" && !from.skipped.has(path) && !to.skipped.has(path)); // "-": binário
+    const filtered = await this.filtered(to.top, files.map(({ path }) => path)).catch(() => null);
+    if (filtered === null) return null;
     const change = { added: 0, removed: 0 };
-    for (const line of parts(out)) {
-      const [added, removed, ...name] = line.split("\t");
-      const path = name.join("\t");
-      if (added === "-" || from.skipped.has(path) || to.skipped.has(path)) continue; // "-": binário
+    for (const { added, removed, path } of files) {
+      if (filtered.has(path)) continue;
       change.added += Number(added);
       change.removed += Number(removed);
     }
@@ -324,13 +351,16 @@ function onlyMissing(error: NodeJS.ErrnoException): void {
 /** Os que entram na foto e os que ficam de fora: grandes demais, trancados por outro programa, ou outro repositório. */
 async function sort(top: string, names: readonly string[]): Promise<{ ready: string[] | null; skipped: Set<string> }> {
   const ready: string[] = [];
+  /** Saem do índice antes de os outros entrarem: um arquivo que virou pasta, ou o contrário, não pode estar nos dois jeitos. */
+  const gone: string[] = [];
   const skipped = new Set<string>();
   if (names.length > MAX_FILES) return { ready: null, skipped };
   let total = 0;
   for (const name of names) {
     const path = join(top, name);
     const info = await lstat(path).catch(() => null);
-    if (info === null) ready.push(name); // apagado
+    if (info === null) gone.push(name);
+    else if (info.isDirectory() && !name.endsWith("/") && !(await exists(join(path, ".git")))) gone.push(name); // virou pasta
     else if (info.isSymbolicLink()) ready.push(name);
     else if (!info.isFile() || info.size > MAX_FILE_BYTES || !(await readable(path))) skipped.add(name);
     else {
@@ -339,7 +369,11 @@ async function sort(top: string, names: readonly string[]): Promise<{ ready: str
       ready.push(name);
     }
   }
-  return { ready, skipped };
+  return { ready: [...gone, ...ready], skipped };
+}
+
+function exists(path: string): Promise<boolean> {
+  return lstat(path).then(() => true, () => false);
 }
 
 async function readable(path: string): Promise<boolean> {

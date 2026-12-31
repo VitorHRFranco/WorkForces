@@ -33,7 +33,7 @@ async function counted(work: () => void, folder = repo): Promise<{ added: number
   return (await lines.end("a1")).change;
 }
 
-/** Cada arquivo do `.git`, com o conteúdo e a hora: nada pode mudar. */
+/** Cada arquivo do `.git`, com o conteúdo e a hora. */
 function fingerprint(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
@@ -150,6 +150,35 @@ describe("contar as linhas de um período (#172)", () => {
     ).toEqual({ added: 1, removed: 0 });
   });
 
+  it("arquivo que virou pasta, e pasta que virou arquivo", async () => {
+    mkdirSync(join(repo, "pasta"));
+    put("pasta/x.txt", "1\n2\n3\n");
+    commit("pasta");
+    expect(
+      await counted(() => {
+        rmSync(join(repo, "a.txt"));
+        mkdirSync(join(repo, "a.txt"));
+        put("a.txt/dentro.txt", "1\n");
+        rmSync(join(repo, "pasta"), { recursive: true });
+        put("pasta", "1\n2\n");
+      }),
+    ).toEqual({ added: 3, removed: 6 });
+  });
+
+  it("um arquivo com filtro (LFS, limpador de notebook) fica de fora: na foto ele não é o que o git guarda", async () => {
+    put(".gitattributes", "*.csv filter=corta\n");
+    git("config", "filter.corta.clean", "head -n 1");
+    put("dados.csv", "1\n".repeat(1000));
+    commit("dados");
+    expect(
+      await counted(() => {
+        put("dados.csv", "1\n".repeat(999) + "2\n");
+        put("novo.csv", "1\n2\n");
+        put("a.txt", "a\nb\nc\nd\n");
+      }),
+    ).toEqual({ added: 1, removed: 0 });
+  });
+
   it("repositório ainda sem commit: conta os arquivos novos", async () => {
     rmSync(join(repo, ".git"), { recursive: true, force: true });
     git("init", "-q");
@@ -223,6 +252,12 @@ describe("quando não dá para contar (#172)", () => {
     expect(calls).toBe(before);
     expect(logs).toHaveLength(1);
     expect(logs[0]).not.toContain("loja");
+    // Uma hora depois, tenta de novo (o app pode ficar dias aberto), sem repetir o aviso.
+    clock += 60 * 60_000;
+    await lines.start("a1", repo);
+    expect((await lines.end("a1")).change).toBeNull();
+    expect(calls).toBeGreaterThan(before);
+    expect(logs).toHaveLength(1);
   });
 });
 
@@ -292,6 +327,9 @@ describe("o repositório não é tocado (#172)", () => {
     mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
     writeFileSync(hook, `#!/bin/sh\necho x >> "${mark}"\n`);
     chmodSync(hook, 0o755);
+    // O git novo também aceita ganchos escritos na configuração.
+    git("config", "hook.meu gancho.event", "post-index-change");
+    git("config", "hook.meu gancho.command", `echo x >> "${mark}"`);
     rmSync(mark, { force: true });
     put("x.dat", "1\n");
     const before = fingerprint(join(repo, ".git"));
@@ -300,7 +338,7 @@ describe("o repositório não é tocado (#172)", () => {
     await lines.start("a1", repo);
     put("x.dat", "1\n2\n");
     put("a.txt", "a\nb\nc\nd\n");
-    expect((await lines.end("a1")).change).toEqual({ added: 2, removed: 0 });
+    expect((await lines.end("a1")).change).toEqual({ added: 1, removed: 0 });
 
     expect(fingerprint(join(repo, ".git"))).toEqual(before);
     expect(existsSync(mark)).toBe(false);

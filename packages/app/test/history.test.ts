@@ -29,6 +29,39 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+describe("quem usou, na virada do dia (#172)", () => {
+  it("o colega que digitou segundos antes da meia-noite aparece no trabalho que começou logo depois", () => {
+    let clock = localAt(2026, 12, 11, 23, 0);
+    const history = createHistory(() => clock);
+    history.record("a1", "loja", "/projetos/loja", "idle");
+    clock = localAt(2026, 12, 11, 23, 59, 58);
+    history.addUse("a1", { userId: 7, name: "Bia" });
+    clock = localAt(2026, 12, 12, 0, 0, 1);
+    history.record("a1", "loja", "/projetos/loja", "working");
+    clock = localAt(2026, 12, 12, 0, 5);
+    history.record("a1", "loja", "/projetos/loja", "idle");
+    const working = history.day("2026-12-12").agents[0]?.intervals.find((interval) => interval.state === "working");
+    expect(working?.by).toEqual([{ userId: 7, name: "Bia" }]);
+  });
+
+  it("quem usou bem antes da meia-noite, ou noutro agente, não aparece no dia seguinte", () => {
+    let clock = localAt(2026, 12, 11, 23, 0);
+    const history = createHistory(() => clock);
+    history.record("a1", "loja", "/projetos/loja", "idle");
+    history.record("a2", "site", "/projetos/site", "idle");
+    clock = localAt(2026, 12, 11, 23, 59, 30);
+    history.addUse("a1", { userId: 7, name: "Bia" });
+    clock = localAt(2026, 12, 11, 23, 59, 58);
+    history.addUse("a2", { userId: 8, name: "Caio" });
+    clock = localAt(2026, 12, 12, 0, 0, 1);
+    history.record("a1", "loja", "/projetos/loja", "working");
+    clock = localAt(2026, 12, 12, 0, 5);
+    history.record("a1", "loja", "/projetos/loja", "idle");
+    const agent = history.day("2026-12-12").agents.find((entry) => entry.agentId === "a1");
+    expect(agent?.intervals.flatMap((interval) => interval.by ?? [])).toEqual([]);
+  });
+});
+
 describe("AgentHistory (#74)", () => {
   it("working 9:00 a 9:30, idle até 9:40, closed gera dois períodos e 30 min trabalhando", () => {
     let clock = localAt(2026, 12, 11, 9, 0);

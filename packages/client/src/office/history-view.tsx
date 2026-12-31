@@ -61,7 +61,10 @@ function Person({ person }: { person: HistoryPerson }) {
   return (
     <span class="history-person" title={t("history.usedBy", { name: person.name })}>
       {appearance && <PersonThumb appearance={appearance} />}
-      <span class="history-person-name">{person.name}</span>
+      <span class="history-person-name" aria-hidden="true">
+        {person.name}
+      </span>
+      <span class="sr-only">{t("history.usedBy", { name: person.name })}</span>
     </span>
   );
 }

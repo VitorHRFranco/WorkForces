@@ -146,6 +146,11 @@ function nextLocalMidnight(at: number): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
 }
 
+function dayBefore(day: string): string {
+  const [year, month, date] = day.split("-").map(Number) as [number, number, number];
+  return formatLocalDay(new Date(year, month - 1, date - 1, 12).getTime());
+}
+
 /** Dia mais antigo mantido: 6 dias antes de hoje (hoje + 6 anteriores = 7 dias). */
 function cutoffDay(now: number): string {
   const date = new Date(now);
@@ -265,8 +270,8 @@ function marksOf({ lines, uses, people }: Pick<StoredAgent, "lines" | "uses" | "
   return { ...(lines ? { lines } : {}), ...(uses ? { uses } : {}), ...(people ? { people } : {}) };
 }
 
-/** Os períodos como a página os vê, cada um com as linhas e as pessoas dele (#172). */
-function markedIntervals(agent: StoredAgent): AgentHistoryInterval[] {
+/** Os períodos como a página os vê, cada um com as linhas e as pessoas dele (#172); `before` é o mesmo agente no dia anterior. */
+function markedIntervals(agent: StoredAgent, before?: StoredAgent): AgentHistoryInterval[] {
   const intervals: AgentHistoryInterval[] = agent.intervals.map(({ state, from, to }) => ({ state, from, to }));
   const working = intervals.filter((interval) => interval.state === "working");
   for (const { at, added, removed, together } of agent.lines ?? []) {
@@ -276,9 +281,11 @@ function markedIntervals(agent: StoredAgent): AgentHistoryInterval[] {
     const sum = interval.lines ?? { added: 0, removed: 0 };
     interval.lines = { added: sum.added + added, removed: sum.removed + removed, ...(together || sum.together ? { together: true } : {}) };
   }
-  for (const { at, userId } of agent.uses ?? []) {
+  // Quem digitou segundos antes da meia-noite aparece no trabalho que começou depois dela.
+  const late = (before?.uses ?? []).filter(({ at }) => nextLocalMidnight(at) - at <= USE_BEFORE_MS);
+  for (const { at, userId } of [...late, ...(agent.uses ?? [])]) {
     const interval = working.find((other) => other.from <= at && at <= other.to) ?? working.find((other) => other.from > at && other.from - at <= USE_BEFORE_MS);
-    const person = agent.people?.[userId];
+    const person = agent.people?.[userId] ?? before?.people?.[userId];
     if (!interval || !person || interval.by?.some((other) => other.userId === userId)) continue;
     (interval.by ??= []).push({ userId, ...person });
   }
@@ -288,13 +295,13 @@ function markedIntervals(agent: StoredAgent): AgentHistoryInterval[] {
 /** Quem a página pode ver: sem filtro, todos. */
 export type OwnerFilter = (owner: HistoryOwner | undefined) => boolean;
 
-/** O dia como a página vê: só os agentes que passam no filtro, sem a conta. */
-function forPage(day: StoredDay, include?: OwnerFilter): DayHistory {
+/** O dia como a página vê: só os agentes que passam no filtro, sem a conta; `before` é o dia anterior. */
+function forPage(day: StoredDay, include?: OwnerFilter, before?: StoredDay): DayHistory {
   return {
     day: day.day,
     agents: day.agents
       .filter((agent) => agent.intervals.length > 0 && (!include || include(agent.owner)))
-      .map((agent) => ({ agentId: agent.agentId, alias: agent.alias, folder: agent.folder, intervals: markedIntervals(agent) })),
+      .map((agent) => ({ agentId: agent.agentId, alias: agent.alias, folder: agent.folder, intervals: markedIntervals(agent, before?.agents.find((other) => other.agentId === agent.agentId && (!include || include(other.owner)))) })),
   };
 }
 
@@ -438,7 +445,7 @@ export class AgentHistory {
     if (stored) copy.set(day, cloneDay(stored));
     for (const entry of this.open.values()) addSpan(copy, entry.agentId, entry, entry.state, entry.from, at, true);
     const found = copy.get(day);
-    return found && found.agents.length > 0 ? forPage(found, include) : { day, agents: [] };
+    return found && found.agents.length > 0 ? forPage(found, include, this.store.get(dayBefore(day))) : { day, agents: [] };
   }
 
   /** Os dias com algum agente (das contas de `include`), do mais recente para o mais antigo. */
