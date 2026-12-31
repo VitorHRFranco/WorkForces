@@ -20,8 +20,19 @@ describe("o estado que o Codex e o Antigravity dizem no terminal (OSC 7501, #9)"
     expect(read(...text)).toEqual(["blocked"]);
   });
 
+  it("apagar o estado (`clear`), ou reiniciar o terminal (ESC c), é parar (#172)", () => {
+    expect(read("\x1b]7501;state=working\x07", "\x1b]7501;state=clear\x07")).toEqual(["working", "idle"]);
+    expect(read("\x1b]7501;state=clear:id=tarefa\x07")).toEqual([]);
+    expect(read("\x1b]7501;state=working\x07a\x1bcb")).toEqual(["working", "idle"]);
+    expect(read("\x1b]7501;state=working\x07\x1b", "c")).toEqual(["working", "idle"]);
+    // Interrompe uma sequência aberta.
+    expect(read("\x1b]7501;state=working\x07\x1b]7501;state=done\x1bc")).toEqual(["working", "idle"]);
+    // Quem nunca disse nada (ou já parou) não tem o que apagar.
+    expect(read("\x1bc\x1b]7501;state=done\x07\x1bc")).toEqual(["done", "idle"]);
+  });
+
   it("ignora outras sequências e estados que não conhece", () => {
-    expect(read("\x1b]0;state=done\x07\x1b]7501;state=clear\x07\x1b]75010;state=done\x07\x1b]8;;http://x\x1b\\")).toEqual([]);
+    expect(read("\x1b]0;state=done\x07\x1b]7501;state=novo\x07\x1b]75010;state=done\x07\x1b]8;;http://x\x1b\\")).toEqual([]);
   });
 
   it("só o programa principal conta: o de um subagente (`id`) não; a ordem das chaves não importa e a repetida vale pela última", () => {
