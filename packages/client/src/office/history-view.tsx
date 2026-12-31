@@ -197,13 +197,21 @@ export function HistoryView({ openAgentIds }: { openAgentIds: ReadonlySet<string
 
                 <ul class="history-events">
                   {events.map((event, index) => (
-                    <li key={index} class={`history-event is-${event.kind}${event.by ? " has-people" : ""}`}>
-                      <span class="history-event-time">
-                        {event.to !== undefined ? `${formatTime(event.from)}–${formatTime(event.to)}` : formatTime(event.from)}
+                    <li key={index} class={`history-event is-${event.kind}`}>
+                      <span class="history-event-main">
+                        <span class="history-event-time">
+                          {event.to !== undefined ? `${formatTime(event.from)}–${formatTime(event.to)}` : formatTime(event.from)}
+                        </span>
+                        <span class="history-event-kind">{eventLabel(event.kind)}</span>
+                        {event.lines && <Lines lines={event.lines} />}
+                        {event.by && (
+                          <span class="history-people">
+                            {event.by.map((person) => (
+                              <Person key={person.userId} person={person} />
+                            ))}
+                          </span>
+                        )}
                       </span>
-                      <span class="history-event-kind">{eventLabel(event.kind)}</span>
-                      {event.lines && <Lines lines={event.lines} />}
-                      {event.by?.map((person) => <Person key={person.userId} person={person} />)}
                       {event.to !== undefined && (
                         <span class="history-event-dur">{durationLabel(event.to - event.from)}</span>
                       )}

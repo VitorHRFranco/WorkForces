@@ -1612,9 +1612,18 @@ button.terminal-note {
   color: var(--wf-vermelho);
 }
 
-.history-event.has-people {
+/* Sem espaço na linha, quem usou desce inteiro para a de baixo; a duração fica sempre na primeira, à direita. */
+.history-event-main,
+.history-people {
+  min-width: 0;
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0 10px;
+}
+
+.history-event-main {
+  flex: 1;
 }
 
 .history-person {
@@ -1637,7 +1646,6 @@ button.terminal-note {
 
 .history-event-dur {
   flex: none;
-  margin-left: auto;
   font-family: var(--wf-font-mono);
   font-size: 11px;
   color: var(--wf-text-3);
