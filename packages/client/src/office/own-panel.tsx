@@ -46,7 +46,7 @@ export function OwnPanel({
     nameOf: (userId: number) => string;
     /** A aparência de quem está no escritório: a fotinha na fileira de "Permitir uso de IA". */
     appearanceOf: (userId: number) => Appearance;
-    onShare: (agentId: string, userId: number | null, name?: string) => void;
+    onShare: (agentId: string, userId: number | null, name?: string, appearance?: Appearance) => void;
   };
 }) {
   const [agents, setAgents] = useState<LocalAgentInfo[] | null>(null);
@@ -269,7 +269,8 @@ function AllowAi({
                         title={t(person.allowed ? "share.canUse" : "share.cannotUse", { name })}
                         onClick={() => {
                           const next = nextAllowed(person.id, allowed);
-                          share.onShare(agentId, next, next === null ? undefined : name);
+                          if (next === null) share.onShare(agentId, null);
+                          else share.onShare(agentId, next, name, share.appearanceOf(next));
                         }}
                       >
                         <PersonThumb appearance={share.appearanceOf(person.id)} />

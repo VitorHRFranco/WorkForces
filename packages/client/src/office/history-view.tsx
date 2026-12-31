@@ -1,14 +1,16 @@
-import type { DayHistory } from "@workforces/protocol";
+import { parseAppearance, type DayHistory, type HistoryLines, type HistoryPerson } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { t } from "../i18n";
 import { msUntilNextDay } from "./chat-format";
 import {
   agentEvents,
+  agentLines,
   agentWorking,
   durationLabel,
   formatDayLabel,
   formatTime,
+  linesText,
   localDayKey,
   parseDayEnd,
   parseDayStart,
@@ -18,6 +20,7 @@ import {
   type HistoryEventKind,
 } from "./history-format";
 import { PanelNotice } from "./panel-frame";
+import { PersonThumb } from "./person-thumb";
 
 /** Atualiza a barra ao vivo enquanto há agentes rodando hoje, mesmo sem mudança de estado. */
 const LIVE_TICK_MS = 10_000;
@@ -33,6 +36,34 @@ function eventLabel(kind: HistoryEventKind): string {
     case "closed":
       return t("history.closed");
   }
+}
+
+/** "+120 −34" (#172): as linhas que entraram e saíram dos arquivos do projeto. */
+function Lines({ lines }: { lines: HistoryLines }) {
+  const text = linesText(lines);
+  const hint = lines.together ? t("history.together") : undefined;
+  return (
+    <span class="history-lines" title={hint}>
+      <span aria-hidden="true">
+        <span class="history-added">{text.added}</span> <span class="history-removed">{text.removed}</span>
+      </span>
+      <span class="sr-only">
+        {t("history.lines", { added: text.added.slice(1), removed: text.removed.slice(1) })}
+        {hint && ` ${hint}`}
+      </span>
+    </span>
+  );
+}
+
+/** O colega que usou o agente no período (#172), como ele estava no dia. */
+function Person({ person }: { person: HistoryPerson }) {
+  const appearance = parseAppearance(person.appearance);
+  return (
+    <span class="history-person" title={t("history.usedBy", { name: person.name })}>
+      {appearance && <PersonThumb appearance={appearance} />}
+      <span class="history-person-name">{person.name}</span>
+    </span>
+  );
 }
 
 /** Aba "Histórico" em "Meus agentes" (#74): resumo do dia, linha do tempo e eventos por agente local. */
@@ -121,6 +152,7 @@ export function HistoryView({ openAgentIds }: { openAgentIds: ReadonlySet<string
             const alias = agent.alias || t("agent.unnamed");
             const workedMs = agentWorking(agent.intervals);
             const workedText = durationLabel(workedMs);
+            const lines = agentLines(agent.intervals);
             const segments = timelineSegments(agent.intervals, dayStart, dayEnd);
             const isOpen = isToday && openAgentIds.has(agent.agentId);
             const events = agentEvents(agent.intervals, isOpen, { dayStart, dayEnd });
@@ -136,7 +168,10 @@ export function HistoryView({ openAgentIds }: { openAgentIds: ReadonlySet<string
                       </span>
                     )}
                   </div>
-                  <span class="history-agent-total">{t("history.totalWorking", { time: workedText })}</span>
+                  <span class="history-agent-total">
+                    {t("history.totalWorking", { time: workedText })}
+                    {lines && <Lines lines={lines} />}
+                  </span>
                 </div>
 
                 <div
@@ -162,11 +197,13 @@ export function HistoryView({ openAgentIds }: { openAgentIds: ReadonlySet<string
 
                 <ul class="history-events">
                   {events.map((event, index) => (
-                    <li key={index} class={`history-event is-${event.kind}`}>
+                    <li key={index} class={`history-event is-${event.kind}${event.by ? " has-people" : ""}`}>
                       <span class="history-event-time">
                         {event.to !== undefined ? `${formatTime(event.from)}–${formatTime(event.to)}` : formatTime(event.from)}
                       </span>
                       <span class="history-event-kind">{eventLabel(event.kind)}</span>
+                      {event.lines && <Lines lines={event.lines} />}
+                      {event.by?.map((person) => <Person key={person.userId} person={person} />)}
                       {event.to !== undefined && (
                         <span class="history-event-dur">{durationLabel(event.to - event.from)}</span>
                       )}

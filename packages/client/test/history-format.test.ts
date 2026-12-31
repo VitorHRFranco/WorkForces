@@ -1,7 +1,7 @@
 import type { DayHistory } from "@workforces/protocol";
 import { describe, expect, it } from "vitest";
 import { setLang } from "../src/i18n";
-import { agentEvents, durationLabel, recentDays, timelineSegments, totalWorking } from "../src/office/history-format";
+import { agentEvents, agentLines, durationLabel, linesText, recentDays, timelineSegments, totalWorking } from "../src/office/history-format";
 
 const HOUR = 3_600_000;
 const MIN = 60_000;
@@ -141,5 +141,29 @@ describe("agentEvents: período que cruza a meia-noite (#74)", () => {
     const today = [{ state: "working" as const, from: dayStart, to: dayStart + 600_000 }];
     expect(agentEvents(yesterday, false, { dayStart: dayEnd - 86_400_000, dayEnd }).map((event) => event.kind)).toEqual(["called", "worked"]);
     expect(agentEvents(today, false, { dayStart, dayEnd }).map((event) => event.kind)).toEqual(["worked", "closed"]);
+  });
+});
+
+describe("linhas e quem usou (#172)", () => {
+  const work = (from: number, extra = {}) => ({ state: "working" as const, from, to: from + MIN, ...extra });
+
+  it("o evento de trabalho leva as linhas e as pessoas do período", () => {
+    const lines = { added: 120, removed: 34 };
+    const by = [{ userId: 7, name: "Bia" }];
+    const events = agentEvents([work(HOUR, { lines, by }), { state: "idle", from: HOUR + MIN, to: 2 * HOUR }], true);
+    expect(events.map(({ kind, lines, by }) => [kind, lines, by])).toEqual([["called", undefined, undefined], ["worked", lines, by], ["idle", undefined, undefined]]);
+  });
+
+  it("o total do dia soma os períodos; sem número nenhum, não há total", () => {
+    expect(agentLines([work(0, { lines: { added: 120, removed: 34 } }), work(HOUR), work(2 * HOUR, { lines: { added: 198, removed: 62, together: true } })])).toEqual({ added: 318, removed: 96 });
+    expect(agentLines([work(0)])).toBeNull();
+  });
+
+  it("os números seguem o idioma", () => {
+    setLang("pt-BR");
+    expect(linesText({ added: 1234, removed: 0 })).toEqual({ added: "+1.234", removed: "\u22120" });
+    setLang("en");
+    expect(linesText({ added: 1234, removed: 56 })).toEqual({ added: "+1,234", removed: "\u221256" });
+    setLang("pt-BR");
   });
 });

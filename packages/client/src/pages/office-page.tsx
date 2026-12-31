@@ -1671,7 +1671,7 @@ export function OfficePage() {
                         infoOf: (agentId) => state.agents.get(agentId),
                         nameOf,
                         appearanceOf: (id) => appearanceOf(state.players.get(id) ?? { id }),
-                        onShare: (agentId, userId, name) => bridge.agents.share?.(agentId, userId, name),
+                        onShare: (agentId, userId, name, appearance) => bridge.agents.share?.(agentId, userId, name, appearance),
                       }
                     : undefined
                 }
