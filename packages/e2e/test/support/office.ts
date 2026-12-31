@@ -267,7 +267,19 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
 }
 
 /**
- * Fecha o app (o Playwright pede `app.quit()` e espera o processo sair), com prazo: se vencer, mata o processo. Devolve se
+ * O pedido chega pelo depurador, que interrompe o app no meio de qualquer função: um canal fechado no meio da própria
+ * leitura vira um erro do Node ("err" is out of range), com a caixa de erro do Electron segurando a saída (#172). Com o
+ * `setImmediate`, o app sai entre um evento e outro, como quando alguém fecha a janela.
+ */
+async function quit(app: ElectronApplication): Promise<void> {
+  const gone = app.waitForEvent("close", { timeout: 0 });
+  gone.catch(() => {});
+  await app.evaluate(({ app: electron }) => void setImmediate(() => electron.quit()));
+  await gone;
+}
+
+/**
+ * Fecha o app (pede para ele sair e espera o processo acabar), com prazo: se vencer, mata o processo. Devolve se
  * o app saiu sozinho, sem precisar ser morto.
  */
 export async function closeApp(app: ElectronApplication): Promise<boolean> {
@@ -275,7 +287,7 @@ export async function closeApp(app: ElectronApplication): Promise<boolean> {
   const deadline = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), APP_CLOSE_MS);
   });
-  const closed = await Promise.race([app.close().then(() => true, () => false), deadline]);
+  const closed = await Promise.race([quit(app).then(() => true, () => false), deadline]);
   clearTimeout(timer);
   if (closed) return true;
   const child = app.process();

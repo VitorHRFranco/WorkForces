@@ -207,7 +207,13 @@ describe("quando não dá para contar (#172)", () => {
 
   it("um git que demora demais: desiste da pasta, avisa uma vez e não chama de novo", async () => {
     let calls = 0;
-    const lines = counter({ git: () => (calls++, findGit(process.env, process.platform)), timeoutMs: 1 });
+    // No Linux, o git de verdade às vezes termina em menos de 1 ms: lá, um que só dorme.
+    let git = findGit(process.env, process.platform);
+    if (process.platform !== "win32") {
+      git = join(root, "git-lento");
+      writeFileSync(git, "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
+    }
+    const lines = counter({ git: () => (calls++, git), timeoutMs: 1 });
     await lines.start("a1", repo);
     expect((await lines.end("a1")).change).toBeNull();
     const before = calls;
