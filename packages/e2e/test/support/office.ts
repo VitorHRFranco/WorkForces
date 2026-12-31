@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -267,19 +267,38 @@ export async function launchApp(dir: string, options: LaunchOptions = {}): Promi
 }
 
 /**
- * Fecha o app (o Playwright pede `app.quit()` e espera o processo sair), com prazo: se vencer, mata o processo. Devolve se
+ * O pedido chega pelo depurador, que interrompe o app no meio de qualquer função: um canal fechado no meio da própria
+ * leitura vira um erro do Node ("err" is out of range), com a caixa de erro do Electron segurando a saída (#172). Com o
+ * `setImmediate`, o app sai entre um evento e outro, como quando alguém fecha a janela.
+ */
+async function quit(app: ElectronApplication): Promise<void> {
+  const gone = app.waitForEvent("close", { timeout: 0 });
+  gone.catch(() => {});
+  await app.evaluate(({ app: electron }) => void setImmediate(() => electron.quit()));
+  await gone;
+}
+
+/**
+ * Fecha o app (pede para ele sair e espera o processo acabar), com prazo: se vencer, mata o processo. Devolve se
  * o app saiu sozinho, sem precisar ser morto.
  */
 export async function closeApp(app: ElectronApplication): Promise<boolean> {
+  let child: ReturnType<ElectronApplication["process"]>;
+  try {
+    child = app.process();
+  } catch {
+    return true; // já tinha morrido: não há o que fechar
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), APP_CLOSE_MS);
   });
-  const closed = await Promise.race([app.close().then(() => true, () => false), deadline]);
+  const closed = await Promise.race([quit(app).then(() => true, () => false), deadline]);
   clearTimeout(timer);
-  if (closed) return true;
-  const child = app.process();
-  child.kill();
+  if (closed || child.exitCode !== null || child.signalCode !== null) return true;
+  // No Windows, o processo que o Playwright conhece é o cmd que abriu o Electron: matar só ele deixaria a janela aberta.
+  if (process.platform === "win32") spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true, stdio: "ignore" });
+  else child.kill();
   if (!(await waitExit(child, 5_000))) {
     child.kill("SIGKILL");
     await waitExit(child, 5_000);

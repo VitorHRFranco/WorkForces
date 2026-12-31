@@ -138,7 +138,6 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
         log,
       )
     : null;
-  const oscStatus = spec.hooks ? null : new OscStatus((state) => attention.report(state));
   const env = hooks ? { ...sessionEnv, [HOOK_ENV]: hooks.listener.path } : sessionEnv;
   const resolved = resolveProgram(ai, hooks ? [...programArgs, "--settings", hooks.settingsFile] : programArgs, { env: ctx.env, platform: ctx.platform });
   if (!resolved) {
@@ -156,6 +155,12 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
   const state = { fatal: null as string | null, stopped: false };
 
   const runSession = () => withSessionGuard(log, async () => {
+    const oscStatus = spec.hooks
+      ? null
+      : new OscStatus((state) => {
+          attention.report(state);
+          session.setBusy(state === "working");
+        });
     // Só os padrões embutidos até o app mandar os extras no `start`.
     const session = startPty({
       command: resolved,
@@ -179,8 +184,10 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
     let connection: AgentConnection | null = null;
     // O mouse do dono e o do colega liberado (#170): o clique que chega ao programa é responder ao agente, como digitar;
     // rolar, ou clicar só para pôr o foco no terminal, não.
-    const mouse = (action: TerminalMouse): void => {
-      if (session.mouse(action) && action.kind === "click") attention.ownerInput();
+    const mouse = (action: TerminalMouse): boolean => {
+      const answered = session.mouse(action) && action.kind === "click";
+      if (answered) attention.ownerInput();
+      return answered;
     };
     // Quem o dono deixou digitar (#73): começa sem ninguém e confere cada remoteInput na hora de escrever.
     const share = new RemoteShare({
@@ -196,6 +203,7 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
         session.setTypist(userId !== null);
         channel?.send({ type: "info", ...info() });
       },
+      onUse: (usedBy) => channel?.send({ type: "info", ...info(), usedBy }),
     });
     // O que o app vê deste agente; vai de novo a cada mudança da trava (#73).
     const info = () => {

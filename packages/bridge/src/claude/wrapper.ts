@@ -75,6 +75,8 @@ export interface PtySession {
   watchLocal(on: boolean): void;
   /** Um colega foi liberado para digitar (#73), ou deixou de ser: o ritmo dos quadros do escritório muda (#94). */
   setTypist(on: boolean): void;
+  /** O programa diz no terminal se trabalha (#172). */
+  setBusy(on: boolean): void;
   /** Encerra a IA a pedido do dono (#83); o `exit` sai em seguida. */
   stop(): void;
   size(): { cols: number; rows: number };
@@ -253,6 +255,7 @@ export function startPty(options: PtyRunOptions): PtySession {
     },
     watchLocal: (on) => mirror.setLocalWatching(on),
     setTypist: (on) => mirror.setTypist(on),
+    setBusy: (on) => mirror.setBusy(on),
     size: () => ({ cols, rows }),
     state: () => mirror.state,
   };

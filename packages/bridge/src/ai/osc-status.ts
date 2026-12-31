@@ -1,12 +1,15 @@
 /** O estado que o programa diz de si mesmo no terminal. */
 export type OscState = "idle" | "working" | "blocked" | "done";
 
-/** O começo de toda sequência OSC. */
+/** O começo de toda sequência OSC, ou o reiniciar do terminal (ESC c), que apaga o que o programa disse. */
 const OSC = "\x1b]";
+const START = /\x1b[\]c]/;
 /** Uma sequência maior que isso sem fechar é lixo: é largada, e a leitura recomeça. */
 const MAX_PENDING = 4096;
 /** `error` ("falhou e parou") também é o fim da vez: o dono precisa ver. */
 const STATES: Readonly<Record<string, OscState>> = { idle: "idle", working: "working", blocked: "blocked", done: "done", error: "done" };
+/** Não é um estado: apaga o último. Quem trabalhava parou (#172). */
+const CLEAR = "clear";
 
 /** O começo do título com que o Codex diz que espera uma resposta (uma pergunta ou uma permissão), mesmo depois do `done`. */
 const ACTION_REQUIRED = "[ ! ] Action Required";
@@ -33,13 +36,18 @@ export class OscStatus {
     let text = this.pending + chunk;
     this.pending = "";
     for (;;) {
-      const start = text.indexOf(OSC);
+      const start = text.search(START);
       if (start < 0) {
         // O ESC do fim pode ser o começo da próxima sequência.
         this.pending = text.endsWith("\x1b") ? "\x1b" : "";
         return;
       }
       const body = text.slice(start + OSC.length);
+      if (text[start + 1] === "c") {
+        this.clear();
+        text = body;
+        continue;
+      }
       // Fecha com BEL ou ESC \; um ESC seguido de outra coisa interrompe a sequência.
       const end = body.search(/[\x07\x1b]/);
       if (end < 0 || (body[end] === "\x1b" && end === body.length - 1)) {
@@ -51,16 +59,24 @@ export class OscStatus {
     }
   }
 
+  private report(state: OscState): void {
+    this.reported = state;
+    if (this.required || (this.holding && (state === "idle" || state === "done"))) return;
+    this.holding = false;
+    this.onState(state);
+  }
+
+  private clear(): void {
+    if (this.reported !== null) this.report("idle");
+  }
+
   private sequence(body: string): void {
     const semicolon = body.indexOf(";");
     const code = body.slice(0, semicolon);
     if (code === "7501") {
       const state = rootState(body.slice(semicolon + 1));
-      if (state === undefined) return;
-      this.reported = state;
-      if (this.required || (this.holding && (state === "idle" || state === "done"))) return;
-      this.holding = false;
-      this.onState(state);
+      if (state === CLEAR) this.clear();
+      else if (state !== undefined) this.report(state);
     } else if (code === "0" || code === "2") {
       const required = body.startsWith(ACTION_REQUIRED, semicolon + 1);
       if (required === this.required) return;
@@ -76,12 +92,14 @@ export class OscStatus {
 }
 
 /** O estado do próprio programa. Um relato com `id` é de uma tarefa dele (um subagente), e não diz se a vez acabou. */
-function rootState(body: string): OscState | undefined {
+function rootState(body: string): OscState | typeof CLEAR | undefined {
   const keys = new Map<string, string>();
   for (const pair of body.split(":")) {
     const at = pair.indexOf("=");
     if (at > 0) keys.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim());
   }
   const state = keys.get("state");
-  return state !== undefined && !keys.has("id") && Object.hasOwn(STATES, state) ? STATES[state] : undefined;
+  if (state === undefined || keys.has("id")) return undefined;
+  if (state === CLEAR) return CLEAR;
+  return Object.hasOwn(STATES, state) ? STATES[state] : undefined;
 }

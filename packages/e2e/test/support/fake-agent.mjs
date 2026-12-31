@@ -4,9 +4,9 @@
 // hook de Stop que a ponte pôs no --settings, como o Claude faria ao terminar a vez (#72); sem ele, diz que terminou no
 // próprio terminal, como o Codex e o Antigravity (#9), que com "perguntar" dizem que esperam uma permissão. "historico"
 // enche o histórico do terminal, "aos poucos" escreve uma linha por vez, e "mouse" pede o mouse, como o Claude: conta os
-// passos da roda e abre o item clicado (#170).
+// passos da roda e abre o item clicado (#170). "mudar" mexe em arquivos da pasta, como uma IA ao programar (#172).
 import { exec } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 // A ponte também chama o programa da IA para ler a cota (#92): o Antigravity responde e sai; o Codex, aqui, não sabe dizer.
 if (process.argv[2] === "usage") {
   const bucket = (id, window, left) => ({ id, window, remaining_fraction: left });
@@ -62,6 +62,7 @@ process.stdin.on("data", (chunk) => {
       if (pending === "medir" || pending === "medir mexendo") startMeasuring(pending === "medir mexendo");
       if (pending === "historico") for (let i = 1; i <= 300; i++) process.stdout.write(`linha ${i}` + NEWLINE);
       if (pending === "aos poucos") slowly();
+      if (pending === "mudar") changeFiles();
       process.stdout.write(`recebi: ${pending}` + NEWLINE);
       if (pending === "mouse") startMouse();
       pending = "";
@@ -79,6 +80,19 @@ function slowly() {
     process.stdout.write(`trecho ${++line}` + NEWLINE);
     if (line === 80) clearInterval(timer);
   }, 150);
+}
+
+/** Pensa por uns 5 segundos e muda dois arquivos: 5 linhas a mais e 1 a menos. */
+function changeFiles() {
+  let step = 0;
+  const timer = setInterval(() => {
+    process.stdout.write(".");
+    if (++step < 10) return;
+    clearInterval(timer);
+    writeFileSync("vitrine.txt", "um\ndois e meio\ntrês\nquatro\n");
+    writeFileSync("novo.txt", "a\nb\nc\n");
+    process.stdout.write(NEWLINE + "mudei 2 arquivos" + NEWLINE);
+  }, 500);
 }
 
 function report(state) {

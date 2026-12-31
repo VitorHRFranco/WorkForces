@@ -1,4 +1,4 @@
-import type { AgentHistoryInterval, DayHistory } from "@workforces/protocol";
+import type { AgentHistoryInterval, DayHistory, HistoryLines, HistoryPerson } from "@workforces/protocol";
 import { lang, t } from "../i18n";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,6 +16,9 @@ export interface HistoryEvent {
   kind: HistoryEventKind;
   from: number;
   to?: number;
+  /** Só no "Trabalhou" (#172). */
+  lines?: HistoryLines | undefined;
+  by?: HistoryPerson[] | undefined;
 }
 
 /** Soma o tempo em milissegundos em que um agente esteve `working`. */
@@ -27,6 +30,19 @@ export function agentWorking(intervals: readonly AgentHistoryInterval[]): number
     }
   }
   return total;
+}
+
+/** As linhas mudadas pelo agente no dia (#172); null: nenhum período tem número. */
+export function agentLines(intervals: readonly AgentHistoryInterval[]): HistoryLines | null {
+  const all = intervals.flatMap(({ lines }) => lines ?? []);
+  if (all.length === 0) return null;
+  return all.reduce((total, lines) => ({ added: total.added + lines.added, removed: total.removed + lines.removed }), { added: 0, removed: 0 });
+}
+
+/** "+1.234" e "−56", com o sinal de menos de verdade. */
+export function linesText({ added, removed }: HistoryLines): { added: string; removed: string } {
+  const number = new Intl.NumberFormat(lang());
+  return { added: `+${number.format(added)}`, removed: `\u2212${number.format(removed)}` };
 }
 
 /** Soma o tempo trabalhando de todos os agentes no dia (ignora `idle`). */
@@ -130,7 +146,8 @@ export function agentEvents(intervals: readonly AgentHistoryInterval[], isOpen: 
     if (previous !== null && interval.from > previous.to) events.push({ kind: "closed", from: previous.to }, { kind: "called", from: interval.from });
     previous = interval;
     if (interval.to > interval.from) {
-      events.push({ kind: interval.state === "working" ? "worked" : "idle", from: interval.from, to: interval.to });
+      const { from, to, lines, by } = interval;
+      events.push(interval.state === "working" ? { kind: "worked", from, to, lines, by } : { kind: "idle", from, to });
     }
   }
   const lastTo = intervals[intervals.length - 1]!.to;

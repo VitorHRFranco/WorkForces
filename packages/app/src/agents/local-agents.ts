@@ -8,7 +8,9 @@ import {
   type AgentAttention,
   type AgentState,
   type AgentToApp,
+  type AgentUser,
   type CiEnd,
+  type HistoryPerson,
   type LocalAgentEvent,
   type LocalAgentInfo,
   type LocalPullRequest,
@@ -41,6 +43,8 @@ export interface LocalAgentsDeps {
   owner?(path: string): Promise<"mine" | "other" | "busy" | "missing">;
   /** Mudanças de estado dos agentes locais para o histórico (#74). */
   onState?(agentId: string, alias: string, folder: string, state: "working" | "idle" | "closed", owner: { office: string; user: string; pin?: string | null }): void;
+  /** Um colega liberado digitou ou clicou num agente (#172). */
+  onUse?(agentId: string, person: HistoryPerson): void;
   /** Lê o PR do ramo em que a pasta está (#120); sem isto, nenhum agente mostra PR. */
   readPr?(folder: string): Promise<PrRead>;
   prWaits?: typeof PR_WAITS;
@@ -61,6 +65,8 @@ interface Entry {
   attention: AgentAttention;
   /** Quem espera a resposta do `readQuota` (#92). */
   quotaWaiters: ((answer: QuotaAnswer | null) => void)[];
+  /** O último colega que este app liberou, como ele estava (#172). */
+  guest: HistoryPerson | null;
 }
 
 const RETRY_MS = 250;
@@ -242,9 +248,10 @@ export class LocalAgents {
    * O dono deixa um colega digitar neste agente, ou tira (null) (#73). Só vai à ponte que anuncia `canShare` no `info`:
    * a antiga fecharia o canal com uma mensagem que não conhece.
    */
-  share(agentId: string, userId: number | null, name?: string): boolean {
+  share(agentId: string, userId: number | null, name?: string, appearance?: unknown): boolean {
     const entry = this.find(agentId);
     if (!entry || entry.client.info.canShare !== true) return false;
+    if (userId !== null) entry.guest = { userId, name: name ?? "", ...(appearance ? { appearance } : {}) };
     return entry.client.send(name === undefined ? { type: "share", userId } : { type: "share", userId, name });
   }
 
@@ -455,7 +462,7 @@ export class LocalAgents {
 
   private register(channelId: string, client: AgentChannelClient, record: AgentRecord): void {
     this.entries.get(channelId)?.client.close();
-    const entry: Entry = { client, record, state: client.info.state, watched: false, attention: client.info.attention ?? null, quotaWaiters: [] };
+    const entry: Entry = { client, record, state: client.info.state, watched: false, attention: client.info.attention ?? null, quotaWaiters: [], guest: null };
     this.entries.set(channelId, entry);
     this.deps.onState?.(client.info.agentId, client.info.label ?? "", record.folder ?? "", client.info.state === "working" ? "working" : "idle", ownerOf(record));
     if (record.folder !== undefined) this.prs?.add(client.info.agentId, record.folder);
@@ -482,6 +489,11 @@ export class LocalAgents {
     entry.state = state;
   }
 
+  private used(entry: Entry, { userId, name }: AgentUser): void {
+    const guest = entry.guest?.userId === userId ? entry.guest : null;
+    this.deps.onUse?.(entry.client.info.agentId, { userId, name: name || guest?.name || `#${userId}`, ...(guest?.appearance ? { appearance: guest.appearance } : {}) });
+  }
+
   private handle(entry: Entry, message: AgentToApp): void {
     const agentId = entry.client.info.agentId;
     switch (message.type) {
@@ -503,7 +515,9 @@ export class LocalAgents {
           entry.attention = message.attention;
           this.deps.emit({ type: "attention", agentId, kind: message.attention });
         }
-        this.deps.emit({ type: "changed" });
+        // Este `info` sai a cada poucas teclas do colega, só para dizer isto: a lista não mudou.
+        if (message.usedBy) this.used(entry, message.usedBy);
+        else this.deps.emit({ type: "changed" });
         return;
       case "quota":
         for (const waiter of entry.quotaWaiters.splice(0)) waiter({ quota: message.quota, pending: message.pending });

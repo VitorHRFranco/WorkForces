@@ -24,13 +24,14 @@ import {
 } from "electron";
 import electronUpdater from "electron-updater";
 import { channelDir } from "@workforces/bridge/channel";
-import { AgentLabel, designFile, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, TerminalMouse, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest, type SoundPrefs } from "@workforces/protocol";
+import { AgentLabel, designFile, type CiEnd, pickLanguage, isLang, ALIAS_PATTERN, Appearance, DeskStyle, RobotStyle, RenameRequest, HostSettingsInput, LOCAL_INPUT_MAX, PastePart, TerminalMouse, parseAppearance, parsePrUrl, parseVoicePrefs, type AiId, type AppRoute, type BoardSaveResult, type HostConfigResult, type InstalledAis, type LocalAgentInfo, type LocalPullRequest, type SoundPrefs } from "@workforces/protocol";
 import { boardImageFilename, validateBoardPng } from "./board-save.js";
 import { ensureBridgeToken, tokenName } from "./agents/bridge-token.js";
 import { FolderStore, folderKey } from "./agents/folders.js";
 import { makePickAndSpawn } from "./agents/pick-and-spawn.js";
 import { AgentLauncher } from "./agents/launcher.js";
 import { findGh, Gh } from "./agents/gh.js";
+import { findGit, LineCounter } from "./agents/line-count.js";
 import { LocalAgents } from "./agents/local-agents.js";
 import { AgentRecordStore } from "./agents/records.js";
 import { AgentIdStore } from "./agents/agent-ids.js";
@@ -505,7 +506,7 @@ async function start(): Promise<void> {
   const records = new AgentRecordStore(join(app.getPath("userData"), "local-agents.json"), logTo("agentes"));
   // A identidade do último agente de cada pasta, nome e conta: chamar a pasta de novo volta ao mesmo agente.
   const agentIds = new AgentIdStore(join(app.getPath("userData"), "agent-ids.json"), logTo("agentes"));
-  // Histórico local dos agentes (#74): só horários, apelido e pasta, nunca conteúdo do terminal.
+  // Histórico local dos agentes (#74): só horários, apelido, pasta, quantas linhas mudaram e quem usou (#172), nunca conteúdo.
   const history = new AgentHistory(join(userData, "agent-history.json"), () => Date.now(), {
     onChange: () => sendToPage("app:historyChanged"),
     log: logTo("agentes"),
@@ -514,8 +515,10 @@ async function start(): Promise<void> {
   // Grava o andamento e apaga dias velhos na virada do dia, mesmo sem novos eventos dos agentes.
   const historyTimer = setInterval(() => history.tick(), 60_000);
   historyTimer.unref();
+  const lines = new LineCounter({ git: () => findGit(process.env, process.platform), dir: join(userData, "line-count"), log: logTo("agentes") });
   app.on("will-quit", () => {
     clearInterval(historyTimer);
+    lines.close();
     history.flush();
   });
   // Quadros e estados só dos agentes da conta aberta (#18): os de outra conta, ou de antes de trocar de conta, não chegam à
@@ -535,7 +538,16 @@ async function start(): Promise<void> {
     readPr: (folder) => gh.read(folder),
     onCiEnd: (agentIds, pr, end) => notifyCi(agentIds, pr, end),
     ...(prPollMs > 0 ? { prWaits: { soon: prPollMs, open: prPollMs, none: prPollMs, confirm: prPollMs } } : {}),
-    onState: (agentId, alias, folder, agentState, owner) => history.record(agentId, alias, folder, agentState, owner),
+    onState: (agentId, alias, folder, agentState, owner) => {
+      history.record(agentId, alias, folder, agentState, owner);
+      if (agentState === "working") {
+        if (folder !== "") void lines.start(agentId, folder);
+        return;
+      }
+      const at = Date.now();
+      void lines.end(agentId).then(({ change, together }) => change && history.addLines(agentId, at, { ...change, together }));
+    },
+    onUse: (agentId, person) => history.addUse(agentId, person),
     emit: (event) => {
       if (event.type === "changed" || event.type === "status") refreshPresence();
       if (event.type !== "changed" && !knownAgent(event.agentId)) {
@@ -1034,10 +1046,10 @@ async function start(): Promise<void> {
     watched.delete(agentId);
   });
   // Deixar um colega digitar (#73): a permissão nasce aqui, vai à ponte pelo canal local e da ponte ao servidor.
-  on("agents:share", (agentId, userId, name) => {
+  on("agents:share", (agentId, userId, name, appearance) => {
     if (!knownAgent(agentId)) return;
     if (userId !== null && (typeof userId !== "number" || !Number.isInteger(userId) || userId < 1)) return;
-    agents.share(agentId, userId as number | null, typeof name === "string" && name.length <= 64 ? name : undefined);
+    agents.share(agentId, userId as number | null, typeof name === "string" && name.length <= 64 ? name : undefined, parseAppearance(appearance) ?? undefined);
   });
   // Renomear e encerrar (#83): só os agentes desta conta neste computador.
   handle("agents:rename", (agentId, label) => {

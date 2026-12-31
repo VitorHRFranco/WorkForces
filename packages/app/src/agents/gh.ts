@@ -31,15 +31,19 @@ function runnable(path: string): boolean {
 }
 
 /**
- * O `gh` da pessoa, pelo caminho inteiro. Só vale pasta absoluta do PATH: pelo nome, o Windows procuraria antes na pasta
- * em que ele roda, que é a do projeto, e abriria um `gh.exe` posto lá.
+ * Um programa da pessoa, pelo caminho inteiro. Só vale pasta absoluta do PATH: pelo nome, o Windows procuraria antes na
+ * pasta em que ele roda, que é a do projeto, e abriria um `gh.exe` posto lá.
  */
-export function findGh(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, isFile: (path: string) => boolean = runnable): string | null {
+export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform, isFile: (path: string) => boolean = runnable): string | null {
   const windows = platform === "win32";
   const { isAbsolute, join } = windows ? win32 : posix;
-  const key = Object.keys(env).find((name) => (windows ? name.toUpperCase() : name) === "PATH");
+  const key = Object.keys(env).find((other) => (windows ? other.toUpperCase() : other) === "PATH");
   const dirs = ((key && env[key]) ?? "").split(windows ? ";" : ":").filter(isAbsolute);
-  return dirs.map((dir) => join(dir, windows ? "gh.exe" : "gh")).find(isFile) ?? null;
+  return dirs.map((dir) => join(dir, windows ? `${name}.exe` : name)).find(isFile) ?? null;
+}
+
+export function findGh(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, isFile?: (path: string) => boolean): string | null {
+  return findProgram("gh", env, platform, isFile);
 }
 
 interface Check {

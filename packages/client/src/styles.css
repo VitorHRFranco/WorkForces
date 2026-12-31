@@ -1516,8 +1516,12 @@ button.terminal-note {
   white-space: nowrap;
 }
 
+/* O tempo em cima e as linhas embaixo, na altura da pasta: os dois lado a lado espremeriam o nome do agente. */
 .history-agent-total {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   font-family: var(--wf-font-mao);
   font-size: 18px;
   color: var(--wf-verde);
@@ -1592,8 +1596,56 @@ button.terminal-note {
   color: var(--wf-text-2);
 }
 
+/* As linhas mudadas e quem usou o agente no período (#172). */
+.history-lines {
+  flex: none;
+  font-family: var(--wf-font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.history-added {
+  color: #4cc38a;
+}
+
+.history-removed {
+  color: var(--wf-vermelho);
+}
+
+/* Sem espaço na linha, quem usou desce inteiro para a de baixo; a duração fica sempre na primeira, à direita. */
+.history-event-main,
+.history-people {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+
+.history-event-main {
+  flex: 1;
+}
+
+.history-person {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* O personagem ocupa o meio do quadro: sem a sobra em volta, a linha fica quase da altura das outras. */
+.history-person .person-thumb {
+  margin: -4px -6px -2px;
+}
+
+.history-person-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .history-event-dur {
-  margin-left: auto;
+  flex: none;
   font-family: var(--wf-font-mono);
   font-size: 11px;
   color: var(--wf-text-3);
