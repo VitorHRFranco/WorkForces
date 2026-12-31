@@ -1,39 +1,75 @@
 import type { ComponentChildren } from "preact";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../theme/icon";
 import type { IconName } from "../theme/icons";
 import { PostIt } from "../theme/postit";
 import { AiIcon, type AiId } from "./ai-icons";
 import { stateText, tabLabel, type DotState } from "./panel-state";
+import { tabsBeside } from "./panel-top";
 import { t } from "../i18n";
 
 /**
  * A moldura dos dois painéis do terminal (spec 11): título em Fredoka, a etiqueta ("só olhando" ou "você digita aqui") e o fechar
  * em post-it escuro. A classe `.desk-panel` fica: a largura dela está ligada a `panelInset` (game/camera.ts).
+ * Em "Meus agentes" tudo mora no topo, para sobrar altura ao terminal: o estado ao lado do título, as abas embaixo dele, e o
+ * `aside` (a cota e o "Permitir") à direita das duas linhas.
  */
 export function PanelFrame({
   label,
   title,
   mode,
+  status,
+  tabs,
+  aside,
   onClose,
   children,
 }: {
   label: string;
   title: string;
-  mode: "olhando" | "digitando";
+  /** A etiqueta do painel da mesa; em "Meus agentes" não há: ali o teclado é sempre de quem abriu. */
+  mode?: "olhando" | "digitando";
+  status?: ComponentChildren;
+  tabs?: ComponentChildren;
+  aside?: ComponentChildren;
   onClose: () => void;
   children: ComponentChildren;
 }) {
+  const head = useRef<HTMLElement>(null);
+  const [beside, setBeside] = useState(true);
+  useLayoutEffect(() => {
+    const box = head.current;
+    const nav = box?.querySelector<HTMLElement>(".wf-tabs");
+    const block = box?.querySelector<HTMLElement>(".panel-aside");
+    if (!box || !nav || !block) return;
+    const papers = Array.from(nav.children) as HTMLElement[];
+    const measure = () => {
+      const first = papers[0];
+      const last = papers.at(-1);
+      setBeside(tabsBeside({ tabs: first && last ? last.offsetLeft + last.offsetWidth - first.offsetLeft : 0, head: box.clientWidth, aside: block.offsetWidth }));
+    };
+    const resize = new ResizeObserver(measure);
+    for (const element of [box, block, ...papers]) resize.observe(element);
+    measure();
+    return () => resize.disconnect();
+  });
   return (
     <section class="desk-panel" aria-label={label}>
-      <header class="panel-head">
-        <h2 class="wf-titulo">{title}</h2>
-        <span class="panel-chip">
-          <Icon name={mode === "olhando" ? "olho" : "teclado"} size={16} />
-          {mode === "olhando" ? t("panel.watching") : t("panel.typing")}
-        </span>
+      <header class={`panel-head${tabs ? " has-tabs" : ""}${aside && beside ? " is-beside" : ""}`} ref={head}>
+        <div class="panel-title">
+          <h2 class="wf-titulo">{title}</h2>
+          {status}
+          {mode && (
+            <span class="panel-chip">
+              <Icon name={mode === "olhando" ? "olho" : "teclado"} size={16} />
+              {mode === "olhando" ? t("panel.watching") : t("panel.typing")}
+            </span>
+          )}
+        </div>
         <PostIt paper="escuro-2" size="pequeno" class="panel-close" label={t("modal.close")} onClick={onClose}>
           <Icon name="fechar" size={18} />
         </PostIt>
+        {tabs}
+        {aside && <div class="panel-aside">{aside}</div>}
       </header>
       {children}
     </section>

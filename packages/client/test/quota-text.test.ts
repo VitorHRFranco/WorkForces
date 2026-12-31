@@ -1,7 +1,7 @@
 import type { AiQuota, QuotaAnswer } from "@workforces/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { setLang } from "../src/i18n";
-import { QuotaTip, nextReset, quotaRows } from "../src/office/quota-text";
+import { QuotaTip, nextReset, quotaMeters, quotaRows } from "../src/office/quota-text";
 
 // Sábado, 19/12/2026, 15:00 no horário local.
 const NOW = new Date(2026, 11, 19, 15, 0).getTime();
@@ -43,6 +43,26 @@ describe("o texto da cota (#92)", () => {
     setLang("en");
     const [row] = quotaRows(answer([{ minutes: 10_080, left: 50, resetsAt: null }], "third-party"), NOW);
     expect(row).toEqual({ title: "Claude and GPT", lines: ["Week: 50% left"] });
+  });
+
+  it("no painel, cada janela vem em partes: o nome, quanto resta, quando renova, e o aperto quando está acabando", () => {
+    setLang("pt-BR");
+    const windows = [
+      { minutes: 300, left: 55.4, resetsAt: at(19, 17) },
+      { minutes: 10_080, left: 25, resetsAt: null },
+      { minutes: 60, left: 10, resetsAt: null },
+    ];
+    expect(quotaMeters(answer(windows, "gemini"), NOW)).toEqual([
+      {
+        title: "Modelos Gemini",
+        meters: [
+          { name: "5 horas", left: 55, level: "ok", resets: "renova 17:10", text: "5 horas: restam 55% · renova 17:10" },
+          { name: "Semana", left: 25, level: "low", resets: null, text: "Semana: restam 25%" },
+          { name: "1 hora", left: 10, level: "end", resets: null, text: "1 hora: restam 10%" },
+        ],
+      },
+    ]);
+    expect(quotaMeters({ quota: null, pending: true }, NOW)).toBeNull();
   });
 
   it("sem cota: antes da primeira resposta, e quando não há o que mostrar", () => {

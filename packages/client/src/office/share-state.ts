@@ -7,7 +7,7 @@ export function whoCanType(server: number | null | undefined, bridge: number | n
 }
 
 /**
- * As pessoas da fileira "Permitir uso de IA" de um agente: quem assiste agora (na mesa do dono), menos o próprio dono, e
+ * As pessoas da lista "Permitir uso de IA" de um agente: quem assiste agora (na mesa do dono), menos o próprio dono, e
  * quem pode usar, mesmo que já não esteja assistindo (o dono precisa ver para tirar). Uma pessoa por vez fica liberada.
  */
 export function allowRow(watchers: readonly number[], allowed: number | null, myId: number): { id: number; allowed: boolean }[] {

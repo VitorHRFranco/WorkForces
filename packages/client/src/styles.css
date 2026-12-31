@@ -980,14 +980,14 @@ button.person-row:focus-visible {
   min-width: 0;
 }
 
-/* A caixa do terminal tem o tamanho da grade do agente (terminal-panel.tsx mede e ajusta), centrada no painel. */
+/* A caixa do terminal vai de um lado ao outro do painel e tem a altura da grade do agente (terminal-panel.tsx mede e ajusta). */
 .terminal-box {
   position: relative;
   flex: none;
   align-self: center;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 16px);
   min-height: 0;
-  margin: 0 16px 16px;
+  margin: 0 8px 8px;
 }
 
 /* "Copiado" e a tela rolada (#170), no canto de baixo do terminal. */
@@ -1021,7 +1021,7 @@ button.terminal-note {
 }
 
 .terminal-host {
-  padding: 8px;
+  padding: 6px;
   overflow: hidden;
   background: #0d0f10;
   border: 1px solid var(--wf-line);
@@ -1254,21 +1254,74 @@ button.terminal-note {
 
 /* O cabeçalho dos painéis do terminal (spec 11): título, etiqueta e o fechar em post-it. */
 .panel-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 12px;
+  align-items: start;
   padding: 16px 16px 10px 20px;
+}
+
+/* O que não cabe na linha do título (o estado, que a bolinha da aba também mostra) desce para fora da vista, sem cortar o título. */
+.panel-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  height: 40px;
+  overflow: hidden;
+}
+
+.panel-title > * {
+  min-height: 40px;
+}
+
+.panel-title .panel-chip {
+  margin: 6px 0;
+  min-height: 0;
 }
 
 .panel-head h2 {
   margin: 0;
   font-size: 24px;
+  line-height: 40px;
+  white-space: nowrap;
   color: var(--wf-text);
 }
 
+.panel-head .panel-status {
+  padding: 0;
+}
+
 .panel-head .panel-close {
-  margin-left: auto;
-  flex: none;
+  grid-area: 1 / 3;
+}
+
+/* "Meus agentes": as abas na segunda linha e, à direita das duas, a cota e o "Permitir". */
+.panel-head.has-tabs {
+  padding-bottom: 0;
+}
+
+.panel-head .wf-tabs {
+  grid-area: 2 / 1 / auto / -1;
+  margin: 0 -16px 0 -20px;
+  padding-top: 12px;
+}
+
+.panel-head.is-beside .wf-tabs {
+  grid-column-end: 2;
+  margin-right: -12px;
+}
+
+.panel-aside {
+  grid-area: 1 / 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.panel-head.is-beside .panel-aside {
+  grid-row-end: 3;
 }
 
 .panel-chip {
@@ -1292,6 +1345,8 @@ button.terminal-note {
   gap: 10px;
   padding: 6px 16px 12px 20px;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--wf-text-3) transparent;
   flex: none;
 }
 
@@ -3603,31 +3658,147 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 
 /* Compartilhar o agente (#73): a faixa com quem pode digitar e os botões do dono em "Meus agentes". */
 /* A barra do agente em "Meus agentes" (#73): o estado à esquerda e o "Permitir uso de IA" à direita, dentro do painel. */
-.agent-bar {
-  padding: 0 20px 12px;
-}
-
-.agent-bar-top {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.agent-bar .panel-status {
-  padding: 0;
-}
-
-.agent-quota li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 18px;
-}
-
+/* A cota (#92), no topo do painel: uma barra em pé por janela, com o que resta. */
 .agent-quota {
+  display: flex;
+  gap: 12px;
   margin: 0;
-  padding: 0 20px 12px;
+  padding: 0;
   list-style: none;
+  font-family: var(--wf-font-mao);
+  font-size: 15px;
+  line-height: 18px;
+  color: var(--wf-text-2);
+}
+
+.agent-quota-note {
+  display: block;
+  max-width: 150px;
+  text-align: right;
+  color: var(--wf-text-3);
+}
+
+.agent-quota:has(.quota-group + .quota-group) {
+  gap: 18px;
+}
+
+.quota-meters {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+.quota-title {
+  display: block;
+  margin-bottom: 2px;
   font-size: 14px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--wf-text);
+}
+
+.quota-parts {
+  display: grid;
+  grid-template: "bar name" "bar left" "bar resets" / auto auto;
+  align-items: center;
+  column-gap: 7px;
+  white-space: nowrap;
+}
+
+.quota-name {
+  grid-area: name;
+}
+
+.quota-bar {
+  grid-area: bar;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  width: 9px;
+  min-height: 34px;
+  margin: 2px 0;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--wf-line);
+}
+
+/* Reto em cima, como um nível: arredondado, o pouco que resta viraria uma bolinha. */
+.quota-bar > span {
+  width: 100%;
+  background: var(--quota, var(--wf-verde));
+}
+
+.quota-meter.is-low {
+  --quota: var(--wf-laranja);
+}
+
+.quota-meter.is-end {
+  --quota: var(--wf-vermelho);
+}
+
+.quota-left {
+  grid-area: left;
+  font-family: var(--wf-font-mono);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--wf-text);
+}
+
+.quota-resets {
+  grid-area: resets;
+  color: var(--wf-text-3);
+}
+
+/* Duas cotas (Antigravity), em qualquer janela: só o nome e o número, e a renovação fica na dica. */
+.agent-quota:has(.quota-group + .quota-group) .quota-parts {
+  grid-template: "bar name" "bar left" / auto auto;
+}
+
+.agent-quota:has(.quota-group + .quota-group) .quota-resets {
+  display: none;
+}
+
+/* Com o painel estreito (menos de 700 px, na conta do .desk-panel), a barra fica com o número em cima e o nome embaixo. */
+@media (max-width: 1163px) {
+  .agent-quota .quota-parts,
+  .agent-quota:has(.quota-group + .quota-group) .quota-parts {
+    grid-template: "left" "bar" "name" / auto;
+    justify-items: center;
+  }
+
+  .quota-resets {
+    display: none;
+  }
+
+  .quota-bar {
+    height: 28px;
+    min-height: 0;
+  }
+
+  .agent-quota-note {
+    max-width: 120px;
+  }
+}
+
+/* No menor painel (480 px), o botão fica só com o símbolo. */
+@media (max-width: 943px) {
+  .allow-text {
+    display: none;
+  }
+
+  /* Com duas cotas, o que falta para o título caber inteiro. */
+  .agent-quota:has(.quota-group + .quota-group) {
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .agent-quota:has(.quota-group + .quota-group) .quota-meters {
+    gap: 7px;
+  }
+
+  .panel-aside {
+    gap: 8px;
+  }
 }
 
 .share-banner {
@@ -3640,71 +3811,73 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   font-size: 14px;
 }
 
-.allow-ai {
-  margin-left: auto;
-  min-height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--wf-escuro-2);
-  color: var(--wf-text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.allow-ai[aria-expanded="true"] {
-  background: var(--wf-amarelo, #ffd84d);
-  color: var(--wf-escuro, #1f1b2d);
-}
-
-/* A fileira desliza para baixo do botão: fotinha, nome e a bolinha (vermelha não pode, verde pode). */
-.allow-row {
-  margin-top: 10px;
-  overflow: hidden;
-  animation: wf-fileira-in 0.2s cubic-bezier(0.2, 1, 0.4, 1) both;
-}
-
-@keyframes wf-fileira-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-}
-
-.sem-animacao .allow-row {
-  animation: none;
-}
-
-.allow-row ul {
+.allow {
+  position: relative;
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
 }
 
+.wf-postit.allow-ai {
+  --dob: 9px;
+  min-width: 0;
+  min-height: 30px;
+  font-family: var(--wf-font-titulo);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.wf-postit.allow-ai:not(.wf-p-amarelo) {
+  color: var(--wf-text);
+}
+
+.allow-ai .wf-postit-face {
+  gap: 6px;
+  padding: 0 12px 1px 10px;
+}
+
+/* Quem está na mesa: o personagem, o nome e a bolinha (vermelha não pode, verde pode). */
 .allow-person {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px 4px 6px;
-  border: 1px solid var(--wf-line);
-  border-radius: 10px;
-  background: var(--wf-escuro-2);
+  gap: 4px;
+  min-width: 0;
+  max-width: 130px;
+  height: 26px;
+  padding: 0 9px 0 2px;
+  border: 0;
+  border-radius: 13px;
+  background: none;
   color: var(--wf-text);
-  font: inherit;
+  font-family: var(--wf-font-mao);
+  font-size: 17px;
+  line-height: 1;
   cursor: pointer;
 }
 
-.allow-person[aria-pressed="true"] {
-  border-color: var(--wf-verde);
+.allow-person:hover {
+  background: var(--wf-line);
+}
+
+.allow-person .person-thumb {
+  flex: none;
+  margin: -4px -2px -2px;
+}
+
+.allow-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .allow-dot {
-  width: 10px;
-  height: 10px;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 3px;
   border-radius: 50%;
   background: var(--wf-vermelho);
 }
@@ -3713,14 +3886,56 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   background: var(--wf-verde);
 }
 
-.allow-hint {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: var(--wf-text-2);
+/* A lista abre por cima das abas e do terminal, sem empurrar nada. */
+.allow-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 5;
+  width: 250px;
+  padding: 10px;
+  border: 1px solid var(--wf-line);
+  border-radius: 10px;
+  background: var(--wf-panel-2);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  animation: wf-fileira-in 0.18s cubic-bezier(0.2, 1, 0.4, 1) both;
 }
 
-.allow-person:hover {
-  outline: 2px solid var(--wf-amarelo, #ffd84d);
+@keyframes wf-fileira-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.sem-animacao .allow-list {
+  animation: none;
+}
+
+.allow-list ul {
+  max-height: 238px;
+  margin: 0 0 8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.allow-list .allow-person {
+  width: 100%;
+  max-width: none;
+  height: 34px;
+  border-radius: 8px;
+}
+
+.allow-list .allow-dot {
+  margin-left: auto;
+}
+
+.allow-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--wf-text-3);
 }
 
 /* O zoom do mapa (#138), logo acima da barrinha da voz. */

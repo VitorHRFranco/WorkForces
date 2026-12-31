@@ -37,8 +37,10 @@ test("compartilhar o agente: ana deixa bia digitar; carla só assiste; bia sai d
   await expect(own.getByRole("button", { name: "carla", exact: true, pressed: false })).toBeVisible();
   await expect(own.getByRole("button", { name: "bia", exact: true, pressed: false })).toBeVisible();
   await own.getByRole("button", { name: "bia", exact: true }).click();
+  // Escolher fecha a lista: embaixo do botão fica só quem pode, e o foco volta para o botão.
   await expect(own.getByRole("button", { name: "bia", exact: true, pressed: true })).toBeVisible();
-  await expect(own.getByRole("button", { name: "carla", exact: true, pressed: false })).toBeVisible();
+  await expect(own.getByRole("button", { name: "carla", exact: true })).toHaveCount(0);
+  await expect(own.getByRole("button", { name: "Permitir uso de IA", expanded: false })).toBeFocused();
 
   await expect(biaPanel).toContainText("Você pode digitar neste agente");
   await expect(biaPanel).toContainText("você digita aqui");
@@ -59,12 +61,23 @@ test("compartilhar o agente: ana deixa bia digitar; carla só assiste; bia sai d
   await carlaPage.waitForTimeout(500);
   await expect(own).not.toContainText("recebi: nao");
 
-  // Bia sai da mesa: a faixa some para todos, e bia sai da fileira da ana.
+  // O Esc fecha só a lista: o painel fica, e a pausa não abre.
+  const allow = own.getByRole("button", { name: "Permitir uso de IA" });
+  await allow.click();
+  await expect(own.getByRole("button", { name: "carla", exact: true, pressed: false })).toBeVisible();
+  await anaPage.keyboard.press("Escape");
+  await expect(own.getByRole("button", { name: "carla", exact: true })).toHaveCount(0);
+  await expect(allow).toBeFocused();
+  await expect(anaPage.locator(".modal")).toHaveCount(0);
+
+  // Bia sai da mesa: a faixa some para todos, e bia sai do painel da ana.
   await blur(biaPage);
   await walkTo(biaPage, office.map.spawn, ["y", "x"]);
   await expect(carlaPanel).not.toContainText("pode digitar neste agente");
   await expect(own.getByRole("button", { name: "bia", exact: true })).toHaveCount(0);
+  await allow.click();
   await expect(own.getByRole("button", { name: "carla", exact: true, pressed: false })).toBeVisible();
+  await expect(own.getByRole("button", { name: "bia", exact: true })).toHaveCount(0);
 
   // Voltar não devolve a permissão.
   await walkTo(biaPage, deskSpot(office.map, "mesa-1"));

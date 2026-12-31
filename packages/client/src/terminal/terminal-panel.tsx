@@ -9,7 +9,7 @@ import { listenToCopy, textMoved } from "./copy";
 import { TERMINAL_FONT } from "./fonts";
 import { enableGpu, releaseGpu, type Renderer } from "./gpu";
 import { listenToMouse } from "./panel-mouse";
-import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, gpuLetterSpacing, HOST_CHROME, measureLineRatio, terminalArea } from "./terminal-size";
+import { DEFAULT_LINE_RATIO, fitScale, fontSizeFor, gpuLetterSpacing, HOST_CHROME, HOST_PADDING, measureLineRatio, terminalArea } from "./terminal-size";
 
 export interface TerminalHandle {
   readonly agentId: string;
@@ -33,7 +33,7 @@ export function TerminalPanel({
   autoFocus = false,
 }: {
   agentId: string;
-  header: ComponentChildren;
+  header?: ComponentChildren;
   handle: { current: TerminalHandle | null };
   /** Chamado quando o terminal já pode receber quadros: a página pede a tela inteira. */
   onReady: () => void;
@@ -126,8 +126,9 @@ export function TerminalPanel({
     let rows = 24;
     let lineRatio = DEFAULT_LINE_RATIO;
     let disposed = false;
-    // A caixa fica do tamanho da grade desenhada, como a janela de um terminal: sem faixa vazia à direita nem embaixo. O xterm
-    // mede a letra nova ao desenhar, então a medida vem no quadro seguinte.
+    // A caixa vai de um lado ao outro do painel e tem a altura da grade desenhada, como a janela de um terminal. A letra cresce
+    // em pixels inteiros: o que falta para a grade encher a largura fica dentro da caixa, metade de cada lado. O xterm mede a
+    // letra nova ao desenhar, então a medida vem no quadro seguinte.
     // Se nem a letra mínima cabe (janela do app pequena, terminal enorme), a grade inteira encolhe para dentro do painel.
     let pending = 0;
     let area = { width: 0, height: 0 };
@@ -142,7 +143,10 @@ export function TerminalPanel({
         const scale = fitScale({ width, height }, area);
         drawn.style.transformOrigin = "0 0";
         drawn.style.transform = scale < 1 ? `scale(${scale})` : "";
-        element.style.width = `${Math.ceil(width * scale) + HOST_CHROME}px`;
+        const wide = Math.ceil(width * scale);
+        const spare = panel ? Math.max(0, area.width - wide) : 0;
+        element.style.width = `${wide + spare + HOST_CHROME}px`;
+        element.style.paddingInline = `${HOST_PADDING + Math.floor(spare / 2)}px`;
         element.style.height = `${Math.ceil(height * scale) + HOST_CHROME}px`;
       });
     };
@@ -182,8 +186,10 @@ export function TerminalPanel({
     if (panel && stage) {
       resize.observe(panel);
       resize.observe(stage);
-      // O que fica acima da caixa (a barra do agente, a fileira de "Permitir uso de IA"): com o painel no limite de altura,
-      // ela cresce sem o painel mudar de tamanho, e a caixa precisa encolher.
+      // O que fica acima da caixa (o topo do painel, com as abas, a cota e quem pode usar): com o painel no limite de altura,
+      // ele cresce sem o painel mudar de tamanho, e a caixa precisa encolher.
+      const head = panel.querySelector(".panel-head");
+      if (head) resize.observe(head);
       const box = element.parentElement;
       for (const above of Array.from(box?.parentElement?.children ?? [])) if (above !== box) resize.observe(above);
     } else {
