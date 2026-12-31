@@ -415,7 +415,17 @@ describe("main", () => {
       await waitUntil(() => of("info").at(-1)?.label === "Vitrine", 5000, "nome novo");
       expect(of("info").at(-1)).not.toHaveProperty("usedBy");
 
-      stdin.write("\rsair\r");
+      // A tela parada não é o agente parado, se ele diz que trabalha (#172).
+      const states = () => app.messages().flatMap((message) => (message.type === "status" || message.type === "info" ? [message.state] : []));
+      stdin.write("\restado working\r");
+      await waitUntil(() => states().at(-1) === "working", 5000, "trabalhando");
+      const before = states().length;
+      await new Promise((resolve) => setTimeout(resolve, 4_500));
+      expect(states().slice(before)).toEqual([]);
+      stdin.write("estado done\r");
+      await waitUntil(() => states().at(-1) === "idle", 8000, "parado");
+
+      stdin.write("sair\r");
       expect(await done).toBe(7);
       for (const file of filesUnder(homeDir)) expect(readFileSync(file, "utf8")).not.toContain(token);
     });

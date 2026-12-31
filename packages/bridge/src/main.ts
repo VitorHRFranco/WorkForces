@@ -138,7 +138,6 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
         log,
       )
     : null;
-  const oscStatus = spec.hooks ? null : new OscStatus((state) => attention.report(state));
   const env = hooks ? { ...sessionEnv, [HOOK_ENV]: hooks.listener.path } : sessionEnv;
   const resolved = resolveProgram(ai, hooks ? [...programArgs, "--settings", hooks.settingsFile] : programArgs, { env: ctx.env, platform: ctx.platform });
   if (!resolved) {
@@ -156,6 +155,12 @@ async function runAgentCommand(ai: AiId, args: string[], ctx: MainContext): Prom
   const state = { fatal: null as string | null, stopped: false };
 
   const runSession = () => withSessionGuard(log, async () => {
+    const oscStatus = spec.hooks
+      ? null
+      : new OscStatus((state) => {
+          attention.report(state);
+          session.setBusy(state === "working");
+        });
     // Só os padrões embutidos até o app mandar os extras no `start`.
     const session = startPty({
       command: resolved,

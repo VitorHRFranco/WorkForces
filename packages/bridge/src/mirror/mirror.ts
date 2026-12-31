@@ -196,6 +196,11 @@ export class Mirror {
     return this.activity.state;
   }
 
+  /** O programa diz no terminal se trabalha (#172): vale mais que a tela parada. */
+  setBusy(on: boolean): void {
+    this.activity.busy = on;
+  }
+
   /** A conexão foi (re)aberta: o servidor não sabe nada desta tela até pedir de novo. */
   connectionOpened(): void {
     this.office.watched = false;
