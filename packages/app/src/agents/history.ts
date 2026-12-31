@@ -1,6 +1,6 @@
 import { copyFileSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
-import type { AgentDayHistory, AgentHistoryInterval, DayHistory } from "@workforces/protocol";
+import type { AgentDayHistory, AgentHistoryInterval, DayHistory, HistoryPerson } from "@workforces/protocol";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-write.js";
 
@@ -16,9 +16,30 @@ export interface HistoryOwner {
   pin?: string | null;
 }
 
-/** O que fica guardado de cada agente: o que a página vê, mais a conta (que não sai do processo principal). */
+/** As linhas de um período que terminou em `at` (#172). */
+interface LineMark {
+  at: number;
+  added: number;
+  removed: number;
+  together?: true;
+}
+
+/** Um colega digitou ou clicou em `at` (#172). */
+interface UseMark {
+  at: number;
+  userId: number;
+}
+
+/**
+ * O que fica guardado de cada agente: o que a página vê, mais a conta (que não sai do processo principal). As linhas e o
+ * uso têm só a hora: a que período pertencem se decide na leitura, e juntar ou cortar períodos não perde nada.
+ */
 interface StoredAgent extends AgentDayHistory {
   owner?: HistoryOwner;
+  lines?: LineMark[];
+  uses?: UseMark[];
+  /** Por id: o nome e a aparência mais novos do dia. */
+  people?: Record<string, Omit<HistoryPerson, "userId">>;
 }
 
 interface StoredDay {
@@ -63,6 +84,8 @@ const KEEP_DAYS = 7;
 const MIN_INTERVAL_MS = 2_000;
 /** Limite de períodos por agente por dia; o excesso é somado ao último. */
 const MAX_INTERVALS_PER_DAY = 2_000;
+/** Quem digita com o agente parado o põe para trabalhar: o uso vale para o período que começa até 10 s depois. */
+const USE_BEFORE_MS = 10_000;
 /** No máximo uma gravação em disco a cada 10 s (além do flush ao fechar o app). */
 const WRITE_THROTTLE_MS = 10_000;
 
@@ -74,12 +97,18 @@ const IntervalSchema = z.object({
   to: z.number(),
 });
 
+const Count = z.number().int().min(0);
+
 const AgentDaySchema = z.object({
   agentId: z.string().min(1),
   alias: z.string(),
   folder: z.string(),
   owner: z.object({ office: z.string(), user: z.string(), pin: z.string().nullable().optional() }).optional(),
   intervals: z.array(IntervalSchema),
+  // Estragados, saem só eles: o resto do histórico fica.
+  lines: z.array(z.object({ at: z.number(), added: Count, removed: Count, together: z.literal(true).optional() })).optional().catch(undefined),
+  uses: z.array(z.object({ at: z.number(), userId: z.number().int().min(1) })).optional().catch(undefined),
+  people: z.record(z.string(), z.object({ name: z.string().max(64), appearance: z.unknown().optional() })).optional().catch(undefined),
 });
 
 const DayHistorySchema = z.object({
@@ -167,7 +196,8 @@ function appendInterval(intervals: AgentHistoryInterval[], next: AgentHistoryInt
   intervals.push({ state: next.state, from: next.from, to: next.to });
 }
 
-function addIntervalToDay(store: Map<string, StoredDay>, dayKey: string, agentId: string, meta: Meta, interval: AgentHistoryInterval, dayEnd: number): void {
+/** O agente naquele dia; criado se ainda não há nada dele. */
+function agentOfDay(store: Map<string, StoredDay>, dayKey: string, agentId: string, meta: Meta): StoredAgent {
   const { alias, folder, owner } = meta;
   let day = store.get(dayKey);
   if (!day) {
@@ -183,7 +213,11 @@ function addIntervalToDay(store: Map<string, StoredDay>, dayKey: string, agentId
     if (folder !== "") agent.folder = folder;
     if (owner) agent.owner = owner;
   }
-  appendInterval(agent.intervals, interval, dayEnd);
+  return agent;
+}
+
+function addIntervalToDay(store: Map<string, StoredDay>, dayKey: string, agentId: string, meta: Meta, interval: AgentHistoryInterval, dayEnd: number): void {
+  appendInterval(agentOfDay(store, dayKey, agentId, meta).intervals, interval, dayEnd);
 }
 
 /** Corta um período [from, to] nas meias-noites locais e grava cada pedaço no dia certo. */
@@ -221,8 +255,34 @@ function cloneDay(day: StoredDay): StoredDay {
       folder: agent.folder,
       ...(agent.owner ? { owner: { ...agent.owner } } : {}),
       intervals: agent.intervals.map((interval) => ({ ...interval })),
+      ...marksOf(agent),
     })),
   };
+}
+
+/** As linhas e o uso, que a cópia só lê. */
+function marksOf({ lines, uses, people }: Pick<StoredAgent, "lines" | "uses" | "people">): Pick<StoredAgent, "lines" | "uses" | "people"> {
+  return { ...(lines ? { lines } : {}), ...(uses ? { uses } : {}), ...(people ? { people } : {}) };
+}
+
+/** Os períodos como a página os vê, cada um com as linhas e as pessoas dele (#172). */
+function markedIntervals(agent: StoredAgent): AgentHistoryInterval[] {
+  const intervals: AgentHistoryInterval[] = agent.intervals.map(({ state, from, to }) => ({ state, from, to }));
+  const working = intervals.filter((interval) => interval.state === "working");
+  for (const { at, added, removed, together } of agent.lines ?? []) {
+    // O período que terminou ali; se ele se juntou a outro ou sumiu no limite do dia, o mais perto.
+    const interval = working.findLast((other) => other.from < at) ?? working[0];
+    if (!interval) continue;
+    const sum = interval.lines ?? { added: 0, removed: 0 };
+    interval.lines = { added: sum.added + added, removed: sum.removed + removed, ...(together || sum.together ? { together: true } : {}) };
+  }
+  for (const { at, userId } of agent.uses ?? []) {
+    const interval = working.find((other) => other.from <= at && at <= other.to) ?? working.find((other) => other.from > at && other.from - at <= USE_BEFORE_MS);
+    const person = agent.people?.[userId];
+    if (!interval || !person || interval.by?.some((other) => other.userId === userId)) continue;
+    (interval.by ??= []).push({ userId, ...person });
+  }
+  return intervals;
 }
 
 /** Quem a página pode ver: sem filtro, todos. */
@@ -233,13 +293,14 @@ function forPage(day: StoredDay, include?: OwnerFilter): DayHistory {
   return {
     day: day.day,
     agents: day.agents
-      .filter((agent) => !include || include(agent.owner))
-      .map((agent) => ({ agentId: agent.agentId, alias: agent.alias, folder: agent.folder, intervals: agent.intervals.map((interval) => ({ ...interval })) })),
+      .filter((agent) => agent.intervals.length > 0 && (!include || include(agent.owner)))
+      .map((agent) => ({ agentId: agent.agentId, alias: agent.alias, folder: agent.folder, intervals: markedIntervals(agent) })),
   };
 }
 
 /**
- * Histórico local dos agentes deste computador (#74): só horários, apelido e pasta, nunca conteúdo do terminal.
+ * Histórico local dos agentes deste computador (#74): só horários, apelido, pasta, quantas linhas mudaram e quem usou
+ * (#172), nunca conteúdo do terminal nem dos arquivos.
  * Fica em `agent-history.json`, com 7 dias (hoje e os 6 anteriores), gravado de forma atômica no máximo a cada 10 s.
  */
 export class AgentHistory {
@@ -310,6 +371,41 @@ export class AgentHistory {
     if (at >= current.from) addSpan(this.store, agentId, meta, current.state, current.from, at, false);
     this.open.set(agentId, { agentId, ...meta, state: normalized, from: at });
     this.markDirty(at);
+    this.options.onChange?.();
+  }
+
+  /** As linhas que mudaram num período que terminou em `at` (#172); a conta sai depois, com o agente já em outra coisa. */
+  addLines(agentId: string, at: number, { added, removed, together }: { added: number; removed: number; together: boolean }): void {
+    const agent = this.store.get(formatLocalDay(at))?.agents.find((entry) => entry.agentId === agentId);
+    if (!agent || (added === 0 && removed === 0)) return;
+    const lines = (agent.lines ??= []);
+    const last = lines.at(-1);
+    if (last && lines.length >= MAX_INTERVALS_PER_DAY) {
+      last.added += added;
+      last.removed += removed;
+      if (together) last.together = true;
+    } else lines.push({ at, added, removed, ...(together ? { together: true } : {}) });
+    this.changed();
+  }
+
+  /** Um colega digitou ou clicou agora (#172). Uma vez por período basta. */
+  addUse(agentId: string, { userId, ...person }: HistoryPerson): void {
+    const open = this.open.get(agentId);
+    if (!open) return;
+    const at = this.now();
+    this.checkDayRollover(at);
+    const agent = agentOfDay(this.store, formatLocalDay(at), agentId, open);
+    const uses = (agent.uses ??= []);
+    const last = uses.findLast((use) => use.userId === userId);
+    if (last && open.state === "working" && last.at >= open.from) return;
+    if (uses.length >= MAX_INTERVALS_PER_DAY) return;
+    uses.push({ at, userId });
+    agent.people = { ...agent.people, [userId]: person };
+    this.changed();
+  }
+
+  private changed(): void {
+    this.markDirty(this.now());
     this.options.onChange?.();
   }
 
@@ -498,7 +594,7 @@ export class AgentHistory {
           const valid = agent.intervals.filter((interval) => interval.to >= interval.from);
           if (valid.length > 0) {
             const owner = agent.owner ? { office: agent.owner.office, user: agent.owner.user, ...(agent.owner.pin !== undefined ? { pin: agent.owner.pin } : {}) } : undefined;
-            agents.push({ agentId: agent.agentId, alias: agent.alias, folder: agent.folder, ...(owner ? { owner } : {}), intervals: valid });
+            agents.push({ agentId: agent.agentId, alias: agent.alias, folder: agent.folder, ...(owner ? { owner } : {}), intervals: valid, ...marksOf(agent) });
           }
         }
         if (agents.length > 0) this.store.set(key, { day: key, agents });

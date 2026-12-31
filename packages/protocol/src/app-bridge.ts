@@ -282,7 +282,8 @@ export interface AppBridge {
     /** Rolar ou clicar no terminal do agente (#170); uma ponte antiga não recebe. */
     mouse(agentId: string, mouse: TerminalMouse): void;
     /** Deixa um colega digitar neste agente, ou tira (null) (#73). `name` só vai ao log da ponte. */
-    share?(agentId: string, userId: number | null, name?: string): void;
+    /** A aparência fica só aqui, para o histórico de quem usou (#172). */
+    share?(agentId: string, userId: number | null, name?: string, appearance?: unknown): void;
     /** Muda o nome do agente no escritório e em "Meus agentes" (#83). False: o agente não está mais aqui, ou a ponte é antiga. */
     rename(agentId: string, label: string): Promise<boolean>;
     /** A cota da IA deste agente (#92), só para o dono. Null: o agente não está neste computador, ou a ponte dele não sabe ler. */
@@ -340,11 +341,29 @@ export interface AppBridge {
 /** Resultado de salvar a imagem do quadro branco (#119). */
 export type BoardSaveResult = { status: "saved" } | { status: "cancelled" } | { status: "error"; error: string };
 
+/** As linhas que mudaram nos arquivos do projeto enquanto o agente trabalhava (#172). */
+export interface HistoryLines {
+  added: number;
+  removed: number;
+  /** Outro agente trabalhava no mesmo projeto: o número é dos dois. */
+  together?: true;
+}
+
+/** Quem usou o agente do dono (#172), com o nome e a aparência daquele dia. */
+export interface HistoryPerson {
+  userId: number;
+  name: string;
+  appearance?: unknown;
+}
+
 /** Um intervalo de atividade de um agente local num dia (#74). */
 export interface AgentHistoryInterval {
   state: "working" | "idle";
   from: number;
   to: number;
+  /** Só nos de trabalho, e só se algo mudou (#172). */
+  lines?: HistoryLines;
+  by?: HistoryPerson[];
 }
 
 /** O que um agente local fez num dia (#74). */

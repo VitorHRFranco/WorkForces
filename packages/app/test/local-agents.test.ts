@@ -155,6 +155,31 @@ describe("LocalAgents: renomear e encerrar (#83)", () => {
   });
 });
 
+describe("LocalAgents: quem usou o agente (#172)", () => {
+  it("leva ao histórico o colega que a ponte viu, com a aparência de quando foi liberado, sem recarregar a lista", async () => {
+    const { id, channel, agentId } = await openChannel(newId(), { canShare: true });
+    const events: LocalAgentEvent[] = [];
+    const uses: unknown[] = [];
+    const app = new LocalAgents({ dir, prefix: PREFIX, records: newRecords(), emit: (event) => events.push(event), log: () => {}, onState: (_id, _alias, _folder, state) => uses.push(state), onUse: (agent, person) => uses.push([agent, person]) });
+    apps.push(app);
+    await app.deliver(id, START, OWNER);
+    const info = { type: "info", agentId, label: "agente", office: OFFICE, cols: 80, rows: 24, state: "idle", canShare: true, sharedWith: 7 } as const;
+    app.share(agentId, 7, "Bia", { v: 1 });
+    channel.send(info);
+    await waitUntil(() => app.list(OFFICE, USER)[0]?.sharedWith === 7, "liberada");
+    // Só liberar não é usar.
+    expect(uses).toEqual(["idle", "idle"]);
+    const changed = events.filter((event) => event.type === "changed").length;
+
+    channel.send({ ...info, state: "working", usedBy: { userId: 7, name: "Bia" } });
+    // Uma ponte que ficou com outra pessoa liberada (o app reabriu): o nome dela, sem aparência.
+    channel.send({ ...info, state: "working", usedBy: { userId: 8, name: "Caio" } });
+    await waitUntil(() => uses.length >= 6, "uso");
+    expect(uses.slice(2)).toEqual(["working", [agentId, { userId: 7, name: "Bia", appearance: { v: 1 } }], "working", [agentId, { userId: 8, name: "Caio" }]]);
+    expect(events.filter((event) => event.type === "changed")).toHaveLength(changed);
+  });
+});
+
 describe("LocalAgents: o PR do agente (#120)", () => {
   it("lê na pasta do registro, avisa a página, entra na lista e olha de novo quando o agente termina", async () => {
     const { id, channel, agentId } = await openChannel();

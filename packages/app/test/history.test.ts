@@ -298,3 +298,129 @@ describe("AgentHistory: achados da revisão (#74)", () => {
     expect(history.days()).toContain("2026-12-12");
   });
 });
+
+describe("linhas mudadas e quem usou (#172)", () => {
+  const FOLDER = "/projetos/loja";
+  const BIA = { userId: 7, name: "Bia", appearance: { v: 1 } };
+  const at = (hour: number, minute = 0, second = 0) => localAt(2026, 12, 30, hour, minute, second);
+  let clock: number;
+  let history: AgentHistory;
+
+  const go = (time: number, state?: "working" | "idle" | "closed") => {
+    clock = time;
+    if (state) history.record("a1", "loja", FOLDER, state);
+  };
+  const intervals = (day = "2026-12-30") => history.day(day).agents[0]?.intervals ?? [];
+  const working = (day?: string) => intervals(day).filter((interval) => interval.state === "working");
+
+  beforeEach(() => {
+    clock = at(9);
+    history = createHistory(() => clock);
+  });
+
+  it("cada período de trabalho leva o seu número, mesmo que a conta chegue depois; parado não leva", () => {
+    go(at(9), "working");
+    go(at(9, 10), "idle");
+    go(at(9, 20), "working");
+    history.addLines("a1", at(9, 10), { added: 120, removed: 34, together: false });
+    go(at(9, 30), "closed");
+    history.addLines("a1", at(9, 30), { added: 5, removed: 0, together: true });
+    expect(intervals().map((interval) => [interval.state, interval.lines])).toEqual([
+      ["working", { added: 120, removed: 34 }],
+      ["idle", undefined],
+      ["working", { added: 5, removed: 0, together: true }],
+    ]);
+  });
+
+  it("nada mudou: o período não ganha número", () => {
+    go(at(9), "working");
+    go(at(9, 10), "idle");
+    history.addLines("a1", at(9, 10), { added: 0, removed: 0, together: false });
+    expect(working()[0]).not.toHaveProperty("lines");
+  });
+
+  it("períodos que se juntam somam as linhas e não perdem quem usou", () => {
+    go(at(9), "working");
+    history.addUse("a1", BIA);
+    go(at(9, 10), "idle");
+    history.addLines("a1", clock, { added: 3, removed: 1, together: false });
+    go(at(9, 10, 1), "working");
+    history.addUse("a1", { userId: 8, name: "Caio" });
+    go(at(9, 20), "idle");
+    history.addLines("a1", clock, { added: 4, removed: 0, together: true });
+    expect(working()).toEqual([{ state: "working", from: at(9), to: at(9, 20), lines: { added: 7, removed: 1, together: true }, by: [BIA, { userId: 8, name: "Caio" }] }]);
+  });
+
+  it("quem digita com o agente parado marca o período que começa logo depois, e não o anterior nem um distante", () => {
+    go(at(9), "working");
+    go(at(9, 10), "idle");
+    go(at(9, 20));
+    history.addUse("a1", BIA);
+    go(at(9, 20, 1), "working");
+    go(at(9, 30), "idle");
+    go(at(9, 40));
+    history.addUse("a1", { userId: 8, name: "Caio" });
+    go(at(9, 45), "working");
+    go(at(9, 50), "closed");
+    expect(working().map((interval) => interval.by)).toEqual([undefined, [BIA], undefined]);
+  });
+
+  it("no período ainda aberto já aparece quem usou, uma vez só, e o arquivo não cresce a cada tecla", () => {
+    go(at(9), "working");
+    for (let i = 0; i < 100; i++) {
+      go(at(9, 0, i % 60) + Math.floor(i / 60) * 60_000);
+      history.addUse("a1", BIA);
+    }
+    expect(working()[0]?.by).toEqual([BIA]);
+    history.flush();
+    expect(readFileSync(file, "utf8").match(/"at":/g)).toHaveLength(1);
+  });
+
+  it("um período que passa da meia-noite: o número fica onde ele terminou", () => {
+    go(localAt(2026, 12, 29, 23, 50), "working");
+    history.addUse("a1", BIA);
+    go(at(0, 10), "idle");
+    history.addLines("a1", clock, { added: 9, removed: 2, together: false });
+    expect(working("2026-12-29")[0]).toMatchObject({ by: [BIA] });
+    expect(working("2026-12-29")[0]).not.toHaveProperty("lines");
+    expect(working()[0]).toMatchObject({ lines: { added: 9, removed: 2 } });
+  });
+
+  it("no limite de 2.000 períodos nada se perde", () => {
+    for (let i = 0; i < 2_010; i++) {
+      go(at(1) + i * 20_000, "working");
+      go(at(1) + i * 20_000 + 10_000, "idle");
+      history.addLines("a1", clock, { added: 1, removed: 0, together: false });
+    }
+    expect(working().reduce((sum, interval) => sum + (interval.lines?.added ?? 0), 0)).toBe(2_010);
+  });
+
+  it("fechar e abrir o app mantém tudo; a aparência é a do dia", () => {
+    go(at(9), "working");
+    history.addUse("a1", BIA);
+    go(at(9, 10), "closed");
+    history.addLines("a1", clock, { added: 2, removed: 1, together: false });
+    history.flush();
+    const again = createHistory(() => clock);
+    expect(again.day("2026-12-30").agents[0]!.intervals).toEqual([{ state: "working", from: at(9), to: at(9, 10), lines: { added: 2, removed: 1 }, by: [BIA] }]);
+  });
+
+  it("um arquivo de antes abre igual, e um campo novo estragado não leva o histórico junto", () => {
+    const day = (extra: object) => JSON.stringify({ version: 1, days: { "2026-12-30": { day: "2026-12-30", agents: [{ agentId: "a1", alias: "loja", folder: FOLDER, intervals: [{ state: "working", from: at(8), to: at(9) }], ...extra }] } } });
+    writeFileSync(file, day({}));
+    expect(createHistory(() => clock).day("2026-12-30").agents[0]!.intervals).toEqual([{ state: "working", from: at(8), to: at(9) }]);
+    writeFileSync(file, day({ lines: [{ at: "x" }], uses: 3, people: { 7: { name: "n".repeat(65) } } }));
+    expect(createHistory(() => clock).day("2026-12-30").agents[0]!.intervals).toEqual([{ state: "working", from: at(8), to: at(9) }]);
+    expect(existsSync(`${file}.bak`)).toBe(false);
+  });
+
+  it("agente que não está aberto não ganha uso, e o de outra conta continua escondido", () => {
+    history.addUse("a1", BIA);
+    history.addLines("a1", clock, { added: 1, removed: 0, together: false });
+    expect(history.day("2026-12-30").agents).toEqual([]);
+    go(at(9), "working");
+    history.addUse("a1", BIA);
+    expect(history.day("2026-12-30", () => false).agents).toEqual([]);
+    expect(JSON.stringify(history.day("2026-12-30"))).not.toContain("people");
+  });
+});

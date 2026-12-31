@@ -253,6 +253,26 @@ describe("dois agentes (#172)", () => {
     await lines.start("a1", repo);
     expect((await lines.end("a1")).change).toEqual({ added: 0, removed: 0 });
   });
+
+  it("quem volta enquanto a foto do fim ainda sai não conta as mesmas linhas duas vezes", async () => {
+    const lines = counter();
+    await lines.start("a1", repo);
+    put("a.txt", "a\nb\nc\nd\n");
+    const first = lines.end("a1");
+    await lines.start("a1", repo);
+    put("a.txt", "a\nb\nc\nd\ne\n");
+    expect((await first).change).toEqual({ added: 1, removed: 0 });
+    expect((await lines.end("a1")).change).toEqual({ added: 1, removed: 0 });
+  });
+
+  it("começar de novo sem ter parado não recomeça a conta", async () => {
+    const lines = counter();
+    await lines.start("a1", repo);
+    put("a.txt", "a\nb\nc\nd\n");
+    clock += 60_000;
+    await lines.start("a1", repo);
+    expect((await lines.end("a1")).change).toEqual({ added: 1, removed: 0 });
+  });
 });
 
 describe("o repositório não é tocado (#172)", () => {

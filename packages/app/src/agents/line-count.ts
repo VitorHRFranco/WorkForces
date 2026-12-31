@@ -46,7 +46,8 @@ interface Folder {
   tail: Promise<unknown>;
   /** A foto pedida que ainda não começou: quem pedir agora fica com ela. */
   waiting: Promise<Photo | null> | null;
-  last: { photo: Photo; at: number } | null;
+  /** A última foto pedida, pronta ou não: a do fim de um período serve de começo do seguinte. */
+  last: { photo: Promise<Photo | null>; at: number } | null;
   users: number;
   sweep: NodeJS.Timeout | null;
 }
@@ -126,18 +127,16 @@ export class LineCounter {
 
   /** O agente começou a trabalhar. Termina quando a foto do começo está pronta. */
   async start(agentId: string, folder: string): Promise<void> {
-    if (this.abort.signal.aborted || this.gaveUp.has(folder)) return;
+    if (this.abort.signal.aborted || this.gaveUp.has(folder) || this.runs.has(agentId)) return;
     const last = this.folders.get(folder)?.last;
     const run: Run = {
       folder,
-      photo: last && this.now() - last.at < REUSE_MS ? Promise.resolve(last.photo) : this.take(folder),
+      photo: last && this.now() - last.at < REUSE_MS ? last.photo : this.take(folder),
       others: new Set(this.runs.values()),
     };
     for (const other of run.others) other.others.add(run);
     this.hold(folder);
-    const old = this.runs.get(agentId);
     this.runs.set(agentId, run);
-    if (old) this.release(old);
     await run.photo;
   }
 
@@ -148,8 +147,10 @@ export class LineCounter {
     this.runs.delete(agentId);
     const { folder } = run;
     try {
+      // Pedida já, sem esperar a do começo: se o agente voltar logo, é desta que o próximo período parte.
+      const taken = this.take(folder);
       const from = await run.photo;
-      const to = from && (await this.take(folder));
+      const to = await taken;
       if (!from || !to || from.top !== to.top) return NOTHING;
       const change = (await this.sameLine(from, to)) ? await this.compare(folder, from, to) : null;
       const others = await Promise.all([...run.others].map((other) => other.photo));
@@ -209,11 +210,8 @@ export class LineCounter {
       entry.waiting = null;
       if (this.abort.signal.aborted || this.gaveUp.has(folder)) return null;
       try {
-        const taken = await this.photograph(folder, entry.store);
-        entry.last = taken && { photo: taken, at: this.now() };
-        return taken;
+        return await this.photograph(folder, entry.store);
       } catch (error) {
-        entry.last = null;
         if (error instanceof TooSlow && !this.gaveUp.has(folder)) {
           this.gaveUp.add(folder);
           this.deps.log("o git demorou demais numa pasta: as linhas mudadas dela ficam sem conta até o app reabrir");
@@ -223,6 +221,7 @@ export class LineCounter {
     });
     entry.waiting = photo;
     entry.tail = photo;
+    entry.last = { photo, at: this.now() };
     return photo;
   }
 
