@@ -10,7 +10,28 @@ export const rows = (panel: Locator) => panel.locator(".xterm-rows");
 export async function openOwn(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "Meus agentes" }).click();
   await expect(ownPanel(page)).toContainText("agente de brinquedo");
+  await settled(ownPanel(page));
   return ownPanel(page);
+}
+
+/**
+ * Espera o terminal parar no lugar: o painel entra deslizando, e a caixa se ajusta quando a letra carrega. Numa máquina lenta
+ * o texto aparece antes disso, e um ponto medido ali já é de outra célula na hora do clique.
+ */
+export async function settled(panel: Locator): Promise<void> {
+  await panel.evaluate(async (element) => {
+    await document.fonts.ready;
+    let last = "";
+    let since = performance.now();
+    while (performance.now() - since < 250) {
+      await new Promise((next) => requestAnimationFrame(next));
+      const box = element.querySelector(".xterm-screen")?.getBoundingClientRect();
+      const now = box ? [box.left, box.top, box.width, box.height].join() : "";
+      if (now === last) continue;
+      last = now;
+      since = performance.now();
+    }
+  });
 }
 
 export async function command(page: Page, panel: Locator, text: string): Promise<void> {
