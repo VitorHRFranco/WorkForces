@@ -1,14 +1,14 @@
-import { LOCAL_INPUT_MAX, type AgentInfo, type Appearance, type LocalAgentInfo } from "@workforces/protocol";
-import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { LOCAL_INPUT_MAX, type AgentInfo, type Appearance, type LocalAgentInfo, type QuotaAnswer } from "@workforces/protocol";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { bridge } from "../bridge";
 import { TerminalPanel, type TerminalHandle } from "../terminal/terminal-panel";
+import { Icon } from "../theme/icon";
 import { PostIt } from "../theme/postit";
 import type { AgentMenuTarget } from "./agent-context-menu";
 import { chunkInput, pastePart } from "./chunk-input";
 import { HistoryView } from "./history-view";
 import { PersonThumb } from "./person-thumb";
-import { nextReset, quotaRows, type QuotaRow } from "./quota-text";
+import { nextReset, quotaMeters, quotaRows, type QuotaMeter } from "./quota-text";
 import { allowRow, nextAllowed, whoCanType } from "./share-state";
 import { AgentTabs, PanelFrame, PanelNotice, PanelStatus } from "./panel-frame";
 import { aiOf, dotState } from "./panel-state";
@@ -119,39 +119,48 @@ export function OwnPanel({
   useEffect(() => () => onFocusChange(false), []);
 
   return (
-    <PanelFrame label={t("office.myAgents")} title={t("office.myAgents")} mode="digitando" onClose={onClose}>
-      {agents !== null && (
-        <AgentTabs
-          tabs={agents.map((candidate) => ({ id: candidate.agentId, label: candidate.label, dot: dotState(candidate), ai: aiOf(candidate) }))}
-          active={showingHistory ? null : active}
-          onSelect={setSelected}
-          onMenu={(agentId, at) => onAgentMenu?.({ agentId, label: agents.find((candidate) => candidate.agentId === agentId)?.label ?? "", ...at })}
-          extra={
-            <PostIt
-              paper={showingHistory ? "amarelo" : "neutro"}
-              size="pequeno"
-              chosen={showingHistory}
-              class="wf-tab"
-              label={t("history.tab")}
-              onClick={() => setSelected(HISTORY_TAB)}
-            >
-              <span class="wf-tab-name">{t("history.tab")}</span>
-            </PostIt>
-          }
-        />
-      )}
+    <PanelFrame
+      label={t("office.myAgents")}
+      title={t("office.myAgents")}
+      onClose={onClose}
+      status={agent && <PanelStatus dot={dotState(agent)} />}
+      tabs={
+        agents !== null && (
+          <AgentTabs
+            tabs={agents.map((candidate) => ({ id: candidate.agentId, label: candidate.label, dot: dotState(candidate), ai: aiOf(candidate) }))}
+            active={showingHistory ? null : active}
+            onSelect={setSelected}
+            onMenu={(agentId, at) => onAgentMenu?.({ agentId, label: agents.find((candidate) => candidate.agentId === agentId)?.label ?? "", ...at })}
+            extra={
+              <PostIt
+                paper={showingHistory ? "amarelo" : "neutro"}
+                size="pequeno"
+                chosen={showingHistory}
+                class="wf-tab"
+                label={t("history.tab")}
+                onClick={() => setSelected(HISTORY_TAB)}
+              >
+                <span class="wf-tab-name">{t("history.tab")}</span>
+              </PostIt>
+            }
+          />
+        )
+      }
+      aside={
+        agent && (
+          <>
+            <AgentQuota key={`quota-${agent.agentId}`} agentId={agent.agentId} state={agent.state} />
+            <AllowAi key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} />
+          </>
+        )
+      }
+    >
       {showingHistory ? (
         <HistoryView openAgentIds={new Set((agents ?? []).map((candidate) => candidate.agentId))} />
       ) : agent ? (
         <TerminalPanel
           key={agent.agentId}
           agentId={agent.agentId}
-          header={
-            <>
-              <AllowAi key={agent.agentId} agentId={agent.agentId} bridgeShared={agent.sharedWith} share={share} status={<PanelStatus dot={dotState(agent)} />} />
-              <AgentQuota key={`quota-${agent.agentId}`} agentId={agent.agentId} state={agent.state} />
-            </>
-          }
           handle={handle}
           onReady={() => bridge.agents.watch(agent.agentId)}
           onInput={(data) => {
@@ -176,7 +185,7 @@ export function OwnPanel({
 
 /** A cota da IA deste agente (#92): lida ao abrir a aba e cada vez que ele começa ou termina. Só aparece aqui, para o dono. */
 function AgentQuota({ agentId, state }: { agentId: string; state: LocalAgentInfo["state"] }) {
-  const [rows, setRows] = useState<QuotaRow[]>([{ title: null, lines: [t("quota.reading")] }]);
+  const [shown, setShown] = useState<{ answer: QuotaAnswer; at: number } | "reading" | null>("reading");
   useEffect(() => {
     let current = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -184,12 +193,12 @@ function AgentQuota({ agentId, state }: { agentId: string; state: LocalAgentInfo
       bridge.agents.quota(agentId).then(
         (answer) => {
           if (!current) return;
-          setRows(answer ? quotaRows(answer, Date.now()) : []);
+          setShown(answer && { answer, at: Date.now() });
           // Com o painel aberto, uma janela que renova não deixa o número velho na tela.
           const wait = answer && nextReset(answer, Date.now());
           if (wait !== null && wait < MAX_TIMER_MS) timer = setTimeout(read, wait + 1_000);
         },
-        () => current && setRows([]),
+        () => current && setShown(null),
       );
     };
     read();
@@ -198,88 +207,132 @@ function AgentQuota({ agentId, state }: { agentId: string; state: LocalAgentInfo
       if (timer) clearTimeout(timer);
     };
   }, [agentId, state]);
-  if (rows.length === 0) return null;
+  if (shown === null) return null;
+  const groups = shown === "reading" ? null : quotaMeters(shown.answer, shown.at);
+  if (!groups) return <p class="agent-quota agent-quota-note">{shown === "reading" ? t("quota.reading") : quotaRows(shown.answer, shown.at)[0]?.lines[0]}</p>;
   return (
     <ul class="agent-quota">
-      {rows.map(({ title, lines }, index) => (
-        <li key={index}>
-          {title !== null && <strong>{title}</strong>}
-          {lines.map((line, at) => (
-            <span key={at}>{line}</span>
-          ))}
+      {groups.map(({ title, meters }, index) => (
+        <li key={index} class="quota-group">
+          {title !== null && <span class="quota-title">{title}</span>}
+          <span class="quota-meters">
+            {meters.map((meter, at) => (
+              <Meter key={at} meter={meter} />
+            ))}
+          </span>
         </li>
       ))}
     </ul>
   );
 }
 
+/** Uma janela da cota: a barra em pé do que resta e, ao lado, o nome, o número e quando renova. */
+function Meter({ meter: { name, left, level, resets, text } }: { meter: QuotaMeter }) {
+  return (
+    <span class={`quota-meter is-${level}`} title={text}>
+      <span class="sr-only">{text}</span>
+      <span class="quota-parts" aria-hidden="true">
+        <span class="quota-name">{name}</span>
+        <span class="quota-bar">
+          <span style={{ height: `${left}%` }} />
+        </span>
+        <span class="quota-left">{left}%</span>
+        {resets !== null && <span class="quota-resets">{resets}</span>}
+      </span>
+    </span>
+  );
+}
+
 /**
- * A barra do agente: o estado e o "Permitir uso de IA" (#73). O botão desliza a fileira de quem está na sua mesa agora, com
- * a fotinha, o nome e uma bolinha: vermelha não pode usar, verde pode. Vale só para este agente, e uma pessoa por vez.
- * O botão some numa ponte antiga (sem compartilhamento).
+ * O "Permitir" do agente (#73): um botão pequeno e, embaixo dele, o personagem de quem pode usar agora (o clique tira). O botão
+ * abre a lista de quem está na sua mesa, por cima das abas e do terminal. Vale só para este agente, e uma pessoa por vez.
+ * Some numa ponte antiga (sem compartilhamento).
  */
 function AllowAi({
   agentId,
   bridgeShared,
   share,
-  status,
 }: {
   agentId: string;
   /** Quem a ponte aceita agora (vem do canal local, não do servidor). */
   bridgeShared: number | null | undefined;
   share: Parameters<typeof OwnPanel>[0]["share"];
-  status: ComponentChildren;
 }) {
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  /** Fecha a lista sem deixar o teclado sem lugar: a pessoa em foco some, e o foco volta ao botão. */
+  const close = (): void => {
+    box.current?.querySelector<HTMLElement>(".allow-ai")?.focus();
+    setOpen(false);
+  };
+  // No mesmo instante em que a lista aparece: num efeito depois da pintura, um Esc rápido se perdia (visto no Linux do CI).
+  useLayoutEffect(() => {
+    if (!open) return;
+    // Antes de todos: o Esc fecha só a lista, e não vai para o agente nem abre a pausa.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
+    const onDown = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onDown, true);
+    };
+  }, [open]);
+
   const info = share?.infoOf(agentId);
   const allowed = whoCanType(info?.sharedWith, bridgeShared);
   // A ponte com alguém liberado sempre mostra o controle, mesmo que o escritório não anuncie mais o agente.
-  const canShare = share !== undefined && (info?.canShare === true || allowed !== null);
-  const row = share ? allowRow(info?.watchers ?? [], allowed, share.myId) : [];
+  if (share === undefined || (info?.canShare !== true && allowed === null)) return null;
+  const row = allowRow(info?.watchers ?? [], allowed, share.myId);
+  const person = ({ id, allowed: can }: (typeof row)[number]) => {
+    const name = share.nameOf(id);
+    return (
+      <button
+        type="button"
+        class="allow-person"
+        aria-pressed={can}
+        aria-label={name}
+        title={t(can ? "share.canUse" : "share.cannotUse", { name })}
+        onClick={() => {
+          const next = nextAllowed(id, allowed);
+          if (next === null) share.onShare(agentId, null);
+          else share.onShare(agentId, next, name, share.appearanceOf(next));
+          close();
+        }}
+      >
+        <PersonThumb appearance={share.appearanceOf(id)} />
+        <span class="allow-name">{name}</span>
+        <span class={`allow-dot${can ? " allow-dot--on" : ""}`} aria-hidden="true" />
+      </button>
+    );
+  };
   return (
-    <div class="agent-bar">
-      <div class="agent-bar-top">
-        {status}
-        {canShare && allowed !== null && !open && (
-          <p class="share-banner" role="status">
-            {t("share.banner", { name: share.nameOf(allowed) })}
-          </p>
-        )}
-        {canShare && (
-          <button type="button" class="allow-ai" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {t("share.allow")}
-          </button>
-        )}
-      </div>
-      {canShare && open && (
-        <div class="allow-row" role="group" aria-label={t("share.allow")}>
+    <div class="allow" ref={box}>
+      <PostIt paper={open ? "amarelo" : "escuro-2"} class="allow-ai" label={t("share.allow")} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="conta" size={15} />
+        <span class="allow-text">{t("share.allowShort")}</span>
+      </PostIt>
+      {allowed !== null && !open && person({ id: allowed, allowed: true })}
+      <span class="sr-only" role="status">
+        {allowed !== null && t("share.banner", { name: share.nameOf(allowed) })}
+      </span>
+      {open && (
+        <div class="allow-list" role="group" aria-label={t("share.allow")}>
           {row.length === 0 ? (
             <p class="allow-hint">{t("share.nobodyWatching")}</p>
           ) : (
             <>
               <ul>
-                {row.map((person) => {
-                  const name = share.nameOf(person.id);
-                  return (
-                    <li key={person.id}>
-                      <button
-                        type="button"
-                        class="allow-person"
-                        aria-pressed={person.allowed}
-                        title={t(person.allowed ? "share.canUse" : "share.cannotUse", { name })}
-                        onClick={() => {
-                          const next = nextAllowed(person.id, allowed);
-                          if (next === null) share.onShare(agentId, null);
-                          else share.onShare(agentId, next, name, share.appearanceOf(next));
-                        }}
-                      >
-                        <PersonThumb appearance={share.appearanceOf(person.id)} />
-                        <span class="allow-name">{name}</span>
-                        <span class={`allow-dot${person.allowed ? " allow-dot--on" : ""}`} aria-hidden="true" />
-                      </button>
-                    </li>
-                  );
-                })}
+                {row.map((entry) => (
+                  <li key={entry.id}>{person(entry)}</li>
+                ))}
               </ul>
               <p class="allow-hint">{t("share.hint")}</p>
             </>

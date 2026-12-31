@@ -660,6 +660,7 @@ export const en = {
   "panel.of": "· by {owner}",
   "panel.tooFar": "Get closer to the desk to see the terminal.",
   "share.allow": "Allow AI use",
+  "share.allowShort": "Allow",
   "share.banner": "{name} can type in this agent",
   "share.you": "You can type in this agent",
   "share.nobodyWatching": "No one is watching this agent right now.",

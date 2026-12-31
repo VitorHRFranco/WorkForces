@@ -23,14 +23,18 @@ export function gpuLetterSpacing(fontSize: number, cols: number, width: number, 
   return exact - whole >= 0.5 && ((whole + 1) * cols) / pixelRatio <= width ? 1 : 0;
 }
 
-/** A margem da caixa do terminal no painel (16 de cada lado) e a moldura dela (8 de recuo e 1 de borda, de cada lado): styles.css. */
-const HOST_MARGIN_X = 32;
-export const HOST_CHROME = 18;
+/**
+ * A margem da caixa do terminal no painel (8 de cada lado) e a moldura dela (6 de recuo e 1 de borda, de cada lado): styles.css.
+ * Pequenas de propósito: a letra cresce em pixels inteiros, e assim 120 colunas no painel largo (e 90 no médio) já cabem com 6.
+ */
+const HOST_MARGIN_X = 16;
+export const HOST_PADDING = 6;
+export const HOST_CHROME = 2 * HOST_PADDING + 2;
 /** O painel fica a 12 px do topo e do fundo do palco: styles.css (.desk-panel). */
 const PANEL_MARGIN_Y = 24;
 
-/** A margem de baixo da caixa (16) e a borda de baixo do painel (1): styles.css. */
-const BELOW_HOST = 17;
+/** A margem de baixo da caixa (8) e a borda de baixo do painel (1): styles.css. */
+const BELOW_HOST = 9;
 
 /**
  * Quanto espaço a grade do terminal pode ocupar. O painel encolhe até a altura da caixa (e para no limite do palco), então a

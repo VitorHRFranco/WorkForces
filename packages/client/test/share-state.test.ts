@@ -15,7 +15,7 @@ describe("whoCanType (#73)", () => {
   });
 });
 
-describe("a fileira de \"Permitir uso de IA\"", () => {
+describe("a lista de \"Permitir uso de IA\"", () => {
   it("mostra quem está na mesa agora, menos o dono, e todos começam sem permissão", () => {
     expect(allowRow([1, 2, 3], null, 1)).toEqual([
       { id: 2, allowed: false },

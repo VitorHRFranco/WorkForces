@@ -28,9 +28,23 @@ function resetTime(at: number, now: number): string {
   return format({ day: "2-digit", month: "2-digit" });
 }
 
-function windowLine({ minutes, left, resetsAt }: QuotaWindow, now: number): string {
-  const text = t("quota.left", { window: windowName(minutes), left: Math.round(left) });
-  return resetsAt === null ? text : `${text} · ${t("quota.resets", { when: resetTime(resetsAt, now) })}`;
+/** Uma janela da cota em partes, para o medidor do painel. */
+export interface QuotaMeter {
+  name: string;
+  left: number;
+  /** "low": um quarto ou menos; "end": quase no fim. */
+  level: "ok" | "low" | "end";
+  resets: string | null;
+  /** A linha inteira, para a dica e o leitor de tela. */
+  text: string;
+}
+
+function meter({ minutes, left: exact, resetsAt }: QuotaWindow, now: number): QuotaMeter {
+  const name = windowName(minutes);
+  const left = Math.round(exact);
+  const resets = resetsAt === null ? null : t("quota.resets", { when: resetTime(resetsAt, now) });
+  const text = t("quota.left", { window: name, left });
+  return { name, left, level: left <= 10 ? "end" : left <= 25 ? "low" : "ok", resets, text: resets === null ? text : `${text} · ${resets}` };
 }
 
 /** Um grupo de janelas da cota; o nome só existe quando a IA tem mais de um. */
@@ -39,16 +53,23 @@ export interface QuotaRow {
   lines: string[];
 }
 
-/** O texto da cota (#92), na dica do robô e em "Meus agentes". */
-export function quotaRows(answer: QuotaAnswer, now: number): QuotaRow[] {
-  if (!answer.quota) return [{ title: null, lines: [t(answer.pending ? "quota.pending" : "quota.none")] }];
-  const live = liveQuota(answer.quota, now);
-  // Tudo renovou desde a leitura: o número novo está a caminho.
-  if (!live) return [{ title: null, lines: [t("quota.reading")] }];
+/** Os medidores da cota em "Meus agentes"; null quando não há número, só um aviso (o de `quotaRows`). */
+export function quotaMeters(answer: QuotaAnswer, now: number): { title: string | null; meters: QuotaMeter[] }[] | null {
+  const live = answer.quota && liveQuota(answer.quota, now);
+  if (!live) return null;
   return live.groups.map((group) => ({
     title: group.name === null ? null : t(group.name === "gemini" ? "quota.geminiModels" : "quota.otherModels"),
-    lines: group.windows.map((window) => windowLine(window, now)),
+    meters: group.windows.map((window) => meter(window, now)),
   }));
+}
+
+/** O texto da cota (#92), na dica do robô e nos avisos de "Meus agentes". */
+export function quotaRows(answer: QuotaAnswer, now: number): QuotaRow[] {
+  if (!answer.quota) return [{ title: null, lines: [t(answer.pending ? "quota.pending" : "quota.none")] }];
+  const groups = quotaMeters(answer, now);
+  // Tudo renovou desde a leitura: o número novo está a caminho.
+  if (!groups) return [{ title: null, lines: [t("quota.reading")] }];
+  return groups.map(({ title, meters }) => ({ title, lines: meters.map(({ text }) => text) }));
 }
 
 /** Quanto falta para a próxima janela renovar; null se nenhuma diz quando. */

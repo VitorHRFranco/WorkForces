@@ -662,6 +662,7 @@ export const ptBR: Record<keyof typeof en, string> = {
   "panel.of": "· de {owner}",
   "panel.tooFar": "Chegue mais perto da mesa para ver o terminal.",
   "share.allow": "Permitir uso de IA",
+  "share.allowShort": "Permitir",
   "share.banner": "{name} pode digitar neste agente",
   "share.you": "Você pode digitar neste agente",
   "share.nobodyWatching": "Ninguém está vendo este agente agora.",
