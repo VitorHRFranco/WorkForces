@@ -19,6 +19,83 @@ export interface NewsRelease {
  */
 export const NEWS: readonly NewsRelease[] = [
   {
+    version: "0.7.0",
+    items: [
+      {
+        title: { "pt-BR": "Em foco", en: "Focusing" },
+        text: {
+          "pt-BR": "Em “Escritório” → status, trabalhe sem cutucadas nem convites por 25 min, 50 min ou sem limite. Seus agentes continuam avisando.",
+          en: "In “Office” → status, work without nudges or invites for 25 min, 50 min or with no limit. Your agents still alert you.",
+        },
+      },
+      {
+        title: { "pt-BR": "Números do escritório", en: "Office stats" },
+        text: {
+          "pt-BR": "Clique no painel de gráficos da parede e veja as horas dos agentes, as conversas e as reuniões de hoje, de 7 dias ou de sempre.",
+          en: "Click the chart panel on the wall to see agent hours, conversations and meetings for today, the last 7 days or all time.",
+        },
+      },
+      {
+        title: { "pt-BR": "Rolar e clicar no terminal", en: "Scroll and click in the terminal" },
+        text: {
+          "pt-BR": "A roda e o clique do mouse chegam ao agente. Vale também para o colega a quem você deu permissão.",
+          en: "The mouse wheel and clicks reach the agent. It works for the colleague you allowed, too.",
+        },
+      },
+      {
+        title: { "pt-BR": "Copiar do terminal", en: "Copy from the terminal" },
+        text: {
+          "pt-BR": "Selecionar um texto já copia. Ctrl+C com texto selecionado copia e, sem seleção, interrompe o agente, como antes.",
+          en: "Selecting text copies it. Ctrl+C copies when text is selected and, with no selection, interrupts the agent as before.",
+        },
+      },
+      {
+        title: { "pt-BR": "Linhas mudadas no Histórico", en: "Changed lines in History" },
+        text: {
+          "pt-BR": "Ao lado de cada período de trabalho do agente, quantas linhas do projeto entraram e saíram, como +120 −34.",
+          en: "Next to each of the agent's working periods, see how many project lines were added and removed, like +120 −34.",
+        },
+      },
+      {
+        title: { "pt-BR": "Quem usou o seu agente", en: "Who used your agent" },
+        text: {
+          "pt-BR": "O Histórico mostra o personagem do colega que digitou ou clicou no seu agente em cada período.",
+          en: "History shows the character of the colleague who typed or clicked in your agent in each period.",
+        },
+      },
+    ],
+    fixes: [
+      {
+        title: { "pt-BR": "Terminal maior", en: "A bigger terminal" },
+        text: {
+          "pt-BR": "Em “Meus agentes”, o Permitir e a cota da IA subiram para o topo, e o terminal ganhou o espaço.",
+          en: "In “My agents”, Allow and the AI quota moved to the top, and the terminal got the space.",
+        },
+      },
+      {
+        title: { "pt-BR": "Símbolos do terminal", en: "Terminal symbols" },
+        text: {
+          "pt-BR": "As bordas, setas e caixas que as IAs desenham aparecem inteiras e do tamanho certo.",
+          en: "The borders, arrows and boxes that AIs draw now show up whole and at the right size.",
+        },
+      },
+      {
+        title: { "pt-BR": "Trabalhando ou parado", en: "Working or idle" },
+        text: {
+          "pt-BR": "O Codex e o Antigravity não aparecem mais como parados quando estão trabalhando sem mexer na tela.",
+          en: "Codex and Antigravity no longer show as idle while they work without changing the screen.",
+        },
+      },
+      {
+        title: { "pt-BR": "Botão do status", en: "Status button" },
+        text: {
+          "pt-BR": "Com o terminal aberto numa janela menor, a barra da voz não cobre mais o botão do status no menu “Escritório”.",
+          en: "With the terminal open in a smaller window, the voice bar no longer covers the status button in the “Office” menu.",
+        },
+      },
+    ],
+  },
+  {
     version: "0.6.3",
     items: [
       {

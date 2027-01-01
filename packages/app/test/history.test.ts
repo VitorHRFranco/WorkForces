@@ -426,7 +426,7 @@ describe("linhas mudadas e quem usou (#172)", () => {
       history.addLines("a1", clock, { added: 1, removed: 0, together: false });
     }
     expect(working().reduce((sum, interval) => sum + (interval.lines?.added ?? 0), 0)).toBe(2_010);
-  });
+  }, 60_000); // grava o arquivo milhares de vezes: 10 s num computador livre
 
   it("fechar e abrir o app mantém tudo; a aparência é a do dia", () => {
     go(at(9), "working");

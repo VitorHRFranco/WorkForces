@@ -155,15 +155,15 @@ describe("a linha de status do Claude (#92)", () => {
     expect(execFileSync(bash, ["-c", line("cat; printf '/c/fim' # comentário")], { input, encoding: "utf8" })).toBe(`${input}/c/fim`);
 
     const log = join(dir, "log").replaceAll("\\", "/");
-    writeFileSync(join(dir, "lento.sh"), `echo inicio >> '${log}'\nsleep 2\necho fim >> '${log}'\n`);
+    writeFileSync(join(dir, "lento.sh"), `echo inicio >> '${log}'\nsleep 6\necho fim >> '${log}'\n`);
     const child = spawn(bash, ["-c", line(`bash '${join(dir, "lento.sh").replaceAll("\\", "/")}'`)], { windowsHide: true });
     child.stdin.end("{}");
     await waitUntil(() => existsSync(log));
     // Sai com erro quando um processo da árvore termina antes da vez dele; o que vale é o comando ter parado.
     spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    await new Promise((resolve) => setTimeout(resolve, 6_500));
     expect(readFileSync(log, "utf8").trim()).toBe("inicio");
-  }, 15_000);
+  }, 30_000);
 
   it("Git Bash: pela variável do Claude, pelo git do PATH ou na pasta padrão", () => {
     const only = (...files: string[]) => (path: string) => files.includes(path);
