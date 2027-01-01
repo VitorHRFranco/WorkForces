@@ -22,6 +22,13 @@ export const NEWS: readonly NewsRelease[] = [
     version: "0.7.0",
     items: [
       {
+        title: { "pt-BR": "Em foco", en: "Focusing" },
+        text: {
+          "pt-BR": "Em “Escritório” → status, trabalhe sem cutucadas nem convites por 25 min, 50 min ou sem limite. Seus agentes continuam avisando.",
+          en: "In “Office” → status, work without nudges or invites for 25 min, 50 min or with no limit. Your agents still alert you.",
+        },
+      },
+      {
         title: { "pt-BR": "Números do escritório", en: "Office stats" },
         text: {
           "pt-BR": "Clique no painel de gráficos da parede e veja as horas dos agentes, as conversas e as reuniões de hoje, de 7 dias ou de sempre.",
@@ -77,6 +84,13 @@ export const NEWS: readonly NewsRelease[] = [
         text: {
           "pt-BR": "O Codex e o Antigravity não aparecem mais como parados quando estão trabalhando sem mexer na tela.",
           en: "Codex and Antigravity no longer show as idle while they work without changing the screen.",
+        },
+      },
+      {
+        title: { "pt-BR": "Botão do status", en: "Status button" },
+        text: {
+          "pt-BR": "Com o terminal aberto numa janela menor, a barra da voz não cobre mais o botão do status no menu “Escritório”.",
+          en: "With the terminal open in a smaller window, the voice bar no longer covers the status button in the “Office” menu.",
         },
       },
     ],
