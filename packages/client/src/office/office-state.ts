@@ -1,6 +1,6 @@
 import { DoorRule } from "../audio/door-rule";
 import { conversationOf } from "./chat-tabs";
-import { FEATURE_SCHEDULE, LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type BusySlot, type PrivateEntry, type AgentInfo, type ChatEntry, type DecorState, type DeskInfo, type KnockOutcome, type LocalPullRequest, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type PullRequest, type Reaction, type ScheduleAlertKind, type ScheduleOutcome, type SchedulePerson, type ScheduledMeeting, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
+import { FEATURE_SCHEDULE, LIMITS, PRIVATE_HISTORY, ROOM_HISTORY, type BusySlot, type PrivateEntry, type AgentInfo, type ChatEntry, type DecorState, type DeskInfo, type Focus, type KnockOutcome, type LocalPullRequest, type MeetingInfo, type MeetingInviteOutcome, type NudgeOutcome, type PlayerInfo, type PlayerStatus, type Point, type PullRequest, type Reaction, type ScheduleAlertKind, type ScheduleOutcome, type SchedulePerson, type ScheduledMeeting, type ServerToClient, type VoiceState, type WelcomeMe } from "@workforces/protocol";
 import { useEffect, useState } from "preact/hooks";
 
 /** Ordem dos agentes numa mesa: rótulo, depois id (para empate). */
@@ -66,7 +66,7 @@ export class OfficeState {
   private readonly meetingInvitedListeners = new Set<(name: string) => void>();
   private readonly inviteResultListeners = new Set<(toId: number, result: MeetingInviteOutcome) => void>();
   private readonly knockedListeners = new Set<(name: string, mine: boolean) => void>();
-  private readonly knockResultListeners = new Set<(result: KnockOutcome, hostName: string) => void>();
+  private readonly knockResultListeners = new Set<(result: KnockOutcome, hostName: string, hostId: number | undefined) => void>();
   /** Avisos "começou" que a pessoa já viu e fechou: o servidor manda de novo a cada conexão (#124). */
   private readonly scheduleSeen = new Set<number>();
   private readonly scheduleAlertListeners = new Set<(kind: ScheduleAlertKind, meeting: ScheduledMeeting, by?: string) => void>();
@@ -136,7 +136,7 @@ export class OfficeState {
   }
 
   /** O que houve com a sua batida (#123). */
-  onKnockResult(listener: (result: KnockOutcome, hostName: string) => void): () => void {
+  onKnockResult(listener: (result: KnockOutcome, hostName: string, hostId: number | undefined) => void): () => void {
     this.knockResultListeners.add(listener);
     return () => this.knockResultListeners.delete(listener);
   }
@@ -335,7 +335,7 @@ export class OfficeState {
       case "playerStatus": {
         const player = this.players.get(message.playerId);
         if (!player) return;
-        this.players.set(player.id, { ...player, status: message.status });
+        this.players.set(player.id, { ...player, status: message.status, focus: message.focus });
         break;
       }
       case "playerVoice": {
@@ -446,7 +446,7 @@ export class OfficeState {
         if (message.result === "sent") this.knocking = message.room;
         else if (this.knocking === message.room) this.knocking = null;
         if (message.result === "letIn" && this.room !== message.room) this.invite = { room: message.room, name, letIn: true };
-        for (const listener of this.knockResultListeners) listener(message.result, name);
+        for (const listener of this.knockResultListeners) listener(message.result, name, this.meetings.get(message.room)?.hostId);
         break;
       }
       case "scheduleList":
@@ -547,12 +547,12 @@ export class OfficeState {
   }
 
   /** Atualiza o próprio status na hora (o servidor não devolve `playerStatus` para quem mudou, #60). */
-  setMyStatus(status: PlayerStatus): void {
+  setMyStatus(status: PlayerStatus, focus?: Focus): void {
     const meId = this.me?.id;
     if (meId === undefined) return;
     const player = this.players.get(meId);
-    if (!player || player.status === status) return;
-    this.players.set(meId, { ...player, status });
+    if (!player || (player.status === status && player.focus === focus)) return;
+    this.players.set(meId, { ...player, status, focus });
     this.version++;
     for (const listener of this.listeners) listener();
   }

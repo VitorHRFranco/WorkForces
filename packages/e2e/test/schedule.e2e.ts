@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { enterMeetingRoom, leaveMeetingRoom, openTv, startOffice, walkToMeetingDoor, type Office } from "./support/office.js";
+import { enterMeetingRoom, leaveMeetingRoom, openTv, pickStatus, startOffice, walkToMeetingDoor, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -168,8 +168,7 @@ test("reunião marcada: marcar, avisos soon e now, ir para a sala, entrada autom
   await ana.keyboard.press("Escape");
 
   // Modo Ocupado (silêncio total; aviso volta ao sair se não acabou) + outra reunião na sala + notificação com assunto.
-  await button(bia, "Escritório").click();
-  await button(bia, "Disponível").click();
+  await pickStatus(bia, "Ocupado");
   await expect(bia.getByRole("button", { name: "Voltar para Disponível", exact: true })).toBeVisible();
   await clearSounds(bia);
 

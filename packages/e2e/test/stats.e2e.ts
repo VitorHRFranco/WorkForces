@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { isStatsPiece, mergeStats, type OfficeStatsSent, type Point, type StatTotals } from "@workforces/protocol";
-import { startOffice, type Office } from "./support/office.js";
+import { pickStatus, startOffice, type Office } from "./support/office.js";
 
 const SIZE = { width: 1240, height: 800 };
 const MINUTE = 60_000;
@@ -103,8 +103,7 @@ test("o painel da parede mostra os números do escritório, que mudam sozinhos c
     await ana.screenshot({ path: "test-results/numeros-noutra-parede.png" });
 
     // Ocupado, o painel não responde.
-    await button("Escritório").click();
-    await button("Disponível").click();
+    await pickStatus(ana, "Ocupado");
     await expect(button("Voltar para Disponível")).toBeVisible();
     await clickMap(ana, ELSEWHERE);
     await expect(card(ana)).toHaveCount(0);

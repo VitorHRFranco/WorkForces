@@ -75,6 +75,13 @@ describe("o sinal de status e ausente automático (#60)", () => {
     expect(statusToResend(signal, [FEATURE_TYPING], undefined)).toBeNull();
   });
 
+  it("com foco (#177) de um dos lados, reenvia mesmo com o status igual: o servidor pode ter outro horário, ou nenhum", () => {
+    const signal = new StatusSignal(0);
+    signal.choose("busy", 1_000);
+    expect(statusToResend(signal, [FEATURE_STATUS], "busy", true)).toBe("busy");
+    expect(statusToResend(signal, [FEATURE_TYPING], "busy", true)).toBeNull();
+  });
+
   it("servidor que não percebeu a queda ainda guarda Ocupado: reenvia Disponível", () => {
     const signal = new StatusSignal(0);
     expect(statusToResend(signal, [FEATURE_STATUS], "busy")).toBe("available");

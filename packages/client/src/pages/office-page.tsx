@@ -1,5 +1,5 @@
 import { FEATURE_ADMIN, FEATURE_AGENT_PR, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_MOUSE, FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, inMusic, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type OfficeStatsSent, type PlayerStatus, type Point, type Reaction, type TerminalMouse } from "@workforces/protocol";
+  FEATURE_AGENT_MOUSE, FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, inMusic, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Focus, type Me, type OfficeMap, type OfficeStatsSent, type PlayerStatus, type Point, type Reaction, type TerminalMouse } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { createMusic, type Music } from "../audio/music";
@@ -25,6 +25,8 @@ import { OfficeConnection } from "../office/connection";
 import { IpcSocket } from "../office/ipc-socket";
 import { BusyMissed, missedText } from "../office/busy-missed";
 import { BusyOverlay } from "../office/busy-overlay";
+import { FocusBar } from "../office/focus-bar";
+import { FocusDesk, deskNote, focusOver, focusUntil, unreachableText } from "../office/focus";
 import { ChatBox } from "../office/chat-box";
 import { shouldAlert } from "../office/mention-alert";
 import type { ChatTabId } from "../office/chat-tabs";
@@ -255,18 +257,32 @@ export function OfficePage() {
   const typingSignal = useRef<TypingSignal | null>(null);
   const statusSignal = useMemo(() => new StatusSignal(Date.now()), []);
   const [chosenStatus, setChosenStatus] = useState<ChosenStatus>("available");
+  /** Em foco (#177): para os colegas é um Ocupado, mas o app continua inteiro e os agentes avisam. */
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
   /** Modo Ocupado (#106): uma camada cobre o escritório, e nada anda, toca nem avisa até a pessoa voltar. */
-  const busy = chosenStatus === "busy";
+  const busy = chosenStatus === "busy" && focus === null;
   const busyRef = useRef(busy);
   busyRef.current = busy;
+  /** Ocupado ou em foco: nada do que vem dos colegas chama a atenção. */
+  const unreachable = chosenStatus === "busy";
+  const unreachableRef = useRef(unreachable);
+  unreachableRef.current = unreachable;
   const missed = useMemo(() => new BusyMissed(), []);
+  const focusDesk = useMemo(() => new FocusDesk((closed) => connection.current?.setDeskClosed(closed) ?? false), []);
+  /** O fim do foco, para o relógio da conexão, que não vê o render de agora. */
+  const endFocusRef = useRef<(timeUp: boolean) => void>(() => {});
   // O status vai ao servidor sem passar do limite dele: o que vier rápido demais espera e sai o último (#60).
   const statusFlush = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const statusSender = useMemo(() => new StatusSender((status) => connection.current?.setStatus(status)), []);
-  const sendStatus = useCallback(
+  const statusSender = useMemo(() => new StatusSender<{ status: PlayerStatus; focus: Focus | undefined }>(({ status, focus }) => connection.current?.setStatus(status, focus)), []);
+  /** O seu status, na hora para você e pelo servidor para os outros. O foco (#177) só existe em Ocupado. */
+  const tellStatus = useCallback(
     (status: PlayerStatus) => {
+      const focus = (status === "busy" && focusRef.current) || undefined;
+      state.setMyStatus(status, focus);
       if (!state.features.includes(FEATURE_STATUS)) return;
-      const wait = statusSender.push(status, Date.now());
+      const wait = statusSender.push({ status, focus }, Date.now());
       if (wait === null || statusFlush.current !== null) return;
       statusFlush.current = setTimeout(() => {
         statusFlush.current = null;
@@ -512,21 +528,25 @@ export function OfficePage() {
     closeStatsCard();
     closeTvCard();
   }, [busy, decorating]);
-  // Como o CI do PR acabou (#120): aparece com a pessoa na janela, ou quando ela volta, pela notificação ou não.
+  /** Um aviso que espera a pessoa estar na janela; outro com a mesma chave toma o lugar dele. */
+  const tellWhenHere = useRef<(key: string, text: string) => void>(() => {});
+  // Como o CI do PR acabou (#120) e o fim do foco (#177): aparecem com a pessoa na janela, ou quando ela volta, pela notificação ou não.
   useEffect(() => {
     let here = document.hasFocus();
-    /** Número do PR → como o CI dele acabou. */
-    const ended = new Map<number, string>();
+    const waiting = new Map<string, string>();
     const show = () => {
-      if (ended.size === 0 || !here) return;
-      showChatToast([...ended.values()].join("; "));
-      ended.clear();
+      if (waiting.size === 0 || !here) return;
+      showChatToast([...waiting.values()].join("; "));
+      waiting.clear();
+    };
+    tellWhenHere.current = (key, text) => {
+      waiting.set(key, text);
+      show();
     };
     const off = bridge?.agents?.onEvent((event) => {
       if (event.type !== "ciEnd" || busyRef.current) return;
       uiSound.play("bloop");
-      ended.set(event.number, t(CI_ENDED[event.end], { number: event.number }));
-      show();
+      tellWhenHere.current(`ci ${event.number}`, t(CI_ENDED[event.end], { number: event.number }));
     });
     const offFocus = bridge?.windowState?.onFocus((focused) => {
       here = focused;
@@ -615,15 +635,16 @@ export function OfficePage() {
   useEffect(() => {
     if (!quiet) return;
     scene.current?.halt();
-    voice.controller.setBusy(true);
     screen.setBusy(true);
     bridge?.attention?.setBusy(true);
     return () => {
-      voice.controller.setBusy(false);
       screen.setBusy(false);
       bridge?.attention?.setBusy(false);
     };
-  }, [quiet, voice, screen]);
+  }, [quiet, screen]);
+  // Em foco (#177), a voz também se cala; a tela compartilhada e os avisos dos agentes, não.
+  const voiceless = unreachable && endScreen === null;
+  useEffect(() => voice.controller.setBusy(voiceless), [voiceless, voice]);
   /** Administração (#71): a confirmação de expulsar/banir, a lista de banidos e o aviso de erro de uma ação. */
   const [adminConfirm, setAdminConfirm] = useState<{ kind: "kick" | "ban"; id: number; name: string; away: boolean } | null>(null);
   const [bannedOpen, setBannedOpen] = useState(false);
@@ -651,7 +672,8 @@ export function OfficePage() {
   useEffect(() => {
     const off = state.onLiveChat((entry) => {
       if (!shouldAlert(entry, state.me)) return;
-      if (busyRef.current) return missed.mention();
+      // Em foco, com o chat aberto, a pessoa já está vendo a mensagem.
+      if (unreachableRef.current) return focusRef.current && chatOpenRef.current ? undefined : missed.mention();
       if (!chatOpenRef.current) showChatToast(t("chat.mentionedYou", { name: entry.name }));
       if (!document.hasFocus()) bridge?.attention?.request();
       uiSound.play("bloop");
@@ -660,49 +682,52 @@ export function OfficePage() {
     const offPrivate = state.onLivePrivate((entry) => {
       if (entry.fromId === state.me?.id) return;
       setClosedTabs((closed) => (closed.has(entry.fromId) ? new Set([...closed].filter((id) => id !== entry.fromId)) : closed));
-      if (busyRef.current) return missed.privateMessage();
+      if (unreachableRef.current) return focusRef.current && chatOpenRef.current && activeTabRef.current === entry.fromId ? undefined : missed.privateMessage();
       if (!chatOpenRef.current || activeTabRef.current !== entry.fromId) showChatToast(t("chat.privateFrom", { name: entry.name }));
       if (!document.hasFocus()) bridge?.attention?.request();
       uiSound.play("bloop");
     });
     // Cutucaram você (#107). Fora de foco, quem avisa é o app: a notificação toca o som do sistema mesmo com o escritório mudo.
     const offNudged = state.onNudged((_fromId, name) => {
-      if (busyRef.current) return;
+      if (unreachableRef.current) return;
       void bridge.attention
         .nudge(name)
         .catch(() => false)
         .then((notified) => {
-          if (notified || busyRef.current) return;
+          if (notified || unreachableRef.current) return;
           showChatToast(t("nudge.received", { name }));
           uiSound.play("bloop");
         });
     });
     // O convite para uma reunião (#122) fica no alto até a resposta; aqui é só chamar a atenção.
     const offInvited = state.onMeetingInvited((name) => {
-      if (busyRef.current) return;
+      if (unreachableRef.current) return;
       void bridge.attention
         .meeting(name)
         .catch(() => false)
         .then((notified) => {
-          if (!notified && !busyRef.current) uiSound.play("bloop");
+          if (!notified && !unreachableRef.current) uiSound.play("bloop");
         });
     });
-    const offInviteResult = state.onInviteResult((toId, result) => showChatToast(t(result === "offline" ? "nudge.offline" : `meeting.${result}`, { name: state.privateName(toId) })));
+    const offInviteResult = state.onInviteResult((toId, result) => {
+      const name = state.privateName(toId);
+      showChatToast(result === "busy" ? unreachableText("meeting", name, state.players.get(toId)?.focus) : t(result === "offline" ? "nudge.offline" : `meeting.${result}`, { name }));
+    });
     // Bateram na porta (#123): todos na sala ouvem; só quem conduz recebe a notificação, fora de foco.
     const offKnocked = state.onKnocked((name, mine) => {
-      if (busyRef.current) return;
+      if (unreachableRef.current) return;
       if (!mine) return uiSound.play("knock");
       void bridge.attention
         .knock(name)
         .catch(() => false)
         .then((notified) => {
-          if (!notified && !busyRef.current) uiSound.play("knock");
+          if (!notified && !unreachableRef.current) uiSound.play("knock");
         });
     });
-    const offKnockResult = state.onKnockResult((result, name) => {
+    const offKnockResult = state.onKnockResult((result, name, hostId) => {
       if (result === "sent") uiSound.play("knock");
       else if (result === "letIn") uiSound.play("bloop");
-      else showChatToast(t(result === "busy" ? "nudge.busy" : `knock.${result}`, { name }));
+      else showChatToast(result === "busy" ? unreachableText("nudge", name, state.players.get(hostId ?? -1)?.focus) : t(`knock.${result}`, { name }));
     });
     // Aviso de reunião marcada (#124): em Ocupado, silêncio total; fora de foco, notificação do sistema com o assunto.
     const offScheduleAlert = state.onScheduleAlert((kind, meeting, by) => {
@@ -726,7 +751,10 @@ export function OfficePage() {
           if (!notified && !busyRef.current) uiSound.play("bloop");
         });
     });
-    const offNudgeResult = state.onNudgeResult((toId, result) => showChatToast(t(`nudge.${result}`, { name: state.privateName(toId) })));
+    const offNudgeResult = state.onNudgeResult((toId, result) => {
+      const name = state.privateName(toId);
+      showChatToast(result === "busy" ? unreachableText("nudge", name, state.players.get(toId)?.focus) : t(`nudge.${result}`, { name }));
+    });
     const offFailed = state.onPrivateFailed((toId) => {
       showChatToast(t("chat.privateNotSent", { name: state.privateName(toId) }));
       const text = lastPrivate.current.get(toId);
@@ -799,11 +827,10 @@ export function OfficePage() {
         if (message.type === "welcome") {
           // Depois de reconectar, o servidor não sabe onde o avatar está: manda a posição antes de voltar a assistir.
           moves.resend();
-          const resend = statusToResend(statusSignal, state.features, state.players.get(state.me?.id ?? -1)?.status);
-          if (resend) {
-            state.setMyStatus(resend);
-            sendStatus(resend);
-          }
+          const mine = state.players.get(state.me?.id ?? -1);
+          const resend = statusToResend(statusSignal, state.features, mine?.status, focusRef.current !== null || mine?.focus !== undefined);
+          if (resend) tellStatus(resend);
+          focusDesk.welcome(focusRef.current !== null);
           const note = noteKeeper.welcome(state.features, state.players.get(state.me?.id ?? -1)?.statusNote);
           if (note) sendNote(note.note);
           if (watchingRef.current) conn.watch(watchingRef.current);
@@ -906,9 +933,7 @@ export function OfficePage() {
     });
     typingSignal.current = typing;
     const applyStatus = (next: PlayerStatus | null) => {
-      if (!next) return;
-      state.setMyStatus(next);
-      sendStatus(next);
+      if (next) tellStatus(next);
     };
     const onActivity = () => applyStatus(statusSignal.activity(Date.now()));
     const activityEvents = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
@@ -927,6 +952,7 @@ export function OfficePage() {
     const signalTick = setInterval(() => {
       const now = Date.now();
       typing.tick(now);
+      if (focusOver(focusRef.current, now)) endFocusRef.current(true);
       applyStatus(statusSignal.tick(now));
       state.pruneExpiredSchedules(now);
       if (modalRef.current === "schedule" || state.scheduleAlerts.size > 0) setScheduleNow(now);
@@ -944,8 +970,11 @@ export function OfficePage() {
       // O estilo do robô também (#75): o welcome já traz a mesa da pessoa com ele.
       .then(() => sendProfileRobotStyle({ get: () => bridge.robotStyle.get(), put: (style) => api.setRobotStyle(style), log: (message) => console.warn(message) }))
       .then(() => sendProfileName({ get: () => bridge.name.get(), current: me.name, put: (name) => api.setName(name), log: (message) => console.warn(message) }))
-      .then(({ result, name }) => {
+      .then(async ({ result, name }) => {
+        // A mesa fechada pelo foco numa visita anterior (#177): a anotação é deste escritório, e vem antes do welcome.
+        const here = await bridge.offices.current().catch(() => null);
         if (cancelled) return;
+        if (here) focusDesk.load(deskNote(here.id ?? here.url));
         setNameNotice(result === "taken" ? t("office.nameTaken", { old: name }) : null);
         conn.start();
       });
@@ -1275,13 +1304,18 @@ export function OfficePage() {
     else runAdmin(api.admin.setAdmin(row.id, button === "promote"));
   };
 
-  const chooseStatus = (next: ChosenStatus) => {
+  /** `nextFocus`: em foco (#177), sempre com "busy". `timeUp`: o foco acabou sozinho, na hora marcada. */
+  const chooseStatus = (next: ChosenStatus, nextFocus: Focus | null = null, timeUp = false) => {
+    const wasFocusing = focusRef.current !== null;
     const changed = statusSignal.choose(next, Date.now());
     setChosenStatus(statusSignal.chosen);
-    if (changed) {
-      state.setMyStatus(changed);
-      sendStatus(changed);
-    }
+    setFocus(nextFocus);
+    focusRef.current = nextFocus;
+    if (changed || wasFocusing || nextFocus) tellStatus(statusSignal.effective);
+    // Numa reunião, a mesa fica como está: a pessoa não está nela.
+    if (nextFocus) focusDesk.start(myRoom !== null && state.meetings.has(myRoom) ? undefined : state.desks.get(state.me?.deskId ?? ""));
+    else if (wasFocusing) focusDesk.end();
+    if (nextFocus) return;
     if (next === "busy") {
       // Nada fica aberto por cima ou atrás da camada (#106); o chat e os painéis só se escondem, com o que tinham.
       if (modalRef.current === "board") closeBoard();
@@ -1298,9 +1332,15 @@ export function OfficePage() {
     const now = Date.now();
     state.pruneExpiredSchedules(now);
     setScheduleNow(now);
-    const text = missedText(missed.take());
-    if (text !== null) showChatToast(text);
+    const text = missedText(missed.take(), timeUp ? "timeUp" : wasFocusing ? "focus" : "busy");
+    if (text === null) return;
+    if (!timeUp) return showChatToast(text);
+    uiSound.play("bloop");
+    void bridge?.attention?.focusOver().catch(() => {});
+    tellWhenHere.current("focus", text);
   };
+  const endFocus = (timeUp: boolean) => chooseStatus("available", null, timeUp);
+  endFocusRef.current = endFocus;
 
   /** Um modal aberto pelo teclado a partir do menu Escritório: ao fechar, o foco volta ao "Escritório" (o mini sumiu com o menu). */
   const closeModal = () => {
@@ -1439,7 +1479,7 @@ export function OfficePage() {
     );
 
   return (
-    <div class={busy ? "office is-ocupado" : decorating ? "office is-decorando" : "office"} inert={busy}>
+    <div class={busy ? "office is-ocupado" : decorating ? "office is-decorando" : focus ? "office is-em-foco" : "office"} inert={busy}>
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
@@ -1498,8 +1538,8 @@ export function OfficePage() {
               {t("office.noDesk")}
             </p>
           )}
-          {/* O convite de uma reunião (#122): no modo Ocupado ele espera a volta. */}
-          {state.invite && !busy && !state.choosing && (
+          {/* O convite de uma reunião (#122): no modo Ocupado ou em foco ele espera a volta. */}
+          {state.invite && !unreachable && !state.choosing && (
             <MeetingInvite
               name={state.invite.name}
               letIn={state.invite.letIn}
@@ -1538,7 +1578,7 @@ export function OfficePage() {
           {knockable !== null && state.isShut(knockable) && !busy && !state.choosing && !decorating && (
             <KnockBar hostName={state.hostName(knockable)} waiting={state.knocking === knockable} onKnock={() => connection.current?.meeting({ type: "knock", room: knockable })} />
           )}
-          {hosted?.knocks && !busy && !state.choosing && (
+          {hosted?.knocks && !unreachable && !state.choosing && (
             <KnockRequests people={hosted.knocks} onAnswer={(fromId, letIn) => connection.current?.meeting({ type: "knockAnswer", room: hosted.room, fromId, letIn })} />
           )}
           {(barMeeting || barBoard) && !state.choosing && !decorating && <MeetingBar meeting={barMeeting} onBoard={barBoard} />}
@@ -1618,7 +1658,15 @@ export function OfficePage() {
                     onClose={() => setMenu(null)}
                     desk={myDesk ?? null}
                     status={state.features.includes(FEATURE_STATUS) ? chosenStatus : null}
-                    onStatus={chooseStatus}
+                    focus={focus}
+                    onStatus={(next) => {
+                      chooseStatus(next);
+                      focusOfficeMenu();
+                    }}
+                    onFocus={(minutes) => {
+                      chooseStatus("busy", focusUntil(minutes, Date.now()));
+                      focusOfficeMenu();
+                    }}
                     note={state.features.includes(FEATURE_STATUS_NOTE) ? state.myStatusNote : undefined}
                     onNote={() => {
                       uiSound.play("open");
@@ -1626,7 +1674,11 @@ export function OfficePage() {
                       setModal("note");
                     }}
                     deskBubble={state.features.includes(FEATURE_DESK_BUBBLE)}
-                    onToggleDesk={() => myDesk && connection.current?.setDeskClosed(!myDesk.closed)}
+                    onToggleDesk={() => {
+                      if (!myDesk) return;
+                      focusDesk.touched();
+                      connection.current?.setDeskClosed(!myDesk.closed);
+                    }}
                     onSchedule={
                       hasSchedule
                         ? () => {
@@ -1660,8 +1712,9 @@ export function OfficePage() {
                 }
               />
             )}
+            {focus && <FocusBar focus={focus} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} raised={hasVoice} onEnd={() => endFocus(false)} />}
             {hasVoice && (
-              <VoiceBar voice={voice.controller} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} onMicSettings={bridge.voice.openMicSettings}>
+              <VoiceBar voice={voice.controller} focusing={focus !== null} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} onMicSettings={bridge.voice.openMicSettings}>
                 {hasScreen && (
                   <ScreenButton
                     state={shareButtonState({ live: screen.sharing, canShare, others: watchedScreen })}

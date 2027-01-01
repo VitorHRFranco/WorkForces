@@ -125,3 +125,23 @@ describe("OfficeConnection: o escritório é de outra versão (#126)", () => {
     expect({ seen, opened }).toEqual({ seen: ["outdated"], opened: 1 });
   });
 });
+
+describe("OfficeConnection: o foco (#177)", () => {
+  it("manda quanto falta na hora do envio, e não a hora do fim", () => {
+    const connection = new OfficeConnection(handlers, () => new FakeSocket());
+    connection.start();
+    const until = Date.now() + 25 * 60_000;
+    vi.advanceTimersByTime(60_000);
+    connection.setStatus("busy", { until });
+    connection.setStatus("busy", { until: null });
+    connection.setStatus("busy", { until: Date.now() - 1 });
+    connection.setStatus("available");
+    expect(FakeSocket.last!.sent).toEqual([
+      { type: "setStatus", status: "busy", focus: { leftMs: 24 * 60_000 } },
+      { type: "setStatus", status: "busy", focus: { leftMs: null } },
+      { type: "setStatus", status: "busy", focus: { leftMs: 1 } },
+      { type: "setStatus", status: "available" },
+    ]);
+    connection.stop();
+  });
+});

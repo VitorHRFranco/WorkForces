@@ -545,3 +545,12 @@
 .zoom-note.is-shown + .screen-toast {
   bottom: 130px;
 }
+
+/* Em foco (#177), os dois ficam acima da barrinha dele. */
+.is-em-foco .screen-toast {
+  bottom: 150px;
+}
+
+.is-em-foco .zoom-note.is-shown + .screen-toast {
+  bottom: 188px;
+}

@@ -902,30 +902,28 @@ async function start(): Promise<void> {
   on("app:attentionRequest", () => {
     if (!personBusy && window && !window.isDestroyed() && !window.isFocused()) window.flashFrame(true);
   });
-  // Cutucaram a pessoa (#107), a convidaram para uma reunião (#122) ou bateram na porta da dela (#123) com a janela fora de foco: pisca e notifica; clicar abre o app.
-  const notifyCall = (title: "nudge.received" | "meeting.received" | "knock.received", from: unknown): boolean => {
-    if (personBusy || typeof from !== "string" || !window || window.isDestroyed()) return false;
-    // Escondida ou minimizada, a janela pode ainda se dizer em foco.
-    if (window.isVisible() && !window.isMinimized() && window.isFocused()) return false;
-    // O nome é de outra pessoa: uma linha curta de texto.
-    const name = cleanNotificationText(from, 40);
-    window.flashFrame(true);
-    showNotification({ title: tr(title, { name }), body: tr("nudge.body") }, showWindow);
-    return true;
-  };
-  const notifySchedule = (payload: unknown): boolean => {
+  /** Com a janela fora de foco, pisca e notifica; clicar abre o app. Escondida ou minimizada, ela pode ainda se dizer em foco. */
+  const notifyAway = (title: string): boolean => {
     if (personBusy || !window || window.isDestroyed()) return false;
     if (window.isVisible() && !window.isMinimized() && window.isFocused()) return false;
-    const title = formatScheduleNotification(payload);
-    if (title === null) return false;
     window.flashFrame(true);
     showNotification({ title, body: tr("nudge.body") }, showWindow);
     return true;
+  };
+  // Cutucaram a pessoa (#107), a convidaram para uma reunião (#122) ou bateram na porta da dela (#123).
+  const notifyCall = (title: "nudge.received" | "meeting.received" | "knock.received", from: unknown): boolean => {
+    // O nome é de outra pessoa: uma linha curta de texto.
+    return typeof from === "string" && notifyAway(tr(title, { name: cleanNotificationText(from, 40) }));
+  };
+  const notifySchedule = (payload: unknown): boolean => {
+    const title = formatScheduleNotification(payload);
+    return title !== null && notifyAway(title);
   };
   handle("app:nudged", (from) => notifyCall("nudge.received", from));
   handle("app:meetingInvited", (from) => notifyCall("meeting.received", from));
   handle("app:knocked", (from) => notifyCall("knock.received", from));
   handle("app:scheduleAlert", (payload) => notifySchedule(payload));
+  handle("app:focusOver", () => notifyAway(tr("focus.over")));
   on("app:attentionBusy", (busy) => {
     personBusy = busy === true;
   });

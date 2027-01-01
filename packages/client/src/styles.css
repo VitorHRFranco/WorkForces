@@ -343,7 +343,8 @@ button.person-row:focus-visible {
 }
 
 .person-you,
-.person-agents {
+.person-agents,
+.person-focus {
   color: var(--wf-text-2);
   font-weight: 400;
   font-size: 13px;
@@ -618,6 +619,123 @@ button.person-row:focus-visible {
 
 .wf-status-dot.is-away {
   background: #f4b41b;
+}
+
+.wf-status-dot.is-focus {
+  background: #a970ff;
+}
+
+/* As opções de status (#177), em cima do mini dele, que é o primeiro da fileira. */
+.status-card {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  /* A borda direita 40 px depois do mini, que tem 50 de largura. */
+  left: -246px;
+  z-index: 3;
+  box-sizing: border-box;
+  width: 336px;
+  padding: 10px;
+  background: var(--wf-panel);
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  color: var(--wf-text);
+}
+
+.status-option {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 0 8px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+button.status-option {
+  cursor: pointer;
+}
+
+.status-option:hover,
+.status-option:focus-visible,
+.status-option.is-current,
+.status-option[aria-pressed="true"] {
+  background: var(--wf-escuro-2);
+}
+
+.status-option > .wf-status-dot {
+  justify-self: center;
+}
+
+.status-option > strong {
+  font: 600 17px/1.2 var(--wf-font-titulo);
+}
+
+.status-option > small {
+  grid-column: 2;
+  color: var(--wf-text-2);
+  font: 400 15.5px/1.25 var(--wf-font-mao);
+}
+
+.focus-times {
+  display: flex;
+  grid-column: 2;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.focus-times .wf-postit {
+  min-width: 58px;
+  min-height: 34px;
+  font: 600 15px/1.2 var(--wf-font-titulo);
+  white-space: nowrap;
+}
+
+.focus-times .wf-postit.wf-botao:not(:first-child) {
+  --ink: var(--wf-text);
+}
+
+/* A barrinha de quem está em foco (#177), em cima da barrinha da voz. */
+.focus-bar {
+  position: absolute;
+  bottom: 16px;
+  z-index: 3;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 6px 6px 14px;
+  background: var(--wf-panel);
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  color: var(--wf-text);
+  font: 600 16px/1.2 var(--wf-font-titulo);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition: left 180ms ease;
+}
+
+.focus-bar.is-raised {
+  bottom: 84px;
+}
+
+.sem-animacao .focus-bar {
+  transition: none;
+}
+
+.focus-bar strong {
+  font-weight: inherit;
+}
+
+.focus-left {
+  color: var(--wf-text-2);
+  font-weight: 500;
 }
 
 /* O balão com o nome: à esquerda dos grandes, acima dos minis. Só visual (o nome acessível é o aria-label). */
@@ -3967,6 +4085,15 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   opacity: 1;
 }
 
+/* Em foco (#177), a barrinha dele está ali: a plaquinha do zoom e o aviso do microfone sobem. */
+.is-em-foco .zoom-note {
+  bottom: 142px;
+}
+
+.is-em-foco .voice-error {
+  bottom: calc(100% + 68px);
+}
+
 /* Numa janela estreita, o chat aberto chega à barrinha da voz: a plaquinha fica ao lado dele (465: repetido em game/camera.ts). */
 .chat ~ .zoom-note {
   left: max(var(--zoom-left), 465px);
@@ -4025,6 +4152,12 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 .voice-button.is-talking {
   --paper: var(--wf-verde);
   color: var(--wf-ink);
+}
+
+/* Em foco (#177), mudo até o fim: o vermelho de quem se mutou, sem parecer apagado. */
+.voice-button:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 /* A tecla de falar, no canto do microfone. */

@@ -233,6 +233,8 @@ export interface AppBridge {
     knock(name: string): Promise<boolean>;
     /** Aviso de reunião marcada (#124): com a janela fora de foco, pisca, notifica com o assunto e devolve true. */
     schedule(alert: { kind: "soon" | "now" | "cancelled"; title: string; name?: string; minutes?: number }): Promise<boolean>;
+    /** O tempo do foco acabou (#177): com a janela fora de foco, pisca, notifica e devolve true. */
+    focusOver(): Promise<boolean>;
   };
   /** A janela do app sumiu da tela (minimizada ou fechada na bandeja) ou voltou (#60). */
   windowState: {
