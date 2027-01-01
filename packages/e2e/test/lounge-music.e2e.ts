@@ -195,9 +195,12 @@ test("desligar, mutar todos e ficar Ocupado calam a música só para a pessoa, e
     await button(ana, "Voltar para Disponível").click();
     await expect.poll(() => gainOf(ana)).toBe(0.2);
 
-    // Em foco (#177), a música continua.
+    // Em foco (#177), o personagem vai para a mesa; quem volta ao lounge continua ouvindo.
     await pickStatus(ana, "Em foco sem limite");
     await expect(button(ana, "Todos mutados até o foco acabar")).toBeVisible();
+    await walkTo(ana, { x: 736, y: 416 }, ["y"]); // a tecla interrompe a ida
+    await walkTo(ana, { x: 736, y: 262 }, ["x", "y"]);
+    await expect.poll(() => gainOf(ana)).toBe(0.2);
     await stays(() => gainOf(ana), 0.2);
     await button(ana, "Encerrar").click();
 

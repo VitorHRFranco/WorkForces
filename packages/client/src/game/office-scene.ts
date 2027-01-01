@@ -93,8 +93,8 @@ const NOTE_TEXT_WIDTH = 92;
 /** A folga embaixo das letras do nome na mesa. */
 const PLATE_FOOT = 2;
 
-/** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), um quadro na parede (#119), a TV de uma sala (#150), ou o aparelho de som (#125). */
-export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string } | { tv: string } | { music: true };
+/** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), um quadro na parede (#119), a TV de uma sala (#150), o aparelho de som (#125), ou a própria mesa (#177). */
+export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string } | { tv: string } | { music: true } | { myDesk: true };
 
 /** O amarelo e o escuro do tema, na seta em cima do aparelho de som. */
 const ARROW_COLOR = 0xffe24a;
@@ -776,6 +776,10 @@ export class OfficeScene extends Phaser.Scene {
     if ("board" in target) return this.tryWalkToBoard(target.board);
     if ("tv" in target) return this.tryWalkToTv(target.tv);
     if ("music" in target) return this.tryWalkToMusic();
+    if ("myDesk" in target) {
+      this.walkToMyDesk();
+      return true;
+    }
     return "personId" in target ? this.tryWalkToPerson(target.personId) : this.tryWalkToRoom(target.room);
   }
 
@@ -841,6 +845,17 @@ export class OfficeScene extends Phaser.Scene {
     if (!musicSpots(this.grid, map, musicDevice, this.player).some((spot) => this.walkTo(spot))) return false;
     this.musicOnArrival = true;
     return true;
+  }
+
+  /** Vai para a cadeira da própria mesa (#177). Já na mesa, sem mesa ou sem caminho, fica onde está: a pessoa não pediu para andar. */
+  private walkToMyDesk(): void {
+    const { map } = this;
+    const desk = map.desks.find(({ id }) => id === this.deps.state.me?.deskId);
+    if (!desk || !this.grid || deskAt(map, this.player)?.id === desk.id) return;
+    this.syncClosedDesks((this.seat && this.standAt) || { x: this.player.x, y: this.player.y });
+    const chair = map.seats.find((seat) => deskAt(map, seat)?.id === desk.id);
+    const target = (chair && this.grid.nearestFree(chair)) ?? deskTarget(this.grid, desk, map.seats);
+    if (target) this.walkTo(target);
   }
 
   /** Vai até a sala (#122): o chão livre mais perto do meio dela. */
@@ -2025,7 +2040,9 @@ export class OfficeScene extends Phaser.Scene {
     // Só redesenha quando agentes ou mesas mudam (o estado também muda a cada passo dos outros jogadores).
     // O idioma entra na assinatura: trocar de idioma redesenha "livre" e "fechada".
     const notes = deskNotes(state);
-    const focus = focusAtDesks(state, map, (player) => (player.id === state.me?.id ? this.player : player));
+    // A sua posição arredondada, como em `update`: na borda da mesa, as duas contas têm de dar a mesma resposta (#177).
+    const here = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
+    const focus = focusAtDesks(state, map, (player) => (player.id === state.me?.id ? here : player));
     const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention], [...state.prs], [...notes], [...focus]]);
     if (signature === this.deskSignature) return;
     this.deskSignature = signature;

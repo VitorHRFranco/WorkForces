@@ -127,7 +127,11 @@ test("a mesa depois do foco: a escolha feita à mão vale, e o app fechado em fo
   await pickStatus(bia, "Em foco sem limite");
   await expect(bia.getByRole("group", { name: "Em foco" })).toContainText("sem limite");
   await expect.poll(closed).toBe(true);
-  await expect.poll(() => tagOf(ana, "bia")).toMatchObject({ text: "em foco" });
+  // Bia estava na entrada: o personagem vai sozinho para a mesa.
+  await expect.poll(() => tagOf(ana, "bia")).toEqual({ text: "em foco", on: "desk" });
+  await expect.poll(() => tagOf(bia, "bia")).toEqual({ text: "em foco", on: "desk" });
+  await bia.waitForTimeout(1_000);
+  await bia.screenshot({ path: "test-results/foco-na-mesa.png" });
   await button(bia, "Escritório").click();
   await button(bia, "Mesa: fechada").click();
   await expect.poll(closed).toBe(false);

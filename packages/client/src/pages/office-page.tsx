@@ -1312,9 +1312,11 @@ export function OfficePage() {
     setFocus(nextFocus);
     focusRef.current = nextFocus;
     if (changed || wasFocusing || nextFocus) tellStatus(statusSignal.effective);
-    // Numa reunião, a mesa fica como está: a pessoa não está nela.
-    if (nextFocus) focusDesk.start(myRoom !== null && state.meetings.has(myRoom) ? undefined : state.desks.get(state.me?.deskId ?? ""));
-    else if (wasFocusing) focusDesk.end();
+    // Numa reunião, a mesa fica como está, e a pessoa também: ela não está na mesa.
+    if (nextFocus && !(myRoom !== null && state.meetings.has(myRoom))) {
+      focusDesk.start(state.desks.get(state.me?.deskId ?? ""));
+      if (!wasFocusing) walk({ myDesk: true });
+    } else if (!nextFocus && wasFocusing) focusDesk.end();
     if (nextFocus) return;
     if (next === "busy") {
       // Nada fica aberto por cima ou atrás da camada (#106); o chat e os painéis só se escondem, com o que tinham.
