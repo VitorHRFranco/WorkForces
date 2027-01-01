@@ -206,6 +206,24 @@ describe("status da pessoa (#60)", () => {
     state.setMyStatus("busy");
     expect(state.version).toBe(version + 1);
   });
+
+  it("o foco (#177) chega com o Ocupado e some com a próxima troca; o seu vale na hora", () => {
+    const state = new OfficeState();
+    state.apply(welcome());
+    state.apply({ type: "playerJoined", player: { id: 2, name: "bia", x: 10, y: 10, dir: "down", moving: false } });
+    state.apply({ type: "playerStatus", playerId: 2, status: "busy", focus: { until: 5_000 } });
+    expect(state.players.get(2)).toMatchObject({ status: "busy", focus: { until: 5_000 } });
+    state.apply({ type: "playerStatus", playerId: 2, status: "busy" });
+    expect(state.players.get(2)?.focus).toBeUndefined();
+
+    state.setMyStatus("busy", { until: null });
+    expect(state.players.get(1)).toMatchObject({ status: "busy", focus: { until: null } });
+    const version = state.version;
+    state.setMyStatus("busy", { until: 9_000 });
+    state.setMyStatus("busy");
+    expect(state.players.get(1)?.focus).toBeUndefined();
+    expect(state.version).toBe(version + 2);
+  });
 });
 
 describe("reações (#59)", () => {

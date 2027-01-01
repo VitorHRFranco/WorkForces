@@ -69,14 +69,15 @@ export class StatusSignal {
 /**
  * Ao reconectar (novo `welcome`), devolve o status a reenviar quando o que o servidor guarda para você (`serverStatus`,
  * ausente = "available") difere do seu. Inclui "available": se o servidor não percebeu a queda, ele ainda guarda o
- * status antigo (#60).
+ * status antigo (#60). `focusing`: um dos lados está em foco (#177), e o servidor pode ter outro horário ou nenhum.
  */
 export function statusToResend(
   signal: Pick<StatusSignal, "effective">,
   features: readonly string[],
   serverStatus: PlayerStatus | undefined,
+  focusing = false,
 ): PlayerStatus | null {
-  if (!features.includes(FEATURE_STATUS) || signal.effective === (serverStatus ?? "available")) return null;
+  if (!features.includes(FEATURE_STATUS) || (!focusing && signal.effective === (serverStatus ?? "available"))) return null;
   return signal.effective;
 }
 

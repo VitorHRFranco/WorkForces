@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AppBridge } from "@workforces/protocol";
-import { deskSpot, enterMeetingRoom, openToyWindow, startOffice, stays, TOY_COLOR, walkTo, type Office } from "./support/office.js";
+import { deskSpot, enterMeetingRoom, openToyWindow, pickStatus, startOffice, stays, TOY_COLOR, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeEach(async () => {
@@ -375,8 +375,7 @@ test("na mesa: só a dona compartilha, e só quem está dentro vê (#118)", asyn
     // Ocupado, a janela fechada e a página recarregada também acabam com ele, e a faixa some junto.
     const alone = () => expect.poll(() => office.appFor(anaPage).windows().length).toBe(1);
     await share(anaPage, toy);
-    await anaPage.getByRole("button", { name: "Escritório", exact: true }).click();
-    await anaPage.getByRole("button", { name: "Disponível", exact: true }).click();
+    await pickStatus(anaPage, "Ocupado");
     await alone();
     await anaPage.getByRole("button", { name: "Voltar para Disponível" }).click();
     await expect(button(anaPage, "Compartilhar tela")).toBeVisible();

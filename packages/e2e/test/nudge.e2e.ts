@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { startOffice, type Office } from "./support/office.js";
+import { pickStatus, startOffice, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -81,8 +81,7 @@ test("cutucar quem saiu da tela: notificação que traz o app de volta; Ocupado 
 
   // Ocupada, o botão some para os outros.
   await expect(nudge).toBeVisible();
-  await biaPage.getByRole("button", { name: "Escritório", exact: true }).click();
-  await biaPage.getByRole("button", { name: "Disponível", exact: true }).click();
+  await pickStatus(biaPage, "Ocupado");
   await expect(biaPage.getByRole("dialog", { name: "Você está no modo ocupado" })).toBeVisible();
   await expect(nudge).toHaveCount(0);
   // Nem no mapa.

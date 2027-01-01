@@ -901,6 +901,13 @@ async function clickWall(page: Page, spot: () => Promise<Point | null>): Promise
   await page.mouse.click(x, y);
 }
 
+/** Escolhe o status (#177) em "Escritório" → status: "Ocupado", "Em foco por 25 min", "Em foco sem limite"… O menu começa fechado. */
+export async function pickStatus(page: Page, option: string, current = "Disponível"): Promise<void> {
+  await page.getByRole("button", { name: "Escritório", exact: true }).click();
+  await page.getByRole("button", { name: current, exact: true }).click();
+  await page.getByRole("group", { name: "Seu status" }).getByRole("button", { name: option }).click();
+}
+
 /** Abre o cartão da reunião na TV da sala (#150), com a pessoa já dentro dela. Aberto, não faz nada. */
 export async function openTv(page: Page): Promise<void> {
   const card = page.getByRole("group", { name: "Reunião", exact: true });

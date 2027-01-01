@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { positionOf, startOffice, stays, type Office } from "./support/office.js";
+import { pickStatus, positionOf, startOffice, stays, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeAll(async () => {
@@ -34,8 +34,7 @@ test("modo Ocupado: parado, calado e sem botões, até Voltar para Disponível (
   // A caminho da mesa de bia, ana fica Ocupada: para ali mesmo.
   await anaPage.locator(".office-online").click();
   await anaPage.locator("button.person-row", { hasText: "bia" }).click();
-  await officeButton.click();
-  await anaPage.getByRole("button", { name: "Disponível", exact: true }).click();
+  await pickStatus(anaPage, "Ocupado");
   const layer = anaPage.getByRole("dialog", { name: "Você está no modo ocupado" });
   const back = layer.getByRole("button", { name: "Voltar para Disponível" });
   await expect(layer).toBeVisible();

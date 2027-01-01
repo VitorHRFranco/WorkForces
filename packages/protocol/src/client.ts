@@ -67,6 +67,16 @@ export type Direction = z.infer<typeof Direction>;
 export const PlayerStatus = z.enum(["available", "busy", "away"]);
 export type PlayerStatus = z.infer<typeof PlayerStatus>;
 
+/** O foco mais longo com hora para acabar (#177). */
+export const FOCUS_MAX_MS = 24 * 60 * 60_000;
+
+/**
+ * Em foco (#177): um Ocupado em que a pessoa continua usando o app. Vai sempre junto de `busy`, e quem não conhece o campo lê só
+ * o Ocupado. `until` é pelo relógio do servidor; null = sem hora para acabar.
+ */
+export const Focus = z.object({ until: z.number().int().nullable() });
+export type Focus = z.infer<typeof Focus>;
+
 /** Reações rápidas no mapa (#59), na ordem das teclas 1 a 5. */
 export const REACTIONS = ["thumbs", "heart", "laugh", "party", "coffee"] as const;
 export const Reaction = z.enum(REACTIONS);
@@ -89,6 +99,8 @@ export const PlayerInfo = z.object({
   ...position,
   appearance: z.unknown().optional(),
   status: PlayerStatus.optional(),
+  /** Em foco (#177); ausente = não. */
+  focus: Focus.optional(),
   /** Dono ou admin do escritório (#71); ausente = pessoa comum. */
   role: PlayerRole.optional(),
   /** O recado junto do status (#77); ausente = sem recado. Texto de fora: mostrado só como texto. */
@@ -200,7 +212,12 @@ export const SetAgentPr = z.object({ type: z.literal("setAgentPr"), agentId: z.u
 export const Typing = z.object({ type: z.literal("typing"), active: z.boolean(), room: z.string().max(40).optional() });
 
 /** A pessoa trocou o próprio status (ou ficou ausente sozinha). Só vai a um servidor que anunciou `FEATURE_STATUS`. */
-export const SetStatus = z.object({ type: z.literal("setStatus"), status: PlayerStatus });
+export const SetStatus = z.object({
+  type: z.literal("setStatus"),
+  status: PlayerStatus,
+  /** Em foco (#177), só com `busy`: quanto falta, e não a hora, porque os relógios dos computadores não batem. */
+  focus: z.object({ leftMs: z.number().int().min(1).max(FOCUS_MAX_MS).nullable() }).optional(),
+});
 
 /** A pessoa mandou uma reação rápida (#59). Só vai a um servidor que anunciou `FEATURE_REACTIONS`. */
 export const React = z.object({ type: z.literal("react"), reaction: Reaction });
@@ -303,7 +320,7 @@ export const PlayerRenamed = z.object({ type: z.literal("playerRenamed"), player
 export const PlayerTyping = z.object({ type: z.literal("playerTyping"), playerId: z.number().int().min(1), active: z.boolean() });
 
 /** O status de um jogador mudou (#60). Um cliente antigo ignora. */
-export const PlayerStatusChanged = z.object({ type: z.literal("playerStatus"), playerId: z.number().int().min(1), status: PlayerStatus });
+export const PlayerStatusChanged = z.object({ type: z.literal("playerStatus"), playerId: z.number().int().min(1), status: PlayerStatus, focus: Focus.optional() });
 
 /** Um jogador começou ou parou de compartilhar a tela (#118): todos sabem, mas só quem está no lugar pode ver. Um cliente antigo ignora. */
 export const PlayerSharing = z.object({ type: z.literal("playerSharing"), playerId: z.number().int().min(1), active: z.boolean() });

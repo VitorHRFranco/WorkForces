@@ -1,12 +1,14 @@
-import { nextStatus } from "../game/status-dot";
+import type { Focus } from "@workforces/protocol";
+import { useEffect, useState } from "preact/hooks";
 import { Minis, StackButton, StackRow } from "./corner-stack";
 import { officeItems, type OfficeItem } from "./menu-state";
+import { StatusCard } from "./status-card";
 import type { ChosenStatus } from "./status-signal";
 import { t } from "../i18n";
 
 /**
- * "Escritório" na pilha do canto (spec 8): o post-it azul abre os minis escuros. Escolher um mini fecha o menu, menos Status
- * e Mesa, que alternam e deixam o menu aberto. O último abre o menu do Esc (#82), onde fica "Sair do escritório".
+ * "Escritório" na pilha do canto (spec 8): o post-it azul abre os minis escuros. Escolher um mini fecha o menu, menos Mesa, que
+ * alterna, e Status, que abre um cartão com as opções (#177). O último abre o menu do Esc (#82), onde fica "Sair do escritório".
  */
 export function OfficeMenu(props: {
   open: boolean;
@@ -15,7 +17,11 @@ export function OfficeMenu(props: {
   desk: { closed: boolean } | null;
   /** Status escolhido pela pessoa, ou null quando o servidor não anuncia `FEATURE_STATUS` (#60). */
   status: ChosenStatus | null;
+  /** Em foco (#177): `status` é "busy", mas o mini e o cartão mostram o foco. */
+  focus: Focus | null;
   onStatus: (next: ChosenStatus) => void;
+  /** Entrar em foco por estes minutos; null = sem limite. */
+  onFocus: (minutes: number | null) => void;
   /** O recado de agora (#77), ou undefined quando o servidor não anuncia `FEATURE_STATUS_NOTE` (sem o mini). */
   note?: string | null;
   onNote?: () => void;
@@ -31,6 +37,11 @@ export function OfficeMenu(props: {
   onKeyboardChoice?: () => void;
 }) {
   const { desk, status } = props;
+  /** O cartão do status, e se ele foi aberto pelo teclado. */
+  const [picking, setPicking] = useState<{ keyboard: boolean } | null>(null);
+  useEffect(() => {
+    if (!props.open) setPicking(null);
+  }, [props.open]);
   // O mini some junto com o menu: quem abriu um modal pelo teclado precisa saber para onde o foco volta.
   const choose = (action: () => void) => (event: MouseEvent) => {
     if (event.detail === 0) props.onKeyboardChoice?.();
@@ -47,11 +58,12 @@ export function OfficeMenu(props: {
             <StackButton
               key={item}
               {...common}
-              label={t(`status.${status}`)}
+              label={t(props.focus ? "status.focus" : `status.${status}`)}
               hint={t("status.hint")}
-              onClick={() => props.onStatus(nextStatus(status))}
+              open={picking !== null}
+              onClick={(event) => setPicking(picking ? null : { keyboard: event.detail === 0 })}
             >
-              <span class={`wf-status-dot is-${status}`} aria-hidden="true" />
+              <span class={`wf-status-dot is-${props.focus ? "focus" : status}`} aria-hidden="true" />
             </StackButton>
           )
         );
@@ -98,7 +110,26 @@ export function OfficeMenu(props: {
 
   return (
     <StackRow>
-      {props.open && <Minis label={t("office.menu")}>{officeItems({ desk, status: status !== null, note: props.note !== undefined, schedule: props.onSchedule !== undefined, decor: props.onDecorate !== undefined }).map(mini)}</Minis>}
+      {props.open && (
+        <Minis label={t("office.menu")}>
+          {/* O primeiro dos minis, para a cascata deles (--k, a partir do último) não mudar. */}
+          {picking && status && (
+            <StatusCard
+              status={status}
+              focus={props.focus}
+              keyboard={picking.keyboard}
+              // No Ocupado, quem recebe o foco é a camada dele.
+              onStatus={(next, event) => (next === "busy" ? (props.onClose(), props.onStatus(next)) : choose(() => props.onStatus(next))(event))}
+              onFocus={(minutes, event) => choose(() => props.onFocus(minutes))(event)}
+              onClose={() => {
+                setPicking(null);
+                document.querySelector<HTMLElement>(".wf-mini-btn.is-chosen")?.focus();
+              }}
+            />
+          )}
+          {officeItems({ desk, status: status !== null, note: props.note !== undefined, schedule: props.onSchedule !== undefined, decor: props.onDecorate !== undefined }).map(mini)}
+        </Minis>
+      )}
       <StackButton paper="azul" icon="escritorio" label={t("office.menu")} open={props.open} onClick={props.onToggle} />
     </StackRow>
   );

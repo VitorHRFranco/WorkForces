@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { AppBridge, DecorPiece, Point } from "@workforces/protocol";
-import { positionOf, startOffice, stays, walkTo } from "./support/office.js";
+import { pickStatus, positionOf, startOffice, stays, walkTo } from "./support/office.js";
 
 const SIZE = { width: 1240, height: 800 };
 /** O toca-discos na mesa do lounge da planta Clássica: um ponto no meio dele. */
@@ -189,12 +189,20 @@ test("desligar, mutar todos e ficar Ocupado calam a música só para a pessoa, e
     await expect.poll(() => gainOf(ana)).toBe(0.2);
 
     // Ocupado: a música para e o cartão fecha; ao voltar, ela volta.
-    await button(ana, "Escritório").click();
-    await button(ana, "Disponível").click();
+    await pickStatus(ana, "Ocupado");
     await expect.poll(() => gainOf(ana)).toBe(0);
     await expect(card(ana)).toHaveCount(0);
     await button(ana, "Voltar para Disponível").click();
     await expect.poll(() => gainOf(ana)).toBe(0.2);
+
+    // Em foco (#177), o personagem vai para a mesa; quem volta ao lounge continua ouvindo.
+    await pickStatus(ana, "Em foco sem limite");
+    await expect(button(ana, "Todos mutados até o foco acabar")).toBeVisible();
+    await walkTo(ana, { x: 736, y: 416 }, ["y"]); // a tecla interrompe a ida
+    await walkTo(ana, { x: 736, y: 262 }, ["x", "y"]);
+    await expect.poll(() => gainOf(ana)).toBe(0.2);
+    await stays(() => gainOf(ana), 0.2);
+    await button(ana, "Encerrar").click();
 
     // A escolha continua depois de fechar e abrir o app.
     await openSounds(ana);

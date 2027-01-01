@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraCorner, cornerRight, panelInset, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../src/game/camera";
+import { cameraCorner, cornerRight, focusBarBesideChat, focusBarCenter, panelInset, screenPanelSpot, topWidth, voiceBarCenter, voiceBarRaised, zoomNoteBesideChat } from "../src/game/camera";
 
 describe("câmera com o painel do terminal", () => {
   it("o painel cobre a direita do canvas; a câmera só desvia se sobrar mapa à vista", () => {
@@ -63,6 +63,16 @@ describe("câmera com o painel do terminal", () => {
     expect(voiceBarCenter(800, true, false, true) + 85).toBeLessThanOrEqual(800 - 492);
   });
 
+  it("sem espaço ao lado do menu aberto, a barrinha da voz sobe em vez de cobrir o botão do status (#177)", () => {
+    // Com o painel do terminal, em 1360 os minis começam em 148, e a barrinha iria de 80 a 262.
+    expect(voiceBarRaised(1360, true, true, true)).toBe(true);
+    expect(voiceBarRaised(1360, true, false, true)).toBe(false);
+    expect(voiceBarRaised(1600, true, true, true)).toBe(false);
+    expect(voiceBarRaised(960, false, true, true)).toBe(false);
+    // Em cima da fileira, ela volta ao meio do mapa à vista.
+    expect(voiceBarCenter(1360, true, true, true)).toBe(voiceBarCenter(1360, true, false, true));
+  });
+
   it("a plaquinha do zoom (#138) só fica ao lado do chat aberto se couber antes do painel do terminal", () => {
     expect(zoomNoteBesideChat(800, false)).toBe(true);
     expect(zoomNoteBesideChat(1600, true)).toBe(true);
@@ -70,6 +80,22 @@ describe("câmera com o painel do terminal", () => {
     expect(zoomNoteBesideChat(960, true)).toBe(false);
     expect(zoomNoteBesideChat(1280, true)).toBe(true);
     expect(zoomNoteBesideChat(480, false)).toBe(false);
+  });
+
+  it("a barrinha do foco (#177), mais larga que a da voz, não encosta na pilha de botões", () => {
+    expect(focusBarCenter(1600, false, 800)).toBe(800);
+    // Com o painel em 1000 e em 1100, a pilha começa em 376; abaixo disso ela passa por cima do painel, que começa em 408 (900).
+    for (const width of [1000, 1100]) expect(focusBarCenter(width, true, voiceBarCenter(width, true, false, true)) + 160).toBeLessThanOrEqual(376);
+    expect(focusBarCenter(900, true, voiceBarCenter(900, true, false, true)) + 160).toBeLessThanOrEqual(408);
+    expect(focusBarCenter(400, true, 171) - 160).toBeGreaterThanOrEqual(0);
+  });
+
+  it("com o chat aberto, a barrinha do foco (#177) fica ao lado dele se couber antes da pilha e do painel", () => {
+    // Ao lado do chat, ela vai de 440 a 760; a pilha de botões ocupa os 76 px da direita.
+    expect(focusBarBesideChat(840, false)).toBe(true);
+    expect(focusBarBesideChat(830, false)).toBe(false);
+    expect(focusBarBesideChat(1280, true)).toBe(false);
+    expect(focusBarBesideChat(1700, true)).toBe(true);
   });
 
   it("o quadro da tela (#118) tem um quarto da largura e fica no alto do mapa à vista; sem espaço ao lado dos avisos, embaixo deles", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ClientToServer, CreateTokenRequest, Credentials, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_TYPING, LEGACY, PlayerInfo, REACTIONS, ServerToClient, Me, FEATURE_ADMIN, API_ERROR_CODES, BannedList, FEATURE_STATUS_NOTE, normalizeStatusNote, Welcome } from "../src/index.js";
+import { API_ERROR_CODES, BannedList, ClientToServer, CreateTokenRequest, Credentials, FEATURE_ADMIN, FEATURE_CLAIM_DESK, FEATURE_REACTIONS, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_TYPING, FOCUS_MAX_MS, LEGACY, Me, normalizeStatusNote, PlayerInfo, REACTIONS, ServerToClient, Welcome } from "../src/index.js";
 
 const agentId = "0b8e3f2a-5c1d-4e6f-8a7b-9c0d1e2f3a4b";
 const agent = { id: agentId, ownerId: 1, ownerName: "ana", label: "loja", status: "idle", connected: true, ownerAway: false };
@@ -180,6 +180,15 @@ describe("status da pessoa (#60)", () => {
     expect(ServerToClient.safeParse({ type: "playerStatus", playerId: 2, status: "away" }).success).toBe(true);
     expect(ServerToClient.safeParse({ type: "playerStatus", playerId: 0, status: "away" }).success).toBe(false);
     expect(ServerToClient.safeParse({ type: "playerStatus", playerId: 2, status: "dormindo" }).success).toBe(false);
+  });
+
+  it("o foco (#177) vai junto do Ocupado, com o tempo que falta; quem não o conhece lê só o Ocupado", () => {
+    const ask = (focus: unknown) => ClientToServer.safeParse({ type: "setStatus", status: "busy", focus }).success;
+    for (const good of [{ leftMs: 25 * 60_000 }, { leftMs: FOCUS_MAX_MS }, { leftMs: null }]) expect(ask(good), JSON.stringify(good)).toBe(true);
+    for (const bad of [{ leftMs: 0 }, { leftMs: -1 }, { leftMs: FOCUS_MAX_MS + 1 }, { leftMs: 1.5 }, {}, 5]) expect(ask(bad), JSON.stringify(bad)).toBe(false);
+    expect(ServerToClient.safeParse({ type: "playerStatus", playerId: 2, status: "busy", focus: { until: null } }).success).toBe(true);
+    // Um campo que esta versão não conhece se perde em silêncio: é assim que uma versão antiga lê o foco.
+    expect(ServerToClient.parse({ type: "playerStatus", playerId: 2, status: "busy", futuro: 1 })).toEqual({ type: "playerStatus", playerId: 2, status: "busy" });
   });
 
   it("PlayerInfo aceita sem status (servidor antigo) e com status válido, e welcome traz FEATURE_STATUS", () => {
