@@ -45,11 +45,22 @@ const VOICE_BAR_SCREEN_HALF = 91;
 /** O post-it do chat no canto esquerdo: 16 de margem e 64 de largura. */
 const CHAT_BUTTON_RIGHT = 80;
 
+/** Onde começa a pilha de botões do canto, com ou sem a fileira de um menu aberto. */
+function stackLeftEdge(stageWidth: number, panelOpen: boolean, menuOpen: boolean): number {
+  return stageWidth - cornerRight(stageWidth, panelOpen) - (menuOpen ? CORNER_ROW_WIDTH - PANEL_MARGIN : 64);
+}
+
+/** Com um menu aberto, a barrinha da voz não cabe entre o chat e a fileira de botões: ela sobe para cima da fileira, em vez de cobri-la (#177). */
+export function voiceBarRaised(stageWidth: number, panelOpen: boolean, menuOpen: boolean, withScreen = false): boolean {
+  const half = withScreen ? VOICE_BAR_SCREEN_HALF : VOICE_BAR_HALF;
+  return menuOpen && stackLeftEdge(stageWidth, panelOpen, true) < CHAT_BUTTON_RIGHT + 2 * half;
+}
+
 /** O meio da barrinha da voz (#89): no meio do mapa à vista, sem passar por cima do chat, da pilha do canto nem do painel. */
 export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen: boolean, withScreen = false): number {
   const half = withScreen ? VOICE_BAR_SCREEN_HALF : VOICE_BAR_HALF;
   const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
-  const stackLeft = stageWidth - cornerRight(stageWidth, panelOpen) - (menuOpen ? CORNER_ROW_WIDTH - PANEL_MARGIN : 64);
+  const stackLeft = stackLeftEdge(stageWidth, panelOpen, menuOpen && !voiceBarRaised(stageWidth, panelOpen, menuOpen, withScreen));
   const min = CHAT_BUTTON_RIGHT + half;
   return Math.round(Math.max(min, Math.min(visible / 2, stackLeft - half)));
 }
@@ -62,6 +73,26 @@ const ZOOM_NOTE_HALF = 35;
 export function zoomNoteBesideChat(stageWidth: number, panelOpen: boolean): boolean {
   const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
   return ZOOM_NOTE_BESIDE_CHAT + ZOOM_NOTE_HALF <= visible;
+}
+
+/** Metade da barrinha do foco (#177), com folga, e o meio dela ao lado do chat aberto (`.chat ~ .focus-bar`, em styles.css). */
+const FOCUS_BAR_HALF = 164;
+const FOCUS_BAR_BESIDE_CHAT = 600;
+
+/** Até onde a barrinha do foco vai à direita: fica na altura da pilha de botões, e não passa por cima dela nem do painel. */
+function focusBarLimit(stageWidth: number, panelOpen: boolean): number {
+  const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
+  return Math.min(visible, stackLeftEdge(stageWidth, panelOpen, false));
+}
+
+/** O meio da barrinha do foco (#177): em cima da barrinha da voz (`voiceCenter`), desviando da pilha de botões, que a da voz não alcança. */
+export function focusBarCenter(stageWidth: number, panelOpen: boolean, voiceCenter: number): number {
+  return Math.max(FOCUS_BAR_HALF, Math.min(voiceCenter, focusBarLimit(stageWidth, panelOpen) - FOCUS_BAR_HALF));
+}
+
+/** Se a barrinha do foco cabe ao lado do chat aberto. Não cabendo, ela fica acima dele, como a plaquinha do zoom. */
+export function focusBarBesideChat(stageWidth: number, panelOpen: boolean): boolean {
+  return FOCUS_BAR_BESIDE_CHAT + 160 <= focusBarLimit(stageWidth, panelOpen);
 }
 
 const SCREEN_PANEL_MAX = 420;

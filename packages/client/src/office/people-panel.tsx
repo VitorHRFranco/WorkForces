@@ -1,16 +1,17 @@
-import type { Appearance, PlayerStatus } from "@workforces/protocol";
+import type { Appearance, Focus, PlayerStatus } from "@workforces/protocol";
 import { statusColor } from "../game/status-dot";
 import { t } from "../i18n";
 import { Icon } from "../theme/icon";
 import type { IconName } from "../theme/icons";
 import type { AdminButton } from "./admin-actions";
+import { focusStatus } from "./focus";
 import type { PersonRow } from "./people-list";
 import type { VoiceMark } from "../voice";
 import { PersonThumb } from "./person-thumb";
 
 /** A cor da bolinha de status em CSS (as mesmas do mapa, #60). */
-function dotColor(status: PlayerStatus): string {
-  return `#${(statusColor(status) ?? 0).toString(16).padStart(6, "0")}`;
+function dotColor(status: PlayerStatus, focus: Focus | undefined): string {
+  return `#${(statusColor(status, focus) ?? 0).toString(16).padStart(6, "0")}`;
 }
 
 const ADMIN_ICON: Record<AdminButton, IconName> = { kick: "expulsar", ban: "banir", promote: "promover", demote: "rebaixar" };
@@ -86,6 +87,7 @@ export function PeoplePanel({
       <ul class="people-list">
         {rows.map((row) => {
           const status = row.status ?? "available";
+          const statusText = row.focus ? focusStatus(row.focus) : t(`status.${status}`);
           const mark = voice?.markOf(row.id) ?? null;
           const silenced = voice?.isSilenced(row.id) ?? false;
           const silenceLabel = t(silenced ? "voice.unsilence" : "voice.silence", { name: row.name });
@@ -101,6 +103,12 @@ export function PeoplePanel({
                 {row.agents > 0 && (
                   <span class="person-agents">{row.agents === 1 ? t("people.agentsOne", { count: 1 }) : t("people.agentsMany", { count: row.agents })}</span>
                 )}
+                {/* Em foco, o texto fica à vista: diz até quando (#177). O leitor de tela o lê na bolinha. */}
+                {showStatus && row.focus && (
+                  <span class="person-focus" aria-hidden="true">
+                    {statusText}
+                  </span>
+                )}
               </span>
               {mark && (
                 <span class={`person-voice is-${mark}`} title={t(`voice.${mark}`)}>
@@ -110,8 +118,8 @@ export function PeoplePanel({
               )}
               {showStatus && (
                 <>
-                  <span class="person-status" style={{ background: dotColor(status) }} title={t(`status.${status}`)} aria-hidden="true" />
-                  <span class="sr-only">{t(`status.${status}`)}</span>
+                  <span class="person-status" style={{ background: dotColor(status, row.focus) }} title={statusText} aria-hidden="true" />
+                  <span class="sr-only">{statusText}</span>
                 </>
               )}
             </>

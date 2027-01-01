@@ -843,8 +843,10 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         // Trocar o status além do limite é só descartado, sem derrubar a conexão (#60).
         if (!statusRate.allow()) return;
         const noteBefore = world.visibleNote(user.id);
-        if (!world.setStatus(user.id, message.status)) return;
-        hub.broadcast({ type: "playerStatus", playerId: user.id, status: message.status }, link);
+        const asked = message.focus && { until: message.focus.leftMs === null ? null : ctx.now() + message.focus.leftMs };
+        if (!world.setStatus(user.id, message.status, asked)) return;
+        const focus = world.focusOf(user.id);
+        hub.broadcast({ type: "playerStatus", playerId: user.id, status: message.status, ...(focus ? { focus } : {}) }, link);
         // O recado aparece ao ficar Ausente ou Ocupado e some ao voltar (#105).
         const note = world.visibleNote(user.id);
         if (note !== noteBefore) hub.broadcast({ type: "playerStatusNote", playerId: user.id, note }, link);
@@ -1000,8 +1002,8 @@ export function registerSockets(app: FastifyInstance, deps: SocketDeps, options:
         return;
       }
       if (message.type === "musicSkip") {
-        // Passar a música (#125): só quem a ouve, no lounge; no modo Ocupado ela fica muda.
-        if (!musicRate.allow() || !world.hearsMusic(user.id) || world.statusOf(user.id) === "busy") return;
+        // Passar a música (#125): só quem a ouve, no lounge; no modo Ocupado ela fica muda, mas em foco não (#177).
+        if (!musicRate.allow() || !world.hearsMusic(user.id) || (world.statusOf(user.id) === "busy" && !world.focusOf(user.id))) return;
         const changed = music.skip(message.to, message.from);
         if (changed) hub.broadcast({ type: "musicChanged", ...changed });
         return;

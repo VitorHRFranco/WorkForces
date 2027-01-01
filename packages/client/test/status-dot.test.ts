@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { AWAY_ALPHA, nextStatus, statusAlpha, statusColor } from "../src/game/status-dot";
+import { AWAY_ALPHA, FOCUS_COLOR, statusAlpha, statusColor } from "../src/game/status-dot";
 
-describe("bolinha e ciclo do status (#60)", () => {
+describe("bolinha do status (#60)", () => {
   it("statusColor devolve a cor de cada status e null para undefined", () => {
     expect(statusColor(undefined)).toBeNull();
     expect(statusColor("available")).toBe(0x38d973);
@@ -9,9 +9,9 @@ describe("bolinha e ciclo do status (#60)", () => {
     expect(statusColor("away")).toBe(0xf4b41b);
   });
 
-  it("nextStatus alterna só entre Disponível e Ocupado (#106)", () => {
-    expect(nextStatus("available")).toBe("busy");
-    expect(nextStatus("busy")).toBe("available");
+  it("em foco (#177), a bolinha é outra que a do Ocupado", () => {
+    expect(statusColor("busy", { until: null })).toBe(FOCUS_COLOR);
+    expect(FOCUS_COLOR).not.toBe(statusColor("busy"));
   });
 
   it("quem está ausente aparece meio transparente; os outros, normais", () => {

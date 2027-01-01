@@ -1,4 +1,4 @@
-import { FEATURE_NUDGE, roomAt, type OfficeMap, type PlayerRole, type PlayerStatus } from "@workforces/protocol";
+import { FEATURE_NUDGE, roomAt, type Focus, type OfficeMap, type PlayerRole, type PlayerStatus } from "@workforces/protocol";
 import { lang } from "../i18n";
 import type { OfficeState } from "./office-state";
 
@@ -14,6 +14,8 @@ export interface PersonRow {
   deskId: string | null;
   /** O status como chegou (#60): ausente = disponível, ou um servidor sem status. */
   status: PlayerStatus | undefined;
+  /** Em foco (#177), e até quando. */
+  focus?: Focus;
   /** Dono ou admin do escritório (#71); null = pessoa comum. */
   role: PlayerRole | null;
 }
@@ -33,6 +35,7 @@ export function peopleRows(state: Pick<OfficeState, "me" | "players" | "desks" |
       agents: agents.get(player.id) ?? 0,
       deskId: desks.get(player.id) ?? null,
       status: player.status,
+      ...(player.focus ? { focus: player.focus } : {}),
       role: player.role ?? null,
     }),
   );

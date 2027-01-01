@@ -1,4 +1,4 @@
-import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_STATS, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, boardSpot, deskAt, deskRefuses, inMusic, isLoose, isStatsPiece, musicPieceOf, parseDeskStyle, pieceFoot, pieceImage, propDef, propOrigin, roomAt, roomRefuses, withDecor, type AgentInfo, type Appearance, type DecorPiece, type DecorState, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Rect, type PrCi, type PullRequest, type Reaction, type Seat, type WalkGrid } from "@workforces/protocol";
+import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_STATS, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, boardSpot, deskAt, deskRefuses, inMusic, isLoose, isStatsPiece, musicPieceOf, parseDeskStyle, pieceFoot, pieceImage, propDef, propOrigin, roomAt, roomRefuses, withDecor, type AgentInfo, type Appearance, type DecorPiece, type DecorState, type Direction, type Focus, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerInfo, type PlayerStatus, type Point, type Rect, type PrCi, type PullRequest, type Reaction, type Seat, type WalkGrid } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { Draft } from "../decor/draft";
 import type { OfficeState } from "../office/office-state";
@@ -11,6 +11,7 @@ import { besideHand, isPoking, nudgeCursor } from "./nudge-cursor";
 import { nudgeTarget, type MapPerson } from "./person-click";
 import { HOVER_BODY, hoverTarget } from "../office/hover-tip";
 import { deskNotes } from "./desk-note";
+import { FOCUS_SIGN_COLOR, FocusTag, focusAtDesks, signParts } from "./focus-tag";
 import { BubbleView, REACTION_TEXTURE_PREFIX } from "./bubble-view";
 import { cameraCorner, panelInset } from "./camera";
 import { BubbleBoard } from "./chat-bubble";
@@ -37,6 +38,7 @@ import { WALL_HINT_MS, hintInView, hintRects, wallHint } from "./wall-hint";
 import { meetingTvs, tvAt, tvFrame, tvSpots, type MeetingTv } from "./meeting-tv";
 import { DRAG_PX, NORMAL_ZOOM, glide, keyZoom, labelScale, wheelZoom, zoomKey } from "./zoom";
 import { prTip } from "../office/pr";
+import { focusTag } from "../office/focus";
 import { lang, onLangChange, t } from "../i18n";
 
 const TILES_KEY = "tiles";
@@ -91,8 +93,8 @@ const NOTE_TEXT_WIDTH = 92;
 /** A folga embaixo das letras do nome na mesa. */
 const PLATE_FOOT = 2;
 
-/** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), um quadro na parede (#119), a TV de uma sala (#150), ou o aparelho de som (#125). */
-export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string } | { tv: string } | { music: true };
+/** Até onde andar sozinho: uma pessoa (#62), uma sala (#122), uma porta fechada, para bater nela (#123), um quadro na parede (#119), a TV de uma sala (#150), o aparelho de som (#125), ou a própria mesa (#177). */
+export type WalkRequest = { personId: number } | { room: string } | { knockOn: string } | { board: string } | { tv: string } | { music: true } | { myDesk: true };
 
 /** O amarelo e o escuro do tema, na seta em cima do aparelho de som. */
 const ARROW_COLOR = 0xffe24a;
@@ -164,6 +166,8 @@ interface Remote {
   voiceMark: Phaser.GameObjects.Image;
   /** Compartilhando a tela, depois do nome e da voz (#118). */
   liveBadge: LiveBadge;
+  /** "em foco até 15h10", em cima do nome, com a pessoa fora da própria mesa (#177). */
+  focusTag: FocusTag;
   /** A bolha do chat em cima dele (#57). */
   bubble: BubbleView;
   track: Track;
@@ -213,6 +217,8 @@ export interface WorkforcesHook {
   liveBadgeOf(name: string): string | null;
   /** O recado no post-it da mesa da pessoa com esse nome (#105); null sem post-it. */
   deskNoteOf(ownerName: string): string | null;
+  /** A plaquinha de foco da pessoa com esse nome (#177): o texto, e se ela está na mesa ou em cima do nome; null sem ela. */
+  focusTagOf(name: string): { text: string; on: "desk" | "name" } | null;
   /** As áreas de mesa demarcadas no chão agora (#109). */
   deskAreas(): { deskId: string; closed: boolean }[];
   doors(): DoorView[];
@@ -266,6 +272,7 @@ export class OfficeScene extends Phaser.Scene {
   private myStatusDot!: Phaser.GameObjects.Arc;
   private myVoiceMark!: Phaser.GameObjects.Image;
   private myLiveBadge!: LiveBadge;
+  private myFocusTag!: FocusTag;
   private cursors!: ArrowKeys;
   private wasd!: WasdKeys;
   /** A folha da sua aparência. */
@@ -290,6 +297,8 @@ export class OfficeScene extends Phaser.Scene {
   private nudgeTip!: Phaser.GameObjects.Text;
   /** Os recados desenhados nas mesas agora (#105). */
   private shownNotes: ReadonlyMap<string, string> = new Map();
+  /** As mesas com a plaquinha de foco no lugar de "fechada" (#177). */
+  private deskFocus: ReadonlyMap<string, Focus> = new Map();
   private dir: Direction = "down";
   private zone: string | null = null;
   private room: string | null = null;
@@ -450,6 +459,7 @@ export class OfficeScene extends Phaser.Scene {
     this.myStatusDot = this.createStatusDot();
     this.myVoiceMark = this.createVoiceMark();
     this.myLiveBadge = new LiveBadge(this, LABEL_DEPTH);
+    this.myFocusTag = new FocusTag(this, LABEL_DEPTH);
     this.myBubble = new BubbleView(this, BUBBLE_DEPTH);
     this.tip = this.add
       .text(0, 0, "", { fontFamily: "monospace", fontSize: "8px", color: "#f4f1e8", backgroundColor: "#1d2027e0", padding: { x: 3, y: 1 }, resolution: 4 })
@@ -468,11 +478,12 @@ export class OfficeScene extends Phaser.Scene {
       // Os pontinhos não aparecem em cima de si mesmo: você sabe que está digitando.
       const meId = this.deps.state.me?.id;
       const mePlayer = meId !== undefined ? this.deps.state.players.get(meId) : undefined;
-      this.placeStatusDot(this.myStatusDot, this.nameTag, mePlayer ? (mePlayer.status ?? "available") : undefined);
+      this.placeStatusDot(this.myStatusDot, this.nameTag, mePlayer ? (mePlayer.status ?? "available") : undefined, mePlayer?.focus);
       this.placeVoiceMark(this.myVoiceMark, this.nameTag, meId);
       this.placeLiveBadge(this.myLiveBadge, this.nameTag, this.myVoiceMark, mePlayer?.sharing);
       this.player.setAlpha(this.alphaFor(mePlayer?.status));
-      if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag);
+      const lift = this.placeFocusTag(this.myFocusTag, this.nameTag, mePlayer);
+      if (meId !== undefined) this.placeBubble(this.myBubble, meId, false, this.player.x, this.nameTag, lift);
       this.placeCamera();
     });
 
@@ -606,6 +617,13 @@ export class OfficeScene extends Phaser.Scene {
       deskNoteOf: (ownerName) => {
         const desk = [...this.deps.state.desks.values()].find((candidate) => candidate.ownerName === ownerName);
         return (desk && this.shownNotes.get(desk.id)) ?? null;
+      },
+      focusTagOf: (name) => {
+        const person = [...this.deps.state.players.values()].find((player) => player.name === name);
+        const above = (person?.id === this.deps.state.me?.id ? this.myFocusTag : person && this.remotes.get(person.id)?.focusTag)?.shown() ?? null;
+        if (above !== null) return { text: above, on: "name" };
+        const desk = [...this.deskFocus].find(([deskId]) => this.deps.state.desks.get(deskId)?.ownerId === person?.id);
+        return desk ? { text: focusTag(desk[1]), on: "desk" } : null;
       },
       deskAreas: () => this.areasShown.map(({ deskId, closed }) => ({ deskId, closed })),
       doors: () => this.doorsShown.map((door, index) => ({ ...door, way: this.doors[index]!.way })),
@@ -758,6 +776,10 @@ export class OfficeScene extends Phaser.Scene {
     if ("board" in target) return this.tryWalkToBoard(target.board);
     if ("tv" in target) return this.tryWalkToTv(target.tv);
     if ("music" in target) return this.tryWalkToMusic();
+    if ("myDesk" in target) {
+      this.walkToMyDesk();
+      return true;
+    }
     return "personId" in target ? this.tryWalkToPerson(target.personId) : this.tryWalkToRoom(target.room);
   }
 
@@ -823,6 +845,17 @@ export class OfficeScene extends Phaser.Scene {
     if (!musicSpots(this.grid, map, musicDevice, this.player).some((spot) => this.walkTo(spot))) return false;
     this.musicOnArrival = true;
     return true;
+  }
+
+  /** Vai para a cadeira da própria mesa (#177). Já na mesa, sem mesa ou sem caminho, fica onde está: a pessoa não pediu para andar. */
+  private walkToMyDesk(): void {
+    const { map } = this;
+    const desk = map.desks.find(({ id }) => id === this.deps.state.me?.deskId);
+    if (!desk || !this.grid || deskAt(map, this.player)?.id === desk.id) return;
+    this.syncClosedDesks((this.seat && this.standAt) || { x: this.player.x, y: this.player.y });
+    const chair = map.seats.find((seat) => deskAt(map, seat)?.id === desk.id);
+    const target = (chair && this.grid.nearestFree(chair)) ?? deskTarget(this.grid, desk, map.seats);
+    if (target) this.walkTo(target);
   }
 
   /** Vai até a sala (#122): o chão livre mais perto do meio dela. */
@@ -943,7 +976,7 @@ export class OfficeScene extends Phaser.Scene {
       if (signed !== (door.sign?.lang ?? null)) {
         door.sign?.board.destroy();
         const middle = doorSignAt(map.doors[index]!);
-        door.sign = signed === null ? null : { lang: signed, board: this.labelGroup(middle, this.closedSign(0).parts) };
+        door.sign = signed === null ? null : { lang: signed, board: this.labelGroup(middle, signParts(this, 0, t("map.closed"), CLOSED_SIGN_COLOR).parts) };
       }
       door.sign?.board.setScale(this.labelSize);
       const { x, y, frame, base } = doorImage(map.doors[index]!, map.doorStyle, Math.round(door.step), door.way, closed);
@@ -1266,6 +1299,8 @@ export class OfficeScene extends Phaser.Scene {
     const zone = deskAt(this.map, position)?.id ?? null;
     if (zone !== this.zone) {
       this.zone = zone;
+      // A sua plaquinha de foco muda de lugar (#177), e o seu passo não muda o estado do escritório.
+      if (state.me && state.players.get(state.me.id)?.focus) this.syncDesks();
       this.deps.onZone(zone);
     }
     const room = roomAt(this.map, position);
@@ -1296,20 +1331,27 @@ export class OfficeScene extends Phaser.Scene {
         .setDepth(this.floor.depthAt(at, seat))
         .play(animKey(remote.textureKey, poseOf(at.walking, at.dir ?? player.dir, seat?.dir ?? null)), true);
       this.placeOnPixel(remote.sprite, remote.name);
-      this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available");
+      this.placeStatusDot(remote.statusDot, remote.name, player.status ?? "available", player.focus);
       this.placeVoiceMark(remote.voiceMark, remote.name, id);
       this.placeLiveBadge(remote.liveBadge, remote.name, remote.voiceMark, player.sharing);
       remote.sprite.setAlpha(this.alphaFor(player.status));
-      this.placeBubble(remote.bubble, id, state.typing.has(id), at.x, remote.name);
+      const lift = this.placeFocusTag(remote.focusTag, remote.name, player);
+      this.placeBubble(remote.bubble, id, state.typing.has(id), at.x, remote.name, lift);
     }
   }
 
-  /** A bolha de uma pessoa acima do nome dela: a mensagem, os pontinhos ou nada (#57). */
-  private placeBubble(view: BubbleView, playerId: number, typing: boolean, x: number, name: Phaser.GameObjects.Text): void {
+  /** A plaquinha de quem está em foco, em cima do nome (#177); na própria mesa, ela fica na placa da mesa. Devolve quanto ela sobe. */
+  private placeFocusTag(tag: FocusTag, name: Phaser.GameObjects.Text, player: PlayerInfo | undefined): number {
+    const atDesk = [...this.deskFocus.keys()].some((deskId) => this.deps.state.desks.get(deskId)?.ownerId === player?.id);
+    return tag.show(player?.focus && !atDesk ? focusTag(player.focus) : null, name.x, name.y - name.displayHeight, this.labelSize);
+  }
+
+  /** A bolha de uma pessoa acima do nome dela (e da plaquinha de foco, `lift`): a mensagem, os pontinhos ou nada (#57). */
+  private placeBubble(view: BubbleView, playerId: number, typing: boolean, x: number, name: Phaser.GameObjects.Text, lift: number): void {
     const now = performance.now();
     const content = this.bubbles.content(playerId, typing, now);
     if (content === null) return view.hide();
-    view.setPosition(x, name.y - name.displayHeight, this.labelSize);
+    view.setPosition(x, name.y - name.displayHeight - lift, this.labelSize);
     view.show(content, now);
   }
 
@@ -1998,7 +2040,10 @@ export class OfficeScene extends Phaser.Scene {
     // Só redesenha quando agentes ou mesas mudam (o estado também muda a cada passo dos outros jogadores).
     // O idioma entra na assinatura: trocar de idioma redesenha "livre" e "fechada".
     const notes = deskNotes(state);
-    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention], [...state.prs], [...notes]]);
+    // A sua posição arredondada, como em `update`: na borda da mesa, as duas contas têm de dar a mesma resposta (#177).
+    const here = { x: Math.round(this.player.x), y: Math.round(this.player.y) };
+    const focus = focusAtDesks(state, map, (player) => (player.id === state.me?.id ? here : player));
+    const signature = JSON.stringify([lang(), [...state.desks.values()], [...state.agents.values()], [...state.attention], [...state.prs], [...notes], [...focus]]);
     if (signature === this.deskSignature) return;
     this.deskSignature = signature;
     for (const object of this.deskObjects) object.destroy();
@@ -2007,12 +2052,15 @@ export class OfficeScene extends Phaser.Scene {
     this.robotSprites = [];
     this.prBadges = [];
     this.shownNotes = notes;
+    this.deskFocus = focus;
 
     this.applyDeskStyles();
 
     for (const view of layoutDesks(map, state.desks, state.agents.values())) {
       const name = this.smallText(0, 0, view.ownerName ?? t("map.free"), view.ownerName ? "#e6e8ec" : "#9aa3b2");
-      const sign = view.closed ? this.closedSign(plateStack(null).sign) : null;
+      const focused = focus.get(view.deskId);
+      const signY = plateStack(null).sign;
+      const sign = focused ? signParts(this, signY, focusTag(focused), FOCUS_SIGN_COLOR) : view.closed ? signParts(this, signY, t("map.closed"), CLOSED_SIGN_COLOR) : null;
       const stack = plateStack(sign?.height ?? null);
       this.deskLabel(view.plate, [name, ...(sign?.parts ?? [])]);
       const note = notes.get(view.deskId);
@@ -2119,6 +2167,7 @@ export class OfficeScene extends Phaser.Scene {
           statusDot: this.createStatusDot(),
           voiceMark: this.createVoiceMark(),
           liveBadge: new LiveBadge(this, LABEL_DEPTH),
+          focusTag: new FocusTag(this, LABEL_DEPTH),
           bubble: new BubbleView(this, BUBBLE_DEPTH),
           track: new Track(),
           textureKey,
@@ -2140,29 +2189,12 @@ export class OfficeScene extends Phaser.Scene {
       remote.statusDot.destroy();
       remote.voiceMark.destroy();
       remote.liveBadge.destroy();
+      remote.focusTag.destroy();
       remote.bubble.destroy();
       this.bubbles.forget(id);
       this.people.release(remote.textureKey);
       this.remotes.delete(id);
     }
-  }
-
-  /** Placa de mesa fechada (spec 8): "fechada" num retângulo vermelho, com a base em `y` no conjunto dela. */
-  private closedSign(y: number): { parts: Phaser.GameObjects.GameObject[]; width: number; height: number } {
-    const text = this.add
-      .text(0, y, t("map.closed"), { fontFamily: "monospace", fontSize: "7px", color: "#ffffff", resolution: 4 })
-      .setOrigin(0.5, 1);
-    const width = Math.ceil(text.width) + 6;
-    const height = Math.ceil(text.height) + 2;
-    const left = Math.round(-width / 2);
-    const top = Math.round(y - height + 1);
-    const board = this.add
-      .graphics()
-      .fillStyle(CLOSED_SIGN_COLOR, 1)
-      .fillRect(left, top, width, height)
-      .lineStyle(1, CLOSED_SIGN_BORDER, 1)
-      .strokeRect(left, top, width, height);
-    return { parts: [board, text], width, height };
   }
 
   /** O recado do dono (#105): um post-it acima do nome e da placa da mesa (`above`, a partir de `plate`), sem sair do mapa. Dá o lugar dele no mapa, no zoom de agora. */
@@ -2247,8 +2279,8 @@ export class OfficeScene extends Phaser.Scene {
   }
 
   /** Bolinha de status à esquerda do nome (#60): escondida sem status ou num servidor sem `FEATURE_STATUS`. */
-  private placeStatusDot(dot: Phaser.GameObjects.Arc, name: Phaser.GameObjects.Text, status: PlayerStatus | undefined): void {
-    const color = this.deps.state.features.includes(FEATURE_STATUS) ? statusColor(status) : null;
+  private placeStatusDot(dot: Phaser.GameObjects.Arc, name: Phaser.GameObjects.Text, status: PlayerStatus | undefined, focus: Focus | undefined): void {
+    const color = this.deps.state.features.includes(FEATURE_STATUS) ? statusColor(status, focus) : null;
     if (color === null) {
       dot.setVisible(false);
       return;

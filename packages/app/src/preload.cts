@@ -77,6 +77,7 @@ const bridge: AppBridge = {
     meeting: (name) => ipcRenderer.invoke("app:meetingInvited", name),
     knock: (name) => ipcRenderer.invoke("app:knocked", name),
     schedule: (alert) => ipcRenderer.invoke("app:scheduleAlert", alert),
+    focusOver: () => ipcRenderer.invoke("app:focusOver"),
   },
   windowState: {
     onHidden: (listener) => subscribe<[boolean]>("app:windowHidden", listener),

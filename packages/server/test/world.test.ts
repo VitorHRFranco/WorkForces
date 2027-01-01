@@ -120,6 +120,24 @@ describe("World: status (#60)", () => {
     expect(world.join(ana, null).status).toBeUndefined();
     expect(world.online()[0]!.status).toBeUndefined();
   });
+
+  it("o foco (#177) só existe em Ocupado: muda sozinho, e some ao trocar de status ou sair", () => {
+    const world = new World(officeMap(), new Map());
+    world.join(ana, null);
+    expect(world.setStatus(1, "busy", { until: 5_000 })).toBe(true);
+    expect(world.online()[0]).toMatchObject({ status: "busy", focus: { until: 5_000 } });
+    expect(world.focusOf(1)).toEqual({ until: 5_000 });
+    expect(world.setStatus(1, "busy", { until: 5_000 })).toBe(false);
+    expect(world.setStatus(1, "busy", { until: null })).toBe(true);
+    // De Em foco para Ocupado, e de volta a Disponível.
+    expect(world.setStatus(1, "busy")).toBe(true);
+    expect(world.online()[0]!.focus).toBeUndefined();
+    expect(world.setStatus(1, "available", { until: null })).toBe(true);
+    expect(world.focusOf(1)).toBeNull();
+    world.setStatus(1, "busy", { until: null });
+    world.leave(1);
+    expect(world.join(ana, null).focus).toBeUndefined();
+  });
 });
 
 describe("World: estilo da mesa (#63)", () => {

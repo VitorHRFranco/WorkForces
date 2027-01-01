@@ -1,4 +1,4 @@
-import { CLOSE_CODES, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type PlayerStatus, type PullRequest, type Reaction, type TerminalMouse, type VoiceState } from "@workforces/protocol";
+import { CLOSE_CODES, FOCUS_MAX_MS, PROTOCOL_VERSION, ServerToClient, parseJson, type ClientToServer, type Direction, type Focus, type PlayerStatus, type PullRequest, type Reaction, type TerminalMouse, type VoiceState } from "@workforces/protocol";
 import { SendBudget, type SendKind } from "./send-budget";
 
 /** O que a conexão precisa de um socket; o app entrega um `IpcSocket`. */
@@ -133,8 +133,10 @@ export class OfficeConnection {
   }
 
   /** Troca o próprio status (#60). Só vai a um servidor que anunciou `FEATURE_STATUS`: quem chama confere. */
-  setStatus(status: PlayerStatus): void {
-    this.send({ type: "setStatus", status });
+  setStatus(status: PlayerStatus, focus?: Focus): void {
+    // O servidor recebe quanto falta (#177): os relógios dos dois computadores podem não bater.
+    const leftMs = focus && (focus.until === null ? null : Math.min(FOCUS_MAX_MS, Math.max(1, focus.until - Date.now())));
+    this.send({ type: "setStatus", status, ...(leftMs === undefined ? {} : { focus: { leftMs } }) });
   }
 
   /** Conta o headset e o microfone (#89). Só para um servidor que anunciou `FEATURE_VOICE`. False: não saiu. */
