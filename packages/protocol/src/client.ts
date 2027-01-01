@@ -9,6 +9,7 @@ import { Knock, KnockAnswer, Knocked, KnockResult, MeetingClose, MeetingDecline,
 import { BoardClear, BoardClose, BoardClosed, BoardCursorAt, BoardCursorMove, BoardErase, BoardNoteAdd, BoardNoteDrop, BoardNoteGone, BoardNoteHold, BoardNoteRemove, BoardNoteSet, BoardNoteUpdated, BoardOpen, BoardResult, BoardSnapshot, BoardStrokeGone, BoardStrokePart, BoardStrokeSend } from "./board.js";
 import { DecorClose, DecorOpen, DecorRefused, DecorSave, DecorState, DecorTurn, DecorUpdated } from "./decor.js";
 import { MusicChanged, MusicSkip, MusicState } from "./music.js";
+import { GetStats, OfficeStatsSent } from "./stats.js";
 import { ScheduleAlert, ScheduleCancel, ScheduleCreate, ScheduleDecline, ScheduleList, ScheduleOpen, ScheduleResult } from "./schedule.js";
 import { PullRequest } from "./pull-request.js";
 import { ScreenAccepted, ScreenEnded, ScreenPreview, ScreenRefused, ScreenStart, ScreenState, ScreenStop, ScreenTune, ScreenWatch } from "./screen.js";
@@ -248,7 +249,7 @@ export type AgentInput = z.infer<typeof AgentInput>;
 export const AgentMouse = z.object({ type: z.literal("agentMouse"), agentId: z.uuid(), mouse: TerminalMouse });
 export type AgentMouse = z.infer<typeof AgentMouse>;
 
-export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, AgentMouse, SetVoice, Nudge, SetAgentPr, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd, Knock, KnockAnswer, ScheduleOpen, ScheduleCreate, ScheduleCancel, ScheduleDecline, BoardOpen, BoardClose, BoardNoteAdd, BoardNoteHold, BoardNoteDrop, BoardNoteSet, BoardNoteRemove, BoardStrokeSend, BoardErase, BoardClear, BoardCursorMove, ScreenStart, ScreenStop, ScreenWatch, ScreenPreview, DecorOpen, DecorClose, DecorSave, MusicSkip]);
+export const ClientToServer = z.discriminatedUnion("type", [Watch, Unwatch, Move, ChatSend, SetDeskClosed, Typing, SetStatus, React, ClaimDesk, SetStatusNote, PrivateSend, AgentInput, AgentMouse, SetVoice, Nudge, SetAgentPr, MeetingStart, MeetingInvite, MeetingDecline, MeetingClose, MeetingEnd, Knock, KnockAnswer, ScheduleOpen, ScheduleCreate, ScheduleCancel, ScheduleDecline, BoardOpen, BoardClose, BoardNoteAdd, BoardNoteHold, BoardNoteDrop, BoardNoteSet, BoardNoteRemove, BoardStrokeSend, BoardErase, BoardClear, BoardCursorMove, ScreenStart, ScreenStop, ScreenWatch, ScreenPreview, DecorOpen, DecorClose, DecorSave, MusicSkip, GetStats]);
 export type ClientToServer = z.infer<typeof ClientToServer>;
 
 export const Welcome = z.object({
@@ -327,5 +328,5 @@ export const NudgeResult = z.object({ type: z.literal("nudgeResult"), toId: z.nu
 /** O papel de um jogador mudou (#71): promovido, rebaixado (null). Um cliente antigo ignora. */
 export const PlayerRoleChanged = z.object({ type: z.literal("playerRole"), playerId: z.number().int().min(1), role: PlayerRole.nullable() });
 
-export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerSharing, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft, Nudged, NudgeResult, MeetingUpdated, MeetingInvited, MeetingInviteResult, Knocked, KnockResult, ScheduleList, ScheduleResult, ScheduleAlert, BoardSnapshot, BoardNoteUpdated, BoardNoteGone, BoardStrokePart, BoardStrokeGone, BoardResult, BoardClosed, BoardCursorAt, ScreenState, ScreenAccepted, ScreenRefused, ScreenTune, ScreenEnded, DecorTurn, DecorUpdated, DecorRefused, MusicChanged]);
+export const ServerToClient = z.discriminatedUnion("type", [Welcome, AgentAdded, AgentUpdated, AgentRemoved, ClientFrame, WatchEnded, DeskUpdated, PlayerJoined, PlayerLeft, PlayerMoved, PlayerVoice, PlayerSharing, PlayerAppearance, PlayerRenamed, ChatPosted, PlayerTyping, PlayerStatusChanged, PlayerReacted, DeskClaimFailed, PlayerRoleChanged, PlayerStatusNoteChanged, PrivatePosted, PrivateFailed, RoomHistory, RoomLeft, Nudged, NudgeResult, MeetingUpdated, MeetingInvited, MeetingInviteResult, Knocked, KnockResult, ScheduleList, ScheduleResult, ScheduleAlert, BoardSnapshot, BoardNoteUpdated, BoardNoteGone, BoardStrokePart, BoardStrokeGone, BoardResult, BoardClosed, BoardCursorAt, ScreenState, ScreenAccepted, ScreenRefused, ScreenTune, ScreenEnded, DecorTurn, DecorUpdated, DecorRefused, MusicChanged, OfficeStatsSent]);
 export type ServerToClient = z.infer<typeof ServerToClient>;

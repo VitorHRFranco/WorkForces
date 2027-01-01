@@ -15,6 +15,8 @@ export class VoiceRelay {
   constructor(
     private readonly world: World,
     private readonly now: () => number,
+    /** Alguém falou e foi ouvido (#176): só isso, sem dizer quem. */
+    private readonly heard: () => void = () => {},
   ) {}
 
   /** A conexão de voz da pessoa; a anterior, se houver, cai. */
@@ -47,6 +49,7 @@ export class VoiceRelay {
       if (this.world.voiceOf(listenerId)?.hearing !== true || !this.world.canHear(userId, listenerId)) continue;
       ws.send((out ??= encodeVoiceDown(userId, packet)));
     }
+    if (out) this.heard();
   }
 
   private rateOf(userId: number): MessageRate {

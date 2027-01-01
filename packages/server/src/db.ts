@@ -79,6 +79,13 @@ const MIGRATIONS: readonly string[] = [
      rev integer not null,
      updated_at integer not null
    );`,
+  // Números do escritório (#176): por hora desde 1970, só totais. A hora 0 guarda a soma das que já passaram do prazo.
+  `create table office_stats (
+     hour integer not null,
+     kind text not null,
+     value integer not null,
+     primary key (hour, kind)
+   ) without rowid;`,
 ];
 
 export function openDb(file: string): Db {
