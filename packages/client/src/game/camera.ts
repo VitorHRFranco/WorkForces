@@ -45,11 +45,22 @@ const VOICE_BAR_SCREEN_HALF = 91;
 /** O post-it do chat no canto esquerdo: 16 de margem e 64 de largura. */
 const CHAT_BUTTON_RIGHT = 80;
 
+/** Onde começa a pilha de botões do canto, com ou sem a fileira de um menu aberto. */
+function stackLeftEdge(stageWidth: number, panelOpen: boolean, menuOpen: boolean): number {
+  return stageWidth - cornerRight(stageWidth, panelOpen) - (menuOpen ? CORNER_ROW_WIDTH - PANEL_MARGIN : 64);
+}
+
+/** Com um menu aberto, a barrinha da voz não cabe entre o chat e a fileira de botões: ela sobe para cima da fileira, em vez de cobri-la (#177). */
+export function voiceBarRaised(stageWidth: number, panelOpen: boolean, menuOpen: boolean, withScreen = false): boolean {
+  const half = withScreen ? VOICE_BAR_SCREEN_HALF : VOICE_BAR_HALF;
+  return menuOpen && stackLeftEdge(stageWidth, panelOpen, true) < CHAT_BUTTON_RIGHT + 2 * half;
+}
+
 /** O meio da barrinha da voz (#89): no meio do mapa à vista, sem passar por cima do chat, da pilha do canto nem do painel. */
 export function voiceBarCenter(stageWidth: number, panelOpen: boolean, menuOpen: boolean, withScreen = false): number {
   const half = withScreen ? VOICE_BAR_SCREEN_HALF : VOICE_BAR_HALF;
   const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
-  const stackLeft = stageWidth - cornerRight(stageWidth, panelOpen) - (menuOpen ? CORNER_ROW_WIDTH - PANEL_MARGIN : 64);
+  const stackLeft = stackLeftEdge(stageWidth, panelOpen, menuOpen && !voiceBarRaised(stageWidth, panelOpen, menuOpen, withScreen));
   const min = CHAT_BUTTON_RIGHT + half;
   return Math.round(Math.max(min, Math.min(visible / 2, stackLeft - half)));
 }
@@ -71,7 +82,7 @@ const FOCUS_BAR_BESIDE_CHAT = 600;
 /** Até onde a barrinha do foco vai à direita: fica na altura da pilha de botões, e não passa por cima dela nem do painel. */
 function focusBarLimit(stageWidth: number, panelOpen: boolean): number {
   const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
-  return Math.min(visible, stageWidth - cornerRight(stageWidth, panelOpen) - 64);
+  return Math.min(visible, stackLeftEdge(stageWidth, panelOpen, false));
 }
 
 /** O meio da barrinha do foco (#177): em cima da barrinha da voz (`voiceCenter`), desviando da pilha de botões, que a da voz não alcança. */

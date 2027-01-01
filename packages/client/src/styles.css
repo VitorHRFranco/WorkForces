@@ -704,7 +704,7 @@ button.status-option {
 .focus-bar {
   position: absolute;
   left: var(--focus-left);
-  bottom: 84px;
+  bottom: calc(84px + var(--wf-subida, 0px));
   z-index: 3;
   display: flex;
   gap: 12px;
@@ -4067,7 +4067,7 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 .zoom-note {
   position: absolute;
   left: var(--zoom-left);
-  bottom: 84px;
+  bottom: calc(84px + var(--wf-subida, 0px));
   /* Abaixo do painel do terminal: a plaquinha nunca cobre o que se lê ali. */
   z-index: 1;
   min-width: 52px;
@@ -4094,7 +4094,7 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 
 /* Em foco (#177), a barrinha dele está ali: a plaquinha do zoom e o aviso do microfone sobem. */
 .is-em-foco .zoom-note {
-  bottom: 142px;
+  bottom: calc(142px + var(--wf-subida, 0px));
 }
 
 .is-em-foco .voice-error {
@@ -4116,10 +4116,20 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
   bottom: calc(164px + min(330px, 100% - 120px));
 }
 
+/* O menu aberto não deixa espaço para a barrinha da voz (`voiceBarRaised`): ela e o que fica em cima dela sobem uma fileira (#177). */
+.office.is-voz-alta {
+  --wf-subida: 68px;
+}
+
+/* Os cartões do menu (status, recado) abrem na altura delas, e ficam na frente. */
+.is-voz-alta :is(.voice-bar, .focus-bar) {
+  z-index: 2;
+}
+
 /* A barrinha da voz (#89): headset e microfone, embaixo no meio do mapa. */
 .voice-bar {
   position: absolute;
-  bottom: 16px;
+  bottom: calc(16px + var(--wf-subida, 0px));
   z-index: 3;
   display: flex;
   gap: 6px;

@@ -7,7 +7,7 @@ import { uiSound } from "../audio/ui-sound";
 import { BoardModal, noticeText as boardNoticeText } from "../board/board-modal";
 import { BoardState } from "../board/board-state";
 import { bridge } from "../bridge";
-import { cornerRight, focusBarBesideChat, focusBarCenter, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../game/camera";
+import { cornerRight, focusBarBesideChat, focusBarCenter, screenPanelSpot, topWidth, voiceBarCenter, voiceBarRaised, zoomNoteBesideChat } from "../game/camera";
 import { ZoomNote } from "../game/zoom-note";
 import { savedZoom, saveZoom } from "../game/zoom-pref";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
@@ -1458,6 +1458,9 @@ export function OfficePage() {
   const ownShown = ownOpen && !decorating;
   const panelOpen = ownShown || deskAgents.length > 0;
   const hasVoice = state.features.includes(FEATURE_VOICE);
+  /** O meio da barrinha da voz, e do que fica em cima dela. */
+  const voiceCenter = voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen);
+  const voiceRaised = hasVoice && voiceBarRaised(stageWidth, panelOpen, menu !== null, hasScreen);
   const spot = screenPanelSpot(stageWidth, panelOpen);
   const showsScreen = hasScreen && screen.tile !== null && !state.choosing && !decorating;
   const beside = showsScreen && spot.beside;
@@ -1479,7 +1482,7 @@ export function OfficePage() {
     );
 
   return (
-    <div class={busy ? "office is-ocupado" : decorating ? "office is-decorando" : focus ? "office is-em-foco" : "office"} inert={busy}>
+    <div class={`office${busy ? " is-ocupado" : decorating ? " is-decorando" : focus ? " is-em-foco" : ""}${voiceRaised ? " is-voz-alta" : ""}`} inert={busy}>
       <main class="stage" ref={stageRef}>
         <GameView
           deps={sceneDeps}
@@ -1713,7 +1716,7 @@ export function OfficePage() {
               />
             )}
             {hasVoice && (
-              <VoiceBar voice={voice.controller} focusing={focus !== null} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} onMicSettings={bridge.voice.openMicSettings}>
+              <VoiceBar voice={voice.controller} focusing={focus !== null} left={voiceCenter} onMicSettings={bridge.voice.openMicSettings}>
                 {hasScreen && (
                   <ScreenButton
                     state={shareButtonState({ live: screen.sharing, canShare, others: watchedScreen })}
@@ -1828,13 +1831,13 @@ export function OfficePage() {
         {focus && !state.choosing && !decorating && (
           <FocusBar
             focus={focus}
-            left={focusBarCenter(stageWidth, panelOpen, voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen))}
+            left={focusBarCenter(stageWidth, panelOpen, voiceCenter)}
             besideChat={focusBarBesideChat(stageWidth, panelOpen)}
             onEnd={() => endFocus(false)}
           />
         )}
-        {!busy && !state.choosing && <ZoomNote zoom={zoom} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} />}
-        {!busy && <Toast toast={screenToast.toast} class="screen-toast" style={{ left: `${voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)}px` }} />}
+        {!busy && !state.choosing && <ZoomNote zoom={zoom} left={voiceCenter} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} />}
+        {!busy && <Toast toast={screenToast.toast} class="screen-toast" style={{ left: `${voiceCenter}px` }} />}
         {ready && (
           <DiscordAsk
             free={!busy && !decorating && !state.choosing && modal === null && pause === null && claimDeskId === null && decor.takenBy === null}

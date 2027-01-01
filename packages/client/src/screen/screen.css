@@ -537,20 +537,20 @@
 
 /* Acima da barrinha da voz. */
 .screen-toast {
-  bottom: 92px;
+  bottom: calc(92px + var(--wf-subida, 0px));
   z-index: 4;
 }
 
 /* Com a plaquinha do zoom à vista (#138), o aviso fica acima dela. */
 .zoom-note.is-shown + .screen-toast {
-  bottom: 130px;
+  bottom: calc(130px + var(--wf-subida, 0px));
 }
 
 /* Em foco (#177), os dois ficam acima da barrinha dele. */
 .is-em-foco .screen-toast {
-  bottom: 150px;
+  bottom: calc(150px + var(--wf-subida, 0px));
 }
 
 .is-em-foco .zoom-note.is-shown + .screen-toast {
-  bottom: 188px;
+  bottom: calc(188px + var(--wf-subida, 0px));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraCorner, cornerRight, focusBarBesideChat, focusBarCenter, panelInset, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../src/game/camera";
+import { cameraCorner, cornerRight, focusBarBesideChat, focusBarCenter, panelInset, screenPanelSpot, topWidth, voiceBarCenter, voiceBarRaised, zoomNoteBesideChat } from "../src/game/camera";
 
 describe("câmera com o painel do terminal", () => {
   it("o painel cobre a direita do canvas; a câmera só desvia se sobrar mapa à vista", () => {
@@ -61,6 +61,16 @@ describe("câmera com o painel do terminal", () => {
     expect(voiceBarCenter(800, false, true, true) + 85).toBeLessThanOrEqual(800 - 440);
     expect(voiceBarCenter(800, true, false, true) - 85).toBeGreaterThanOrEqual(80);
     expect(voiceBarCenter(800, true, false, true) + 85).toBeLessThanOrEqual(800 - 492);
+  });
+
+  it("sem espaço ao lado do menu aberto, a barrinha da voz sobe em vez de cobrir o botão do status (#177)", () => {
+    // Com o painel do terminal, em 1360 os minis começam em 148, e a barrinha iria de 80 a 262.
+    expect(voiceBarRaised(1360, true, true, true)).toBe(true);
+    expect(voiceBarRaised(1360, true, false, true)).toBe(false);
+    expect(voiceBarRaised(1600, true, true, true)).toBe(false);
+    expect(voiceBarRaised(960, false, true, true)).toBe(false);
+    // Em cima da fileira, ela volta ao meio do mapa à vista.
+    expect(voiceBarCenter(1360, true, true, true)).toBe(voiceBarCenter(1360, true, false, true));
   });
 
   it("a plaquinha do zoom (#138) só fica ao lado do chat aberto se couber antes do painel do terminal", () => {

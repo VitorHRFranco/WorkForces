@@ -38,7 +38,7 @@ test("em foco: os colegas não interrompem, os agentes avisam, e no fim tudo vol
   test.setTimeout(180_000);
   const biaAccount = await office.account("bia");
   const ana = await office.login(await office.account("ana"));
-  const bia = await office.login(biaAccount, undefined, { WF_E2E_NOTIFICATIONS: "1" });
+  const bia = await office.login(biaAccount, { width: 1360, height: 800 }, { WF_E2E_NOTIFICATIONS: "1" });
   const biaApp = office.appFor(bia);
   const biaDesk = await myDesk(bia);
   const spot = deskSpot(office.map, biaDesk);
@@ -48,10 +48,15 @@ test("em foco: os colegas não interrompem, os agentes avisam, e no fim tudo vol
   await office.startAgent(biaAccount);
   await expect.poll(() => areas(ana)).toContainEqual({ deskId: biaDesk, closed: false });
 
+  // Com o terminal aberto, que é de onde se escolhe o foco: a barrinha da voz não cobre o botão do status.
+  await button(bia, "Meus agentes").click();
+  const panel = bia.getByRole("region", { name: "Meus agentes" });
+  await expect(panel.locator(".xterm")).toBeVisible();
   await pickStatus(bia, "Em foco por 25 min");
   const bar = bia.getByRole("group", { name: "Em foco" });
   await expect(bar).toContainText("faltam 25 min");
   await bia.screenshot({ path: "test-results/foco.png" });
+  await panel.getByRole("button", { name: "Fechar" }).click();
 
   // O que ana vê: a mesa fechada, a plaquinha no lugar de "fechada" e nenhum botão de cutucar.
   await expect.poll(() => areas(ana)).toContainEqual({ deskId: biaDesk, closed: true });
@@ -81,7 +86,6 @@ test("em foco: os colegas não interrompem, os agentes avisam, e no fim tudo vol
   await walkTo(bia, spot, ["y"]);
   await expect.poll(() => tagOf(ana, "bia")).toMatchObject({ on: "desk" });
   await button(bia, "Meus agentes").click();
-  const panel = bia.getByRole("region", { name: "Meus agentes" });
   await panel.locator(".xterm").click();
   await bia.keyboard.type("avisar");
   await bia.keyboard.press("Enter");
