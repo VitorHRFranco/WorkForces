@@ -6,6 +6,8 @@ import { startOffice, type Office } from "./support/office.js";
 const SIZE = { width: 1240, height: 800 };
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+/** Uma parede livre na planta Clássica: um ponto no meio do painel posto ali. */
+const ELSEWHERE = { x: 200, y: 54 };
 
 type Hook = { __workforces: { mapScreenPoint(x: number, y: number): Point; view(): { zoom: number } } };
 const card = (page: Page) => page.getByRole("group", { name: "Números do escritório" });
@@ -22,11 +24,12 @@ async function panelAt(office: Office, page: Page): Promise<Point> {
   const { x, y } = office.map.props.find(({ sprite }) => isStatsPiece(sprite))!;
   return page.evaluate((at) => (window as unknown as Hook).__workforces.mapScreenPoint(at.x, at.y - 20), { x, y });
 }
-async function clickPanel(office: Office, page: Page): Promise<void> {
-  const at = await panelAt(office, page);
+async function clickAt(page: Page, at: Point): Promise<void> {
   await page.mouse.move(at.x, at.y, { steps: 3 });
   await page.mouse.click(at.x, at.y);
 }
+const clickPanel = async (office: Office, page: Page) => clickAt(page, await panelAt(office, page));
+const clickMap = async (page: Page, { x, y }: Point) => clickAt(page, await page.evaluate((at) => (window as unknown as Hook).__workforces.mapScreenPoint(at.x, at.y), { x, y }));
 /** O que o servidor mandou por último, já somado. */
 async function sent(office: Office, page: Page): Promise<StatTotals> {
   const last = (await office.messagesFor(page)).filter((text) => text.startsWith('{"type":"stats"')).at(-1);
@@ -37,7 +40,7 @@ async function sent(office: Office, page: Page): Promise<StatTotals> {
 
 test("o painel da parede mostra os números do escritório, que mudam sozinhos com o cartão aberto (#176)", async () => {
   test.setTimeout(240_000);
-  const office = await startOffice();
+  const office = await startOffice({ admins: ["ana"] });
   try {
     const anaAccount = await office.account("ana");
     const ana = await office.login(anaAccount, SIZE);
@@ -81,6 +84,29 @@ test("o painel da parede mostra os números do escritório, que mudam sozinhos c
     await clickPanel(office, ana);
     await expect(card(ana)).toBeVisible();
     await clickPanel(office, ana);
+    await expect(card(ana)).toHaveCount(0);
+
+    // Decorando, o clique é das peças. O painel posto noutra parede abre os números dali.
+    const button = (name: string) => ana.getByRole("button", { name, exact: true });
+    await button("Escritório").click();
+    await button("Decorar").click();
+    await clickPanel(office, ana);
+    await expect(card(ana)).toHaveCount(0);
+    await ana.keyboard.press("Escape");
+    await ana.locator(".decor-abas").getByRole("button", { name: "Parede" }).click();
+    await ana.locator(".decor-pecas").getByRole("button", { name: "Painel de números", exact: true }).click();
+    await clickMap(ana, ELSEWHERE);
+    await button("Salvar").click();
+    await expect(button("Salvar")).toHaveCount(0);
+    await clickMap(ana, ELSEWHERE);
+    await expect(card(ana)).toBeVisible();
+    await ana.screenshot({ path: "test-results/numeros-noutra-parede.png" });
+
+    // Ocupado, o painel não responde.
+    await button("Escritório").click();
+    await button("Disponível").click();
+    await expect(button("Voltar para Disponível")).toBeVisible();
+    await clickMap(ana, ELSEWHERE);
     await expect(card(ana)).toHaveCount(0);
   } finally {
     await office.stop();
