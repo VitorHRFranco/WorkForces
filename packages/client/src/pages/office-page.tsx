@@ -1,5 +1,5 @@
 import { FEATURE_ADMIN, FEATURE_AGENT_PR, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_STATUS, FEATURE_STATUS_NOTE, FEATURE_PRIVATE_CHAT,
-  FEATURE_AGENT_MOUSE, FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, inMusic, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type PlayerStatus, type Point, type Reaction, type TerminalMouse } from "@workforces/protocol";
+  FEATURE_AGENT_MOUSE, FEATURE_AGENT_RENAME, FEATURE_SHARE, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_ROOMS, FEATURE_SCHEDULE, FEATURE_SCREEN, FEATURE_TYPING, FEATURE_VOICE, canShareAt, inMusic, mapMark, parseOfficeMap, screenPlaceAt, type BannedUser, type Me, type OfficeMap, type OfficeStatsSent, type PlayerStatus, type Point, type Reaction, type TerminalMouse } from "@workforces/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, api, errorText } from "../api";
 import { createMusic, type Music } from "../audio/music";
@@ -29,6 +29,7 @@ import { ChatBox } from "../office/chat-box";
 import { shouldAlert } from "../office/mention-alert";
 import type { ChatTabId } from "../office/chat-tabs";
 import { MusicCard } from "../office/music-card";
+import { StatsCard } from "../office/stats-card";
 import { AgentContextMenu, type AgentMenuTarget } from "../office/agent-context-menu";
 import { AgentMenu } from "../office/agent-menu";
 import { ComputersModal } from "../office/computers-modal";
@@ -493,6 +494,13 @@ export function OfficePage() {
   const musicCardRef = useRef(musicCard);
   musicCardRef.current = musicCard;
   const closeMusicCard = useCallback(() => setMusicCard(false), []);
+  /** O painel de números com o cartão aberto (#176), pelo ponto dele no mapa, e a última resposta do servidor. */
+  const [statsCard, setStatsCard] = useState<Point | null>(null);
+  const statsCardRef = useRef(statsCard);
+  statsCardRef.current = statsCard;
+  const closeStatsCard = useCallback(() => setStatsCard(null), []);
+  const askStats = useCallback(() => void connection.current?.askStats(), []);
+  const [stats, setStats] = useState<OfficeStatsSent | null>(null);
   /** A sala com o cartão da reunião aberto na TV dela (#150). */
   const [tvCard, setTvCard] = useState<string | null>(null);
   const tvCardRef = useRef(tvCard);
@@ -501,6 +509,7 @@ export function OfficePage() {
   useEffect(() => {
     if (!busy && !decorating) return;
     closeMusicCard();
+    closeStatsCard();
     closeTvCard();
   }, [busy, decorating]);
   // Como o CI do PR acabou (#120): aparece com a pessoa na janela, ou quando ela volta, pela notificação ou não.
@@ -838,6 +847,8 @@ export function OfficePage() {
           screen.apply(message);
         } else if (message.type === "musicChanged") {
           music.sync(message);
+        } else if (message.type === "stats") {
+          setStats(message);
         } else if (message.type === "playerLeft") {
           voice.controller.left(message.playerId);
         } else if (message.type === "playerStatusNote" && message.playerId === state.me?.id) {
@@ -860,6 +871,7 @@ export function OfficePage() {
           voice.leave();
           music.sync(null);
           closeMusicCard();
+          closeStatsCard();
           closeTvCard();
           screen.disconnected();
         }
@@ -870,6 +882,7 @@ export function OfficePage() {
         voice.leave();
         music.sync(null);
         closeMusicCard();
+        closeStatsCard();
         closeTvCard();
         screen.disconnected();
         closeBoard();
@@ -1009,6 +1022,11 @@ export function OfficePage() {
           setWalkTo((previous) => ({ target: { music: true }, nonce: (previous?.nonce ?? 0) + 1 }));
         },
         onMusic: () => setMusicCard(music.now() !== null),
+        onStatsClick: (at) => {
+          if (modalRef.current !== null || claimRef.current !== null || pauseRef.current !== null || busyRef.current) return;
+          const open = statsCardRef.current;
+          setStatsCard(open?.x === at.x && open.y === at.y ? null : at);
+        },
         onShutRoom: (room) => showChatToast(t("meeting.shut", { name: state.hostName(room) })),
         // Cutucar no mapa (#110): os avisos são os mesmos do botão em "N online".
         onPersonClick: (playerId) => {
@@ -1741,6 +1759,9 @@ export function OfficePage() {
         )}
         {musicCard && !busy && !decorating && !state.choosing && (
           <MusicCard music={music} voice={voice.controller} scene={sceneNow} onSkip={(to, from) => connection.current?.skipMusic(to, from)} onClose={closeMusicCard} />
+        )}
+        {statsCard && !busy && !decorating && !state.choosing && (
+          <StatsCard stats={stats} rect={() => sceneNow()?.statsRect(statsCard) ?? null} onAsk={askStats} onClose={closeStatsCard} />
         )}
         {decor.draft && (
           <DecorMode

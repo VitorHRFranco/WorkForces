@@ -17,6 +17,7 @@ import { Boards } from "./realtime/boards.js";
 import { Decor } from "./realtime/decor.js";
 import { Hub } from "./realtime/hub.js";
 import { Schedule } from "./realtime/schedule.js";
+import { OfficeStats } from "./realtime/stats.js";
 import { World } from "./realtime/world.js";
 import { loadOrCreateCertificate } from "./tls/certificate.js";
 import { filePin, fixedPin, type PinSource } from "./tls/pin.js";
@@ -128,12 +129,14 @@ export function createServer(config: ServerConfig, options: CreateServerOptions 
   const schedule = new Schedule(db);
   const boards = new Boards(db, ctx.now, ctx.log);
   const decor = new Decor(db, basename(config.mapFile), office.map, ctx.now, ctx.log);
-  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule, boards, decor, mapMark: office.mark }, options.sockets);
+  const stats = new OfficeStats(db, ctx.now, ctx.log);
+  const sockets = registerSockets(app, { ctx, accounts, hub, world, schedule, boards, decor, stats, mapMark: office.mark }, options.sockets);
   const admin = createAdminActions(accounts, sockets);
   registerAdminRoutes(app, { ctx, accounts, admin });
   registerMapRoutes(app, office);
   app.addHook("onClose", async () => {
     boards.flush();
+    stats.tick();
     db.close();
   });
   return { app, ctx, accounts, hub, office, world, admin };

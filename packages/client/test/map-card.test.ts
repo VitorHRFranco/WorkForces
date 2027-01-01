@@ -20,4 +20,10 @@ describe("onde o cartão de algo do mapa fica (#125, #150)", () => {
     // Com o aparelho fora da tela, a ponta para no canto arredondado.
     expect(cardSpot(device(-300, 300), card, stage)).toMatchObject({ left: 8, tip: 20 });
   });
+
+  it("alto demais para os dois lados, fica inteiro na tela e sem ponta (#176)", () => {
+    expect(cardSpot(device(400, 300), { width: 318, height: 420 }, stage)).toMatchObject({ top: 272, tip: null, below: true });
+    expect(cardSpot(device(400, 300), { width: 318, height: 690 }, stage)).toMatchObject({ top: 8, tip: null });
+    expect(cardSpot(device(400, 100), { width: 318, height: 420 }, stage)).toMatchObject({ top: 180, tip: 159, below: true });
+  });
 });

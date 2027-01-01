@@ -1,0 +1,151 @@
+/* A rolagem fica dentro: no cartão, ela cortaria a ponta. `--palco`: a altura do palco, que o MapCard mede. */
+.numeros-cartao.numeros-cartao {
+  /* Alto: numa janela baixa ele passa por cima da barra de voz, que taparia o fim dele. */
+  z-index: 4;
+  box-sizing: border-box;
+  width: 318px;
+  padding: 13px 4px 13px 16px;
+}
+
+.numeros {
+  max-height: calc(var(--palco, 100vh) - 44px);
+  padding-right: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  color: var(--wf-text);
+  font: 400 17px/1.15 var(--wf-font-mao);
+}
+
+.numeros h3 {
+  margin: 0 0 9px;
+  font: 600 19px/1.2 var(--wf-font-titulo);
+}
+
+.numeros-abas {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.numeros-abas .wf-postit {
+  min-width: 58px;
+  min-height: 34px;
+  font: 600 15px/1.2 var(--wf-font-titulo);
+}
+
+.numeros-abas .wf-p-escuro-2 {
+  --ink: var(--wf-text);
+}
+
+.numeros dl,
+.numeros ul,
+.numeros ol,
+.numeros p {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.numeros-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--wf-line);
+}
+
+.numeros-linha dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.numeros-linha svg {
+  flex: none;
+  color: var(--cor);
+  --paper: var(--wf-escuro);
+}
+
+.numeros-linha small {
+  display: block;
+  color: var(--wf-text-2);
+  font-size: 15px;
+}
+
+.numeros-linha dd {
+  margin: 0;
+  font: 600 17px/1.2 var(--wf-font-titulo);
+  white-space: nowrap;
+}
+
+.numeros .numeros-reacoes {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 9px;
+  border-top: 1px solid var(--wf-line);
+  color: var(--wf-text-2);
+  font: 600 15px/1.2 var(--wf-font-titulo);
+}
+
+.numeros-reacoes li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.numeros .numeros-desde {
+  margin-bottom: 8px;
+  color: var(--wf-text-2);
+}
+
+.numeros-semana p {
+  display: flex;
+  justify-content: space-between;
+  color: var(--wf-text-2);
+}
+
+.numeros-semana b {
+  color: var(--wf-text);
+  font: 600 15px/1.2 var(--wf-font-titulo);
+}
+
+.numeros-semana ol {
+  display: flex;
+  height: 86px;
+  margin: 4px -6px 8px;
+}
+
+/* O dia inteiro responde ao mouse, e não só a barra. */
+.numeros-semana li {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
+  border-radius: 6px;
+  color: var(--wf-text-2);
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+.numeros-semana i {
+  width: 24px;
+  height: max(2px, calc((100% - 18px) * var(--alto)));
+  border-radius: 4px 4px 0 0;
+  background: var(--wf-azul);
+}
+
+.numeros-semana .is-hoje i {
+  background: var(--wf-verde);
+}
+
+.numeros-semana i.is-vazio {
+  background: var(--wf-line);
+}
+
+.numeros-semana li:hover,
+.numeros-semana li:focus-visible {
+  background: var(--wf-escuro-2);
+}

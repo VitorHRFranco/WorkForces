@@ -42,6 +42,8 @@ export class World {
   roomShut: (userId: number, room: string) => boolean = () => false;
   /** Uma mesa mudou de dono: quem depende do lugar das pessoas (#118) confere de novo. */
   deskChanged: () => void = () => {};
+  /** Alguém entrou ou saiu: quantas pessoas estão no escritório agora (#176). */
+  onlineChanged: (people: number) => void = () => {};
 
   constructor(
     readonly map: OfficeMap,
@@ -152,6 +154,7 @@ export class World {
     // O papel também vem de agora (#71): quem foi promovido ou rebaixado enquanto estava fora volta com o novo.
     const player: PlayerInfo = role ? { ...base, role } : base;
     this.players.set(person.id, player);
+    this.onlineChanged(this.players.size);
     return player;
   }
 
@@ -252,6 +255,7 @@ export class World {
     this.notes.delete(userId);
     this.voices.delete(userId);
     this.sharing.delete(userId);
+    this.onlineChanged(this.players.size);
   }
 
   /**

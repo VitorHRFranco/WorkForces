@@ -88,6 +88,9 @@ export class Hub {
   /** Quantos navegadores cada pessoa tem abertos (a troca de aba passa por 2 antes de voltar a 1). */
   private readonly online = new Map<number, number>();
 
+  /** Um agente mudou: quantos estão trabalhando agora, com a ponte no ar (#176). */
+  workingChanged: (working: number) => void = () => {};
+
   constructor(
     private readonly graceMs: number = AGENT_GRACE_MS,
     private readonly staleCheckMs: number = STALE_CHECK_MS,
@@ -529,6 +532,9 @@ export class Hub {
 
   /** Manda a todos os navegadores (menos `except`, se houver). */
   broadcast(message: ServerToClient, except?: ClientLink): void {
+    if (message.type === "agentUpdated" || message.type === "agentRemoved") {
+      this.workingChanged([...this.agents.values()].filter(({ info }) => info.connected && info.status === "working").length);
+    }
     for (const client of this.clients) {
       if (client === except) continue;
       if (client.bufferedAmount() > SLOW_CLIENT_BYTES) {

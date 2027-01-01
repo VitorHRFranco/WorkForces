@@ -18,12 +18,16 @@ export class Meetings {
   /** A última batida de cada pessoa em cada sala. Vale mesmo depois de a reunião acabar. */
   private readonly lastKnock = new Map<string, number>();
 
+  /** Uma reunião começou ou acabou: quantas estão abertas agora (#176). */
+  openChanged: (open: number) => void = () => {};
+
   /** Só de dentro da sala, e uma por sala. `guests`: quem já vem convidado (reunião marcada, #124). */
   start(userId: number, room: string, guests: readonly number[] = []): boolean {
     if (this.active.has(room) || !this.inside.get(room)?.has(userId)) return false;
     const invited = new Set(guests);
     invited.delete(userId);
     this.active.set(room, { hostId: userId, closed: false, guests: invited, hostAwaySince: null, knocks: new Map() });
+    this.openChanged(this.active.size);
     return true;
   }
 
@@ -104,7 +108,7 @@ export class Meetings {
   end(userId: number, room: string, isAdmin: boolean): boolean {
     const meeting = this.active.get(room);
     if (!meeting || (meeting.hostId !== userId && !isAdmin)) return false;
-    return this.active.delete(room);
+    return this.over(room);
   }
 
   entered(userId: number, room: string): void {
@@ -121,9 +125,15 @@ export class Meetings {
     if (people?.size === 0) this.inside.delete(room);
     const meeting = this.active.get(room);
     if (!meeting) return false;
-    if (!this.inside.has(room)) return this.active.delete(room);
+    if (!this.inside.has(room)) return this.over(room);
     if (meeting.hostId === userId) meeting.hostAwaySince = now;
     return false;
+  }
+
+  private over(room: string): true {
+    this.active.delete(room);
+    this.openChanged(this.active.size);
+    return true;
   }
 
   /** Passa a reunião de quem está fora há `HOST_AWAY_MS` para quem está na sala há mais tempo; devolve as salas que mudaram. */
