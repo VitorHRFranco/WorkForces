@@ -122,4 +122,13 @@ describe("passar a faixa em tempo real (#125)", () => {
     skip(socket);
     await socket.waitFor(() => changes(socket).length === 1, "musicChanged");
   });
+
+  it("em foco (#177) a música continua, e dá para passar", async () => {
+    const { enter } = await office();
+    const { socket } = await enter("ana");
+    socket.send({ type: "setStatus", status: "busy", focus: { leftMs: null } });
+    walk(socket, lounge);
+    skip(socket);
+    await socket.waitFor(() => changes(socket).length === 1, "musicChanged");
+  });
 });

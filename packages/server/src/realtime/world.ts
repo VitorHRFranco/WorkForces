@@ -1,4 +1,4 @@
-import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inMusic, inZone, roomAt, roomRefuses, canShareAt, screenPlaceAt, type ScreenPlace, type ChatEntry, type DeskInfo, type Direction, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
+import { LIMITS, type Appearance, type DeskStates, type DeskStyle, type RobotStyle, deskRefuses, hearingGain, inMusic, inZone, roomAt, roomRefuses, canShareAt, screenPlaceAt, type ScreenPlace, type ChatEntry, type DeskInfo, type Direction, type Focus, type OfficeMap, type PlayerInfo, type PlayerRole, type PlayerStatus, type Point, type VoiceState } from "@workforces/protocol";
 
 export interface Person {
   readonly id: number;
@@ -12,6 +12,8 @@ export class World {
   private readonly players = new Map<number, PlayerInfo>();
   /** Status de sessão de quem não está "available" (#60). */
   private readonly statuses = new Map<number, PlayerStatus>();
+  /** Quem está em foco (#177), e até quando. */
+  private readonly focuses = new Map<number, Focus>();
   /** O recado de quem está online (#77): só em memória, some quando a pessoa sai. */
   private readonly notes = new Map<number, string>();
   /** O headset e o microfone de quem está online (#89); quem não mandou nada (app antigo) não tem voz. */
@@ -210,10 +212,19 @@ export class World {
     return this.statuses.get(userId) ?? "available";
   }
 
-  /** Troca o status de sessão de quem está online (#60); devolve true só quando muda. */
-  setStatus(userId: number, status: PlayerStatus): boolean {
+  /** Em foco (#177): até quando, ou null se a pessoa não está. */
+  focusOf(userId: number): Focus | null {
+    return this.focuses.get(userId) ?? null;
+  }
+
+  /** Troca o status de sessão de quem está online (#60); devolve true só quando muda. O foco (#177) só existe em Ocupado. */
+  setStatus(userId: number, status: PlayerStatus, asked: Focus | null = null): boolean {
     if (!this.players.has(userId)) return false;
-    if (this.statusOf(userId) === status) return false;
+    const focus = status === "busy" ? asked : null;
+    const before = this.focusOf(userId);
+    if (this.statusOf(userId) === status && (before === null) === (focus === null) && before?.until === focus?.until) return false;
+    if (focus) this.focuses.set(userId, focus);
+    else this.focuses.delete(userId);
     if (status === "available") this.statuses.delete(userId);
     else this.statuses.set(userId, status);
     return true;
@@ -252,6 +263,7 @@ export class World {
     this.lastSeen.set(userId, { ...player, moving: false });
     this.players.delete(userId);
     this.statuses.delete(userId);
+    this.focuses.delete(userId);
     this.notes.delete(userId);
     this.voices.delete(userId);
     this.sharing.delete(userId);
@@ -284,9 +296,10 @@ export class World {
   /** O jogador com o status, o recado, a voz e a tela de agora (#60, #77, #89, #118). */
   private withStatus(player: PlayerInfo, viewerId?: number): PlayerInfo {
     const status = this.statuses.get(player.id);
+    const focus = this.focuses.get(player.id);
     const statusNote = (player.id === viewerId ? this.notes.get(player.id) : this.visibleNote(player.id)) ?? undefined;
     const voice = this.voices.get(player.id);
-    return { ...player, ...(status ? { status } : {}), ...(statusNote !== undefined ? { statusNote } : {}), ...(voice ? { voice } : {}), ...(this.sharing.has(player.id) ? { sharing: true } : {}) };
+    return { ...player, ...(status ? { status } : {}), ...(focus ? { focus } : {}), ...(statusNote !== undefined ? { statusNote } : {}), ...(voice ? { voice } : {}), ...(this.sharing.has(player.id) ? { sharing: true } : {}) };
   }
 
   position(userId: number): Point | null {
