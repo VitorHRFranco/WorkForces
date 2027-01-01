@@ -1,4 +1,4 @@
-import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, boardSpot, deskAt, deskRefuses, inMusic, isLoose, musicPieceOf, parseDeskStyle, pieceFoot, pieceImage, propDef, propOrigin, roomAt, roomRefuses, withDecor, type AgentInfo, type Appearance, type DecorPiece, type DecorState, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Rect, type PrCi, type PullRequest, type Reaction, type Seat, type WalkGrid } from "@workforces/protocol";
+import { AiId, DOOR_FOOT, FEATURE_BOARD, FEATURE_CLAIM_DESK, FEATURE_DESK_BUBBLE, FEATURE_KNOCK, FEATURE_MEETING, FEATURE_MUSIC, FEATURE_STATS, FEATURE_STATUS, PARTS, REACTIONS, ROBOT_ACCESSORIES, ROBOT_COLORS, atDoorOf, boardSpot, deskAt, deskRefuses, inMusic, isLoose, isStatsPiece, musicPieceOf, parseDeskStyle, pieceFoot, pieceImage, propDef, propOrigin, roomAt, roomRefuses, withDecor, type AgentInfo, type Appearance, type DecorPiece, type DecorState, type Direction, type MapBoard, type MapDoor, type MapProp, type OfficeMap, type PlayerStatus, type Point, type Rect, type PrCi, type PullRequest, type Reaction, type Seat, type WalkGrid } from "@workforces/protocol";
 import Phaser from "phaser";
 import type { Draft } from "../decor/draft";
 import type { OfficeState } from "../office/office-state";
@@ -132,6 +132,8 @@ export interface OfficeSceneDeps {
   onMusicClick(): void;
   /** Está no lounge, depois do clique no aparelho: mostrar a música. */
   onMusic(): void;
+  /** Clique num painel de números (#176), de qualquer lugar do mapa: `at` é o ponto da peça. */
+  onStatsClick(at: Point): void;
   /** Clique no mapa, em coordenadas do mapa (a página decide se foi na própria mesa). Não move o avatar. */
   onDeskClick(point: Point): void;
   /** Clique em alguém que dá para cutucar (#110). Vale no lugar do clique na mesa. */
@@ -352,6 +354,9 @@ export class OfficeScene extends Phaser.Scene {
   /** O aparelho de som do lounge (#125), se ele está sob o mouse, e se a caminhada é até ele. */
   private musicDevice: MapProp | null = null;
   private hoverMusic = false;
+  /** Os painéis de números do mapa, como ele está agora, e o que está sob o mouse. */
+  private statsPieces: MapProp[] = [];
+  private hoverStats: MapProp | null = null;
   private musicOnArrival = false;
   private highlightKey = "";
   /** O ponteiro está sobre o jogo (fora dele, o `activePointer` guarda a última posição). */
@@ -1011,6 +1016,18 @@ export class OfficeScene extends Phaser.Scene {
     return this.ready && this.musicDevice ? this.pageRect(this.musicDevice) : null;
   }
 
+  /** O painel de números neste ponto do mapa (#176)? Nunca num servidor que não conta. */
+  private statsAt(at: Point | null): MapProp | null {
+    if (at === null || this.choosingShown || !this.deps.state.features.includes(FEATURE_STATS)) return null;
+    return this.statsPieces.find((piece) => this.onPiece(piece, at)) ?? null;
+  }
+
+  /** O retângulo do painel de números deste ponto em coordenadas da página; null se ele já não está ali. */
+  statsRect(at: Point): PageRect | null {
+    const piece = this.ready ? this.statsPieces.find(({ x, y }) => x === at.x && y === at.y) : undefined;
+    return piece ? this.pageRect(piece) : null;
+  }
+
   /** O aparelho se mexe enquanto há música (o disco gira, a luz pisca); parado sem as animações, na escolha da mesa e em Decorar. */
   private animateMusic(time: number): void {
     const device = this.musicDevice;
@@ -1124,6 +1141,10 @@ export class OfficeScene extends Phaser.Scene {
     }
     if (this.hoverMusic && this.musicDevice) {
       this.showTip(t("music.card"), this.musicDevice, pieceImage(this.musicDevice).y - ROBOT_TIP_GAP);
+      return;
+    }
+    if (this.hoverStats) {
+      this.showTip(t("stats.card"), this.hoverStats, pieceImage(this.hoverStats).y - ROBOT_TIP_GAP);
       return;
     }
     this.tip.setVisible(false);
@@ -1315,7 +1336,7 @@ export class OfficeScene extends Phaser.Scene {
     this.player.setPosition(back.x, back.y);
   }
 
-  /** Contorno branco na mesa livre sob o ponteiro (#68), só num servidor que deixa trocar de mesa, e na TV e no quadro da sala (#150); o cursor vira a mãozinha. */
+  /** Contorno branco na mesa livre sob o ponteiro (#68), só num servidor que deixa trocar de mesa, na TV e no quadro da sala (#150) e no painel de números (#176); o cursor vira a mãozinha. */
   private updateDeskHighlight(time: number): void {
     const { state } = this.deps;
     const { map } = this;
@@ -1331,14 +1352,16 @@ export class OfficeScene extends Phaser.Scene {
     this.hoverBoard = !this.hoverPr && this.nudgeId === null && !this.knockDoor ? this.boardAt(at) : null;
     this.hoverTv = !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard ? this.meetingTvAt(at) : null;
     this.hoverMusic = !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard && !this.hoverTv && this.musicAt(at);
-    const zone = at && !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard && !this.hoverTv && !this.hoverMusic ? highlightedDesk(map, state.desks, at, state.features.includes(FEATURE_CLAIM_DESK)) : null;
-    const target = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.hoverPr ? "pr" : (hand ?? (this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : this.hoverTv ? `tv ${this.hoverTv.room}` : this.hoverMusic ? "som" : ""));
+    this.hoverStats = !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard && !this.hoverTv && !this.hoverMusic ? this.statsAt(at) : null;
+    const zone = at && !this.hoverPr && this.nudgeId === null && !this.knockDoor && !this.hoverBoard && !this.hoverTv && !this.hoverMusic && !this.hoverStats ? highlightedDesk(map, state.desks, at, state.features.includes(FEATURE_CLAIM_DESK)) : null;
+    const target = zone ? `${zone.x},${zone.y},${zone.width},${zone.height}` : this.hoverPr ? "pr" : (hand ?? (this.knockDoor ? "porta" : this.hoverBoard ? "quadro" : this.hoverTv ? `tv ${this.hoverTv.room}` : this.hoverMusic ? "som" : this.hoverStats ? `números ${this.hoverStats.x},${this.hoverStats.y}` : ""));
     const key = this.press?.dragging ? "arraste" : this.draft ? this.pieceCursor(this.draft) : target;
     if (key === this.highlightKey) return;
     this.highlightKey = key;
     this.deskHighlight.clear();
     this.input.setDefaultCursor(key === "arraste" ? "grabbing" : key === "peça" ? "grab" : key === hand ? hand : key ? "pointer" : "default");
-    const onWall = this.hoverTv ? pieceImage(this.hoverTv.prop) : this.hoverBoard?.zone;
+    const wallPiece = this.hoverTv?.prop ?? this.hoverStats;
+    const onWall = wallPiece ? pieceImage(wallPiece) : this.hoverBoard?.zone;
     if (onWall && key === target) {
       const { x, y, width, height } = onWall;
       this.deskHighlight.lineStyle(2, 0xffffff, 1).strokeRect(x - 1, y - 1, width + 2, height + 2);
@@ -1388,7 +1411,7 @@ export class OfficeScene extends Phaser.Scene {
     return this.pointerInside && !this.press?.dragging ? { x: worldX, y: worldY } : null;
   }
 
-  /** O que o clique neste ponto do mapa faz: cutucar, bater na porta, abrir o quadro, mostrar a música, ou deixar a página ver se é numa mesa. */
+  /** O que o clique neste ponto do mapa faz: cutucar, bater na porta, abrir o quadro, mostrar a música ou os números, ou deixar a página ver se é numa mesa. */
   private clickAt(at: Point): () => void {
     // A plaquinha do PR fica por cima de tudo na mesa: o clique nela é só dela.
     const pr = this.prBadgeAt(at)?.pr;
@@ -1407,7 +1430,9 @@ export class OfficeScene extends Phaser.Scene {
     if (board) return () => this.clickWall(board.room, () => this.deps.onBoardClick(board.id));
     const tv = this.meetingTvAt(at);
     if (tv) return () => this.clickWall(tv.room, () => this.deps.onTvClick(tv.room));
-    return this.musicAt(at) ? () => this.deps.onMusicClick() : () => this.deps.onDeskClick(at);
+    if (this.musicAt(at)) return () => this.deps.onMusicClick();
+    const stats = this.statsAt(at);
+    return stats ? () => this.deps.onStatsClick({ x: stats.x, y: stats.y }) : () => this.deps.onDeskClick(at);
   }
 
   /** O mapa vai junto com o mouse (#138). Andando, não: a câmera é do avatar. */
@@ -1749,6 +1774,7 @@ export class OfficeScene extends Phaser.Scene {
     this.decorShown = decor;
     this.map = withDecor(this.deps.map, decor.pieces);
     this.musicDevice = musicPieceOf(this.map);
+    this.statsPieces = this.map.props.filter((prop) => isStatsPiece(prop.sprite));
     this.floor = new Floor(this.map);
     this.drawPieces();
   }

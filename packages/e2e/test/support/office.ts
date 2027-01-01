@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { connect, createServer as createProbe, type AddressInfo } from "node:net";
 import { EOL, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn as spawnPty, type IPty } from "@lydell/node-pty";
 import { _electron, errors, expect, type ElectronApplication, type Page } from "@playwright/test";
 import { channelPath } from "@workforces/bridge/channel";
@@ -21,6 +21,7 @@ import {
   type LocalStart,
   type OfficeMap,
   type Point,
+  type StatKind,
 } from "@workforces/protocol";
 import WebSocket from "ws";
 
@@ -148,9 +149,27 @@ export interface Presence {
   chat(text: string): void;
 }
 
-/** Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. `admins`: os donos (WF_ADMINS, #71). `mapFile`: outro mapa (WF_MAP). */
-export async function startOffice(options: { admins?: string[]; mapFile?: string } = {}): Promise<Office> {
+/** Um número que o escritório já tinha (#176): `at` é o momento, e 0 põe no total de antes dos últimos dias. */
+export interface PastStat {
+  at: number;
+  kind: StatKind | "since";
+  value: number;
+}
+
+/**
+ * Sobe o servidor do build numa pasta e porta temporárias e espera ele dizer que está no ar. `admins`: os donos (WF_ADMINS, #71).
+ * `mapFile`: outro mapa (WF_MAP). `past`: os números de antes, já no banco.
+ */
+export async function startOffice(options: { admins?: string[]; mapFile?: string; past?: PastStat[] } = {}): Promise<Office> {
   const dir = mkdtempSync(join(tmpdir(), "wf-e2e-"));
+  if (options.past) {
+    const { openDb } = (await import(pathToFileURL(join(SERVER_DIR, "dist", "db.js")).href)) as { openDb(file: string): InstanceType<typeof SqliteDb> };
+    mkdirSync(join(dir, "dados"));
+    const db = openDb(join(dir, "dados", "workforces.db"));
+    const put = db.prepare("insert into office_stats (hour, kind, value) values (?, ?, ?)");
+    for (const { at, kind, value } of options.past) put.run(Math.floor(at / 3_600_000), kind, value);
+    db.close();
+  }
   const port = await freePort();
   const url = `http://localhost:${port}`;
   const server = spawn(process.execPath, [SERVER_CLI, "start"], {

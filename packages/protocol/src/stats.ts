@@ -1,9 +1,15 @@
 import { z } from "zod";
+import { itemOf } from "./decor-catalog.js";
 
 // Os números do escritório (#176), que o painel da parede mostra: só totais por hora, nunca de quem nem em que lugar.
 
 /** O servidor conta os números e responde ao `getStats`. */
 export const FEATURE_STATS = "stats";
+
+/** É um painel de números, de qualquer moldura? É ele que mostra os números ao clicar. */
+export function isStatsPiece(sprite: string): boolean {
+  return itemOf(sprite)?.item.id === "dashboard";
+}
 
 /** Os que se somam: tempos em milissegundos e contagens. */
 export const STAT_SUMS = ["agentMs", "talkMs", "meetingMs", "meetings", "messages", "react:thumbs", "react:heart", "react:laugh", "react:party", "react:coffee"] as const;

@@ -30,3 +30,7 @@
   border-top: 0;
   border-bottom-color: var(--wf-escuro);
 }
+
+.mapa-cartao.is-sem-ponta::after {
+  display: none;
+}

@@ -108,6 +108,11 @@ export class OfficeConnection {
     return this.send(message);
   }
 
+  /** Pede os números do escritório (#176): só vai a um servidor que anunciou `FEATURE_STATS`. */
+  askStats(): boolean {
+    return this.send({ type: "getStats" });
+  }
+
   /** Passa a música do lounge para todos (#125): só vai a um servidor que anunciou `FEATURE_MUSIC`. */
   skipMusic(to: "next" | "previous", from: string): boolean {
     return this.send({ type: "musicSkip", to, from });
