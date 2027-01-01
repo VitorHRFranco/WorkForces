@@ -64,6 +64,26 @@ export function zoomNoteBesideChat(stageWidth: number, panelOpen: boolean): bool
   return ZOOM_NOTE_BESIDE_CHAT + ZOOM_NOTE_HALF <= visible;
 }
 
+/** Metade da barrinha do foco (#177), com folga, e o meio dela ao lado do chat aberto (`.chat ~ .focus-bar`, em styles.css). */
+const FOCUS_BAR_HALF = 164;
+const FOCUS_BAR_BESIDE_CHAT = 600;
+
+/** Até onde a barrinha do foco vai à direita: fica na altura da pilha de botões, e não passa por cima dela nem do painel. */
+function focusBarLimit(stageWidth: number, panelOpen: boolean): number {
+  const visible = panelOpen ? stageWidth - panelWidth(stageWidth) - PANEL_MARGIN : stageWidth;
+  return Math.min(visible, stageWidth - cornerRight(stageWidth, panelOpen) - 64);
+}
+
+/** O meio da barrinha do foco (#177): em cima da barrinha da voz (`voiceCenter`), desviando da pilha de botões, que a da voz não alcança. */
+export function focusBarCenter(stageWidth: number, panelOpen: boolean, voiceCenter: number): number {
+  return Math.max(FOCUS_BAR_HALF, Math.min(voiceCenter, focusBarLimit(stageWidth, panelOpen) - FOCUS_BAR_HALF));
+}
+
+/** Se a barrinha do foco cabe ao lado do chat aberto. Não cabendo, ela fica acima dele, como a plaquinha do zoom. */
+export function focusBarBesideChat(stageWidth: number, panelOpen: boolean): boolean {
+  return FOCUS_BAR_BESIDE_CHAT + 160 <= focusBarLimit(stageWidth, panelOpen);
+}
+
 const SCREEN_PANEL_MAX = 420;
 const SCREEN_PANEL_MIN = 240;
 

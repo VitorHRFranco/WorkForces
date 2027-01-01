@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
-import { deskSpot, pickStatus, startOffice, stays, walkTo, type Office } from "./support/office.js";
+import { deskSpot, enterMeetingRoom, openTv, pickStatus, startOffice, stays, walkTo, type Office } from "./support/office.js";
 
 let office: Office;
 test.beforeEach(async () => {
@@ -152,4 +152,41 @@ test("a mesa depois do foco: a escolha feita à mão vale, e o app fechado em fo
   await expect(again.page.getByRole("button", { name: "Escritório", exact: true })).toBeVisible({ timeout: 30_000 });
   await expect.poll(closed).toBe(false);
   expect(await tagOf(ana, "bia")).toBeNull();
+});
+
+test("pelo teclado, e o convite de reunião que espera o fim do foco (#177)", async () => {
+  const ana = await office.login(await office.account("ana"));
+  const bia = await office.login(await office.account("bia"), undefined, { WF_E2E_NOTIFICATIONS: "1" });
+  const menu = button(bia, "Escritório");
+  const card = bia.getByRole("group", { name: "Seu status" });
+
+  // O Enter no status abre o cartão com o foco nele; o Esc fecha só o cartão.
+  await menu.focus();
+  await bia.keyboard.press("Enter");
+  await button(bia, "Disponível").focus();
+  await bia.keyboard.press("Enter");
+  await expect(card.getByRole("button", { name: "Disponível" })).toBeFocused();
+  await bia.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(button(bia, "Disponível")).toBeFocused();
+  await bia.keyboard.press("Enter");
+  await bia.keyboard.press("Tab");
+  await expect(card.getByRole("button", { name: "Em foco por 25 min" })).toBeFocused();
+  await bia.keyboard.press("ArrowDown");
+  await bia.keyboard.press("Enter");
+  await expect(bia.getByRole("group", { name: "Em foco" }).filter({ hasText: "Encerrar" })).toContainText("faltam 50 min");
+  await expect(card).toHaveCount(0);
+  await expect(menu).toBeFocused();
+
+  await enterMeetingRoom(ana);
+  await openTv(ana);
+  await button(ana, "Iniciar reunião").click();
+  await button(ana, "Convidar").click();
+  await button(ana, "Convidar bia para a reunião").click();
+  await expect(notice(ana)).toHaveText(/^bia está em foco até \d{1,2}h\d\d e vai ver o convite depois\.$/);
+  const invite = button(bia, "Ir para a sala");
+  await stays(() => invite.count(), 0);
+  expect(await notifications(office.appFor(bia))).toEqual([]);
+  await button(bia, "Encerrar").click();
+  await expect(invite).toBeVisible();
 });

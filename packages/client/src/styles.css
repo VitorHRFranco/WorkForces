@@ -703,7 +703,8 @@ button.status-option {
 /* A barrinha de quem está em foco (#177), em cima da barrinha da voz. */
 .focus-bar {
   position: absolute;
-  bottom: 16px;
+  left: var(--focus-left);
+  bottom: 84px;
   z-index: 3;
   display: flex;
   gap: 12px;
@@ -721,8 +722,14 @@ button.status-option {
   transition: left 180ms ease;
 }
 
-.focus-bar.is-raised {
-  bottom: 84px;
+/* Com o chat aberto, ao lado dele (600: repetido em game/camera.ts) ou, sem espaço, acima, no meio dele: o Encerrar fica sempre à vista. */
+.chat ~ .focus-bar {
+  left: max(var(--focus-left), 600px);
+}
+
+.chat ~ .focus-bar.is-above-chat {
+  left: min(221px, 50%);
+  bottom: min(106px + min(330px, 100% - 120px), 100% - 60px);
 }
 
 .sem-animacao .focus-bar {
@@ -4103,6 +4110,10 @@ input.wf-volume.wf-volume::-webkit-slider-thumb {
 .chat ~ .zoom-note.is-above-chat {
   left: min(221px, 50%);
   bottom: calc(106px + min(330px, 100% - 120px));
+}
+
+.is-em-foco .chat ~ .focus-bar.is-above-chat ~ .zoom-note.is-above-chat {
+  bottom: calc(164px + min(330px, 100% - 120px));
 }
 
 /* A barrinha da voz (#89): headset e microfone, embaixo no meio do mapa. */

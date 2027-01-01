@@ -5,7 +5,7 @@ import { PostIt } from "../theme/postit";
 import { focusLeft } from "./focus";
 
 /** A barrinha de quem está em foco (#177), em cima da barra da voz: quanto falta, e o botão de encerrar antes. */
-export function FocusBar({ focus, left, raised, onEnd }: { focus: Focus; left: number; raised: boolean; onEnd(): void }) {
+export function FocusBar({ focus, left, besideChat, onEnd }: { focus: Focus; left: number; besideChat: boolean; onEnd(): void }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     setNow(Date.now());
@@ -14,7 +14,7 @@ export function FocusBar({ focus, left, raised, onEnd }: { focus: Focus; left: n
     return () => clearInterval(timer);
   }, [focus]);
   return (
-    <div class={raised ? "focus-bar is-raised" : "focus-bar"} role="group" aria-label={t("status.focus")} style={{ left: `${left}px` }}>
+    <div class={besideChat ? "focus-bar" : "focus-bar is-above-chat"} role="group" aria-label={t("status.focus")} style={{ "--focus-left": `${left}px` }}>
       <span class="wf-status-dot is-focus" aria-hidden="true" />
       <strong>{t("status.focus")}</strong>
       <span class="focus-left">{focusLeft(focus, now)}</span>

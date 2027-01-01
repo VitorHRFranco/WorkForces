@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLang } from "../src/i18n";
-import { FocusDesk, focusClock, focusLeft, focusOver, focusTag, focusUntil } from "../src/office/focus";
+import { FocusDesk, focusClock, focusLeft, focusOver, focusTag, focusUntil, unreachableText } from "../src/office/focus";
 
 const MIN = 60_000;
 beforeEach(() => setLang("pt-BR"));
@@ -32,6 +32,16 @@ describe("o tempo do foco (#177)", () => {
     expect(focusTag({ until: null })).toBe("em foco");
     setLang("en");
     expect(focusTag({ until: at })).toMatch(/^focusing until 0?3:05\sPM$/);
+  });
+});
+
+describe("quem chama alguém em foco (#177)", () => {
+  it("lê até quando; sem limite, só que está em foco; e num Ocupado comum, o texto de sempre", () => {
+    const until = new Date(2027, 0, 1, 15, 10).getTime();
+    expect(unreachableText("meeting", "bia", { until })).toBe("bia está em foco até 15h10 e vai ver o convite depois.");
+    expect(unreachableText("nudge", "bia", { until })).toBe("bia está em foco até 15h10.");
+    expect(unreachableText("nudge", "bia", { until: null })).toBe("bia está em foco.");
+    expect(unreachableText("nudge", "bia", undefined)).toBe("bia está no modo ocupado.");
   });
 });
 

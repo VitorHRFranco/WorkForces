@@ -7,7 +7,7 @@ import { uiSound } from "../audio/ui-sound";
 import { BoardModal, noticeText as boardNoticeText } from "../board/board-modal";
 import { BoardState } from "../board/board-state";
 import { bridge } from "../bridge";
-import { cornerRight, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../game/camera";
+import { cornerRight, focusBarBesideChat, focusBarCenter, screenPanelSpot, topWidth, voiceBarCenter, zoomNoteBesideChat } from "../game/camera";
 import { ZoomNote } from "../game/zoom-note";
 import { savedZoom, saveZoom } from "../game/zoom-pref";
 import { freeDeskClicked, ownDeskClicked } from "../game/desk-click";
@@ -1712,7 +1712,6 @@ export function OfficePage() {
                 }
               />
             )}
-            {focus && <FocusBar focus={focus} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} raised={hasVoice} onEnd={() => endFocus(false)} />}
             {hasVoice && (
               <VoiceBar voice={voice.controller} focusing={focus !== null} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} onMicSettings={bridge.voice.openMicSettings}>
                 {hasScreen && (
@@ -1824,6 +1823,14 @@ export function OfficePage() {
             keyboard={returnToOffice.current}
             onSave={() => decor.save()}
             onLeave={() => leaveDecor()}
+          />
+        )}
+        {focus && !state.choosing && !decorating && (
+          <FocusBar
+            focus={focus}
+            left={focusBarCenter(stageWidth, panelOpen, voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen))}
+            besideChat={focusBarBesideChat(stageWidth, panelOpen)}
+            onEnd={() => endFocus(false)}
           />
         )}
         {!busy && !state.choosing && <ZoomNote zoom={zoom} left={voiceBarCenter(stageWidth, panelOpen, menu !== null, hasScreen)} besideChat={zoomNoteBesideChat(stageWidth, panelOpen)} />}

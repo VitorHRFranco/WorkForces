@@ -135,11 +135,14 @@ describe("OfficeConnection: o foco (#177)", () => {
     connection.setStatus("busy", { until });
     connection.setStatus("busy", { until: null });
     connection.setStatus("busy", { until: Date.now() - 1 });
+    // O relógio do computador foi atrasado em dois dias: o servidor recusaria mais de um dia de foco.
+    connection.setStatus("busy", { until: Date.now() + 48 * 60 * 60_000 });
     connection.setStatus("available");
     expect(FakeSocket.last!.sent).toEqual([
       { type: "setStatus", status: "busy", focus: { leftMs: 24 * 60_000 } },
       { type: "setStatus", status: "busy", focus: { leftMs: null } },
       { type: "setStatus", status: "busy", focus: { leftMs: 1 } },
+      { type: "setStatus", status: "busy", focus: { leftMs: 24 * 60 * 60_000 } },
       { type: "setStatus", status: "available" },
     ]);
     connection.stop();

@@ -3,14 +3,17 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { t } from "../i18n";
 import { PostIt } from "../theme/postit";
 import { FOCUS_MINUTES } from "./focus";
+import { nextFocusIndex } from "./focus-trap";
 import type { ChosenStatus } from "./status-signal";
 
 /** Entre o cartão e a borda da janela. */
 const MARGIN = 8;
+/** As teclas que andam entre as opções, e se é para trás. Fora do cartão, o Tab é da lista "Quem está aqui" (#117), e as setas, do personagem. */
+const STEPS: Partial<Record<string, boolean>> = { ArrowDown: false, ArrowRight: false, ArrowUp: true, ArrowLeft: true };
 
 /**
- * As três opções de status (#177), em cima do mini dele: Disponível, Em foco (com o tempo) e Ocupado. O Esc com o foco dentro
- * fecha só o cartão. `keyboard`: aberto pelo teclado, o foco entra nele.
+ * As três opções de status (#177), em cima do mini dele: Disponível, Em foco (com o tempo) e Ocupado. Com o foco dentro, o Tab e
+ * as setas andam entre elas, e o Esc fecha só o cartão. `keyboard`: aberto pelo teclado, o foco entra nele.
  */
 export function StatusCard(props: {
   status: ChosenStatus;
@@ -43,10 +46,13 @@ export function StatusCard(props: {
       role="group"
       aria-label={t("status.pick")}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        const back = event.key === "Tab" ? event.shiftKey : STEPS[event.key];
+        if (event.key !== "Escape" && back === undefined) return;
         event.preventDefault();
         event.stopPropagation();
-        props.onClose();
+        if (back === undefined) return props.onClose();
+        const buttons = [...box.current!.querySelectorAll("button")];
+        buttons[nextFocusIndex(buttons.length, buttons.indexOf(document.activeElement as HTMLButtonElement), back)]!.focus();
       }}
     >
       {option("available")}
