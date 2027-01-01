@@ -103,7 +103,7 @@ const items = {
 
   window: ["wall", [looks(...WINDOWS)]],
   sign: ["wall", [looks("sign-dark", "sign-light")]],
-  dashboard: ["wall", [looks("dashboard")]],
+  dashboard: ["wall", [looks("dashboard", "dashboard-wood")]],
   kanban: ["wall", [looks("kanban")]],
   "notes-board": ["wall", [looks("whiteboard")]],
   "cork-board": ["wall", [looks("cork-board")]],

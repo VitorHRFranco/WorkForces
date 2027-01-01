@@ -467,7 +467,7 @@ def build_furniture():
 # ---------------------------------------------------------------- onde cada peça vai e onde se senta nela (também as das plantas)
 
 ON_WALL = ("tv-", "window-", "sign-", "painting-", "poster-", "landscape-", "still-", "flag-", "mirror-", "green-wall")
-ON_WALL_NAMES = {"tv", "whiteboard", "dashboard", "clock", "kanban", "cork-board", "world-clocks", "exit-sign", "extinguisher"}
+ON_WALL_NAMES = {"tv", "whiteboard", "dashboard", "dashboard-wood", "clock", "kanban", "cork-board", "world-clocks", "exit-sign", "extinguisher"}
 
 
 def place_of(name):

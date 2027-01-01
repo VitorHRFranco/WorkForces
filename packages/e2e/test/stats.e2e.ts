@@ -37,7 +37,7 @@ async function sent(office: Office, page: Page): Promise<StatTotals> {
 
 test("o painel da parede mostra os números do escritório, que mudam sozinhos com o cartão aberto (#176)", async () => {
   test.setTimeout(240_000);
-  const office = await startOffice({ mapFile: fileURLToPath(new URL("../../../assets/map/classic-corporate.tmj", import.meta.url)) });
+  const office = await startOffice();
   try {
     const anaAccount = await office.account("ana");
     const ana = await office.login(anaAccount, SIZE);

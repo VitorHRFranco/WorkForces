@@ -324,8 +324,8 @@ def filing(n, color="#a6afb5"):
     return im
 
 
-def dashboard():
-    """TV na parede com os números do dia."""
+def dashboard(frame=None):
+    """TV na parede com os números do escritório; `frame`: uma moldura, com as cores de fora para dentro."""
     im = Image.new("RGBA", (70, 42))
     d = ImageDraw.Draw(im)
     d.rectangle((0, 0, 69, 41), fill=rgb("#15171f"))
@@ -339,6 +339,8 @@ def dashboard():
         d.line((41, y, 41 + w, y), fill=rgb("#8f9dc4"))
     d.line((5, 6, 24, 6), fill=rgb("#dfe5f4"))
     d.point((66, 40), fill=rgb("#7ddc91"))
+    for i, color in enumerate(frame or ()):
+        d.rectangle((i, i, 69 - i, 41 - i), outline=rgb(color))
     return im
 
 
@@ -481,6 +483,7 @@ def build_office_props():
         "filing-3": (filing(3), [-33, -12, 66, 12]),
         "filing-2-dark": (filing(2, "#5d6472"), [-22, -12, 44, 12]),
         "dashboard": (dashboard(), None),
+        "dashboard-wood": (dashboard(("#3b2416", "#8a5a34", "#6b4226")), None),
         "clock": (clock(), None),
         "board-table-dark": (board_table("#7a5a45"), [-80, -26, 160, 24]),
         "board-table-light": (board_table("#b98a5c"), [-80, -26, 160, 24]),
