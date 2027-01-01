@@ -98,7 +98,11 @@ test("em foco: os colegas não interrompem, os agentes avisam, e no fim tudo vol
   await office.setWindowShown(bia, false);
   await skipTime(bia, 26);
   await expect.poll(() => notifications(biaApp)).toEqual(["projeto-bia terminou", "Seu tempo de foco acabou"]);
+  await expect(notice(bia)).toHaveCount(0);
   await office.setWindowShown(bia, true);
+  // Nem toda máquina dá o foco à janela que o teste mostra.
+  await biaApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.emit("focus"));
+  await expect(notice(bia)).toHaveText("Seu tempo de foco acabou. Enquanto isso: 1 menção");
   await expect(bar).toHaveCount(0);
   await expect.poll(() => tagOf(ana, "bia")).toBeNull();
   await expect.poll(() => areas(ana)).toContainEqual({ deskId: biaDesk, closed: false });
